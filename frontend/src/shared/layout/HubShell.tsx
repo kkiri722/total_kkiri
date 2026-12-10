@@ -231,32 +231,6 @@ export function HubShell() {
             );
           })}
         </nav>
-
-        {/* Bottom Attendance & Daily Pass Compact Status */}
-        <div className="border-t border-white/[0.08] p-2.5">
-          <button
-            type="button"
-            onClick={() => (user ? go('/mypage') : openAuthModal())}
-            className={`flex w-full items-center rounded-lg border border-white/[0.07] bg-[#18181b] text-left transition hover:border-white/[0.14] ${
-              sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
-            }`}
-          >
-            <KkiriShellIcon className="h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={1.75} />
-            {!sidebarCollapsed && (
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between text-[11.5px] font-semibold text-zinc-200">
-                  <span>{user ? `보유 조개 ${walletTokens ?? 0}` : 'KKIRI 통합 로그인'}</span>
-                  <span className="font-mono-code text-[#1ed760]">
-                    {user ? '/ 300' : 'FREE'}
-                  </span>
-                </div>
-                <div className="truncate text-[11px] text-zinc-500">
-                  {user ? user.email || '로그인됨' : '기존 KKIRI AI 계정 연동'}
-                </div>
-              </div>
-            )}
-          </button>
-        </div>
       </aside>
 
       {/* Main Column */}

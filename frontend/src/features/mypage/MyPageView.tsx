@@ -103,45 +103,66 @@ const FAQ_ITEMS_KO = [
 
 const GUIDE_STEPS: Array<{
   id: string;
-  target: '/studio' | '/release';
+  badge: '릴리즈' | '스튜디오' | '홈 허브' | '커뮤니티';
+  target: '/' | '/studio' | '/release' | '/community';
   title: string;
   desc: string;
 }> = [
   {
+    id: 'release',
+    badge: '릴리즈',
+    target: '/release',
+    title: '릴리즈 · 발매 자동화 (유통 시트 · QA · DDEX)',
+    desc: '마스터 음원·커버·가사·메모를 올려 유통사 엑셀/DOCX 서류를 자동 채우고, 오디오 규격·AI 고지까지 로컬에서 검수합니다.',
+  },
+  {
     id: 'single',
+    badge: '스튜디오',
     target: '/studio',
-    title: 'STEP 1 · 1곡 정밀 분석 & Deep Coach',
+    title: '1곡 정밀 분석 & Deep Coach',
     desc: '음원을 올리면 차트 기반 히트 점수, 스튜디오 음향 계측, 하이라이트 킬링파트와 믹싱 처방전을 바로 확인할 수 있습니다.',
   },
   {
     id: 'master',
+    badge: '스튜디오',
     target: '/studio',
-    title: 'STEP 2 · AI 마스터링 (KKIRI MASTER)',
+    title: 'AI 마스터링 (KKIRI MASTER)',
     desc: '밸런스·펀치·선명 3가지 질감과 강도를 선택해 30초 Before/After A/B 비교 청취 후 MP3/WAV로 저장합니다.',
   },
   {
-    id: 'title',
-    target: '/studio',
-    title: 'STEP 3 · 다중 비교 타이틀곡 선정',
-    desc: '여러 데모나 수록곡(2~10곡)을 올려 대중성·사운드 완성도·숏폼 후킹력을 비교해 최적의 타이틀곡을 추천받으세요.',
+    id: 'charts',
+    badge: '홈 허브',
+    target: '/',
+    title: '실시간 음원 차트 TOP 30 & 글로벌 플레이어',
+    desc: '한국·글로벌 Apple Music TOP 30을 하단 통합 플레이어로 바로 미리듣기하며 최신 사운드 트렌드를 확인하세요.',
   },
   {
     id: 'cover',
+    badge: '스튜디오',
     target: '/studio',
-    title: 'STEP 4 · AI 앨범 커버 스튜디오',
+    title: 'AI 앨범 커버 스튜디오',
     desc: '3000×3000 유통사 규격 아트워크와 9:16 숏폼 커버에 실시간 타이포그래피·필름 마감 필터를 입혀 내보냅니다.',
   },
   {
-    id: 'rhyme',
+    id: 'title',
+    badge: '스튜디오',
     target: '/studio',
-    title: 'STEP 5 · 한·영 라임 체커',
+    title: '다중 비교 타이틀곡 선정',
+    desc: '여러 데모나 수록곡(2~10곡)을 올려 대중성·사운드 완성도·숏폼 후킹력을 비교해 최적의 타이틀곡을 추천받으세요.',
+  },
+  {
+    id: 'rhyme',
+    badge: '스튜디오',
+    target: '/studio',
+    title: '한·영 라임 체커',
     desc: '가사를 붙여넣으면 실시간 음운 라임 맵과 자연스러운 라임 단어 추천을 무료로 받아볼 수 있습니다.',
   },
   {
-    id: 'release',
-    target: '/release',
-    title: 'STEP 6 · 릴리즈 · 발매 (유통 시트 · QA · DDEX)',
-    desc: '마스터 음원·커버·가사·메모를 올려 유통사 엑셀/DOCX 서류를 자동 채우고, 오디오 규격·AI 고지까지 로컬에서 검수합니다.',
+    id: 'community',
+    badge: '커뮤니티',
+    target: '/community',
+    title: '뮤지션 라운지 · 투표 & 협업 보드',
+    desc: '취향 투표 라운지부터 작업 파트너 찾기, 직접 만든 곡·AI 작업실 피드백까지 안전하게 소통할 수 있습니다.',
   },
 ];
 
@@ -598,28 +619,35 @@ export function MyPageView() {
                 </div>
               </section>
 
-              {/* Right 6 cols: 6-Step Studio + Release Guide */}
+              {/* Right 6 cols: Flagship-First Individual Feature Guide */}
               <section className="space-y-3 lg:col-span-6">
                 <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2.5">
                   <BookOpen className="h-4 w-4 text-sky-400" strokeWidth={1.8} />
                   <h3 className="text-[14.5px] font-semibold text-zinc-100">
-                    KKIRI 6단계 이용 가이드
+                    KKIRI 기능별 이용 가이드
                   </h3>
                 </div>
 
-                <div className="space-y-2">
-                  {GUIDE_STEPS.map((step) => (
+                <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+                  {GUIDE_STEPS.map((item) => (
                     <div
-                      key={step.id}
+                      key={item.id}
                       className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#141418] px-4 py-3"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="text-[12.5px] font-bold text-zinc-100">{step.title}</div>
-                        <p className="text-[11.5px] leading-relaxed text-zinc-400">{step.desc}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
+                            {item.badge}
+                          </span>
+                          <span className="text-[12.5px] font-bold text-zinc-100">
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] leading-relaxed text-zinc-400">{item.desc}</p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => navigate(step.target)}
+                        onClick={() => navigate(item.target)}
                         className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#18181b] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
                       >
                         <span>이동</span>
