@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../shared/auth/supabaseClient';
+import { resolveApiUrl } from '../release/api/client';
 import { API_BASE_URL } from '../studio/components/SingleAnalyzer';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
 
@@ -144,7 +145,7 @@ export function HomeDashboard() {
         const [chartRes, coverRes, hubRes] = await Promise.allSettled([
           fetch(`${API_BASE_URL}/api/chart-trends`).then((r) => (r.ok ? (r.json() as Promise<ChartTrendsResponse>) : null)),
           fetch(`${API_BASE_URL}/api/cover-trends-stats`).then((r) => (r.ok ? (r.json() as Promise<CoverTrendsResponse>) : null)),
-          fetch('/api/hub/overview').then((r) => (r.ok ? (r.json() as Promise<HubOverviewFallback>) : null)),
+          fetch(resolveApiUrl('/api/hub/overview')).then((r) => (r.ok ? (r.json() as Promise<HubOverviewFallback>) : null)),
         ]);
 
         if (!active) return;

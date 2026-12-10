@@ -4,8 +4,10 @@ import base64
 import json
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
+
+from app.core.security import HUB_CIRCUIT_BREAKER, LLM_RATE_LIMITER, get_client_ip
 
 from app.compiler.ddex_ern43 import build_ddex_batch_bundle
 from app.compiler.docx_compiler import compile_docx_preview_and_bytes
@@ -86,14 +88,26 @@ def download_preset(preset_id: str) -> Response:
 
 
 @router.post("/api/parse-memo", response_model=ParseMemoResponse)
-def parse_memo(req: ParseMemoRequest) -> ParseMemoResponse:
+def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
+    force_rule = req.use_llm is not True
+    if req.use_llm is True:
+        client_ip = get_client_ip(request)
+        allowed, retry_after = LLM_RATE_LIMITER.check(f"llm:{client_ip}")
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"AI 파싱 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+            )
+        if HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
+            force_rule = True
+
     parser = LLMMemoParser()
     release = parser.parse(
         raw_text=req.raw_memo,
         lyrics_files=req.lyrics_files,
         target_market=req.target_market,
         risk_gates=req.risk_gates,
-        force_rule=(req.use_llm is not True),
+        force_rule=force_rule,
     )
     auto_fixes = auto_sanitize_release(release)
     apply_precision_gate(release)

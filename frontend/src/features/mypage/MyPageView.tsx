@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
+import { resolveApiUrl } from '../release/api/client';
 import { listVaultItems, type VaultReleaseRecord } from '../release/utils/releaseVaultDb';
 import {
   listRecentTemplates,
@@ -120,7 +121,7 @@ export function MyPageView() {
     setQuizGrade(null);
     setQuizAnswers({});
     try {
-      const res = await fetch('/api/hub/daily-quiz');
+      const res = await fetch(resolveApiUrl('/api/hub/daily-quiz'));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as {
         kst_date: string;
@@ -144,7 +145,7 @@ export function MyPageView() {
     }
     setQuizSubmitting(true);
     try {
-      const res = await fetch('/api/hub/daily-quiz/submit', {
+      const res = await fetch(resolveApiUrl('/api/hub/daily-quiz/submit'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

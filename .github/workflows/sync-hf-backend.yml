@@ -1,0 +1,40 @@
+name: Sync Backend to HF Space
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - ".github/workflows/sync-hf-backend.yml"
+  workflow_dispatch:
+
+jobs:
+  sync-hf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check HF_TOKEN secret
+        id: check_token
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN secret is not configured yet. Skipping HF Space push."
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Split backend subtree and push to Hugging Face Space
+        if: steps.check_token.outputs.has_token == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          git branch -D hf-backend-deploy 2>/dev/null || true
+          git subtree split --prefix=backend -b hf-backend-deploy
+          git push "https://KKIRI722:${HF_TOKEN}@huggingface.co/spaces/KKIRI722/total_kkiri" hf-backend-deploy:main --force

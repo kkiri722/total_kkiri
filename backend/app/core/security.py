@@ -9,9 +9,10 @@ import time
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Iterator
+from typing import Any, Iterator
 
 import httpx
+from fastapi import Request
 
 KST = timezone(timedelta(hours=9))
 
@@ -25,6 +26,28 @@ def compute_content_hash(payload: bytes | str) -> str:
     """Compute SHA-256 hex digest for request/audio deduplication."""
     raw = payload.encode("utf-8") if isinstance(payload, str) else payload
     return hashlib.sha256(raw).hexdigest()
+
+
+def get_client_ip(request: Request) -> str:
+    """Resolve real client IP behind Cloudflare / reverse proxies."""
+    cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
+    if cf_ip:
+        return cf_ip
+    xff = request.headers.get("X-Forwarded-For", "").strip()
+    if xff:
+        first_hop = xff.split(",")[0].strip()
+        if first_hop:
+            return first_hop
+    return request.client.host if request.client else "unknown"
+
+
+def extract_bearer_token(request: Request) -> str | None:
+    """Extract Bearer token from Authorization header if present."""
+    auth = request.headers.get("Authorization", "").strip()
+    if not auth or not auth.lower().startswith("bearer "):
+        return None
+    token = auth[7:].strip()
+    return token or None
 
 
 class SlidingWindowRateLimiter:
@@ -164,8 +187,116 @@ async def verify_turnstile_token(token: str | None, remote_ip: str | None = None
         return False
 
 
+class LoginLockoutTracker:
+    """Thread-safe brute-force lockout tracker keyed by email or IP+email."""
+
+    def __init__(self, max_attempts: int = 5, lockout_seconds: int = 600) -> None:
+        self.max_attempts = max(1, int(max_attempts))
+        self.lockout_seconds = max(1, int(lockout_seconds))
+        self._entries: dict[str, tuple[int, float]] = {}
+        self._lock = threading.Lock()
+
+    def check(self, key: str, now: float | None = None) -> tuple[bool, int, int]:
+        """Return (is_locked, failed_count, retry_after_sec), clearing expired locks."""
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            entry = self._entries.get(key)
+            if not entry:
+                return False, 0, 0
+            count, locked_until = entry
+            if locked_until > ts:
+                retry_after = max(1, int(locked_until - ts) + (0 if (locked_until - ts).is_integer() else 1))
+                return True, count, retry_after
+            if locked_until > 0.0:
+                self._entries.pop(key, None)
+                return False, 0, 0
+            return False, count, 0
+
+    def record_failure(self, key: str, now: float | None = None) -> tuple[bool, int, int]:
+        """Increment failure count and lock once max_attempts is reached."""
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            entry = self._entries.get(key)
+            count = 0
+            if entry:
+                prev_count, locked_until = entry
+                if locked_until > ts:
+                    retry_after = max(1, int(locked_until - ts) + (0 if (locked_until - ts).is_integer() else 1))
+                    return True, prev_count, retry_after
+                if locked_until == 0.0:
+                    count = prev_count
+            count += 1
+            if count >= self.max_attempts:
+                locked_until = ts + self.lockout_seconds
+                self._entries[key] = (count, locked_until)
+                return True, count, self.lockout_seconds
+            self._entries[key] = (count, 0.0)
+            return False, count, 0
+
+    def clear(self, key: str) -> None:
+        with self._lock:
+            self._entries.pop(key, None)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._entries.clear()
+
+
+_DEFAULT_SUPABASE_URL = "https://jinythhqgbrklnbabklx.supabase.co"
+_DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_5HKAt-NGu7RufucCGEEbLw_A-cblrIq"
+_TOKEN_CACHE_TTL_SEC = 60.0
+_TOKEN_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_TOKEN_CACHE_LOCK = threading.Lock()
+
+
+def get_supabase_config() -> tuple[str, str]:
+    """Return configured (supabase_url, supabase_anon_key) with KKIRI defaults."""
+    url = (os.getenv("SUPABASE_URL") or _DEFAULT_SUPABASE_URL).strip().rstrip("/")
+    anon_key = (os.getenv("SUPABASE_ANON_KEY") or _DEFAULT_SUPABASE_ANON_KEY).strip()
+    return url, anon_key
+
+
+async def verify_supabase_access_token(token: str | None) -> dict[str, Any] | None:
+    """Verify a Supabase JWT via /auth/v1/user with a short 60s in-memory cache."""
+    if not token or not token.strip():
+        return None
+    clean_token = token.strip()
+    cache_key = compute_content_hash(clean_token)
+    now = time.monotonic()
+    with _TOKEN_CACHE_LOCK:
+        cached = _TOKEN_CACHE.get(cache_key)
+        if cached and cached[0] > now:
+            return dict(cached[1])
+        if cached:
+            _TOKEN_CACHE.pop(cache_key, None)
+
+    supabase_url, supabase_anon_key = get_supabase_config()
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            res = await client.get(
+                f"{supabase_url}/auth/v1/user",
+                headers={
+                    "apikey": supabase_anon_key,
+                    "Authorization": f"Bearer {clean_token}",
+                },
+            )
+            if res.status_code != 200:
+                return None
+            user_data = res.json()
+            if not isinstance(user_data, dict) or not user_data.get("id"):
+                return None
+            with _TOKEN_CACHE_LOCK:
+                _TOKEN_CACHE[cache_key] = (now + _TOKEN_CACHE_TTL_SEC, user_data)
+            return user_data
+    except Exception:
+        return None
+
+
 HUB_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=30, window_seconds=60)
 HUB_INFLIGHT_LOCK = UserInFlightLock()
 HUB_CIRCUIT_BREAKER = DailySpendCircuitBreaker(
     daily_hard_cap_usd=float(os.getenv("DAILY_AI_CAP_USD", "1.00")),
 )
+AUTH_LOGIN_LOCKOUT = LoginLockoutTracker(max_attempts=5, lockout_seconds=600)
+AUTH_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=20, window_seconds=60)
+LLM_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=10, window_seconds=60)
