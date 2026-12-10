@@ -111,13 +111,11 @@ export function Step4ExportWorkspace({
         {/* Main Hero Card */}
         <section className="rounded-xl border border-[#26262E] bg-[#131318] p-6 shadow-xl shadow-black/50 sm:p-8">
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-[#22C55E]/55 bg-[#101014] p-1.5 kkiri-brand-ring">
-              <img
-                src="/kkiri-loading.webp"
-                alt="KKIRI"
-                className="h-full w-full object-contain"
-              />
-            </div>
+            <img
+              src="/kkiri-loading.webp"
+              alt="KKIRI"
+              className="h-28 w-28 object-contain"
+            />
 
             <h1 className="mt-4 text-xl font-extrabold tracking-tight text-[#F1F2F2] sm:text-2xl">
               끼리가 완벽하게 폴더를 만들었어요!

@@ -2162,7 +2162,7 @@ export function App() {
     ) : null;
 
   return (
-    <div className="kkiri-app-bg flex h-full min-h-[calc(100vh-52px)] flex-col overflow-hidden text-[#F1F2F2]">
+    <div className="kkiri-app-bg flex h-[calc(100dvh-188px)] flex-col overflow-hidden text-[#F1F2F2] md:h-[calc(100dvh-116px)]">
       <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col px-3 pb-3 pt-4 sm:px-5 sm:pb-4">
         <StepIndicator
           currentStep={step}

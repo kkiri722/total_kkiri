@@ -1,0 +1,37 @@
+name: Update Live Apple Music Charts
+
+on:
+  schedule:
+    # 06:00 KST (21:00 UTC) and 18:00 KST (09:00 UTC)
+    - cron: "0 9,21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-charts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch Apple Music Top 10 charts
+        run: python scripts/fetch_live_charts.py
+
+      - name: Commit and push updated chart snapshot
+        run: |
+          if git diff --quiet frontend/public/data/live-charts.json; then
+            echo "No chart changes detected."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/public/data/live-charts.json
+          git commit -m "chore(charts): update live Apple Music Top 10 charts"
+          git push

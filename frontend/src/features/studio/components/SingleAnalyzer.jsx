@@ -20,6 +20,7 @@ import {
   localizeFeedbackItemEn,
 } from '../utils/localizeCoachingEn';
 import { validateAudioFileClient } from '../utils/audioValidation';
+import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 
 export const API_BASE_URL =
   import.meta.env.VITE_AI_API_BASE_URL ||
@@ -113,6 +114,7 @@ const STEPPER_STEPS_EN = [
 
 function AudioDNAProfileBars({ features, lang = 'ko' }) {
   const isEn = lang === 'en';
+  const { playTrack } = useGlobalPlayer();
   const items = isEn
     ? [
         {
@@ -211,6 +213,7 @@ function AudioDNAProfileBars({ features, lang = 'ko' }) {
 
 function buildDoctorSummaryLines(result, lang = 'ko') {
   const isEn = lang === 'en';
+  const { playTrack } = useGlobalPlayer();
   const rawList = Array.isArray(result?.feedback) ? result.feedback : [];
   const improvements = rawList.filter((item) => item && item.status !== 'good').slice(0, 3);
 
@@ -238,6 +241,7 @@ function buildDoctorSummaryLines(result, lang = 'ko') {
 
 function buildDoctorGoodSummary(result, lang = 'ko') {
   const isEn = lang === 'en';
+  const { playTrack } = useGlobalPlayer();
   const rawList = Array.isArray(result?.feedback) ? result.feedback : [];
   const rawGood = rawList.find((item) => item && item.status === 'good');
   if (!rawGood) return null;
@@ -274,6 +278,7 @@ export default function SingleAnalyzer({
   setViewStep: externalSetViewStep = null,
 }) {
   const isEn = lang === 'en';
+  const { playTrack } = useGlobalPlayer();
   const [internalViewStep, setInternalViewStep] = useState('input');
   const viewStep = externalViewStep ?? internalViewStep;
   const setViewStep = externalSetViewStep ?? setInternalViewStep;
@@ -2029,16 +2034,43 @@ export default function SingleAnalyzer({
                       </span>
                     </div>
                     <div ref={waveformRef} className="waveform-container" />
-                    <button
-                      type="button"
-                      className="analyze-btn"
-                      style={{ marginTop: '8px', marginBottom: 0, padding: '9px', fontSize: '12.5px' }}
-                      onClick={togglePlay}
-                    >
-                      {isPlaying
-                        ? (isEn ? '⏸ Pause' : '⏸ 일시정지 (Pause)')
-                        : (isEn ? '▶ Pre-Listen Waveform' : '▶ 분석 전 음원 파형 미리 들어보기')}
-                    </button>
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="analyze-btn"
+                        style={{ flex: 1, marginTop: 0, marginBottom: 0, padding: '9px', fontSize: '12.5px' }}
+                        onClick={togglePlay}
+                      >
+                        {isPlaying
+                          ? (isEn ? '⏸ Pause' : '⏸ 일시정지 (Pause)')
+                          : (isEn ? '▶ Pre-Listen Waveform' : '▶ 분석 전 음원 파형 미리 들어보기')}
+                      </button>
+                      <button
+                        type="button"
+                        className="analyze-btn"
+                        style={{
+                          flex: '0 0 auto',
+                          marginTop: 0,
+                          marginBottom: 0,
+                          padding: '9px 14px',
+                          fontSize: '12.5px',
+                          background: 'transparent',
+                          border: '1px solid #1ed760',
+                          color: '#1ed760',
+                        }}
+                        onClick={() =>
+                          playTrack({
+                            id: `studio:${file?.name || 'track'}:${file?.size || 0}`,
+                            title: file?.name || '내 분석곡',
+                            artist: '스튜디오 1곡 분석',
+                            src: file ? URL.createObjectURL(file) : audioUrl,
+                            source: 'studio',
+                          })
+                        }
+                      >
+                        ▶ 하단 플레이어로 듣기
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

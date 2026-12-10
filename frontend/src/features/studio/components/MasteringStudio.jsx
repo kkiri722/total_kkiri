@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import ShellConfirmModal from './ShellConfirmModal';
 
 const API_BASE_URL =
@@ -114,6 +115,7 @@ export default function MasteringStudio({
   const isEn = lang === 'en';
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
+  const { playTrack } = useGlobalPlayer();
 
   const [file, setFile] = useState(null);
   const [dragActive, setDragActive] = useState(false);
@@ -1159,6 +1161,22 @@ export default function MasteringStudio({
                   {isEn ? `Master ready: ${lastDownload.name}` : `마스터링 완료 · ${lastDownload.name}`}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      playTrack({
+                        id: `mastering:${lastDownload.name}`,
+                        title: lastDownload.name,
+                        artist: 'KKIRI AI 마스터링',
+                        src: lastDownload.url,
+                        source: 'mastering',
+                      })
+                    }
+                    className="master-redownload-link"
+                    style={{ cursor: 'pointer' }}
+                  >
+                    ▶ 플레이어로 듣기
+                  </button>
                   <a href={lastDownload.url} download={lastDownload.name} className="master-redownload-link">
                     {isEn ? 'Save Again' : '다시 저장'}
                   </a>

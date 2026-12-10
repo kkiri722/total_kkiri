@@ -15,7 +15,7 @@ export function StatusProgressOverlay({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 kkiri-pop-in pointer-events-none"
+      className="fixed bottom-[88px] left-1/2 z-50 -translate-x-1/2 kkiri-pop-in pointer-events-none"
     >
       <div className="flex items-center gap-3 rounded-xl border border-[#22C55E]/55 bg-[#101014]/95 px-4 py-2.5 shadow-2xl shadow-black/70 backdrop-blur-md kkiri-brand-ring">
         <img

@@ -419,9 +419,9 @@ export function Step1DropAll({
               {!hasArtistSources ? (
                 <div className="flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#22C55E]/40 bg-[#101014] px-5 py-8 text-center">
                   <img
-                    src="/kkiri-loading.webp"
+                    src="/assets/kkiri-release-drop.webp"
                     alt="KKIRI"
-                    className="h-14 w-14 rounded-xl object-contain"
+                    className="h-28 w-28 object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)] sm:h-32 sm:w-32"
                   />
                   <p className="mt-3 text-sm font-extrabold text-[#F2F6FC] sm:text-base">
                     폴더나 파일을 여기에 놓아주세요
@@ -462,9 +462,9 @@ export function Step1DropAll({
                   <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-dashed border-[#22C55E]/45 bg-[#101014] px-3.5 py-2.5">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <img
-                        src="/kkiri-loading.webp"
+                        src="/assets/kkiri-release-drop.webp"
                         alt="KKIRI"
-                        className="h-9 w-9 shrink-0 rounded-lg object-contain"
+                        className="h-11 w-11 shrink-0 object-contain"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-bold text-[#F2F6FC]">
@@ -1014,14 +1014,6 @@ export function Step1DropAll({
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onSimulateSampleFolder}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A32] bg-[#1A1A20] px-3.5 py-2.5 text-xs font-semibold text-[#D4D4D8] transition hover:border-[#22C55E]/55 hover:text-white cursor-pointer"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-                  샘플 체험
-                </button>
                 <button
                   type="button"
                   disabled

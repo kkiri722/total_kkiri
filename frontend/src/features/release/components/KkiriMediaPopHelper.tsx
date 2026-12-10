@@ -72,7 +72,7 @@ export function KkiriMediaPopHelper({
       <button
         type="button"
         onClick={() => setMinimizedSig(null)}
-        className="fixed bottom-6 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-amber-400/55 bg-[#101014]/95 px-3.5 py-2 text-xs font-bold text-amber-200 shadow-xl backdrop-blur-md transition hover:border-amber-300 hover:bg-[#1A1A20] cursor-pointer kkiri-pop-in"
+        className="fixed bottom-[88px] right-5 z-40 inline-flex items-center gap-2 rounded-full border border-amber-400/55 bg-[#101014]/95 px-3.5 py-2 text-xs font-bold text-amber-200 shadow-xl backdrop-blur-md transition hover:border-amber-300 hover:bg-[#1A1A20] cursor-pointer kkiri-pop-in"
       >
         <img
           src="/kkiri-loading.webp"
@@ -107,7 +107,7 @@ export function KkiriMediaPopHelper({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-6 right-5 z-40 w-[340px] max-w-[calc(100vw-2rem)] kkiri-pop-in"
+      className="fixed bottom-[88px] right-5 z-40 w-[340px] max-w-[calc(100vw-2rem)] kkiri-pop-in"
     >
       {/* Peeking animated mascot */}
       <div className="pointer-events-none absolute -top-6 -left-3 z-10 flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#22C55E]/75 bg-[#101014] p-1 shadow-xl kkiri-brand-ring">

@@ -21,6 +21,7 @@ import { MyPageView } from '../../features/mypage/MyPageView';
 import { useAuth } from '../auth/AuthContext';
 import { KkiriShellIcon } from '../components/KkiriShellIcon';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
+import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
 
 const AiStudioRoot = lazy(() => import('../../features/studio/AiStudioRoot'));
 const ReleaseWorkspaceRoot = lazy(
@@ -72,9 +73,9 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: 'mypage',
     path: '/mypage',
-    label: '마이페이지',
+    label: '마이 · 고객지원',
     shortLabel: '마이',
-    subtitle: '일일 패스 · 출석 조개 · 계정 설정',
+    subtitle: '일일 패스 · 출석 조개 · 고객지원',
     icon: User,
   },
 ];
@@ -145,16 +146,26 @@ export function HubShell() {
           sidebarCollapsed ? 'w-[68px]' : 'w-[224px]'
         }`}
       >
-        <div className="flex h-[52px] items-center justify-between border-b border-white/[0.08] px-3.5">
+        <div
+          className={`border-b border-white/[0.08] ${
+            sidebarCollapsed
+              ? 'flex flex-col items-center justify-center gap-1.5 px-2 py-2.5'
+              : 'flex h-[52px] items-center justify-between px-3.5'
+          }`}
+        >
           <button
             type="button"
             onClick={() => go('/')}
-            className="flex min-w-0 items-center gap-2.5 text-left focus:outline-none"
+            className={`flex items-center text-left focus:outline-none ${
+              sidebarCollapsed ? 'justify-center' : 'min-w-0 gap-2.5'
+            }`}
           >
             <img
               src="/icon-192.png"
               alt="KKIRI"
-              className="h-7 w-7 shrink-0 rounded-full border border-[#1ed760]/40 object-cover"
+              className={`aspect-square shrink-0 rounded-full border border-[#1ed760]/40 object-cover ${
+                sidebarCollapsed ? 'h-8 w-8' : 'h-7 w-7'
+              }`}
             />
             {!sidebarCollapsed && (
               <div className="min-w-0">
@@ -168,7 +179,7 @@ export function HubShell() {
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
             aria-label={sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            className="rounded-md p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+            className="shrink-0 rounded-md p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
           >
             {sidebarCollapsed ? (
               <ChevronRight className="h-4 w-4" strokeWidth={1.6} />
@@ -188,7 +199,9 @@ export function HubShell() {
                 type="button"
                 onClick={() => go(item.path)}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition ${
+                className={`group flex w-full items-center rounded-lg text-left text-[13px] font-medium transition ${
+                  sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
+                } ${
                   isActive
                     ? 'bg-white/[0.08] text-zinc-50'
                     : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
@@ -221,7 +234,9 @@ export function HubShell() {
           <button
             type="button"
             onClick={() => (user ? go('/mypage') : openAuthModal())}
-            className="flex w-full items-center gap-2.5 rounded-lg border border-white/[0.07] bg-[#18181b] px-2.5 py-2 text-left transition hover:border-white/[0.14]"
+            className={`flex w-full items-center rounded-lg border border-white/[0.07] bg-[#18181b] text-left transition hover:border-white/[0.14] ${
+              sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
+            }`}
           >
             <KkiriShellIcon className="h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={1.75} />
             {!sidebarCollapsed && (
@@ -244,7 +259,7 @@ export function HubShell() {
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Quiet Chrome Top Bar */}
-        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#09090b]/90 px-4 backdrop-blur-md">
+        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#09090b]/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex items-center gap-2 md:hidden">
               <img
@@ -256,32 +271,23 @@ export function HubShell() {
             </div>
             <div className="hidden items-baseline gap-2.5 md:flex">
               <h1 className="text-[13.5px] font-semibold text-zinc-100">{currentMeta.label}</h1>
-              <span className="text-[12px] text-zinc-500">{currentMeta.subtitle}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] text-zinc-400 transition hover:border-white/[0.16] hover:text-zinc-200"
-            >
-              <Search className="h-3.5 w-3.5" strokeWidth={1.7} />
-              <span className="hidden sm:inline">빠른 이동</span>
-              <kbd className="font-mono-code hidden rounded border border-white/10 bg-[#18181b] px-1.5 py-0.5 text-[10px] text-zinc-400 sm:inline">
-                Ctrl K
-              </kbd>
-            </button>
-
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => go('/mypage')}
+              title="보유 조개"
+              aria-label="보유 조개"
               className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40"
             >
               <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
-              <span className="font-mono-code text-[11.5px]">
-                {user ? `${walletTokens ?? 0} 조개` : '출석 · 조개'}
-              </span>
+              {user && (
+                <span className="font-mono-code text-[12px] font-semibold">
+                  {walletTokens ?? 0}
+                </span>
+              )}
             </button>
 
             {user ? (
@@ -292,7 +298,12 @@ export function HubShell() {
                   className="max-w-[130px] truncate text-zinc-200 hover:text-white"
                   title={user.email || '내 계정'}
                 >
-                  {user.email?.split('@')[0] || '내 계정'}
+                  {String(
+                    user.user_metadata?.display_name ||
+                      user.user_metadata?.full_name ||
+                      user.email?.split('@')[0] ||
+                      '내 계정',
+                  )}
                 </button>
                 <button
                   type="button"
@@ -318,7 +329,7 @@ export function HubShell() {
         </header>
 
         {/* Viewport Area */}
-        <main className="min-h-0 flex-1 pb-16 md:pb-0">
+        <main className={`min-h-0 flex-1 ${activeTab === 'release' ? 'pb-0' : 'pb-[136px] md:pb-16'}`}>
           {activeTab === 'home' && <HomeDashboard />}
           {activeTab === 'community' && <CommunityView />}
           {activeTab === 'mypage' && <MyPageView />}
@@ -360,6 +371,9 @@ export function HubShell() {
           )}
         </main>
       </div>
+
+      {/* Persistent Global Player Bar */}
+      <GlobalPlayerBar sidebarCollapsed={sidebarCollapsed} />
 
       {/* Mobile Bottom Navigation */}
       <nav
