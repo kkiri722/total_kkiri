@@ -1,0 +1,325 @@
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Literal, Optional
+
+import httpx
+
+from app.config import Settings, get_settings
+from app.parser.base import BaseMemoParser
+from app.parser.rule_parser import RuleMemoParser
+from app.schemas.release import CanonicalRelease, RiskGates, TargetMarket
+
+
+# 일시적 장애로 보고 재시도할 HTTP 상태코드
+_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+# 기본 모델 및 장애 시 폴백 순서 (설정 모델 → 아래 순서, 중복 제외)
+_GEMINI_DEFAULT_MODEL = "gemini-4-hydrogen"
+_GEMINI_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+_LLM_DEADLINE_SEC = 45.0
+_LLM_REQUEST_TIMEOUT_SEC = 28.0
+
+
+def llm_enabled() -> bool:
+    """External LLM calls are OFF by default (Zero-LLM mode). Opt in with KKIRI_ENABLE_LLM=1."""
+    return os.environ.get("KKIRI_ENABLE_LLM", "").strip() == "1"
+
+
+def extract_gemini_text(data: dict) -> str:
+    """Gemini 응답 parts 중 thought 블록을 건너뛰고 실제 텍스트를 추출한다."""
+    parts = data["candidates"][0]["content"]["parts"]
+    for part in parts:
+        if not part.get("thought") and isinstance(part.get("text"), str):
+            return part["text"]
+    return parts[0]["text"]
+
+
+def build_gemini_generation_config(model: str) -> dict[str, object]:
+    """모델에 맞는 JSON generationConfig 생성 (Gemini 4 계열은 thinkingLevel=LOW 적용)."""
+    config: dict[str, object] = {
+        "temperature": 0,
+        "responseMimeType": "application/json",
+    }
+    if model.startswith("gemini-4-"):
+        config["thinkingConfig"] = {"thinkingLevel": "LOW"}
+    return config
+
+
+def describe_llm_error(exc: Exception) -> str:
+    """사용자에게 보여줄 짧은 한국어 실패 사유 (키·본문은 포함하지 않음)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        if code == 503:
+            return "AI 서버 과부하(503)"
+        if code == 429:
+            return "AI 호출 한도 초과(429)"
+        if code in (401, 403):
+            return f"API 키 오류 또는 권한 없음({code})"
+        if code == 404:
+            return "사용 가능한 AI 모델 없음(404)"
+        return f"AI 서버 오류({code})"
+    if isinstance(exc, (httpx.TimeoutException,)):
+        return "AI 응답 지연(시간 초과)"
+    if isinstance(exc, httpx.HTTPError):
+        return "AI 서버 연결 실패"
+    if isinstance(exc, (json.JSONDecodeError, ValueError, KeyError, IndexError)):
+        return "AI 응답 형식 오류"
+    return "AI 분석 실패"
+
+
+class LLMMemoParser(BaseMemoParser):
+    """Structured-output LLM parser with retry, model fallback, deterministic fallback and span verification."""
+
+    def __init__(self, settings: Optional[Settings] = None) -> None:
+        self.settings = settings or get_settings()
+        self.fallback = RuleMemoParser()
+        self.last_provider_used: Literal["rule", "openai", "gemini"] = "rule"
+        self.llm_attempted: bool = False
+        self.last_error: Optional[str] = None
+        self.last_model_used: Optional[str] = None
+
+    @staticmethod
+    def _is_empty_release(release: CanonicalRelease) -> bool:
+        return not release.tracks and not (release.album.title_kr.value or release.album.title_en.value)
+
+    def parse(
+        self,
+        raw_text: str,
+        lyrics_files: Optional[dict[str, str]] = None,
+        target_market: TargetMarket = "BOTH",
+        risk_gates: Optional[RiskGates] = None,
+        force_rule: bool = False,
+    ) -> CanonicalRelease:
+        self.llm_attempted = False
+        self.last_error = None
+        self.last_model_used = None
+        if not raw_text or not raw_text.strip():
+            self.last_provider_used = "rule"
+            return self.fallback.parse(raw_text, lyrics_files, target_market, risk_gates)
+        provider = self.settings.llm_provider
+        # Zero-LLM lock: the local RuleMemoParser is used unless KKIRI_ENABLE_LLM=1 is set explicitly.
+        if force_rule or provider == "none" or not llm_enabled():
+            self.last_provider_used = "rule"
+            return self.fallback.parse(raw_text, lyrics_files, target_market, risk_gates)
+
+        if provider == "openai" and self.settings.openai_api_key:
+            self.llm_attempted = True
+            try:
+                release = self._call_openai(raw_text, target_market, risk_gates)
+                self._post_verify(release, raw_text, lyrics_files)
+                if self._is_empty_release(release):
+                    self.last_error = "AI가 앨범·곡 정보를 찾지 못함"
+                else:
+                    self.last_provider_used = "openai"
+                    self.last_model_used = self.settings.llm_model or "gpt-4o-mini"
+                    return release
+            except Exception as exc:  # noqa: BLE001
+                self.last_error = describe_llm_error(exc)
+
+        elif provider == "gemini" and self.settings.gemini_api_key:
+            self.llm_attempted = True
+            try:
+                release = self._call_gemini(raw_text, target_market, risk_gates)
+                self._post_verify(release, raw_text, lyrics_files)
+                if self._is_empty_release(release):
+                    self.last_error = "AI가 앨범·곡 정보를 찾지 못함"
+                else:
+                    self.last_provider_used = "gemini"
+                    return release
+            except Exception as exc:  # noqa: BLE001
+                self.last_error = describe_llm_error(exc)
+
+        elif provider in ("openai", "gemini"):
+            self.last_error = "API 키가 설정되지 않았습니다"
+
+        self.last_provider_used = "rule"
+        return self.fallback.parse(raw_text, lyrics_files, target_market, risk_gates)
+
+    def _build_prompt(self, raw_text: str, target_market: TargetMarket) -> str:
+        return (
+            "Extract Korean/English music release metadata from the unstructured memo into JSON "
+            "matching this exact top-level structure:\n"
+            "{\n"
+            '  "album": {\n'
+            '    "title_kr": {"value": str|null, "source_quote": str|null, "mode": "EXPLICIT"|"INFERRED"|"MISSING", "confidence": float},\n'
+            '    "title_en": {"value": str|null, "source_quote": str|null, "mode": ..., "confidence": ...},\n'
+            '    "primary_artists": {"value": [str], "source_quote": str|null, "mode": ..., "confidence": ...},\n'
+            '    "primary_artists_en": {"value": [str], "source_quote": str|null, "mode": ..., "confidence": ...},\n'
+            '    "album_type": {"value": "싱글"|"미니"|"정규"|null, ...},\n'
+            '    "release_date": {"value": "YYYY-MM-DD"|str|null, ...},\n'
+            '    "release_time": {"value": "12:00"|"18:00"|"00:00"|null, ...},\n'
+            '    "label_name": {"value": str|null, ...},\n'
+            '    "genre_primary": {"value": str|null, ...},\n'
+            '    "description": {"value": str|null, ...},\n'
+            '    "cover_designer": {"value": str|null, ...}\n'
+            "  },\n"
+            '  "tracks": [\n'
+            "    {\n"
+            '      "disc_no": 1, "track_no": int, "is_title_track": bool,\n'
+            '      "title_kr": {"value": str|null, "source_quote": str|null, "mode": ..., "confidence": ...},\n'
+            '      "title_en": {"value": str|null, ...},\n'
+            '      "primary_artists": {"value": [str], ...},\n'
+            '      "featured_artists": {"value": [str], ...},\n'
+            '      "lyricist": {"value": [str], ...},\n'
+            '      "composer": {"value": [str], ...},\n'
+            '      "arranger": {"value": [str], ...},\n'
+            '      "producer": {"value": [str], ...},\n'
+            '      "mixer": {"value": [str], ...},\n'
+            '      "masterer": {"value": [str], ...},\n'
+            '      "explicit": "NOT_EXPLICIT"|"EXPLICIT"|"CLEAN",\n'
+            '      "is_instrumental": bool\n'
+            "    }\n"
+            "  ]\n"
+            "}\n"
+            "Rules:\n"
+            "- Copy `source_quote` verbatim as an exact substring of INPUT MEMO.\n"
+            "- If writer is written as '나'/'본인', resolve to artist name with mode='INFERRED' and confidence=0.65.\n"
+            "- If track title contains (feat. X) or (피처링 X), put X in featured_artists.\n"
+            "- For credits like 'Prod by X' without a separate composer line, fill producer=X, composer=X (mode='INFERRED'), and arranger=X (mode='INFERRED').\n"
+            "- If artist is written as '한글명 (English Name)' (e.g. '푸른여름 (Blue Summer)'), put '한글명' in album.primary_artists and 'English Name' in album.primary_artists_en — NEVER put the English artist name into album.title_en.\n"
+            "- Hybrid English naming rule: For `album.title_en` and each `tracks[i].title_en`, if an explicit English title is given in the memo, keep it verbatim. If NOT given and `title_kr` is Korean, provide a natural, idiomatic English translation (mode='INFERRED', confidence=0.8) instead of mechanical romanization (e.g., '밤산책' -> 'Night Walk', '비 오는 날의 창가' -> 'Window on a Rainy Day', '도시의 온기' -> 'Warmth of the City').\n"
+            "- For person names (`album.primary_artists_en` and credit names), do NOT translate names into English words — only use explicit English stage names if given, otherwise leave `primary_artists_en` empty so standard Korean romanization is applied.\n"
+            f"Target market: {target_market}.\n\nINPUT MEMO:\n{raw_text}"
+        )
+
+    def _call_openai(
+        self,
+        raw_text: str,
+        target_market: TargetMarket,
+        risk_gates: Optional[RiskGates],
+    ) -> CanonicalRelease:
+        model = self.settings.llm_model or "gpt-4o-mini"
+        schema = CanonicalRelease.model_json_schema()
+        payload = {
+            "model": model,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": "You are a precision music release metadata extractor."},
+                {"role": "user", "content": self._build_prompt(raw_text, target_market)},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "canonical_release",
+                    "schema": schema,
+                },
+            },
+        }
+        headers = {"Authorization": f"Bearer {self.settings.openai_api_key}"}
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post("https://api.openai.com/v1/chat/completions", json=payload, headers=headers)
+            resp.raise_for_status()
+            data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+        release = CanonicalRelease.model_validate_json(content)
+        if risk_gates:
+            release.risk_gates = risk_gates
+        release.raw_memo = raw_text
+        return release
+
+    def _call_gemini(
+        self,
+        raw_text: str,
+        target_market: TargetMarket,
+        risk_gates: Optional[RiskGates],
+    ) -> CanonicalRelease:
+        configured = self.settings.llm_model or _GEMINI_DEFAULT_MODEL
+        # .env 설정 모델(기본 gemini-4-hydrogen, thinkingLevel=LOW)을 1순위로 호출하고,
+        # 장애·빈 결과일 때만 Flash-Lite / Flash 폴백으로 넘어간다.
+        models: list[str] = []
+        for m in [configured, *_GEMINI_FALLBACK_MODELS]:
+            if m and m not in models:
+                models.append(m)
+        headers = {"x-goog-api-key": self.settings.gemini_api_key}
+        prompt_text = self._build_prompt(raw_text, target_market)
+        deadline = time.monotonic() + _LLM_DEADLINE_SEC
+        last_exc: Optional[Exception] = None
+        empty_seen = False
+        with httpx.Client(timeout=_LLM_REQUEST_TIMEOUT_SEC) as client:
+            for model in models:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                payload = {
+                    "contents": [{"parts": [{"text": prompt_text}]}],
+                    "generationConfig": build_gemini_generation_config(model),
+                }
+                for attempt in range(2):  # 모델당 최대 2회(재시도 1회)
+                    if time.monotonic() > deadline:
+                        break
+                    try:
+                        resp = client.post(url, json=payload, headers=headers)
+                        resp.raise_for_status()
+                        text = extract_gemini_text(resp.json())
+                        release = CanonicalRelease.model_validate(json.loads(text))
+                    except httpx.HTTPStatusError as exc:
+                        last_exc = exc
+                        code = exc.response.status_code
+                        if code in (401, 403):
+                            raise  # 키/권한 문제는 다른 모델로도 해결되지 않음
+                        if code in _RETRYABLE_STATUS and attempt == 0:
+                            time.sleep(1.5)
+                            continue
+                        break  # 404 등: 다음 모델로
+                    except httpx.TimeoutException as exc:
+                        last_exc = exc
+                        break
+                    except httpx.HTTPError as exc:
+                        last_exc = exc
+                        if attempt == 0:
+                            time.sleep(1.5)
+                            continue
+                        break
+                    except (json.JSONDecodeError, ValueError, KeyError, IndexError) as exc:
+                        last_exc = exc  # 응답 형식 오류 → 다음 모델로
+                        break
+                    if self._is_empty_release(release):
+                        empty_seen = True  # 빈 결과는 성공으로 보지 않고 다음 모델에게 물어봄
+                        break
+                    self.last_model_used = model
+                    if risk_gates:
+                        release.risk_gates = risk_gates
+                    release.raw_memo = raw_text
+                    return release
+                if time.monotonic() > deadline:
+                    break
+        if empty_seen and last_exc is None:
+            return CanonicalRelease(raw_memo=raw_text)  # 모든 모델이 "찾지 못함"
+        raise last_exc or RuntimeError("gemini: no response")
+
+    @staticmethod
+    def _post_verify(
+        release: CanonicalRelease,
+        raw_text: str,
+        lyrics_files: Optional[dict[str, str]],
+    ) -> None:
+        """Verify char_start..char_end offsets against raw_text so provenance is always exact."""
+        def verify_field(f: object) -> None:
+            quote = getattr(f, "source_quote", None)
+            if not quote:
+                return
+            cs = getattr(f, "char_start", None)
+            ce = getattr(f, "char_end", None)
+            if cs is not None and ce is not None and raw_text[cs:ce] == quote:
+                return
+            idx = raw_text.find(quote)
+            if idx != -1:
+                setattr(f, "char_start", idx)
+                setattr(f, "char_end", idx + len(quote))
+            else:
+                setattr(f, "char_start", None)
+                setattr(f, "char_end", None)
+
+        for field_name in type(release.album).model_fields:
+            val = getattr(release.album, field_name)
+            if hasattr(val, "source_quote"):
+                verify_field(val)
+
+        for tr in release.tracks:
+            for field_name in type(tr).model_fields:
+                val = getattr(tr, field_name)
+                if hasattr(val, "source_quote"):
+                    verify_field(val)
+
+        if lyrics_files and release.tracks:
+            RuleMemoParser._attach_lyrics_files(release.tracks, lyrics_files)

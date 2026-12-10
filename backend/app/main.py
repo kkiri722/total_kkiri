@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import os
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.hub_routes import hub_router
+from app.api.routes import router
+from app.config import get_settings
+
+settings = get_settings()
+
+app = FastAPI(
+    title="KKIRI the plug Hub API",
+    version=settings.app_version,
+    description="KKIRI the plug 통합 웹서비스(홈 허브 + 릴리즈/발매 컴파일러) 백엔드 API",
+)
+
+_raw_cors_origins = os.getenv(
+    "KKIRI_CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173",
+).strip()
+_cors_origins = [o.strip() for o in _raw_cors_origins.split(",") if o.strip()] or ["*"]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=_cors_origins != ["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(router)
+app.include_router(hub_router)
+
+
+@app.api_route("/health", methods=["GET", "HEAD"])
+def health() -> dict[str, str | bool]:
+    s = get_settings()
+    configured = (
+        (s.llm_provider == "gemini" and bool(s.gemini_api_key))
+        or (s.llm_provider == "openai" and bool(s.openai_api_key))
+    )
+    return {
+        "status": "ok",
+        "service": s.app_name,
+        "version": s.app_version,
+        "llm_provider": s.llm_provider,
+        "llm_configured": configured,
+    }

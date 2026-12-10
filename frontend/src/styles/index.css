@@ -1,0 +1,222 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    word-break: keep-all;
+  }
+}
+
+.font-mono-code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Custom slim studio scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0b0e;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(30, 215, 96, 0.45);
+}
+
+/* Easy-to-grab desktop scrollbar for Excel sheet grid */
+.kkiri-excel-scroll {
+  scrollbar-gutter: stable;
+}
+
+.kkiri-excel-scroll::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+.kkiri-excel-scroll-light::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-top: 1px solid #cbd5e1;
+  border-left: 1px solid #cbd5e1;
+}
+
+.kkiri-excel-scroll-light::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border: 2px solid #f1f5f9;
+  border-radius: 9999px;
+}
+
+.kkiri-excel-scroll-light::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+.kkiri-excel-scroll-light::-webkit-scrollbar-corner {
+  background: #f1f5f9;
+}
+
+.kkiri-excel-scroll-dark::-webkit-scrollbar-track {
+  background: #111114;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.kkiri-excel-scroll-dark::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border: 2px solid #111114;
+  border-radius: 9999px;
+}
+
+.kkiri-excel-scroll-dark::-webkit-scrollbar-thumb:hover {
+  background: #1ed760;
+}
+
+.kkiri-excel-scroll-dark::-webkit-scrollbar-corner {
+  background: #111114;
+}
+
+.kkiri-gradient-btn {
+  background: #1ed760;
+  color: #09090b;
+  border: 1px solid transparent;
+  transition: filter 120ms ease;
+}
+
+.kkiri-gradient-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.kkiri-app-bg {
+  background-color: var(--bg-canvas);
+}
+
+.kkiri-brand-ring {
+  box-shadow: none;
+}
+
+.kkiri-hero-bg {
+  background: var(--bg-panel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.cell-focus-ring {
+  outline: 2px solid #1ed760;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px rgba(30, 215, 96, 0.22);
+}
+
+.memo-highlight-mark {
+  background: rgba(30, 215, 96, 0.18);
+  color: #ecfdf5;
+  border-bottom: 2px solid #1ed760;
+  border-radius: 3px;
+  padding: 1px 3px;
+}
+
+/* docx-preview paper viewport inside dark studio frame */
+.kkiri-docx-host .docx-wrapper {
+  background: #18181b !important;
+  padding: 20px 16px !important;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.kkiri-docx-host .docx-wrapper > section.docx {
+  background: #ffffff !important;
+  color: #111827 !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45) !important;
+  border-radius: 4px;
+  margin-bottom: 0 !important;
+}
+
+.kkiri-docx-host .kkiri-docx-highlight {
+  background-color: rgba(30, 215, 96, 0.14) !important;
+  outline: 2.5px solid #1ed760 !important;
+  outline-offset: -2px;
+  border-radius: 3px;
+  transition: background-color 180ms ease;
+}
+
+/* cmdk Command Palette styling */
+[cmdk-root] {
+  width: 100%;
+}
+
+[cmdk-group-heading] {
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717a;
+  letter-spacing: 0.02em;
+}
+
+[cmdk-item] {
+  cursor: pointer;
+  user-select: none;
+  border-radius: 8px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+[cmdk-item][data-selected="true"] {
+  background: rgba(30, 215, 96, 0.12);
+  color: #f4f4f5;
+}
+
+@keyframes kkiri-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kkiri-pop-in {
+  animation: kkiri-pop-in 200ms ease-out both;
+}
+
+@keyframes kkiri-scene-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kkiri-scene-item {
+  animation: kkiri-scene-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kkiri-scene-item {
+    animation: none;
+  }
+}

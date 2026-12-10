@@ -1,0 +1,442 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Command } from 'cmdk';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Disc3,
+  ExternalLink,
+  Home,
+  LogIn,
+  LogOut,
+  MessageSquare,
+  Search,
+  Shell,
+  Sliders,
+  Smartphone,
+  User,
+} from 'lucide-react';
+import { HomeDashboard } from '../../features/home/HomeDashboard';
+import { CommunityView } from '../../features/community/CommunityView';
+import { MyPageView } from '../../features/mypage/MyPageView';
+import { useAuth } from '../auth/AuthContext';
+import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
+
+const AiStudioRoot = lazy(() => import('../../features/studio/AiStudioRoot'));
+const ReleaseWorkspaceRoot = lazy(
+  () => import('../../features/release/ReleaseWorkspaceRoot'),
+);
+
+interface NavItem {
+  id: 'home' | 'studio' | 'release' | 'community' | 'mypage';
+  path: string;
+  label: string;
+  shortLabel: string;
+  subtitle: string;
+  icon: typeof Home;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    id: 'home',
+    path: '/',
+    label: '홈',
+    shortLabel: '홈',
+    subtitle: '차트 브리핑 · 파이프라인 요약',
+    icon: Home,
+  },
+  {
+    id: 'studio',
+    path: '/studio',
+    label: '스튜디오',
+    shortLabel: '스튜디오',
+    subtitle: '사운드 분석 · 마스터링 · 커버 · 라임',
+    icon: Sliders,
+  },
+  {
+    id: 'release',
+    path: '/release',
+    label: '릴리즈 · 발매',
+    shortLabel: '릴리즈',
+    subtitle: '유통 시트 · QA · DDEX · 포털 카드',
+    icon: Disc3,
+  },
+  {
+    id: 'community',
+    path: '/community',
+    label: '커뮤니티',
+    shortLabel: '커뮤니티',
+    subtitle: 'DAW / AI 분리 믹스 피드백',
+    icon: MessageSquare,
+  },
+  {
+    id: 'mypage',
+    path: '/mypage',
+    label: '마이페이지',
+    shortLabel: '마이',
+    subtitle: '일일 패스 · 출석 조개 · 계정 설정',
+    icon: User,
+  },
+];
+
+function resolveActiveTab(pathname: string): NavItem['id'] {
+  if (pathname.startsWith('/studio')) return 'studio';
+  if (pathname.startsWith('/release')) return 'release';
+  if (pathname.startsWith('/community')) return 'community';
+  if (pathname.startsWith('/mypage')) return 'mypage';
+  return 'home';
+}
+
+function StudioFallback({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center text-sm text-zinc-400">
+      <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-[#111114] px-4 py-3">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#1ed760]" />
+        <span>{label} 모듈을 불러오는 중입니다...</span>
+      </div>
+    </div>
+  );
+}
+
+export function HubShell() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeTab = resolveActiveTab(location.pathname);
+  const currentMeta = NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
+  const { pendingCount } = useStudioPipeline();
+  const { user, walletTokens, openAuthModal, requestSignOut } = useAuth();
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [mountedHeavy, setMountedHeavy] = useState<{ studio: boolean; release: boolean }>({
+    studio: activeTab === 'studio',
+    release: activeTab === 'release',
+  });
+
+  useEffect(() => {
+    if (activeTab === 'studio' && !mountedHeavy.studio) {
+      setMountedHeavy((prev) => ({ ...prev, studio: true }));
+    } else if (activeTab === 'release' && !mountedHeavy.release) {
+      setMountedHeavy((prev) => ({ ...prev, release: true }));
+    }
+  }, [activeTab, mountedHeavy.studio, mountedHeavy.release]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const go = (path: string) => {
+    navigate(path);
+    setCmdOpen(false);
+  };
+
+  return (
+    <div className="flex min-h-screen w-full bg-[#09090b] text-zinc-100">
+      {/* Desktop Left Sidebar */}
+      <aside
+        className={`hidden shrink-0 flex-col border-r border-white/[0.08] bg-[#111114] transition-[width] duration-150 md:flex ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[224px]'
+        }`}
+      >
+        <div className="flex h-[52px] items-center justify-between border-b border-white/[0.08] px-3.5">
+          <button
+            type="button"
+            onClick={() => go('/')}
+            className="flex min-w-0 items-center gap-2.5 text-left focus:outline-none"
+          >
+            <img
+              src="/icon-192.png"
+              alt="KKIRI"
+              className="h-7 w-7 shrink-0 rounded-full border border-[#1ed760]/40 object-cover"
+            />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-[13.5px] font-bold tracking-tight text-zinc-100">
+                  KKIRI <span className="font-medium text-[#1ed760]">the plug</span>
+                </div>
+              </div>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
+            className="rounded-md p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+          >
+            {sidebarCollapsed ? (
+              <ChevronRight className="h-4 w-4" strokeWidth={1.6} />
+            ) : (
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.6} />
+            )}
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1 p-2.5" aria-label="주 메뉴">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => go(item.path)}
+                title={sidebarCollapsed ? item.label : undefined}
+                className={`group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition ${
+                  isActive
+                    ? 'bg-white/[0.08] text-zinc-50'
+                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                }`}
+              >
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    isActive ? 'text-[#1ed760]' : 'text-zinc-500 group-hover:text-zinc-300'
+                  }`}
+                  strokeWidth={1.7}
+                />
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {!sidebarCollapsed && item.id === 'release' && pendingCount > 0 ? (
+                  <span className="font-mono-code ml-auto rounded-full bg-[#1ed760] px-1.5 py-0.5 text-[10px] font-bold text-[#09090b]">
+                    {pendingCount}
+                  </span>
+                ) : (
+                  !sidebarCollapsed &&
+                  isActive && (
+                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
+                  )
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Attendance & Daily Pass Compact Status */}
+        <div className="border-t border-white/[0.08] p-2.5">
+          <button
+            type="button"
+            onClick={() => (user ? go('/mypage') : openAuthModal())}
+            className="flex w-full items-center gap-2.5 rounded-lg border border-white/[0.07] bg-[#18181b] px-2.5 py-2 text-left transition hover:border-white/[0.14]"
+          >
+            <Shell className="h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={1.7} />
+            {!sidebarCollapsed && (
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between text-[11.5px] font-semibold text-zinc-200">
+                  <span>{user ? `보유 조개 ${walletTokens ?? 0}` : 'KKIRI 통합 로그인'}</span>
+                  <span className="font-mono-code text-[#1ed760]">
+                    {user ? '/ 300' : 'FREE'}
+                  </span>
+                </div>
+                <div className="truncate text-[11px] text-zinc-500">
+                  {user ? user.email || '로그인됨' : '기존 KKIRI AI 계정 연동'}
+                </div>
+              </div>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Quiet Chrome Top Bar */}
+        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#09090b]/90 px-4 backdrop-blur-md">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex items-center gap-2 md:hidden">
+              <img
+                src="/icon-192.png"
+                alt="KKIRI"
+                className="h-6 w-6 rounded-full border border-[#1ed760]/40 object-cover"
+              />
+              <span className="text-[13px] font-bold text-zinc-100">KKIRI</span>
+            </div>
+            <div className="hidden items-baseline gap-2.5 md:flex">
+              <h1 className="text-[13.5px] font-semibold text-zinc-100">{currentMeta.label}</h1>
+              <span className="text-[12px] text-zinc-500">{currentMeta.subtitle}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] text-zinc-400 transition hover:border-white/[0.16] hover:text-zinc-200"
+            >
+              <Search className="h-3.5 w-3.5" strokeWidth={1.7} />
+              <span className="hidden sm:inline">빠른 이동</span>
+              <kbd className="font-mono-code hidden rounded border border-white/10 bg-[#18181b] px-1.5 py-0.5 text-[10px] text-zinc-400 sm:inline">
+                Ctrl K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => go('/mypage')}
+              className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40"
+            >
+              <Shell className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.7} />
+              <span className="font-mono-code text-[11.5px]">
+                {user ? `${walletTokens ?? 0} 조개` : '출석 · 조개'}
+              </span>
+            </button>
+
+            {user ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2.5 pr-1.5 text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => go('/mypage')}
+                  className="max-w-[130px] truncate text-zinc-200 hover:text-white"
+                  title={user.email || '내 계정'}
+                >
+                  {user.email?.split('@')[0] || '내 계정'}
+                </button>
+                <button
+                  type="button"
+                  onClick={requestSignOut}
+                  title="로그아웃"
+                  aria-label="로그아웃"
+                  className="rounded p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+                >
+                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.7} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openAuthModal}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105"
+              >
+                <LogIn className="h-3.5 w-3.5" strokeWidth={1.8} />
+                <span>로그인</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Viewport Area */}
+        <main className="min-h-0 flex-1 pb-16 md:pb-0">
+          {activeTab === 'home' && <HomeDashboard />}
+          {activeTab === 'community' && <CommunityView />}
+          {activeTab === 'mypage' && <MyPageView />}
+
+          {/* Non-destructive Mounts for Studio and Release */}
+          {mountedHeavy.studio && (
+            <div className={activeTab === 'studio' ? 'block' : 'hidden'}>
+              <div className="mx-auto max-w-[1180px] px-4 pt-3.5 sm:px-7">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-[12px]">
+                  <div className="flex items-center gap-2 text-zinc-300">
+                    <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.7} />
+                    <span>
+                      스튜디오 기능은 <strong className="font-semibold text-zinc-100">KKIRI AI 단독 앱</strong>으로도 동일 계정 연동하여 별도 이용할 수 있습니다.
+                    </span>
+                  </div>
+                  <a
+                    href="https://kkiri-ai.netlify.app/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-[#18181b] px-2.5 py-1 text-[11.5px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-[#1ed760]"
+                  >
+                    <span>KKIRI AI 앱 열기</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.7} />
+                  </a>
+                </div>
+              </div>
+              <Suspense fallback={<StudioFallback label="스튜디오" />}>
+                <AiStudioRoot enableExitGuard={false} />
+              </Suspense>
+            </div>
+          )}
+
+          {mountedHeavy.release && (
+            <div className={activeTab === 'release' ? 'block h-full' : 'hidden'}>
+              <Suspense fallback={<StudioFallback label="릴리즈 · 발매" />}>
+                <ReleaseWorkspaceRoot />
+              </Suspense>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/[0.08] bg-[#111114]/95 backdrop-blur-md md:hidden"
+        aria-label="모바일 하단 메뉴"
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => go(item.path)}
+              className={`flex flex-col items-center justify-center gap-1 py-2 text-[10.5px] font-medium transition ${
+                isActive ? 'text-[#1ed760]' : 'text-zinc-400'
+              }`}
+            >
+              <div className="relative">
+                <Icon className="h-4 w-4" strokeWidth={1.7} />
+                {item.id === 'release' && pendingCount > 0 && (
+                  <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-[#1ed760]" />
+                )}
+              </div>
+              <span>{item.shortLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Cmd + K Command Palette */}
+      {cmdOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-4 pt-[14vh] backdrop-blur-xs"
+          onClick={() => setCmdOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-xl border border-white/[0.12] bg-[#111114] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Command label="KKIRI 통합 커맨드 팔레트">
+              <div className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-2.5">
+                <Search className="h-4 w-4 text-zinc-500" strokeWidth={1.7} />
+                <Command.Input
+                  autoFocus
+                  placeholder="이동할 메뉴나 기능을 검색하세요 (예: 스튜디오, 릴리즈, 커뮤니티)"
+                  className="w-full bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                />
+              </div>
+              <Command.List className="max-h-[300px] overflow-y-auto p-2">
+                <Command.Empty className="py-6 text-center text-[12.5px] text-zinc-500">
+                  일치하는 메뉴가 없습니다.
+                </Command.Empty>
+                <Command.Group heading="워크스페이스 이동">
+                  {NAV_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Command.Item
+                        key={item.id}
+                        value={`${item.label} ${item.subtitle}`}
+                        onSelect={() => go(item.path)}
+                        className="flex items-center justify-between px-3 py-2 text-[13px] text-zinc-200"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Icon className="h-4 w-4 text-zinc-400" strokeWidth={1.7} />
+                          <span>{item.label}</span>
+                        </div>
+                        <span className="text-[11px] text-zinc-500">{item.subtitle}</span>
+                      </Command.Item>
+                    );
+                  })}
+                </Command.Group>
+              </Command.List>
+            </Command>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

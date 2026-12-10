@@ -1,0 +1,110 @@
+[
+  {
+    "id": "spotify_for_artists",
+    "tier": "필수 공식 (무료)",
+    "name": "Spotify for Artists (에디토리얼 피칭)",
+    "has_free_tier": true,
+    "cost_model": "완전 무료 ($0)",
+    "min_budget_usd": 0,
+    "response_guarantee": "응답 보장 없음 (단, 발매 최소 7일 전 제출 시 Release Radar 알고리즘 반영 보장)",
+    "target_channels": "스포티파이 공식 에디토리얼 플레이리스트 (K-Indie, Hip-Hop Korea, R&B Korea 등)",
+    "url": "https://artists.spotify.com/",
+    "k_indie_tip": "발매 최소 2~3주 전 영문 제출 필수. 아이돌 팝이 아니면 'K-Pop' 태그 금지 — 주 장르(R&B, Hip-Hop, Indie Rock) 먼저 선택 후 Seoul/Korean 무드 강조."
+  },
+  {
+    "id": "dailyplaylists",
+    "tier": "무료 시작 (테스트)",
+    "name": "DailyPlaylists",
+    "has_free_tier": true,
+    "cost_model": "무료 플랜(주당 10회 Standard 제출) + 유료 크레딧(Pro)",
+    "min_budget_usd": 0,
+    "response_guarantee": "무료 제출은 응답 미보장 / 유료 프리미엄 크레딧은 빠른 응답 우선 처리",
+    "target_channels": "18,000+ 스포티파이 플레이리스트 (K-Music·언더랩·로파이 플리 다수)",
+    "url": "https://dailyplaylists.com/",
+    "k_indie_tip": "초기 예산 0원으로 해외 플레이리스트 반응을 테스트하기 최적. 제출 전 artist.tools로 봇 플리 여부 1차 검증 권장."
+  },
+  {
+    "id": "soundplate",
+    "tier": "무료 시작 (테스트)",
+    "name": "Soundplate",
+    "has_free_tier": true,
+    "cost_model": "무료 제출 ($0)",
+    "min_budget_usd": 0,
+    "response_guarantee": "응답 미보장 (큐레이터 자율 검토)",
+    "target_channels": "Spotify & Deezer 인디·일렉트로닉·칠·힙합·록 플레이리스트",
+    "url": "https://soundplate.com/",
+    "k_indie_tip": "일렉트로닉·신스팝·칠 R&B·로파이 계열에 특히 강함. 무료 제출 대신 큐레이터 팔로우 조건이 붙는 경우 있음."
+  },
+  {
+    "id": "playlistpal",
+    "tier": "무료 + 소액 종량",
+    "name": "PlaylistPal",
+    "has_free_tier": true,
+    "cost_model": "하루 2회 무료 제출 + 추가 건당 결제 (월 구독·최소 예산 없음)",
+    "min_budget_usd": 0,
+    "response_guarantee": "14일 내 서면 피드백 보장 + 실제 스포티파이 수록 여부 자동 재스캔",
+    "target_channels": "신원 검증된 Spotify 플레이리스트 큐레이터 (Bronze/Silver/Gold 등급제)",
+    "url": "https://playlistpal.io/",
+    "k_indie_tip": "봇·가짜 플리 필터링과 등급 표시가 깔끔해 초보자가 소액·무료로 테스트하기 안전."
+  },
+  {
+    "id": "submithub",
+    "tier": "저예산 DIY 표준",
+    "name": "SubmitHub",
+    "has_free_tier": true,
+    "cost_model": "무료 Standard 크레딧(제한적) / Premium 크레딧 약 $0.80~$1 (큐레이터당 1~4 크레딧)",
+    "min_budget_usd": 10,
+    "response_guarantee": "Premium 제출 시 48~72시간 내 60초 이상 청취 + 20단어 이상 피드백 보장 (미응답 시 크레딧 환불)",
+    "target_channels": "해외 음악 블로그, Spotify/SoundCloud 플리, YouTube, TikTok/인스타 크리에이터, 인디 레이블",
+    "url": "https://www.submithub.com/",
+    "k_indie_tip": "승인률(Approval Rate)보다 '최근 공유 곡 결'이 내 음악과 맞는지 보고 선별해야 크레딧 낭비를 줄임. 무료 Playlist Checker 기능도 유용."
+  },
+  {
+    "id": "groover",
+    "tier": "저예산 DIY 표준 (유럽/글로벌)",
+    "name": "Groover",
+    "has_free_tier": false,
+    "cost_model": "1 Grooviz ≈ €1 / 큐레이터당 보통 2 Grooviz (약 €2)",
+    "min_budget_usd": 20,
+    "response_guarantee": "7일 내 청취 및 피드백 100% 보장 (미응답 시 Grooviz 자동 환불)",
+    "target_channels": "3,000+ 유럽·북미·남미 플레이리스트, 매거진, 라디오, 유튜브, 인디 레이블 A&R",
+    "url": "https://groover.co/",
+    "k_indie_tip": "유럽·남미 시장과 인디 레이블/매거진 접점이 강함. K-Indie·얼터너티브·로파이·R&B 수용 큐레이터 필터 검색 가능."
+  },
+  {
+    "id": "musosoup",
+    "tier": "프레스·웹진 특화",
+    "name": "Musosoup",
+    "has_free_tier": true,
+    "cost_model": "초기 제출·심사 무료 / 통과 후 캠페인 개시 £42 (추가 유료 오퍼 선택 가능)",
+    "min_budget_usd": 55,
+    "response_guarantee": "캠페인 통과 후 전 세계 블로그·웹진·플리 큐레이터가 먼저 오퍼(제안)를 보내는 역제안 구조",
+    "target_channels": "영국·글로벌 음악 웹진, 블로그 리뷰, 인터뷰, 온라인 라디오, 플레이리스트",
+    "url": "https://musosoup.com/",
+    "k_indie_tip": "해외 매체 리뷰 인용구(Press Quotes)와 EPK 실적을 한 번에 쌓고 싶을 때 효율적. 스토리텔링이 강한 싱글/EP에 적합."
+  },
+  {
+    "id": "soundcampaign",
+    "tier": "자동화 캠페인",
+    "name": "SoundCampaign",
+    "has_free_tier": false,
+    "cost_model": "유료 캠페인 전용 (예산 설정형, 실제 리뷰된 건수 기준 과금)",
+    "min_budget_usd": 80,
+    "response_guarantee": "실제 큐레이터 리뷰 시 과금 + 미소진 잔액 환불 보호 정책",
+    "target_channels": "Spotify 플레이리스트 중심 (+ TikTok/Meta 옵션)",
+    "url": "https://soundcampaign.com/",
+    "k_indie_tip": "큐레이터를 직접 고를 시간이 없을 때 장르 자동 매칭 캠페인으로 활용 (초기 테스트보단 예산 확보 후 권장)."
+  },
+  {
+    "id": "playlist_push",
+    "tier": "중·고예산 캠페인",
+    "name": "Playlist Push",
+    "has_free_tier": false,
+    "cost_model": "Spotify 캠페인 최소 $280~ / TikTok 크리에이터 캠페인 최소 $350~",
+    "min_budget_usd": 280,
+    "response_guarantee": "4,000+ 검증 플리·3,300+ 틱톡 크리에이터 자동 매칭 리포트 (단, 수록 보장 없음·캠페인 결제 후 환불 불가)",
+    "target_channels": "대규모 Spotify 플레이리스트 & TikTok 숏폼 크리에이터 시딩",
+    "url": "https://playlistpush.com/pricing",
+    "k_indie_tip": "1인 인디 초기엔 진입 비용이 큼. 지원사업 홍보비 확보 시 또는 스포티파이 반응이 검증된 타이틀곡에 투입 권장."
+  }
+]

@@ -1,0 +1,8 @@
+﻿category,name,method,url,email,requirements,response_policy
+국내 인디 유통사,포크라노스 (Poclanos),공식 웹 폼 접수,https://poclanos.com/contact/for-artist/,info@poclanos.com,"필수: 아티스트명, 이메일, 연락처, 음원 파일(mp3/wav/flac/zip, 최대 10MB) 또는 발매 희망 음원 URL 1곡 이상(구글 드라이브 열람 권한 확인), 소개(최대 1,000자: 아티스트/앨범/발매이력/향후계획).",유통 가능한 발매작에 한하여 10일 내 회신 (유통 불가 별도 미안내).
+국내 인디 유통사,비스킷 사운드 (Biscuit Sound),공식 이메일 접수,https://www.biscuitsound.net/index.php?mid=contact,info@biscuittown.co.kr,"아티스트 소개, 발매 희망 음원 데모 및 일정 기재.",차주 수요일 일괄 회신 원칙.
+국내 인디 유통사,미러볼뮤직 (Mirrorball Music),공식 이메일 접수,http://mirrorballmusic.co.kr/contact/,mirrorballmusickorea@gmail.com,"음원 데모, 아티스트 소개, 발매 희망 시기 기재.",내부 검토 후 개별 회신.
+방송 심의 기관,한국음반산업협회 (RIAK) 방송심의시스템,온라인 시스템 신청 + 실물 오디오 CD 제출,https://review.riak.or.kr/,,"최초 1회 본인확인 승인, WAV 44.1kHz 16bit 이상 오디오 CD 4장, 가요심의요청서·가사양식(코러스/내레이션 포함, 외국어 번역 병기 필수).",KBS·MBC·SBS 심의 결과 시스템 조회.
+저작권 신탁 단체,한국음악저작권협회 (KOMCA),온라인 등록,https://www.komca.or.kr,,작사·작곡·편곡 저작물 등록 및 공연 이용허락.,정기 정산 주기 반영.
+실연권 신탁 단체,한국음악실연자연합회 (음실련 FKMP),온라인 등록,https://www.fkmp.kr/,,보컬·래퍼·연주자 실연 보상금 신탁 입회 및 참여 음반 등록.,정기 정산 주기 반영.
+음악 웹진·미디어,IZM (이즘),웹진 참고 / 프레스 제보,https://izm-neo-music.webflow.io/,,1페이지 보도자료(EPK) 및 발매 음원 정보.,편집부 내부 검토.

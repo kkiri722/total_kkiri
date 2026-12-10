@@ -1,0 +1,29 @@
+:root {
+  /* Native Dark Studio Tonal Surfaces */
+  --bg-canvas: #09090b;
+  --bg-base: #09090b;
+  --bg-sidebar: #111114;
+  --bg-panel: #111114;
+  --bg-surface: #18181b;
+  --bg-elevated: #27272a;
+  --bg-card: rgba(24, 24, 27, 0.92);
+
+  /* Hairline Borders */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-glass: rgba(255, 255, 255, 0.08);
+
+  /* Typography */
+  --text-primary: #f4f4f5;
+  --text-main: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-sub: #a1a1aa;
+
+  /* Intentional Signal Accents (KKIRI AI Core) */
+  --brand: #1ed760;
+  --brand-hover: #34e071;
+  --spotify-green: #1ed760;
+  --accent-emerald: #1ed760;
+  --accent-emerald-bright: #4ade80;
+  --accent-purple: #8b5cf6;
+}
