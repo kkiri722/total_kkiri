@@ -15,8 +15,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Check HF_TOKEN secret
         id: check_token
@@ -24,17 +22,50 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           if [ -z "$HF_TOKEN" ]; then
-            echo "HF_TOKEN secret is not configured yet. Skipping HF Space push."
+            echo "HF_TOKEN secret is not configured yet. Skipping HF Space upload."
             echo "has_token=false" >> "$GITHUB_OUTPUT"
           else
             echo "has_token=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Split backend subtree and push to Hugging Face Space
+      - name: Set up Python
+        if: steps.check_token.outputs.has_token == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install huggingface_hub
+        if: steps.check_token.outputs.has_token == 'true'
+        run: pip install --quiet huggingface_hub
+
+      - name: Upload backend folder to Hugging Face Space
         if: steps.check_token.outputs.has_token == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
-          git branch -D hf-backend-deploy 2>/dev/null || true
-          git subtree split --prefix=backend -b hf-backend-deploy
-          git push "https://KKIRI722:${HF_TOKEN}@huggingface.co/spaces/KKIRI722/total_kkiri" hf-backend-deploy:main --force
+          python - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          sha = os.environ.get("GITHUB_SHA", "manual")[:7]
+          api.upload_folder(
+              folder_path="backend",
+              repo_id="KKIRI722/total_kkiri",
+              repo_type="space",
+              ignore_patterns=[
+                  ".venv/**",
+                  "venv/**",
+                  "**/__pycache__/**",
+                  ".pytest_cache/**",
+                  "tests/**",
+                  ".env",
+                  ".env.*",
+                  "*.pyc",
+                  ".DS_Store",
+              ],
+              delete_patterns=["app/**", "templates/**"],
+              commit_message=f"Sync backend from total_kkiri ({sha})",
+          )
+          EOF
