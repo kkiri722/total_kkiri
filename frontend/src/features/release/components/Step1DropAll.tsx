@@ -42,6 +42,7 @@ interface Step1DropAllProps {
   hasAudioHandles?: boolean;
   detectedTemplates: DetectedTemplateItem[];
   recentTemplatesCount: number;
+  backendStatus?: 'waking' | 'ready' | 'offline';
   isCompiling: boolean;
   onResolveDuplicateGroup?: (groupId: string, chosenFilename: string) => void;
   onOpenCoverFix?: () => void;
@@ -89,6 +90,7 @@ export function Step1DropAll({
   hasAudioHandles = false,
   detectedTemplates,
   recentTemplatesCount,
+  backendStatus = 'ready',
   isCompiling,
   onResolveDuplicateGroup,
   onOpenCoverFix,
@@ -990,6 +992,25 @@ export function Step1DropAll({
               <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
                 <span className="rounded-lg border border-[#25252D] bg-[#1A1A20] px-2.5 py-1 font-medium text-[#A1A1AA]">
                   자료나 빈 양식을 넣어주세요
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] text-[#8E8E98]">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      backendStatus === 'ready'
+                        ? 'bg-[#4ADE80]'
+                        : backendStatus === 'waking'
+                          ? 'animate-pulse bg-amber-400'
+                          : 'bg-rose-400'
+                    }`}
+                  />
+                  <span>
+                    {backendStatus === 'ready'
+                      ? '분석 서버 연결됨'
+                      : backendStatus === 'waking'
+                        ? '분석 서버 깨어나는 중...'
+                        : '분석 서버 오프라인'}
+                  </span>
+                  <span className="hidden sm:inline text-[#64748B]">· Zero-Upload 로컬 처리</span>
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">

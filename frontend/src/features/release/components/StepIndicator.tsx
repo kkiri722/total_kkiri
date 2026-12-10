@@ -8,7 +8,6 @@ import {
   FolderCog,
   FolderInput,
   FolderOutput,
-  Home,
   Loader2,
 } from 'lucide-react';
 
@@ -37,9 +36,8 @@ const STEPS: Array<{
   id: WizardStep;
   label: string;
   desc: string;
-  icon: typeof Home;
+  icon: typeof FolderInput;
 }> = [
-  { id: 0, label: '홈', desc: '', icon: Home },
   { id: 1, label: '1. 자료 · 양식 넣기', desc: '폴더 · 양식 · 메모', icon: FolderInput },
   { id: 2, label: '2. 핵심 확인', desc: '기본정보 · 누락 · AI', icon: ClipboardCheck },
   { id: 3, label: '3. 문서 확인', desc: '엑셀 · 워드 · 웹복사', icon: FolderOutput },
@@ -92,7 +90,6 @@ export function StepIndicator({
             const isActive = currentStep === st.id;
             const isCompleted = currentStep > st.id && st.id > 0;
             const clickable =
-              st.id === 0 ||
               st.id === 1 ||
               ((st.id === 2 || st.id === 3 || st.id === 4) && canGoEditor);
 

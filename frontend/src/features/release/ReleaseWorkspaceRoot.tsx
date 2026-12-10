@@ -29,7 +29,6 @@ import {
   saveLocalHeaderOverrides,
 } from './utils/trustHelper';
 import { SheetReviewGrid } from './components/SheetReviewGrid';
-import { Step0Home } from './components/Step0Home';
 import { Step1DropAll } from './components/Step1DropAll';
 import { Step2ConfirmWorkspace } from './components/Step2ConfirmWorkspace';
 import { Step3ResultWorkspace } from './components/Step3ResultWorkspace';
@@ -117,7 +116,7 @@ import {
 
 export function App() {
   const { pendingCount, consumePendingFiles } = useStudioPipeline();
-  const [step, setStep] = useState<WizardStep>(0);
+  const [step, setStep] = useState<WizardStep>(1);
   const [isSampleMode, setIsSampleMode] = useState(false);
   const isSampleModeRef = useRef(false);
 
@@ -2190,58 +2189,6 @@ export function App() {
         />
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] shadow-[0_12px_40px_rgba(0,0,0,0.4)]">
-          {step === 0 && (
-        <Step0Home
-          studioProfile={studioProfile}
-          vaultCount={vaultItems.length}
-          backendStatus={backendStatus}
-          staged={{
-            addedSources,
-            audioCount: mediaReport.audio_files.length,
-            hasCover: Boolean(mediaReport.cover_art),
-            lyricsCount: Object.keys(lyricsFiles).length,
-            hasMemo: Boolean(rawMemo.trim()),
-            templateCount: detectedTemplates.length,
-            totalFiles: classifiedFiles.length,
-          }}
-          onProceed={() => {
-            setStep(1);
-            setConfirmSection(1);
-          }}
-          onClearStaged={() => handleClearAll(true, 0)}
-          onDropDataTransfer={(dt) => {
-            void extractFilesFromDropEvent(dt).then(({ files, rootFolderName }) => {
-              if (files.length === 0) return;
-              const append =
-                hasExistingMaterials ||
-                detectedTemplates.length > 0 ||
-                addedSources.length > 0;
-              void handleScannedEntries(files, rootFolderName, append);
-            });
-          }}
-          onPickFolderFiles={(fl) => {
-            const { files, rootFolderName } = extractFilesFromInput(fl);
-            if (files.length === 0) return;
-            const append =
-              hasExistingMaterials ||
-              detectedTemplates.length > 0 ||
-              addedSources.length > 0;
-            void handleScannedEntries(files, rootFolderName, append);
-          }}
-          onPickIndividualFiles={(fl) => {
-            const { files, rootFolderName } = extractFilesFromInput(fl);
-            if (files.length === 0) return;
-            const append =
-              hasExistingMaterials ||
-              detectedTemplates.length > 0 ||
-              addedSources.length > 0;
-            void handleScannedEntries(files, rootFolderName, append);
-          }}
-          onSimulateSample={() => void handleSimulateSampleFolder()}
-          onOpenStudio={() => setLoginOpen(true)}
-        />
-      )}
-
       {step === 1 && (
         <Step1DropAll
           addedSources={addedSources}
@@ -2257,6 +2204,7 @@ export function App() {
           hasAudioHandles={Object.keys(audioFilesMap).length > 0}
           detectedTemplates={detectedTemplates}
           recentTemplatesCount={recentTemplates.length}
+          backendStatus={backendStatus}
           isCompiling={isCompiling}
           onResolveDuplicateGroup={handleResolveDuplicateGroup}
           onOpenCoverFix={() => setCoverFixOpen(true)}
@@ -2443,7 +2391,7 @@ export function App() {
           onGoConfirm={() => setStep(2)}
           onGoHome={() => {
             setLastExportSummary(null);
-            setStep(0);
+            setStep(1);
           }}
         />
       )}
@@ -2476,7 +2424,6 @@ export function App() {
         onDeleteVaultItem={handleDeleteVaultItem}
         onUseRecentTemplate={(rec) => {
           handleAddRecentTemplateOnStep2(rec);
-          if (step === 0) setStep(1);
           setLoginOpen(false);
         }}
         onDeleteRecentTemplate={(id) => {
