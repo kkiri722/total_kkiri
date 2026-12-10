@@ -690,20 +690,6 @@ export function MyPageView() {
                     <span>계정 및 데이터 삭제 안내</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
-                  {user && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('account');
-                        setDeleteAccountError('');
-                        setDeleteAccountChecked(false);
-                        setDeleteAccountOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-red-300 transition hover:bg-red-500/20"
-                    >
-                      <span>회원 탈퇴</span>
-                    </button>
-                  )}
                 </div>
 
                 <button
@@ -738,18 +724,18 @@ export function MyPageView() {
         )}
 
         {activeTab === 'account' && (
-          <div className="space-y-5">
+          <div className="mx-auto w-full max-w-4xl space-y-4">
             {/* Profile + Shell Hero Card featuring kkiri-think.webp */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-gradient-to-r from-[#1ed760]/[0.08] via-[#141418] to-[#8b5cf6]/[0.08] px-5 py-4">
-              <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-gradient-to-r from-[#1ed760]/[0.08] via-[#141418] to-[#8b5cf6]/[0.08] px-4 py-3">
+              <div className="flex items-center gap-3.5">
                 <img
                   src="/assets/kkiri-think.webp"
                   alt="KKIRI 마스코트"
-                  className="h-28 w-28 shrink-0 object-contain drop-shadow-[0_8px_18px_rgba(30,215,96,0.22)] sm:h-32 sm:w-32"
+                  className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(30,215,96,0.2)] sm:h-24 sm:w-24"
                 />
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[17px] font-bold text-zinc-100">
+                    <h2 className="text-[15.5px] font-bold text-zinc-100">
                       {user ? currentNickname : 'KKIRI 통합 계정'}
                     </h2>
                     {user && isGoogleProvider && (
@@ -810,11 +796,11 @@ export function MyPageView() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {/* Left Card: Nickname Change with 30-day Cooldown */}
                 <form
                   onSubmit={(e) => void handleNicknameSubmit(e)}
-                  className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-5"
+                  className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-4"
                 >
                   <div className="space-y-3.5">
                     <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
@@ -873,7 +859,7 @@ export function MyPageView() {
                 {/* Right Card: Password Change with 30-day Cooldown */}
                 <form
                   onSubmit={(e) => void handlePasswordSubmit(e)}
-                  className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-5"
+                  className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-4"
                 >
                   <div className="space-y-3.5">
                     <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
@@ -951,7 +937,7 @@ export function MyPageView() {
                 </form>
 
                 {/* Danger Zone: Permanent Account Deletion */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-500/25 bg-red-500/[0.04] p-5 lg:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/25 bg-red-500/[0.04] px-4 py-3 lg:col-span-2">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 text-[14px] font-semibold text-red-300">
                       <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.9} />
