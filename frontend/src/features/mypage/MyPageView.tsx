@@ -735,22 +735,22 @@ export function MyPageView() {
                       ? user.email || 'KKIRI AI 스튜디오 통합 계정'
                       : '기존 KKIRI AI 계정으로 로그인해 조개 잔액과 계정 설정을 관리하세요.'}
                   </p>
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1 text-[12px] font-semibold text-zinc-100">
-                      <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
-                      <span className="font-mono-code">
-                        {user ? `보유 ${walletTokens ?? 0}` : '로그인 후 확인'}
+                  {user && (
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1 text-[12px] font-semibold text-zinc-100">
+                        <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
+                        <span className="font-mono-code">보유 {walletTokens ?? 0}</span>
                       </span>
-                    </span>
-                    <span className="text-[11.5px] text-zinc-500">
-                      1곡 분석 · 라임 · 릴리즈 검수 무료
-                    </span>
-                  </div>
+                      <span className="text-[11.5px] text-zinc-500">
+                        1곡 분석 · 라임 · 릴리즈 검수 무료
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                {user ? (
+              {user && (
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
                     onClick={requestSignOut}
@@ -759,17 +759,8 @@ export function MyPageView() {
                     <LogOut className="h-3.5 w-3.5" />
                     <span>로그아웃</span>
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={openAuthModal}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-4 py-2 text-[12.5px] font-semibold text-[#09090b] transition hover:brightness-105"
-                  >
-                    <LogIn className="h-4 w-4" />
-                    <span>로그인</span>
-                  </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {!user ? (

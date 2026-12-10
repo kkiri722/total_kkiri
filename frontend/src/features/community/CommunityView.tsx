@@ -377,15 +377,13 @@ export function CommunityView() {
     }
 
     const cleanEmbedUrl = postEmbedUrl.trim();
-    if (cleanEmbedUrl) {
-      if (!isAllowedCommunityMediaUrl(cleanEmbedUrl)) {
-        toast.warning('외부 데모 링크는 YouTube 또는 SoundCloud 주소만 등록할 수 있습니다.');
-        return;
-      }
-      if (!demoDisclaimerChecked) {
-        toast.warning('외부 링크 공유 시 데모곡 무단 유포 면책 안내를 확인해 주세요.');
-        return;
-      }
+    if (cleanEmbedUrl && !isAllowedCommunityMediaUrl(cleanEmbedUrl)) {
+      toast.warning('외부 데모 링크는 YouTube 또는 SoundCloud 주소만 등록할 수 있습니다.');
+      return;
+    }
+    if ((cleanEmbedUrl || selectedTrack) && !demoDisclaimerChecked) {
+      toast.warning('트랙·링크 공유 시 데모곡 관리 및 책임 안내를 확인해 주세요.');
+      return;
     }
     setSubmittingPost(true);
     try {
@@ -1022,7 +1020,7 @@ export function CommunityView() {
                   </li>
                   <li className="flex items-start gap-2">
                     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
-                    <span>외부 링크는 로그인 회원에게만 열리며, 데모곡 무단 유포·분쟁 책임은 작성자 본인에게 있습니다(KKIRI 면책).</span>
+                    <span>외부 링크는 로그인 회원에게만 열리며, 링크 공개·회수 및 저작권 관리는 작성자 본인 책임입니다.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
@@ -1125,19 +1123,6 @@ export function CommunityView() {
                 <p className="mt-1.5 text-[11px] text-zinc-500">
                   YouTube · SoundCloud 링크만 등록할 수 있으며, 비로그인 외부인에게는 링크가 공개되지 않습니다.
                 </p>
-                {postEmbedUrl.trim().length > 0 && (
-                  <label className="mt-2.5 flex cursor-pointer items-start gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100">
-                    <input
-                      type="checkbox"
-                      checked={demoDisclaimerChecked}
-                      onChange={(e) => setDemoDisclaimerChecked(e.target.checked)}
-                      className="mt-0.5 accent-[#1ed760]"
-                    />
-                    <span>
-                      <strong>[필수 확인]</strong> 외부 링크(YouTube·SoundCloud) 공유로 발생할 수 있는 데모곡 무단 복제·유포 및 저작권 분쟁에 대해 KKIRI는 책임을 지지 않으며, 링크 공개 범위 및 비공개 전환 관리는 작성자 본인 책임임을 확인합니다.
-                    </span>
-                  </label>
-                )}
               </div>
 
               {/* Studio Analysis Selector + Emphasized Aspect Chips */}
@@ -1253,6 +1238,20 @@ export function CommunityView() {
                   </div>
                 )}
               </div>
+
+              {(postEmbedUrl.trim().length > 0 || Boolean(selectedTrack)) && (
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-[11.5px] leading-relaxed text-amber-100">
+                  <input
+                    type="checkbox"
+                    checked={demoDisclaimerChecked}
+                    onChange={(e) => setDemoDisclaimerChecked(e.target.checked)}
+                    className="mt-0.5 accent-[#1ed760]"
+                  />
+                  <span>
+                    <strong>[필수 확인]</strong> 공유한 트랙 정보·외부 링크의 무단 복제·유포 및 저작권 분쟁에 대한 책임은 작성자 본인에게 있으며, 링크 공개·비공개 관리를 직접 수행함을 확인합니다.
+                  </span>
+                </label>
+              )}
 
               {needsUgcAgreement && (
                 <div className="space-y-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3.5 py-3 text-[11.5px] leading-relaxed text-amber-100">
