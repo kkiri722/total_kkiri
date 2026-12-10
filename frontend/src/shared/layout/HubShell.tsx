@@ -236,21 +236,21 @@ export function HubShell() {
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Quiet Chrome Top Bar */}
-        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#09090b]/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090b]/90 px-3 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => go('/')}
-              className="flex items-center gap-2 text-left focus:outline-none md:hidden"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-left focus:outline-none md:hidden"
             >
               <img
                 src="/icon-192.png"
                 alt="KKIRI"
-                className="h-6 w-6 rounded-full border border-[#1ed760]/40 object-cover"
+                className="h-6 w-6 shrink-0 rounded-full border border-[#1ed760]/40 object-cover"
               />
-              <span className="flex items-baseline gap-1 text-[13px] font-bold tracking-tight text-zinc-100">
+              <span className="flex items-baseline gap-1 whitespace-nowrap text-[13px] font-bold tracking-tight text-zinc-100">
                 <span>KKIRI</span>
-                <span className="font-plug-script text-[18px] font-bold leading-none tracking-normal text-[#1ed760]">
+                <span className="font-plug-script whitespace-nowrap text-[17px] font-bold leading-none tracking-normal text-[#1ed760]">
                   the plug
                 </span>
               </span>
@@ -259,9 +259,9 @@ export function HubShell() {
               <button
                 type="button"
                 onClick={() => go('/')}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.12] bg-[#18181b] px-2 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760] md:hidden"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-white/[0.12] bg-[#18181b] px-2 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760] md:hidden"
               >
-                <span>← 허브 홈</span>
+                <span>← 메인</span>
               </button>
             )}
             <div className="hidden items-baseline gap-2.5 md:flex">
@@ -269,13 +269,13 @@ export function HubShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               onClick={() => go('/mypage')}
               title="보유 조개"
               aria-label="보유 조개"
-              className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
             >
               <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
               {user && (
@@ -286,11 +286,11 @@ export function HubShell() {
             </button>
 
             {user ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2.5 pr-1.5 text-[12px]">
+              <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2 pr-1 text-[12px] sm:gap-1.5 sm:pl-2.5 sm:pr-1.5">
                 <button
                   type="button"
                   onClick={() => go('/mypage')}
-                  className="max-w-[130px] truncate text-zinc-200 hover:text-white"
+                  className="max-w-[78px] truncate text-zinc-200 hover:text-white sm:max-w-[130px]"
                   title={user.email || '내 계정'}
                 >
                   {String(
