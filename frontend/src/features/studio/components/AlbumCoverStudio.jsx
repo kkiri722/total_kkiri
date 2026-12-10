@@ -1077,8 +1077,9 @@ export default function AlbumCoverStudio({
       const filename = `album_cover_${selected.id}_3000x3000.png`;
       const coverFile = new File([finalBlob], filename, { type: 'image/png' });
       enqueueFile('cover', coverFile, filename);
-      toast.success(`3000×3000 커버("${filename}")를 릴리즈 대기열에 담았습니다.`);
-      navigate('/release');
+      toast.success('커버를 릴리즈 대기열에 담았습니다.', {
+        action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
+      });
     } catch {
       toast.error(isEn ? 'Failed to prepare cover for release.' : '릴리즈용 3000px 커버 생성 중 오류가 발생했습니다.');
     } finally {

@@ -7,6 +7,7 @@ import {
   Cpu,
   ExternalLink,
   Flag,
+  Lock,
   MessageSquare,
   Plus,
   ShieldAlert,
@@ -20,6 +21,12 @@ import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { supabase } from '../../shared/auth/supabaseClient';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
+import {
+  checkContentSafety,
+  checkRateLimit,
+  isAllowedCommunityMediaUrl,
+  recordRateLimitHit,
+} from './communitySafety';
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
 type CommunityTabId = 'LOUNGE' | BoardCategoryId;
@@ -140,16 +147,6 @@ const COMMUNITY_TABS: Array<{
   },
 ];
 
-function isSafeHttpUrl(raw: string | null | undefined): boolean {
-  if (!raw) return false;
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
 function loadSavedPollVotes(): Record<string, number> {
   try {
     const raw = JSON.parse(localStorage.getItem(POLL_STORAGE_KEY) || '{}');
@@ -160,28 +157,51 @@ function loadSavedPollVotes(): Record<string, number> {
   }
 }
 
-function readLatestLocalTrack(): {
+interface LocalStudioTrackOption {
+  id: string;
   title: string;
   score: number | null;
   lufs: number | null;
-} | null {
+  genre: string;
+  dateLabel: string;
+}
+
+const HIGHLIGHT_PRESETS = [
+  '믹싱 밸런스',
+  '보컬 톤 · 선명도',
+  '저역 · 펀치감',
+  '후렴 임팩트',
+  '유통 · 마스터링',
+] as const;
+
+function readLocalStudioTracks(): LocalStudioTrackOption[] {
   try {
     const raw = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]');
-    if (!Array.isArray(raw) || raw.length === 0 || !raw[0]?.data) return null;
-    const latest = raw[0].data;
-    const m = extractMetrics(latest);
-    return {
-      title: String(latest.file_name || '').replace(/\.[^/.]+$/, ''),
-      score: Number.isFinite(Number(m.overall)) ? Number(m.overall) : null,
-      lufs:
-        m.integratedLufs !== null
-          ? Number(m.integratedLufs)
-          : Number.isFinite(Number(m.loudness))
-            ? Number(m.loudness)
-            : null,
-    };
+    if (!Array.isArray(raw)) return [];
+    const out: LocalStudioTrackOption[] = [];
+    for (let i = 0; i < raw.length && out.length < 20; i += 1) {
+      const entry = raw[i];
+      if (!entry?.data) continue;
+      const d = entry.data;
+      const m = extractMetrics(d);
+      const rawTitle = String(d.file_name || '').replace(/\.[^/.]+$/, '').trim();
+      out.push({
+        id: String(entry.id || `track-${i}`),
+        title: rawTitle || `분석 트랙 ${i + 1}`,
+        score: Number.isFinite(Number(m.overall)) ? Number(m.overall) : null,
+        lufs:
+          m.integratedLufs !== null
+            ? Number(m.integratedLufs)
+            : Number.isFinite(Number(m.loudness))
+              ? Number(m.loudness)
+              : null,
+        genre: String(d.detected_genre || d.genre || '').trim(),
+        dateLabel: String(entry.dateLabel || entry.timestamp || '').trim(),
+      });
+    }
+    return out;
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -203,7 +223,11 @@ export function CommunityView() {
   const [postTitle, setPostTitle] = useState('');
   const [postSummary, setPostSummary] = useState('');
   const [postEmbedUrl, setPostEmbedUrl] = useState('');
-  const [attachStudioMeta, setAttachStudioMeta] = useState(true);
+  const [demoDisclaimerChecked, setDemoDisclaimerChecked] = useState(false);
+  const [selectedTrackId, setSelectedTrackId] = useState('');
+  const [attachScore, setAttachScore] = useState(true);
+  const [attachLufs, setAttachLufs] = useState(true);
+  const [attachHighlight, setAttachHighlight] = useState('');
   const [submittingPost, setSubmittingPost] = useState(false);
 
   // Expanded Comments
@@ -216,7 +240,11 @@ export function CommunityView() {
   const [reportTarget, setReportTarget] = useState<CommunityPostRow | null>(null);
   const [reportReason, setReportReason] = useState('스팸 / 무단 도용 의심');
 
-  const latestLocalTrack = useMemo(() => readLatestLocalTrack(), []);
+  const studioTracks = useMemo(() => readLocalStudioTracks(), [composeOpen]);
+  const selectedTrack = useMemo(
+    () => studioTracks.find((t) => t.id === selectedTrackId) ?? null,
+    [studioTracks, selectedTrackId],
+  );
   const current = COMMUNITY_TABS.find((t) => t.id === activeTab) ?? COMMUNITY_TABS[0];
   const activeBoardCategory: BoardCategoryId = activeTab === 'LOUNGE' ? 'COLLAB' : activeTab;
 
@@ -310,9 +338,12 @@ export function CommunityView() {
       setNeedsUgcAgreement(!data);
       setUgcAgreedCheck(Boolean(data));
     }
-    if (!postTitle && latestLocalTrack?.title) {
-      setPostTitle(latestLocalTrack.title);
-    }
+    setPostEmbedUrl('');
+    setDemoDisclaimerChecked(false);
+    setSelectedTrackId('');
+    setAttachScore(true);
+    setAttachLufs(true);
+    setAttachHighlight('');
     setComposeOpen(true);
   };
 
@@ -320,19 +351,41 @@ export function CommunityView() {
     e.preventDefault();
     if (!supabase || !user) return;
     if (needsUgcAgreement && !ugcAgreedCheck) {
-      toast.warning('커뮤니티 가이드라인 및 저작권 원칙에 동의해 주세요.');
+      toast.warning('커뮤니티 이용 수칙에 동의해 주세요.');
       return;
     }
     const title = postTitle.trim();
-    const summary = postSummary.trim();
-    if (!title || !summary) {
+    const rawSummary = postSummary.trim();
+    if (!title || !rawSummary) {
       toast.warning('제목과 내용을 입력해 주세요.');
       return;
     }
-    const cleanEmbedUrl = postEmbedUrl.trim();
-    if (cleanEmbedUrl && !isSafeHttpUrl(cleanEmbedUrl)) {
-      toast.warning('http:// 또는 https:// 로 시작하는 링크만 등록할 수 있습니다.');
+    const summary =
+      attachHighlight && !rawSummary.startsWith(`[${attachHighlight}]`)
+        ? `[${attachHighlight}] ${rawSummary}`
+        : rawSummary;
+
+    const safety = checkContentSafety(`${title}\n${summary}`);
+    if (!safety.ok) {
+      toast.warning(safety.reason);
       return;
+    }
+    const rl = checkRateLimit('post', `${title}::${summary}`);
+    if (!rl.ok) {
+      toast.warning(rl.reason);
+      return;
+    }
+
+    const cleanEmbedUrl = postEmbedUrl.trim();
+    if (cleanEmbedUrl) {
+      if (!isAllowedCommunityMediaUrl(cleanEmbedUrl)) {
+        toast.warning('외부 데모 링크는 YouTube 또는 SoundCloud 주소만 등록할 수 있습니다.');
+        return;
+      }
+      if (!demoDisclaimerChecked) {
+        toast.warning('외부 링크 공유 시 데모곡 무단 유포 면책 안내를 확인해 주세요.');
+        return;
+      }
     }
     setSubmittingPost(true);
     try {
@@ -349,18 +402,22 @@ export function CommunityView() {
         category: activeBoardCategory,
         title,
         summary,
-        embed_url: postEmbedUrl.trim() || null,
-        studio_score: attachStudioMeta ? latestLocalTrack?.score ?? null : null,
-        lufs_value: attachStudioMeta ? latestLocalTrack?.lufs ?? null : null,
+        embed_url: cleanEmbedUrl || null,
+        studio_score: selectedTrack && attachScore ? selectedTrack.score : null,
+        lufs_value: selectedTrack && attachLufs ? selectedTrack.lufs : null,
       };
       const { error: insertErr } = await supabase.from('community_posts').insert(payload);
       if (insertErr) throw insertErr;
 
+      recordRateLimitHit('post', `${title}::${summary}`);
       toast.success('게시글이 등록되었습니다.');
       setComposeOpen(false);
       setPostTitle('');
       setPostSummary('');
       setPostEmbedUrl('');
+      setDemoDisclaimerChecked(false);
+      setSelectedTrackId('');
+      setAttachHighlight('');
       await loadBoard();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '게시글 등록에 실패했습니다.');
@@ -397,8 +454,18 @@ export function CommunityView() {
     }
     if (!supabase) return;
     const body = commentInput.trim();
-    if (body.length < 20) {
-      toast.warning('구체적인 의견을 위해 최소 20자 이상 작성해 주세요. (리워드 기준 50자+)');
+    if (body.length < 5) {
+      toast.warning('최소 5자 이상 작성해 주세요.');
+      return;
+    }
+    const safety = checkContentSafety(body);
+    if (!safety.ok) {
+      toast.warning(safety.reason);
+      return;
+    }
+    const rl = checkRateLimit('comment', `${postId}::${body}`);
+    if (!rl.ok) {
+      toast.warning(rl.reason);
       return;
     }
     setSubmittingComment(true);
@@ -410,6 +477,7 @@ export function CommunityView() {
         body,
       });
       if (error) throw error;
+      recordRateLimitHit('comment', `${postId}::${body}`);
       setCommentInput('');
       toast.success('피드백 댓글이 등록되었습니다.');
       const { data } = await supabase
@@ -785,16 +853,27 @@ export function CommunityView() {
                             </p>
                             <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
                               <span>{new Date(post.created_at).toLocaleDateString('ko-KR')}</span>
-                              {isSafeHttpUrl(post.embed_url) && post.embed_url && (
-                                <a
-                                  href={post.embed_url.trim()}
-                                  target="_blank"
-                                  rel="ugc nofollow noreferrer"
-                                  className="inline-flex items-center gap-1 text-[#1ed760] hover:underline"
-                                >
-                                  <span>트랙 링크 듣기</span>
-                                  <ExternalLink className="h-3 w-3" />
-                                </a>
+                              {isAllowedCommunityMediaUrl(post.embed_url) && post.embed_url && (
+                                user ? (
+                                  <a
+                                    href={post.embed_url.trim()}
+                                    target="_blank"
+                                    rel="ugc nofollow noreferrer"
+                                    className="inline-flex items-center gap-1 text-[#1ed760] hover:underline"
+                                  >
+                                    <span>트랙 링크 듣기</span>
+                                    <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={openAuthModal}
+                                    className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-[#18181b] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
+                                  >
+                                    <Lock className="h-2.5 w-2.5 text-[#1ed760]" />
+                                    <span>로그인 후 트랙 링크 확인</span>
+                                  </button>
+                                )
                               )}
                             </div>
                           </div>
@@ -856,6 +935,11 @@ export function CommunityView() {
                                   >
                                     <p>{c.body}</p>
                                     <div className="mt-1 flex items-center gap-2 text-[10.5px] text-zinc-500">
+                                      {c.user_id === post.user_id && (
+                                        <span className="rounded bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
+                                          작성자
+                                        </span>
+                                      )}
                                       <span>{new Date(c.created_at).toLocaleString('ko-KR')}</span>
                                       {c.is_helpful && (
                                         <span className="inline-flex items-center gap-0.5 text-[#1ed760]">
@@ -873,7 +957,7 @@ export function CommunityView() {
                                 type="text"
                                 value={commentInput}
                                 onChange={(e) => setCommentInput(e.target.value)}
-                                placeholder="구체적인 의견이나 피드백을 20자 이상 작성해 주세요..."
+                                placeholder="트랙 감상이나 협업 관련 의견을 편하게 남겨보세요... (5자 이상)"
                                 className="flex-1 rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-1.5 text-[12.5px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
                               />
                               <button
@@ -897,19 +981,31 @@ export function CommunityView() {
             {/* Right 4 cols: Compact Governance & Reward Spec */}
             <div className="space-y-4 lg:col-span-4">
               <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-4">
-                <h3 className="text-[13px] font-semibold text-zinc-100">커뮤니티 참여 안내</h3>
-                <ul className="mt-3 space-y-2.5 text-[12px] text-zinc-400">
-                  <li className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-2">
-                    <span>첫 글 작성 조건</span>
-                    <span className="font-mono-code text-zinc-200">통합 계정 + UGC 동의</span>
+                <h3 className="text-[13px] font-semibold text-zinc-100">커뮤니티 이용 수칙</h3>
+                <ul className="mt-3 space-y-2.5 text-[12px] leading-relaxed text-zinc-400">
+                  <li className="border-b border-white/[0.06] pb-2">
+                    <span className="font-semibold text-zinc-200">욕설 · 비방 · 인신공격 금지</span>
+                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                      근거 없는 비난, 조롱, 혐오 표현 작성 시 즉시 삭제 및 이용이 제한됩니다.
+                    </p>
                   </li>
-                  <li className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-2">
-                    <span>정성 피드백 (50자+)</span>
-                    <span className="font-mono-code text-[#1ed760]">+15 조개 (일 3회)</span>
+                  <li className="border-b border-white/[0.06] pb-2">
+                    <span className="font-semibold text-zinc-200">타인 저작물 무단 공유 금지</span>
+                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                      본인이 제작했거나 정당한 권한이 있는 데모·음원 링크만 게시해 주세요.
+                    </p>
                   </li>
-                  <li className="flex items-start justify-between gap-2">
-                    <span>작성자 '도움됨' 채택</span>
-                    <span className="font-mono-code text-[#1ed760]">+10 조개 (검증 2배)</span>
+                  <li className="border-b border-white/[0.06] pb-2">
+                    <span className="font-semibold text-zinc-200">도배 · 스팸 · 무단 홍보 금지</span>
+                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                      반복 도배, 금전 유도, 커뮤니티 취지와 무관한 상업 홍보 글은 차단됩니다.
+                    </p>
+                  </li>
+                  <li>
+                    <span className="font-semibold text-[#4ade80]">최초 1회 이용 수칙 동의 필수</span>
+                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                      로그인 후 첫 글 작성 시 위 운영 원칙을 확인하고 동의해야 게시할 수 있습니다.
+                    </p>
                   </li>
                 </ul>
               </div>
@@ -922,7 +1018,11 @@ export function CommunityView() {
                 <ul className="mt-3 space-y-2 text-[12px] leading-relaxed text-zinc-400">
                   <li className="flex items-start gap-2">
                     <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-zinc-500" />
-                    <span>원본 WAV 제로 호스팅 (SoundCloud/YouTube 임베드 링크 권장)</span>
+                    <span>원본 WAV 제로 호스팅 (YouTube · SoundCloud 링크만 등록 가능)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
+                    <span>외부 링크는 로그인 회원에게만 열리며, 데모곡 무단 유포·분쟁 책임은 작성자 본인에게 있습니다(KKIRI 면책).</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
@@ -942,33 +1042,39 @@ export function CommunityView() {
       {/* Create Post Modal */}
       {composeOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-xs"
           onClick={() => setComposeOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl"
+            className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl sm:p-7"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-semibold text-zinc-100">
-                {current.label}에 글 올리기
-              </h3>
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
+              <div>
+                <h3 className="text-[16px] font-semibold text-zinc-100">
+                  {current.label}에 글 올리기
+                </h3>
+                <p className="mt-0.5 text-[12px] text-zinc-400">
+                  스튜디오에서 분석한 곡이 있다면 골라서 점수나 음압, 강조 포인트를 함께 첨부할 수 있습니다.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setComposeOpen(false)}
-                className="rounded p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleCreatePost(e)} className="mt-4 space-y-3.5">
+            <form onSubmit={(e) => void handleCreatePost(e)} className="mt-5 space-y-4">
               <div>
-                <label className="mb-1 block text-[11.5px] text-zinc-400">
+                <label className="mb-1.5 block text-[12px] font-medium text-zinc-300">
                   {activeBoardCategory === 'COLLAB' ? '제목 / 모집 분야' : '트랙 제목'}
                 </label>
                 <input
                   type="text"
+                  maxLength={100}
                   value={postTitle}
                   onChange={(e) => setPostTitle(e.target.value)}
                   placeholder={
@@ -976,18 +1082,24 @@ export function CommunityView() {
                       ? '예: [R&B] 보컬 탑라인 / 믹싱 파트너 구합니다'
                       : '예: 밤의 산책 (Mix v2)'
                   }
-                  className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2 text-[13px] text-zinc-100 focus:outline-none"
+                  className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3.5 py-2.5 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/50 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] text-zinc-400">
-                  {activeBoardCategory === 'COLLAB'
-                    ? '협업 내용 / 원하는 스타일'
-                    : '이야기 · 피드백 요청 내용'}
-                </label>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-[12px] font-medium text-zinc-300">
+                    {activeBoardCategory === 'COLLAB'
+                      ? '협업 내용 / 원하는 스타일'
+                      : '이야기 · 피드백 요청 내용'}
+                  </label>
+                  <span className="font-mono-code text-[11px] text-zinc-500">
+                    {postSummary.length} / 1500
+                  </span>
+                </div>
                 <textarea
-                  rows={3}
+                  rows={6}
+                  maxLength={1500}
                   value={postSummary}
                   onChange={(e) => setPostSummary(e.target.value)}
                   placeholder={
@@ -995,50 +1107,174 @@ export function CommunityView() {
                       ? '예: BPM 92 감성 R&B 트랙입니다. 후렴 코러스 화음 맞춰보실 보컬 분 찾습니다.'
                       : '예: 후렴 보컬 3kHz 영역이 살짝 묻히는 것 같아 밸런스 의견 부탁드립니다.'
                   }
-                  className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2 text-[13px] text-zinc-100 focus:outline-none"
+                  className="min-h-[150px] w-full resize-y rounded-lg border border-white/[0.1] bg-[#18181b] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/50 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] text-zinc-400">
-                  SoundCloud / YouTube 데모 링크 (선택)
+                <label className="mb-1.5 block text-[12px] font-medium text-zinc-300">
+                  YouTube / SoundCloud 데모 링크 (선택)
                 </label>
                 <input
                   type="url"
                   value={postEmbedUrl}
                   onChange={(e) => setPostEmbedUrl(e.target.value)}
-                  placeholder="https://soundcloud.com/..."
-                  className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2 text-[13px] text-zinc-100 focus:outline-none"
+                  placeholder="https://soundcloud.com/... 또는 https://youtu.be/..."
+                  className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3.5 py-2.5 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/50 focus:outline-none"
                 />
+                <p className="mt-1.5 text-[11px] text-zinc-500">
+                  YouTube · SoundCloud 링크만 등록할 수 있으며, 비로그인 외부인에게는 링크가 공개되지 않습니다.
+                </p>
+                {postEmbedUrl.trim().length > 0 && (
+                  <label className="mt-2.5 flex cursor-pointer items-start gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100">
+                    <input
+                      type="checkbox"
+                      checked={demoDisclaimerChecked}
+                      onChange={(e) => setDemoDisclaimerChecked(e.target.checked)}
+                      className="mt-0.5 accent-[#1ed760]"
+                    />
+                    <span>
+                      <strong>[필수 확인]</strong> 외부 링크(YouTube·SoundCloud) 공유로 발생할 수 있는 데모곡 무단 복제·유포 및 저작권 분쟁에 대해 KKIRI는 책임을 지지 않으며, 링크 공개 범위 및 비공개 전환 관리는 작성자 본인 책임임을 확인합니다.
+                    </span>
+                  </label>
+                )}
               </div>
 
-              {latestLocalTrack && (
-                <label className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#18181b] px-3 py-2 text-[12px] text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={attachStudioMeta}
-                    onChange={(e) => setAttachStudioMeta(e.target.checked)}
-                    className="accent-[#1ed760]"
-                  />
-                  <span>
-                    최근 스튜디오 분석 점수 첨부 ({latestLocalTrack.title} · SCORE{' '}
-                    {latestLocalTrack.score ?? '-'} · {latestLocalTrack.lufs ?? '-'} LUFS)
-                  </span>
-                </label>
-              )}
+              {/* Studio Analysis Selector + Emphasized Aspect Chips */}
+              <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#141418] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[12px] font-semibold text-zinc-200">
+                    스튜디오 분석 기록 첨부 (선택)
+                  </label>
+                  {selectedTrack && (
+                    <button
+                      type="button"
+                      onClick={() => setPostTitle(selectedTrack.title)}
+                      className="rounded-md border border-white/[0.1] bg-[#18181b] px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
+                    >
+                      곡 이름을 제목에 넣기
+                    </button>
+                  )}
+                </div>
+
+                {studioTracks.length > 0 ? (
+                  <select
+                    value={selectedTrackId}
+                    onChange={(e) => setSelectedTrackId(e.target.value)}
+                    className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3.5 py-2 text-[13px] text-zinc-100 focus:border-[#1ed760]/50 focus:outline-none"
+                  >
+                    <option value="">첨부 안 함</option>
+                    {studioTracks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                        {t.score !== null ? ` · ${t.score}점` : ''}
+                        {t.lufs !== null ? ` · ${t.lufs} LUFS` : ''}
+                        {t.genre ? ` · ${t.genre}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="text-[12px] text-zinc-500">
+                    아직 이 브라우저에 저장된 스튜디오 분석 기록이 없습니다.
+                  </div>
+                )}
+
+                {selectedTrack && (
+                  <div className="space-y-2 border-t border-white/[0.06] pt-2.5">
+                    <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                      <span className="text-zinc-400">함께 표시할 항목:</span>
+                      <button
+                        type="button"
+                        onClick={() => setAttachScore((v) => !v)}
+                        className={`rounded-md border px-2.5 py-1 font-medium transition ${
+                          attachScore
+                            ? 'border-[#1ed760]/50 bg-[#1ed760]/15 text-[#4ade80]'
+                            : 'border-white/[0.1] bg-[#18181b] text-zinc-400'
+                        }`}
+                      >
+                        종합 점수 ({selectedTrack.score ?? '-'}점)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAttachLufs((v) => !v)}
+                        className={`rounded-md border px-2.5 py-1 font-medium transition ${
+                          attachLufs
+                            ? 'border-[#1ed760]/50 bg-[#1ed760]/15 text-[#4ade80]'
+                            : 'border-white/[0.1] bg-[#18181b] text-zinc-400'
+                        }`}
+                      >
+                        음압 ({selectedTrack.lufs ?? '-'} LUFS)
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                      <span className="mr-1 text-zinc-400">강조 포인트:</span>
+                      {HIGHLIGHT_PRESETS.map((tag) => {
+                        const active = attachHighlight === tag;
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => setAttachHighlight(active ? '' : tag)}
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] transition ${
+                              active
+                                ? 'border-[#1ed760]/55 bg-[#1ed760]/15 font-semibold text-[#4ade80]'
+                                : 'border-white/[0.08] bg-[#18181b] text-zinc-400 hover:text-zinc-200'
+                            }`}
+                          >
+                            #{tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {!selectedTrack && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                    <span className="mr-1 text-zinc-400">강조 포인트 (선택):</span>
+                    {HIGHLIGHT_PRESETS.map((tag) => {
+                      const active = attachHighlight === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setAttachHighlight(active ? '' : tag)}
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] transition ${
+                            active
+                              ? 'border-[#1ed760]/55 bg-[#1ed760]/15 font-semibold text-[#4ade80]'
+                              : 'border-white/[0.08] bg-[#18181b] text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          #{tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {needsUgcAgreement && (
-                <label className="flex items-start gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100">
-                  <input
-                    type="checkbox"
-                    checked={ugcAgreedCheck}
-                    onChange={(e) => setUgcAgreedCheck(e.target.checked)}
-                    className="mt-1 accent-[#1ed760]"
-                  />
-                  <span>
-                    <strong>[필수 · 최초 1회]</strong> 타인의 저작물 무단 업로드·스팸·비방 금지 및 신고 3회 누적 시 자동 블라인드 처리되는 커뮤니티(UGC) 운영 원칙에 동의합니다.
-                  </span>
-                </label>
+                <div className="space-y-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3.5 py-3 text-[11.5px] leading-relaxed text-amber-100">
+                  <div className="font-bold text-amber-200">
+                    [필수 확인 · 최초 1회] 커뮤니티 이용 수칙 안내
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-amber-100/90">
+                    <li>• 타인에 대한 욕설·비방·인신공격·조롱성 댓글 및 게시글 작성을 금지합니다.</li>
+                    <li>• 타인의 음원·가사·아트워크 등 저작물을 무단 업로드하거나 사칭하지 않습니다.</li>
+                    <li>• 도배·스팸 및 커뮤니티 취지에 맞지 않는 영리·상업적 홍보 글을 올리지 않습니다.</li>
+                    <li>• 위 수칙 위반 또는 신고 3회 누적 시 게시물이 즉시 자동 블라인드되며 계정이 제한될 수 있습니다.</li>
+                  </ul>
+                  <label className="flex cursor-pointer items-start gap-2 border-t border-amber-400/20 pt-2 font-medium text-amber-50">
+                    <input
+                      type="checkbox"
+                      checked={ugcAgreedCheck}
+                      onChange={(e) => setUgcAgreedCheck(e.target.checked)}
+                      className="mt-0.5 accent-[#1ed760]"
+                    />
+                    <span>위 운영 수칙을 모두 확인했으며 위반 시 제재 및 자동 블라인드 처리에 동의합니다.</span>
+                  </label>
+                </div>
               )}
 
               <div className="flex justify-end gap-2 pt-1">

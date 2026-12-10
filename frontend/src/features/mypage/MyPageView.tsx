@@ -39,6 +39,9 @@ import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrow
 type MyPageTabId = 'support' | 'account' | 'records';
 
 const KAKAO_OPENCHAT_URL = 'https://open.kakao.com/me/kkiriai';
+const STUDIO_API_BASE_URL = String(
+  import.meta.env.VITE_STUDIO_API_BASE_URL || 'https://kkiri722-kkiri722-hit-backend.hf.space',
+).replace(/\/$/, '');
 const COOLDOWN_DAYS = 30;
 const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
@@ -57,7 +60,8 @@ type DeleteTarget =
   | { kind: 'studio-one'; id: string; label: string }
   | { kind: 'studio-all'; label: string }
   | { kind: 'vault-one'; id: string; label: string }
-  | { kind: 'template-one'; id: string; label: string };
+  | { kind: 'template-one'; id: string; label: string }
+  | { kind: 'release-all'; label: string };
 
 const MYPAGE_TABS: Array<{
   id: MyPageTabId;
@@ -195,7 +199,7 @@ function writeLocalTimestamp(key: string, iso: string): void {
 
 export function MyPageView() {
   const navigate = useNavigate();
-  const { user, walletTokens, openAuthModal, requestSignOut } = useAuth();
+  const { user, walletTokens, openAuthModal, requestSignOut, getAccessToken, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState<MyPageTabId>('support');
 
   const [studioHistory, setStudioHistory] = useState<LocalHistoryItem[]>(() =>
@@ -225,6 +229,11 @@ export function MyPageView() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
   const [localPwUpdatedAt, setLocalPwUpdatedAt] = useState<string | null>(null);
+
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deleteAccountChecked, setDeleteAccountChecked] = useState(false);
+  const [deleteAccountLoading, setDeleteAccountLoading] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -379,6 +388,57 @@ export function MyPageView() {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    if (!user || !deleteAccountChecked || deleteAccountLoading) return;
+    setDeleteAccountLoading(true);
+    setDeleteAccountError('');
+    try {
+      const token = await getAccessToken(true);
+      if (!token) {
+        setDeleteAccountError('로그인 세션이 만료되었습니다. 다시 로그인한 뒤 시도해 주세요.');
+        return;
+      }
+
+      const res = await fetch(`${STUDIO_API_BASE_URL}/api/auth/delete-account`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ lang: 'ko' }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { detail?: string };
+      if (!res.ok) {
+        setDeleteAccountError(
+          data.detail ||
+            '회원 탈퇴 처리 중 오류가 발생했습니다. 잠시 후 다시 시도하거나 1:1 오픈카카오톡으로 문의해 주세요.',
+        );
+        return;
+      }
+
+      try {
+        localStorage.removeItem(HISTORY_STORAGE_KEY);
+        localStorage.removeItem('anr_last_active_result');
+        localStorage.removeItem(`kkiri_welcome_seen_${user.id}`);
+        localStorage.removeItem(`kkiri_nick_updated_${user.id}`);
+        localStorage.removeItem(`kkiri_pw_updated_${user.id}`);
+      } catch {
+        // ignore storage cleanup errors
+      }
+      setStudioHistory([]);
+      setDeleteAccountOpen(false);
+      setDeleteAccountChecked(false);
+      await signOut();
+      toast.success('회원 탈퇴 및 계정 데이터 파기가 완료되었습니다.');
+    } catch {
+      setDeleteAccountError(
+        '네트워크 오류로 회원 탈퇴를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      );
+    } finally {
+      setDeleteAccountLoading(false);
+    }
+  };
+
   const handleConfirmDeleteRecord = async () => {
     if (!deleteTarget) return;
     setDeletingRecord(true);
@@ -400,6 +460,16 @@ export function MyPageView() {
         const updated = await deleteRecentTemplate(deleteTarget.id);
         setRecentTemplates(updated);
         toast.success('최근 서식 기록을 영구 삭제했습니다.');
+      } else if (deleteTarget.kind === 'release-all') {
+        for (const v of vaultItems) {
+          await deleteVaultItem(v.id);
+        }
+        for (const t of recentTemplates) {
+          await deleteRecentTemplate(t.id);
+        }
+        setVaultItems([]);
+        setRecentTemplates([]);
+        toast.success('모든 릴리즈 보관함 및 서식 기록을 영구 삭제했습니다.');
       }
       setDeleteTarget(null);
     } catch {
@@ -580,7 +650,7 @@ export function MyPageView() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141418] px-3 py-1.5 text-zinc-300 hover:border-white/[0.2] hover:text-zinc-100"
                   >
-                    <span>이용약관</span>
+                    <span>이용약관 · 환불규정</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                   <a
@@ -589,9 +659,23 @@ export function MyPageView() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141418] px-3 py-1.5 text-zinc-300 hover:border-white/[0.2] hover:text-zinc-100"
                   >
-                    <span>계정 삭제 안내</span>
+                    <span>계정 및 데이터 삭제 안내</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('account');
+                        setDeleteAccountError('');
+                        setDeleteAccountChecked(false);
+                        setDeleteAccountOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-red-300 transition hover:bg-red-500/20"
+                    >
+                      <span>회원 탈퇴</span>
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -846,6 +930,40 @@ export function MyPageView() {
                     </button>
                   </div>
                 </form>
+
+                {/* Danger Zone: Permanent Account Deletion */}
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-500/25 bg-red-500/[0.04] p-5 lg:col-span-2">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 text-[14px] font-semibold text-red-300">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.9} />
+                      <span>회원 탈퇴 · 계정 영구 삭제</span>
+                    </div>
+                    <p className="text-[12px] leading-relaxed text-zinc-400">
+                      탈퇴 시 보유 중인 잔여 조개(유료·무료 포함)와 계정 정보·분석 이력·커뮤니티 활동이 즉시 영구 파기되며 복구할 수 없습니다.{' '}
+                      <a
+                        href="/delete-account.html"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-red-300 underline underline-offset-2 hover:text-red-200"
+                      >
+                        데이터 삭제 안내 보기
+                      </a>
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteAccountError('');
+                      setDeleteAccountChecked(false);
+                      setDeleteAccountOpen(true);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-500/45 bg-red-500/15 px-4 py-2 text-[12.5px] font-semibold text-red-200 transition hover:bg-red-500 hover:text-white"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>회원 탈퇴</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -956,7 +1074,7 @@ export function MyPageView() {
 
               {/* Right: Release Vault & Recent Templates */}
               <section className="space-y-3">
-                <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
                   <div>
                     <h2 className="text-[15px] font-semibold text-zinc-100">
                       릴리즈 보관함 & 서식 ({vaultItems.length + recentTemplates.length})
@@ -965,14 +1083,31 @@ export function MyPageView() {
                       로컬에 보관된 발매 세트 및 자주 쓰는 유통사 양식
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/release')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#18181b] px-3 py-1.5 text-[12px] font-medium text-zinc-200 hover:bg-[#27272a]"
-                  >
-                    <span>릴리즈</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {vaultItems.length + recentTemplates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: 'release-all',
+                            label: `릴리즈 보관함 및 서식 전체 (${vaultItems.length + recentTemplates.length}건)`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11.5px] font-medium text-red-300 transition hover:bg-red-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>전체 삭제</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate('/release')}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105"
+                    >
+                      <span>릴리즈</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {vaultItems.length === 0 && recentTemplates.length === 0 ? (
@@ -1100,6 +1235,71 @@ export function MyPageView() {
                 className="rounded-lg bg-red-500 px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-red-600 disabled:opacity-50"
               >
                 {deletingRecord ? '삭제 중...' : '영구 삭제'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Account Permanent Deletion Confirmation Modal */}
+      {deleteAccountOpen && user && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
+          onClick={() => !deleteAccountLoading && setDeleteAccountOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-red-500/30 bg-[#111114] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 text-[15px] font-semibold text-red-300">
+              <AlertTriangle className="h-4 w-4 text-red-400" strokeWidth={2} />
+              <span>KKIRI 계정 영구 탈퇴 확인</span>
+            </div>
+            <p className="mt-2.5 text-[12.5px] leading-relaxed text-zinc-300">
+              <strong className="text-zinc-100">{user.email || currentNickname}</strong> 계정을 영구 삭제하시겠습니까?
+            </p>
+            <div className="mt-3 space-y-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-red-100">
+              <p>• 보유 중인 잔여 조개(유료·무료 포함)는 즉시 소멸되며 환불·복구가 불가합니다.</p>
+              <p>• 프로필, 스튜디오 서버 이력, 커뮤니티 글·댓글 및 연동 데이터가 영구 파기됩니다.</p>
+            </div>
+
+            <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-white/[0.08] bg-[#18181b] px-3 py-2.5 text-[12px] text-zinc-200">
+              <input
+                type="checkbox"
+                checked={deleteAccountChecked}
+                disabled={deleteAccountLoading}
+                onChange={(e) => setDeleteAccountChecked(e.target.checked)}
+                className="mt-0.5 accent-red-500"
+              />
+              <span>위 안내를 모두 확인했으며, 계정 영구 삭제에 동의합니다.</span>
+            </label>
+
+            {deleteAccountError && (
+              <div className="mt-2.5 rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-2 text-[12px] text-red-200">
+                {deleteAccountError}
+              </div>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleteAccountLoading}
+                onClick={() => {
+                  setDeleteAccountOpen(false);
+                  setDeleteAccountChecked(false);
+                  setDeleteAccountError('');
+                }}
+                className="rounded-lg border border-white/[0.1] px-3.5 py-2 text-[12.5px] text-zinc-300 hover:bg-white/[0.05]"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={!deleteAccountChecked || deleteAccountLoading}
+                onClick={() => void handleDeleteAccount()}
+                className="rounded-lg bg-red-600 px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {deleteAccountLoading ? '탈퇴 처리 중...' : '영구 탈퇴하기'}
               </button>
             </div>
           </div>

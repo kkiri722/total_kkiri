@@ -12,14 +12,16 @@ export default function App() {
         <GlobalPlayerProvider>
           <BrowserRouter>
             <Toaster
-              position="bottom-right"
+              position="top-center"
               theme="dark"
-              offset={{ bottom: 88, right: 16 }}
-              mobileOffset={{ bottom: 140 }}
+              visibleToasts={1}
+              duration={2500}
+              offset={{ top: 60 }}
+              mobileOffset={{ top: 60 }}
               toastOptions={{
                 style: {
                   background: '#18181b',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
                   color: '#f4f4f5',
                 },
               }}

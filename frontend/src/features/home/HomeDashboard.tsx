@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  CalendarCheck2,
   Disc3,
   FolderArchive,
   History,
+  Megaphone,
   Pause,
   Play,
   Sliders,
@@ -49,11 +49,43 @@ interface LocalHistoryEntry {
   };
 }
 
+const HUB_UPDATES: Array<{
+  date: string;
+  tag: 'NEW' | 'IMPROVE' | 'UPDATE';
+  title: string;
+  summary: string;
+}> = [
+  {
+    date: '12.10',
+    tag: 'NEW',
+    title: '실시간 음원 차트 TOP 30 & 인앱 미리듣기',
+    summary: '한국·글로벌 Apple Music Top 30과 하단 글로벌 플레이어 연동',
+  },
+  {
+    date: '12.10',
+    tag: 'NEW',
+    title: '커뮤니티 라운지 · 뮤지션 취향 투표 오픈',
+    summary: '취향 투표 라운지와 함께 만들어요·직접 만든 곡·AI 작업실 개편',
+  },
+  {
+    date: '12.10',
+    tag: 'IMPROVE',
+    title: '스튜디오 → 릴리즈 선택 가져오기 & 알림 정리',
+    summary: '대기열 확인 후 1클릭 반영, 상단 중앙 단일 알림으로 개선',
+  },
+  {
+    date: '12.10',
+    tag: 'UPDATE',
+    title: '마이페이지 30일 계정 정책 & 고객지원 통합',
+    summary: '1:1 오픈카카오톡 자동 진단, FAQ·6단계 가이드 및 로컬 기록 삭제 지원',
+  },
+];
+
 function readLocalHistory(): LocalHistoryEntry[] {
   try {
     const raw = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]');
     if (!Array.isArray(raw)) return [];
-    return raw.filter((item) => item && item.data).slice(0, 3);
+    return raw.filter((item) => item && item.data).slice(0, 20);
   } catch {
     return [];
   }
@@ -78,13 +110,6 @@ export function HomeDashboard() {
 
   const localHistory = useMemo(() => readLocalHistory(), []);
   const kstToday = useMemo(() => getKstTodayLabel(), []);
-  const dailyQuizDone = useMemo(() => {
-    try {
-      return localStorage.getItem(`kkiri_daily_quiz_done_${kstToday.key}`) === '1';
-    } catch {
-      return false;
-    }
-  }, [kstToday.key]);
 
   useEffect(() => {
     let active = true;
@@ -104,7 +129,7 @@ export function HomeDashboard() {
           setLiveCharts(liveRes.value);
         }
         if (vaultRes.status === 'fulfilled' && Array.isArray(vaultRes.value)) {
-          setVaultItems(vaultRes.value.slice(0, 2));
+          setVaultItems(vaultRes.value.slice(0, 6));
         }
       } finally {
         if (active) {
@@ -235,7 +260,7 @@ export function HomeDashboard() {
           </div>
 
           {/* Chart Body: Symmetric 4 Cover Cards + 26 Compact Scrollable Rows */}
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+          <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 lg:max-h-none">
             {liveLoading ? (
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {Array.from({ length: 4 }).map((_, idx) => (
@@ -433,10 +458,10 @@ export function HomeDashboard() {
         </div>
 
         {/* Right 4 cols: Clean My Workspace Stack */}
-        <div className="flex min-h-0 flex-col justify-between gap-3.5 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 lg:col-span-4">
-          <div className="space-y-4">
+        <div className="flex min-h-0 flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 lg:col-span-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden">
             {/* A. Recent Studio Analysis */}
-            <div className="space-y-2">
+            <div className="shrink-0 space-y-2">
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                 <div className="flex items-center gap-2">
                   <History className="h-4 w-4 text-[#1ed760]" strokeWidth={1.75} />
@@ -448,7 +473,7 @@ export function HomeDashboard() {
               </div>
 
               {localHistory.length > 0 ? (
-                <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#18181b]">
+                <ul className="max-h-[156px] divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]">
                   {localHistory.map((item) => {
                     const metrics = extractMetrics(item.data || {});
                     return (
@@ -497,7 +522,7 @@ export function HomeDashboard() {
             </div>
 
             {/* B. Recent Release Projects */}
-            <div className="space-y-2">
+            <div className="shrink-0 space-y-2">
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                 <div className="flex items-center gap-2">
                   <FolderArchive className="h-4 w-4 text-zinc-300" strokeWidth={1.75} />
@@ -513,7 +538,7 @@ export function HomeDashboard() {
               </div>
 
               {vaultItems.length > 0 ? (
-                <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#18181b]">
+                <ul className="max-h-[116px] divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]">
                   {vaultItems.map((rec) => (
                     <li key={rec.id}>
                       <button
@@ -547,43 +572,51 @@ export function HomeDashboard() {
                 </button>
               )}
             </div>
+
+            {/* C. Hub Updates & News Feed */}
+            <div className="flex min-h-0 flex-1 flex-col space-y-2">
+              <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-2">
+                <div className="flex items-center gap-2">
+                  <Megaphone className="h-4 w-4 text-[#1ed760]" strokeWidth={1.75} />
+                  <h3 className="text-[13.5px] font-semibold text-zinc-100">
+                    통합웹 소식 · 업데이트
+                  </h3>
+                </div>
+                <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
+                  v1.0
+                </span>
+              </div>
+
+              <ul className="min-h-0 flex-1 divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]/90">
+                {HUB_UPDATES.map((news) => (
+                  <li key={news.title} className="px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`font-mono-code rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                          news.tag === 'NEW'
+                            ? 'bg-[#1ed760]/15 text-[#4ade80]'
+                            : news.tag === 'IMPROVE'
+                              ? 'bg-sky-500/15 text-sky-300'
+                              : 'bg-purple-500/15 text-purple-300'
+                        }`}
+                      >
+                        {news.tag}
+                      </span>
+                      <span className="font-mono-code text-[10px] text-zinc-500">{news.date}</span>
+                    </div>
+                    <div className="mt-1 truncate text-[12px] font-semibold text-zinc-100">
+                      {news.title}
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-zinc-400">{news.summary}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
-          {/* C. Daily Quiz / Attendance Mini Card */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => navigate('/mypage')}
-              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition ${
-                dailyQuizDone
-                  ? 'border-[#1ed760]/30 bg-[#1ed760]/[0.07]'
-                  : 'border-white/[0.1] bg-[#18181b] hover:border-[#1ed760]/45'
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <CalendarCheck2
-                  className={`h-4 w-4 shrink-0 ${
-                    dailyQuizDone ? 'text-[#1ed760]' : 'text-zinc-300'
-                  }`}
-                  strokeWidth={1.8}
-                />
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold text-zinc-100">
-                    {dailyQuizDone ? '오늘의 3분 데일리 퀴즈 완료' : '오늘의 출석 · 3분 차트 퀴즈'}
-                  </div>
-                  <div className="truncate text-[11px] text-zinc-400">
-                    {dailyQuizDone
-                      ? '내일 00:00 KST에 새 문제로 초기화됩니다'
-                      : '3문항 풀고 오늘의 출석 기록 남기기'}
-                  </div>
-                </div>
-              </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#1ed760]" />
-            </button>
-
-            <div className="rounded-lg border border-white/[0.06] bg-[#18181b]/70 px-3 py-2 text-[11px] text-zinc-500">
-              미발매 음원은 로컬 브라우저 또는 분석 직후 즉시 삭제(Zero-Retention)됩니다.
-            </div>
+          {/* Zero-Retention Notice */}
+          <div className="shrink-0 rounded-lg border border-white/[0.06] bg-[#18181b]/70 px-3 py-2 text-[11px] text-zinc-500">
+            미발매 음원은 로컬 브라우저 또는 분석 직후 즉시 삭제(Zero-Retention)됩니다.
           </div>
         </div>
       </section>

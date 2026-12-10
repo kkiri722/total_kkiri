@@ -1528,7 +1528,7 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
         <WhatsNewModal
           forceOpen={whatsNewOpen}
           onCloseForce={() => setWhatsNewOpen(false)}
-          suspendAutoOpen={splashState !== 'done' || Boolean(welcomeModal)}
+          suspendAutoOpen={true}
           lang={lang}
         />
 

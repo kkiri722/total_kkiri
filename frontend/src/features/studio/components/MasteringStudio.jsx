@@ -1185,8 +1185,9 @@ export default function MasteringStudio({
                       type="button"
                       onClick={() => {
                         enqueueFile('audio', lastDownload.file, lastDownload.name);
-                        toast.success(`마스터 음원 "${lastDownload.name}"을 릴리즈 대기열에 담았습니다.`);
-                        navigate('/release');
+                        toast.success('마스터 음원을 릴리즈 대기열에 담았습니다.', {
+                          action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
+                        });
                       }}
                       className="master-redownload-link"
                       style={{

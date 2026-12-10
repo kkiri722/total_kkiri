@@ -82,9 +82,9 @@ export function StepIndicator({
     <>
       <nav
         aria-label="진행 단계"
-        className="relative z-10 -mb-px flex flex-wrap items-end justify-between gap-2 px-0.5"
+        className="relative z-10 -mb-px flex min-w-0 flex-wrap items-end justify-between gap-2 px-0.5"
       >
-        <div className="flex flex-wrap items-end gap-1">
+        <div className="flex min-w-0 max-w-full flex-nowrap items-end gap-1 overflow-x-auto">
           {STEPS.map((st) => {
             const Icon = st.icon;
             const isActive = currentStep === st.id;
@@ -99,7 +99,7 @@ export function StepIndicator({
                 type="button"
                 disabled={!clickable}
                 onClick={() => clickable && onGoStep(st.id)}
-                className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
+                className={`group relative flex shrink-0 items-center gap-1.5 rounded-t-xl border border-b-0 px-2.5 py-1.5 text-left whitespace-nowrap transition sm:gap-2 sm:px-3.5 sm:py-2 ${
                   isActive
                     ? 'z-10 border-[#2A2A32] border-t-2 border-t-[#22C55E] bg-[#101014] pb-2.5 text-[#F4F4F5]'
                     : isCompleted

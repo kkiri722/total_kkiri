@@ -27,6 +27,10 @@
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+.font-plug-script {
+  font-family: "Caveat", cursive;
+}
+
 /* Custom slim studio scrollbars */
 ::-webkit-scrollbar {
   width: 7px;

@@ -115,7 +115,7 @@ import {
 } from './utils/releaseHelpers';
 
 export function App() {
-  const { pendingCount, consumePendingFiles } = useStudioPipeline();
+  const { pendingFiles, pendingCount, consumePendingFiles } = useStudioPipeline();
   const [step, setStep] = useState<WizardStep>(1);
   const [isSampleMode, setIsSampleMode] = useState(false);
   const isSampleModeRef = useRef(false);
@@ -516,7 +516,8 @@ export function App() {
   const handleScannedEntries = async (
     entries: Array<{ file: File; relativePath: string }>,
     rootName: string | null,
-    appendMode: boolean
+    appendMode: boolean,
+    suppressToast = false
   ) => {
     const isTemplateOnly =
       !rootName &&
@@ -662,32 +663,37 @@ export function App() {
         };
     setQuickMeta(nextMeta);
 
-    showToast(
-      scanned.duplicateAudioGroups.length > 0
-        ? `중복 마스터 후보 ${scanned.duplicateAudioGroups.length}곡 감지됨 — 아래에서 최종본을 선택해 주세요.`
-        : replacedSample
-          ? '샘플 자료를 비우고 새 앨범 자료로 교체했어요!'
-          : `자료 추가됨: 음원 ${scanned.audioReports.length}곡 · 커버 ${scanned.coverReport ? '1장' : '0장'} · 가사 ${Object.keys(scanned.lyricsFiles).length}곡 · 빈 양식 ${nextTemplates.length}개`,
-      'ok'
-    );
+    if (!suppressToast) {
+      showToast(
+        scanned.duplicateAudioGroups.length > 0
+          ? `중복 마스터 후보 ${scanned.duplicateAudioGroups.length}곡 감지됨 — 아래에서 최종본을 선택해 주세요.`
+          : replacedSample
+            ? '샘플 자료를 비우고 새 앨범 자료로 교체했어요!'
+            : `자료 추가됨: 음원 ${scanned.audioReports.length}곡 · 커버 ${scanned.coverReport ? '1장' : '0장'} · 가사 ${Object.keys(scanned.lyricsFiles).length}곡 · 빈 양식 ${nextTemplates.length}개`,
+        'ok'
+      );
+    }
   };
 
   const handleScannedEntriesRef = useRef(handleScannedEntries);
   handleScannedEntriesRef.current = handleScannedEntries;
 
-  useEffect(() => {
-    if (pendingCount <= 0) return;
+  const handleAcceptPendingStudioFiles = () => {
     const items = consumePendingFiles();
     if (items.length === 0) return;
     const entries = items.map((item) => ({
       file: item.file,
       relativePath: item.file.name,
     }));
-    void handleScannedEntriesRef.current(entries, null, true).then(() => {
+    void handleScannedEntriesRef.current(entries, null, true, true).then(() => {
       setStep(1);
-      toast.success(`스튜디오에서 가져온 파일 ${items.length}건을 릴리즈 자료에 반영했습니다.`);
+      toast.success(`스튜디오 파일 ${items.length}건을 릴리즈 자료에 반영했습니다.`);
     });
-  }, [pendingCount, consumePendingFiles]);
+  };
+
+  const handleDismissPendingStudioFiles = () => {
+    consumePendingFiles();
+  };
 
   const handleSimulateSampleFolder = async () => {
     const sample = buildKkiriSampleData();
@@ -2162,7 +2168,7 @@ export function App() {
     ) : null;
 
   return (
-    <div className="kkiri-app-bg flex h-[calc(100dvh-188px)] flex-col overflow-hidden text-[#F1F2F2] md:h-[calc(100dvh-116px)]">
+    <div className="kkiri-app-bg flex min-h-[calc(100dvh-188px)] flex-col text-[#F1F2F2] md:h-[calc(100dvh-116px)] md:overflow-hidden">
       <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col px-3 pb-3 pt-4 sm:px-5 sm:pb-4">
         <StepIndicator
           currentStep={step}
@@ -2188,7 +2194,36 @@ export function App() {
           }}
         />
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] shadow-[0_12px_40px_rgba(0,0,0,0.4)]">
+        <div className="flex min-h-0 flex-1 flex-col rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] shadow-[0_12px_40px_rgba(0,0,0,0.4)] md:overflow-hidden">
+      {pendingCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-4 py-2 text-[12px]">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#1ed760]" />
+            <span className="font-semibold text-zinc-100">
+              스튜디오에서 보낸 파일 {pendingCount}건
+            </span>
+            <span className="truncate text-zinc-400">
+              ({pendingFiles.map((f) => f.label).join(', ')})
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleAcceptPendingStudioFiles}
+              className="rounded-lg bg-[#1ed760] px-3 py-1 text-[11.5px] font-semibold text-[#09090b] transition hover:brightness-105"
+            >
+              가져오기
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissPendingStudioFiles}
+              className="rounded-lg border border-white/[0.1] bg-[#18181b] px-2.5 py-1 text-[11.5px] text-zinc-300 transition hover:bg-[#27272a]"
+            >
+              무시
+            </button>
+          </div>
+        </div>
+      )}
       {step === 1 && (
         <Step1DropAll
           addedSources={addedSources}

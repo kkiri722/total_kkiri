@@ -985,8 +985,8 @@ export function Step1DropAll({
         </div>
         </section>
 
-        {/* Bottom Sticky Action Bar spanning full max-w-6xl width (always rendered) */}
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#2A2A32] bg-[#131318]/95 px-5 py-3.5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] backdrop-blur">
+        {/* Bottom Sticky Action Bar spanning full max-w-6xl width (sticky on md+ desktop, static on mobile) */}
+        <div className="z-10 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#2A2A32] bg-[#131318]/95 px-4 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] backdrop-blur sm:px-5 sm:py-3.5 md:sticky md:bottom-0">
           {!hasMaterials ? (
             <>
               <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">

@@ -915,8 +915,9 @@ export default function RhymeChecker({ lang = 'ko' }) {
                 type: 'text/plain;charset=utf-8',
               });
               enqueueFile('lyrics', lyricsFile, 'studio_lyrics.txt');
-              toast.success('가사(studio_lyrics.txt)를 릴리즈 대기열에 담았습니다.');
-              navigate('/release');
+              toast.success('가사를 릴리즈 대기열에 담았습니다.', {
+                action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
+              });
             }}
             style={{
               fontSize: '11.5px',

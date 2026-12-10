@@ -169,8 +169,11 @@ export function HubShell() {
             />
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <div className="truncate text-[13.5px] font-bold tracking-tight text-zinc-100">
-                  KKIRI <span className="font-medium text-[#1ed760]">the plug</span>
+                <div className="flex items-baseline gap-1.5 truncate text-[13.5px] font-bold tracking-tight text-zinc-100">
+                  <span>KKIRI</span>
+                  <span className="font-plug-script text-[19px] font-bold leading-none tracking-normal text-[#1ed760]">
+                    the plug
+                  </span>
                 </div>
               </div>
             )}
@@ -260,15 +263,33 @@ export function HubShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Quiet Chrome Top Bar */}
         <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#09090b]/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex items-center gap-2 md:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => go('/')}
+              className="flex items-center gap-2 text-left focus:outline-none md:hidden"
+            >
               <img
                 src="/icon-192.png"
                 alt="KKIRI"
                 className="h-6 w-6 rounded-full border border-[#1ed760]/40 object-cover"
               />
-              <span className="text-[13px] font-bold text-zinc-100">KKIRI</span>
-            </div>
+              <span className="flex items-baseline gap-1 text-[13px] font-bold tracking-tight text-zinc-100">
+                <span>KKIRI</span>
+                <span className="font-plug-script text-[18px] font-bold leading-none tracking-normal text-[#1ed760]">
+                  the plug
+                </span>
+              </span>
+            </button>
+            {activeTab === 'studio' && (
+              <button
+                type="button"
+                onClick={() => go('/')}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.12] bg-[#18181b] px-2 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760] md:hidden"
+              >
+                <span>← 허브 홈</span>
+              </button>
+            )}
             <div className="hidden items-baseline gap-2.5 md:flex">
               <h1 className="text-[13.5px] font-semibold text-zinc-100">{currentMeta.label}</h1>
             </div>
@@ -329,7 +350,7 @@ export function HubShell() {
         </header>
 
         {/* Viewport Area */}
-        <main className={`min-h-0 flex-1 ${activeTab === 'release' ? 'pb-0' : 'pb-[136px] md:pb-16'}`}>
+        <main className={`min-h-0 flex-1 ${activeTab === 'release' ? 'pb-[136px] md:pb-0' : 'pb-[136px] md:pb-16'}`}>
           {activeTab === 'home' && <HomeDashboard />}
           {activeTab === 'community' && <CommunityView />}
           {activeTab === 'mypage' && <MyPageView />}
