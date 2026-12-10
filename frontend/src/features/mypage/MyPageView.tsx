@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -11,11 +11,11 @@ import {
   LogIn,
   LogOut,
   ShieldCheck,
-  Shell,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
 import { listVaultItems, type VaultReleaseRecord } from '../release/utils/releaseVaultDb';
 import {
@@ -40,9 +40,9 @@ const MYPAGE_TABS: Array<{
   id: MyPageTabId;
   label: string;
   desc: string;
-  icon: typeof Shell;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  { id: 'shells', label: '1. 출석 · 조개', desc: '일일 패스 · 300 Cap', icon: Shell },
+  { id: 'shells', label: '1. 출석 · 조개', desc: '일일 패스 · 300 Cap', icon: KkiriShellIcon },
   { id: 'history', label: '2. 내 분석 기록', desc: '스튜디오 로컬 이력', icon: History },
   { id: 'vault', label: '3. 릴리즈 보관함', desc: '저장된 유통 프로젝트', icon: FolderArchive },
   { id: 'policy', label: '4. 계정 · 정책', desc: '약관 · 개인정보 · 운영', icon: ShieldCheck },
@@ -258,7 +258,7 @@ export function MyPageView() {
               <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-4">
                 <div className="flex items-center justify-between text-[12px] text-zinc-400">
                   <span>누적 조개 (Shells)</span>
-                  <Shell className="h-4 w-4 text-[#1ed760]" strokeWidth={1.7} />
+                  <KkiriShellIcon className="h-4 w-4 text-[#1ed760]" strokeWidth={1.75} />
                 </div>
                 {user ? (
                   <div className="font-mono-code mt-2 text-[22px] font-semibold text-zinc-100">

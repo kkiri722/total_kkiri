@@ -11,7 +11,6 @@ import {
   LogOut,
   MessageSquare,
   Search,
-  Shell,
   Sliders,
   Smartphone,
   User,
@@ -20,6 +19,7 @@ import { HomeDashboard } from '../../features/home/HomeDashboard';
 import { CommunityView } from '../../features/community/CommunityView';
 import { MyPageView } from '../../features/mypage/MyPageView';
 import { useAuth } from '../auth/AuthContext';
+import { KkiriShellIcon } from '../components/KkiriShellIcon';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 
 const AiStudioRoot = lazy(() => import('../../features/studio/AiStudioRoot'));
@@ -223,7 +223,7 @@ export function HubShell() {
             onClick={() => (user ? go('/mypage') : openAuthModal())}
             className="flex w-full items-center gap-2.5 rounded-lg border border-white/[0.07] bg-[#18181b] px-2.5 py-2 text-left transition hover:border-white/[0.14]"
           >
-            <Shell className="h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={1.7} />
+            <KkiriShellIcon className="h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={1.75} />
             {!sidebarCollapsed && (
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between text-[11.5px] font-semibold text-zinc-200">
@@ -278,7 +278,7 @@ export function HubShell() {
               onClick={() => go('/mypage')}
               className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40"
             >
-              <Shell className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.7} />
+              <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
               <span className="font-mono-code text-[11.5px]">
                 {user ? `${walletTokens ?? 0} 조개` : '출석 · 조개'}
               </span>
