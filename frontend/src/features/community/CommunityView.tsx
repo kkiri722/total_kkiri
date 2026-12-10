@@ -4,16 +4,13 @@ import {
   ArrowRight,
   BarChart3,
   CheckCircle2,
-  Cpu,
   ExternalLink,
   Flag,
   Lock,
   MessageSquare,
   Plus,
   ShieldAlert,
-  Sliders,
   Trash2,
-  Users,
   UserX,
   X,
 } from 'lucide-react';
@@ -29,7 +26,8 @@ import {
 } from './communitySafety';
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
-type CommunityTabId = 'LOUNGE' | BoardCategoryId;
+type CommunityTabId = 'LOUNGE' | 'BOARD';
+type TopicFilterId = 'ALL' | BoardCategoryId;
 
 interface CommunityPostRow {
   id: string;
@@ -113,38 +111,54 @@ const LOUNGE_POLLS: LoungePollItem[] = [
 const COMMUNITY_TABS: Array<{
   id: CommunityTabId;
   label: string;
-  desc: string;
-  icon: typeof Sliders;
-  headline: string;
+  icon: typeof BarChart3;
 }> = [
   {
     id: 'LOUNGE',
-    label: '1. 라운지 · 투표',
-    desc: '취향 투표',
+    label: '라운지',
     icon: BarChart3,
-    headline: '뮤지션 취향 투표 · 라운지',
   },
   {
-    id: 'COLLAB',
-    label: '2. 함께 만들어요',
-    desc: '작업 파트너',
-    icon: Users,
-    headline: '보컬 · 믹싱 · 커버, 함께할 작업 파트너 찾기',
+    id: 'BOARD',
+    label: '게시판',
+    icon: MessageSquare,
   },
+];
+
+const POST_TOPICS: Record<
+  BoardCategoryId,
   {
-    id: 'DAW',
-    label: '3. 직접 만든 곡',
-    desc: '내 트랙',
-    icon: Sliders,
-    headline: '직접 작업한 트랙을 들려주고 의견을 나눠보세요',
+    label: string;
+    titlePlaceholder: string;
+    bodyPlaceholder: string;
+    badgeClass: string;
+  }
+> = {
+  DAW: {
+    label: '피드백',
+    titlePlaceholder: '예: 밤의 산책 (Mix v2)',
+    bodyPlaceholder: '예: 후렴 보컬 밸런스나 저역대 정리 의견 부탁드립니다.',
+    badgeClass: 'border-[#1ed760]/35 bg-[#1ed760]/12 text-[#4ade80]',
   },
-  {
-    id: 'AI',
-    label: '4. AI 작업실',
-    desc: 'AI 트랙',
-    icon: Cpu,
-    headline: 'AI · 하이브리드 트랙과 작업 팁을 공유해 보세요',
+  AI: {
+    label: 'AI',
+    titlePlaceholder: '예: Suno + 보컬 믹스 데모 공유',
+    bodyPlaceholder: '예: AI 트랙 마스터링 톤이나 프롬프트 팁을 자유롭게 나눠보세요.',
+    badgeClass: 'border-sky-400/35 bg-sky-500/12 text-sky-300',
   },
+  COLLAB: {
+    label: '협업',
+    titlePlaceholder: '예: [R&B] 보컬 탑라인 / 믹싱 파트너 구합니다',
+    bodyPlaceholder: '예: BPM 92 감성 R&B 트랙입니다. 함께 작업하실 분 찾습니다.',
+    badgeClass: 'border-purple-400/35 bg-purple-500/12 text-purple-300',
+  },
+};
+
+const TOPIC_FILTER_LIST: Array<{ id: TopicFilterId; label: string }> = [
+  { id: 'ALL', label: '전체' },
+  { id: 'DAW', label: '피드백' },
+  { id: 'AI', label: 'AI' },
+  { id: 'COLLAB', label: '협업' },
 ];
 
 function loadSavedPollVotes(): Record<string, number> {
@@ -209,6 +223,7 @@ export function CommunityView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
   const [activeTab, setActiveTab] = useState<CommunityTabId>('LOUNGE');
+  const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
   const [pollVotes, setPollVotes] = useState<Record<string, number>>(() => loadSavedPollVotes());
 
   const [posts, setPosts] = useState<CommunityPostRow[]>([]);
@@ -218,6 +233,7 @@ export function CommunityView() {
 
   // Create Post Modal
   const [composeOpen, setComposeOpen] = useState(false);
+  const [postCategory, setPostCategory] = useState<BoardCategoryId>('DAW');
   const [needsUgcAgreement, setNeedsUgcAgreement] = useState(false);
   const [ugcAgreedCheck, setUgcAgreedCheck] = useState(false);
   const [postTitle, setPostTitle] = useState('');
@@ -245,8 +261,7 @@ export function CommunityView() {
     () => studioTracks.find((t) => t.id === selectedTrackId) ?? null,
     [studioTracks, selectedTrackId],
   );
-  const current = COMMUNITY_TABS.find((t) => t.id === activeTab) ?? COMMUNITY_TABS[0];
-  const activeBoardCategory: BoardCategoryId = activeTab === 'LOUNGE' ? 'COLLAB' : activeTab;
+  const topicMeta = POST_TOPICS[postCategory];
 
   const handleVotePoll = (pollId: string, optionIdx: number) => {
     setPollVotes((prev) => {
@@ -289,10 +304,9 @@ export function CommunityView() {
         .select(
           'id, user_id, category, title, summary, embed_url, studio_score, lufs_value, status, created_at',
         )
-        .eq('category', activeTab)
         .eq('status', 'active')
         .order('created_at', { ascending: false })
-        .limit(30);
+        .limit(50);
 
       if (postErr) {
         const msg = `${postErr.message || ''} ${postErr.code || ''}`;
@@ -320,8 +334,13 @@ export function CommunityView() {
   }, [loadBoard]);
 
   const visiblePosts = useMemo(
-    () => posts.filter((p) => !blockedUserIds.includes(p.user_id)),
-    [posts, blockedUserIds],
+    () =>
+      posts.filter((p) => {
+        if (blockedUserIds.includes(p.user_id)) return false;
+        if (topicFilter !== 'ALL' && p.category !== topicFilter) return false;
+        return true;
+      }),
+    [posts, blockedUserIds, topicFilter],
   );
 
   const handleOpenCompose = async () => {
@@ -338,6 +357,7 @@ export function CommunityView() {
       setNeedsUgcAgreement(!data);
       setUgcAgreedCheck(Boolean(data));
     }
+    setPostCategory(topicFilter === 'ALL' ? 'DAW' : topicFilter);
     setPostEmbedUrl('');
     setDemoDisclaimerChecked(false);
     setSelectedTrackId('');
@@ -397,7 +417,7 @@ export function CommunityView() {
 
       const payload = {
         user_id: user.id,
-        category: activeBoardCategory,
+        category: postCategory,
         title,
         summary,
         embed_url: cleanEmbedUrl || null,
@@ -588,12 +608,7 @@ export function CommunityView() {
               >
                 <Icon className="h-2.5 w-2.5" strokeWidth={2} />
               </span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs font-bold tracking-tight">{tab.label}</span>
-                <span className="font-mono-code hidden text-[10px] text-zinc-500 lg:inline">
-                  {tab.desc}
-                </span>
-              </div>
+              <span className="text-xs font-bold tracking-tight">{tab.label}</span>
             </button>
           );
         })}
@@ -606,22 +621,17 @@ export function CommunityView() {
             {/* Lounge Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-[16px] font-semibold text-zinc-100">{current.headline}</h2>
-                  <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
-                    POLL · {LOUNGE_POLLS.length}
-                  </span>
-                </div>
+                <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 취향 투표</h2>
                 <p className="mt-1 text-[12.5px] text-zinc-400">
                   작업 방식부터 믹싱 고민까지, 클릭 한 번으로 다른 뮤지션들의 취향과 작업 스타일을 확인해 보세요.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setActiveTab('COLLAB')}
+                onClick={() => setActiveTab('BOARD')}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12.5px] font-semibold text-[#09090b] transition hover:brightness-105"
               >
-                <span>함께 만들어요 가기</span>
+                <span>게시판 보러가기</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -707,60 +717,42 @@ export function CommunityView() {
               })}
             </div>
 
-            {/* Bottom Quick Jump Cards */}
-            <div className="space-y-2.5 border-t border-white/[0.08] pt-4">
-              <div className="text-[12.5px] font-semibold text-zinc-300">이야기 이어가기</div>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                {COMMUNITY_TABS.filter((t) => t.id !== 'LOUNGE').map((board) => {
-                  const Icon = board.icon;
-                  return (
-                    <button
-                      key={board.id}
-                      type="button"
-                      onClick={() => setActiveTab(board.id)}
-                      className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#141418] px-4 py-3.5 text-left transition hover:border-[#1ed760]/40 hover:bg-[#18181c]"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#18181b] text-[#1ed760]">
-                          <Icon className="h-4 w-4" strokeWidth={1.8} />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-[13px] font-semibold text-zinc-100">
-                              {board.label}
-                            </span>
-                            <span className="font-mono-code text-[10px] text-zinc-500">
-                              {board.desc}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate text-[11.5px] text-zinc-400">
-                            {board.headline}
-                          </p>
-                        </div>
-                      </div>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-[#1ed760]" />
-                    </button>
-                  );
-                })}
+            {/* Clean CTA to Unified Board */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#141418] px-4 py-3.5">
+              <div>
+                <div className="text-[13.5px] font-semibold text-zinc-100">
+                  다른 뮤지션들과 직접 이야기 나눠보세요
+                </div>
+                <p className="mt-0.5 text-[12px] text-zinc-400">
+                  트랙 피드백, AI 작업 팁, 보컬·믹싱 협업 글을 한 곳에서 올리고 볼 수 있습니다.
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('BOARD')}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#18181b] px-3.5 py-2 text-[12px] font-semibold text-zinc-100 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
+              >
+                <span>게시판으로 이동</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Left 8 cols: Real Supabase Board */}
+            {/* Left 8 cols: Unified Community Board */}
             <div className="space-y-4 lg:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-[16px] font-semibold text-zinc-100">{current.headline}</h2>
-                    <span className="font-mono-code rounded border border-white/[0.1] bg-[#18181b] px-2 py-0.5 text-[10.5px] text-[#1ed760]">
-                      {schemaPending ? 'SQL 적용 대기' : `LIVE ${visiblePosts.length}`}
-                    </span>
+                    <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 커뮤니티</h2>
+                    {schemaPending && (
+                      <span className="font-mono-code rounded border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] text-amber-300">
+                        SQL 적용 대기
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 text-[12.5px] text-zinc-400">
-                    {activeTab === 'COLLAB'
-                      ? '보컬·작곡·믹싱·커버 파트너를 찾고 크레딧과 작업 방식을 편하게 맞춰보세요.'
-                      : 'SoundCloud / YouTube 링크와 스튜디오 분석 점수를 첨부해 믹싱·유통 이야기를 나눠보세요.'}
+                    피드백, AI 작업 이야기, 협업 파트너 찾기를 한 게시판에서 자유롭게 나눠보세요.
                   </p>
                 </div>
 
@@ -771,8 +763,29 @@ export function CommunityView() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12.5px] font-semibold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" strokeWidth={2} />
-                  <span>{activeTab === 'COLLAB' ? '협업 글 올리기' : '트랙 글 올리기'}</span>
+                  <span>글 올리기</span>
                 </button>
+              </div>
+
+              {/* Topic Filter Chips */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TOPIC_FILTER_LIST.map((f) => {
+                  const active = topicFilter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setTopicFilter(f.id)}
+                      className={`rounded-full border px-3 py-1 text-[12px] font-medium transition ${
+                        active
+                          ? 'border-[#1ed760]/55 bg-[#1ed760]/15 font-semibold text-[#4ade80]'
+                          : 'border-white/[0.08] bg-[#141418] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {schemaPending ? (
@@ -795,9 +808,7 @@ export function CommunityView() {
                     아직 등록된 글이 없습니다.
                   </p>
                   <p className="mt-1.5 max-w-md text-[12.5px] text-zinc-500">
-                    {activeTab === 'COLLAB'
-                      ? '첫 번째 작업 파트너 모집 글을 올리거나, 라운지 투표에 참여해 보세요.'
-                      : '첫 번째 트랙을 올려 피드백을 받아보거나, 스튜디오에서 먼저 곡을 분석해 보세요.'}
+                    트랙 피드백, AI 작업 팁, 협업 제안을 첫 번째로 올려 이야기를 시작해 보세요.
                   </p>
                   <div className="mt-5 flex flex-wrap justify-center gap-2">
                     <button
@@ -824,16 +835,19 @@ export function CommunityView() {
                     const isExpanded = expandedPostId === post.id;
                     const postComments = commentsByPost[post.id] || [];
                     const isMine = user?.id === post.user_id;
+                    const topic = POST_TOPICS[post.category] ?? POST_TOPICS.DAW;
                     return (
                       <div key={post.id} className="p-4">
                         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                           <div className="min-w-0 space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${topic.badgeClass}`}
+                              >
+                                {topic.label}
+                              </span>
                               <span className="text-[14px] font-semibold text-zinc-100">
                                 {post.title}
-                              </span>
-                              <span className="font-mono-code rounded border border-white/[0.1] bg-[#18181b] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                                {post.category}
                               </span>
                               {post.studio_score !== null && (
                                 <span className="font-mono-code rounded bg-[#1ed760]/15 px-1.5 py-0.5 text-[10.5px] text-[#1ed760]">
@@ -1049,11 +1063,9 @@ export function CommunityView() {
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
               <div>
-                <h3 className="text-[16px] font-semibold text-zinc-100">
-                  {current.label}에 글 올리기
-                </h3>
+                <h3 className="text-[16px] font-semibold text-zinc-100">커뮤니티 글 올리기</h3>
                 <p className="mt-0.5 text-[12px] text-zinc-400">
-                  스튜디오에서 분석한 곡이 있다면 골라서 점수나 음압, 강조 포인트를 함께 첨부할 수 있습니다.
+                  주제를 선택하고, 필요하면 스튜디오 분석 기록이나 데모 링크를 함께 올릴 수 있습니다.
                 </p>
               </div>
               <button
@@ -1068,18 +1080,39 @@ export function CommunityView() {
             <form onSubmit={(e) => void handleCreatePost(e)} className="mt-5 space-y-4">
               <div>
                 <label className="mb-1.5 block text-[12px] font-medium text-zinc-300">
-                  {activeBoardCategory === 'COLLAB' ? '제목 / 모집 분야' : '트랙 제목'}
+                  글 주제
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {(['DAW', 'AI', 'COLLAB'] as BoardCategoryId[]).map((cat) => {
+                    const active = postCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setPostCategory(cat)}
+                        className={`rounded-lg border px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                          active
+                            ? 'border-[#1ed760] bg-[#1ed760]/15 text-[#4ade80]'
+                            : 'border-white/[0.1] bg-[#18181b] text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {POST_TOPICS[cat].label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[12px] font-medium text-zinc-300">
+                  {postCategory === 'COLLAB' ? '제목 / 모집 분야' : '제목'}
                 </label>
                 <input
                   type="text"
                   maxLength={100}
                   value={postTitle}
                   onChange={(e) => setPostTitle(e.target.value)}
-                  placeholder={
-                    activeBoardCategory === 'COLLAB'
-                      ? '예: [R&B] 보컬 탑라인 / 믹싱 파트너 구합니다'
-                      : '예: 밤의 산책 (Mix v2)'
-                  }
+                  placeholder={topicMeta.titlePlaceholder}
                   className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3.5 py-2.5 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/50 focus:outline-none"
                 />
               </div>
@@ -1087,9 +1120,7 @@ export function CommunityView() {
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label className="text-[12px] font-medium text-zinc-300">
-                    {activeBoardCategory === 'COLLAB'
-                      ? '협업 내용 / 원하는 스타일'
-                      : '이야기 · 피드백 요청 내용'}
+                    {postCategory === 'COLLAB' ? '협업 내용 / 원하는 스타일' : '내용'}
                   </label>
                   <span className="font-mono-code text-[11px] text-zinc-500">
                     {postSummary.length} / 1500
@@ -1100,11 +1131,7 @@ export function CommunityView() {
                   maxLength={1500}
                   value={postSummary}
                   onChange={(e) => setPostSummary(e.target.value)}
-                  placeholder={
-                    activeBoardCategory === 'COLLAB'
-                      ? '예: BPM 92 감성 R&B 트랙입니다. 후렴 코러스 화음 맞춰보실 보컬 분 찾습니다.'
-                      : '예: 후렴 보컬 3kHz 영역이 살짝 묻히는 것 같아 밸런스 의견 부탁드립니다.'
-                  }
+                  placeholder={topicMeta.bodyPlaceholder}
                   className="min-h-[150px] w-full resize-y rounded-lg border border-white/[0.1] bg-[#18181b] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/50 focus:outline-none"
                 />
               </div>
