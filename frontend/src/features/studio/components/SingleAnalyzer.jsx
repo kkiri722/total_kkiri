@@ -101,10 +101,10 @@ export const getKeyName = (keyCode, mode) => {
 };
 
 const STEPPER_STEPS = [
-  '🌊 곡의 45초 하이라이트 & 15초 바이럴 구간 정밀 추출 중...',
-  '🧠 대규모 차트 데이터를 학습한 AI가 흥행 공식 분석 중...',
-  '🎧 청각 딥러닝 AI가 보컬·사운드 질감 모니터링 중...',
-  '📈 최신 음악 인기 차트 트렌드 & 가장 근접한 히트곡 1:1 대조 중...',
+  '곡의 45초 하이라이트 · 15초 바이럴 구간 정밀 추출 중',
+  '대규모 차트 데이터 기반 흥행 구조 분석 중',
+  '청각 딥러닝 AI 보컬 · 사운드 질감 모니터링 중',
+  '최신 인기 차트 트렌드 · 레퍼런스 히트곡 1:1 대조 중',
 ];
 
 const STEPPER_STEPS_EN = [
@@ -1984,6 +1984,111 @@ export default function SingleAnalyzer({
   // [로딩 화면] 4단계 라이브 파이프라인 스테퍼
   // =====================================================================
   if (loading) {
+    if (hubEmbedded) {
+      const pct = Math.round(((loadingStep + 1) / activeSteps.length) * 100);
+      return (
+        <div className="w-full py-2">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.45)] sm:p-7">
+            <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-4">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#1ed760]/30 bg-[#16161b]">
+                  <img
+                    src="/kkiri-loading.webp"
+                    alt="KKIRI"
+                    className="h-14 w-14 object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono-code rounded border border-[#1ed760]/35 bg-[#1ed760]/12 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+                      STEP 0{loadingStep + 1} / 0{activeSteps.length}
+                    </span>
+                    {file?.name && (
+                      <span className="truncate text-[12px] text-zinc-400">
+                        {file.name}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1.5 text-[16px] font-semibold tracking-tight text-zinc-100 sm:text-[17px]">
+                    {activeSteps[loadingStep]}
+                  </h3>
+                  <p className="mt-0.5 text-[12.5px] text-zinc-400">
+                    좌뇌(차트 스펙 분석 엔진)와 우뇌(청각 딥러닝 엔진)가 하이라이트 구간을 정밀 분석 중입니다.
+                  </p>
+                </div>
+              </div>
+              <div className="font-mono-code shrink-0 text-right text-[13px] font-semibold text-[#1ed760]">
+                {pct}%
+              </div>
+            </div>
+
+            <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-zinc-800/90">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#1ed760] to-[#38bdf8] transition-[width] duration-500"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+              {activeSteps.map((msg, idx) => {
+                const isDone = loadingStep > idx;
+                const isActive = loadingStep === idx;
+                return (
+                  <div
+                    key={idx}
+                    className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 transition ${
+                      isActive
+                        ? 'border-[#1ed760]/45 bg-[#1ed760]/[0.08]'
+                        : isDone
+                          ? 'border-[#1ed760]/20 bg-[#16161b]/90'
+                          : 'border-white/[0.06] bg-[#141418]/70 opacity-60'
+                    }`}
+                  >
+                    <span
+                      className={`font-mono-code mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
+                        isActive
+                          ? 'bg-[#1ed760] text-[#09090b]'
+                          : isDone
+                            ? 'border border-[#1ed760]/40 bg-[#1ed760]/15 text-[#4ade80]'
+                            : 'border border-white/[0.1] bg-[#18181b] text-zinc-400'
+                      }`}
+                    >
+                      0{idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-code text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                          {isDone ? 'DONE' : isActive ? 'RUNNING' : 'QUEUED'}
+                        </span>
+                      </div>
+                      <p
+                        className={`mt-1 text-[12.5px] font-medium leading-snug ${
+                          isActive || isDone ? 'text-zinc-100' : 'text-zinc-400'
+                        }`}
+                      >
+                        {msg}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {showSlowNotice && (
+              <div className="mt-4 rounded-xl border border-sky-400/25 bg-sky-500/[0.08] px-4 py-3 text-[12.5px] leading-relaxed text-sky-200">
+                <strong className="font-semibold text-sky-100">
+                  첫 분석 시 AI 엔진 예열로 수 초가 더 소요될 수 있습니다.
+                </strong>
+                <span className="ml-1.5 text-sky-200/80">
+                  KKIRI가 하이라이트 구간을 정밀 스캔 중이며, 두 번째 곡부터는 훨씬 빠르게 처리됩니다.
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="app-stage-container">
         <div className="glass-panel loading-studio-card">
