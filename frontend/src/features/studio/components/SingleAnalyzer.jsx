@@ -114,7 +114,14 @@ const STEPPER_STEPS_EN = [
 
 function AudioDNAProfileBars({ features, lang = 'ko' }) {
   const isEn = lang === 'en';
-  const { playTrack } = useGlobalPlayer();
+  const {
+    current: gpCurrent,
+    isPlaying: gpIsPlaying,
+    currentTime: gpCurrentTime,
+    duration: gpDuration,
+    playTrack,
+    loadTrack,
+  } = useGlobalPlayer();
   const items = isEn
     ? [
         {
@@ -213,7 +220,14 @@ function AudioDNAProfileBars({ features, lang = 'ko' }) {
 
 function buildDoctorSummaryLines(result, lang = 'ko') {
   const isEn = lang === 'en';
-  const { playTrack } = useGlobalPlayer();
+  const {
+    current: gpCurrent,
+    isPlaying: gpIsPlaying,
+    currentTime: gpCurrentTime,
+    duration: gpDuration,
+    playTrack,
+    loadTrack,
+  } = useGlobalPlayer();
   const rawList = Array.isArray(result?.feedback) ? result.feedback : [];
   const improvements = rawList.filter((item) => item && item.status !== 'good').slice(0, 3);
 
@@ -241,7 +255,14 @@ function buildDoctorSummaryLines(result, lang = 'ko') {
 
 function buildDoctorGoodSummary(result, lang = 'ko') {
   const isEn = lang === 'en';
-  const { playTrack } = useGlobalPlayer();
+  const {
+    current: gpCurrent,
+    isPlaying: gpIsPlaying,
+    currentTime: gpCurrentTime,
+    duration: gpDuration,
+    playTrack,
+    loadTrack,
+  } = useGlobalPlayer();
   const rawList = Array.isArray(result?.feedback) ? result.feedback : [];
   const rawGood = rawList.find((item) => item && item.status === 'good');
   if (!rawGood) return null;
@@ -257,6 +278,7 @@ function buildDoctorGoodSummary(result, lang = 'ko') {
 
 export default function SingleAnalyzer({
   user = null,
+  hubEmbedded = false,
   paywallActive = false,
   freeCredits = 3,
   setFreeCredits,
@@ -278,7 +300,14 @@ export default function SingleAnalyzer({
   setViewStep: externalSetViewStep = null,
 }) {
   const isEn = lang === 'en';
-  const { playTrack } = useGlobalPlayer();
+  const {
+    current: gpCurrent,
+    isPlaying: gpIsPlaying,
+    currentTime: gpCurrentTime,
+    duration: gpDuration,
+    playTrack,
+    loadTrack,
+  } = useGlobalPlayer();
   const [internalViewStep, setInternalViewStep] = useState('input');
   const viewStep = externalViewStep ?? internalViewStep;
   const setViewStep = externalSetViewStep ?? setInternalViewStep;
@@ -383,6 +412,50 @@ export default function SingleAnalyzer({
   const wavesurferRef = useRef(null);
   const activeAudioUrlRef = useRef(null);
   const pinnedCompareIdRef = useRef(pinnedCompareEntryId);
+  const hubAudioStateRef = useRef({ hubEmbedded, track: null, playTrack });
+
+  const formatTime = (seconds) => {
+    if (!seconds || isNaN(seconds)) return '0:00';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  };
+
+  const studioTrack = file && audioUrl
+    ? {
+        id: `studio:${file.name}:${file.size}`,
+        title: file.name,
+        artist: '스튜디오 · 1곡 분석',
+        src: audioUrl,
+        source: 'studio',
+      }
+    : null;
+  const isThisTrackInPlayer = Boolean(studioTrack && gpCurrent?.id === studioTrack.id);
+  const effectiveIsPlaying = hubEmbedded && isThisTrackInPlayer ? gpIsPlaying : isPlaying;
+  const effectiveCurrentTime =
+    hubEmbedded && isThisTrackInPlayer ? formatTime(gpCurrentTime) : currentTime;
+  const effectiveDuration =
+    hubEmbedded && isThisTrackInPlayer && gpDuration > 0 ? formatTime(gpDuration) : duration;
+
+  useEffect(() => {
+    hubAudioStateRef.current = { hubEmbedded, track: studioTrack, playTrack };
+  });
+
+  useEffect(() => {
+    if (!hubEmbedded || !studioTrack) return;
+    loadTrack(studioTrack);
+  }, [hubEmbedded, studioTrack?.id, studioTrack?.src, loadTrack]);
+
+  useEffect(() => {
+    if (!hubEmbedded || !isThisTrackInPlayer || !wavesurferRef.current) return;
+    const ws = wavesurferRef.current;
+    try {
+      const wsDur = ws.getDuration();
+      if (wsDur > 0 && Math.abs((ws.getCurrentTime() || 0) - gpCurrentTime) > 0.25) {
+        ws.setTime(Math.min(wsDur, Math.max(0, gpCurrentTime)));
+      }
+    } catch { /* ignore */ }
+  }, [hubEmbedded, isThisTrackInPlayer, gpCurrentTime]);
 
   const replaceAudioUrl = (nextUrl) => {
     const prevUrl = activeAudioUrlRef.current;
@@ -448,13 +521,6 @@ export default function SingleAnalyzer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingTrackAction, onConsumePendingTrackAction, setViewStep]);
 
-  const formatTime = (seconds) => {
-    if (!seconds || isNaN(seconds)) return '0:00';
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-  };
-
   useEffect(() => {
     if (!audioUrl || !waveformRef.current) return;
     let cancelled = false;
@@ -483,10 +549,22 @@ export default function SingleAnalyzer({
 
       ws.on('ready', () => {
         if (cancelled) return;
+        if (hubAudioStateRef.current.hubEmbedded) {
+          try {
+            ws.setVolume(0);
+          } catch { /* ignore */ }
+        }
         setCurrentTime('0:00');
         setDuration(formatTime(ws.getDuration()));
         setNonMusicNotice(null);
         setIsPlaying(false);
+      });
+      ws.on('interaction', (newTime) => {
+        if (cancelled || !hubAudioStateRef.current.hubEmbedded) return;
+        const { track, playTrack: gpPlay } = hubAudioStateRef.current;
+        if (!track) return;
+        const t = typeof newTime === 'number' ? newTime : ws.getCurrentTime();
+        gpPlay(track, undefined, { startAt: t, forcePlay: true });
       });
       ws.on('audioprocess', () => !cancelled && setCurrentTime(formatTime(ws.getCurrentTime())));
       ws.on('seeking', () => !cancelled && setCurrentTime(formatTime(ws.getCurrentTime())));
@@ -508,6 +586,10 @@ export default function SingleAnalyzer({
   }, [audioUrl, viewStep]);
 
   const togglePlay = () => {
+    if (hubEmbedded && studioTrack) {
+      playTrack(studioTrack);
+      return;
+    }
     if (wavesurferRef.current) {
       wavesurferRef.current.playPause();
       setIsPlaying(wavesurferRef.current.isPlaying());
@@ -515,6 +597,18 @@ export default function SingleAnalyzer({
   };
 
   const seekToSecond = (sec) => {
+    if (hubEmbedded && studioTrack) {
+      playTrack(studioTrack, undefined, { startAt: sec, forcePlay: true });
+      if (wavesurferRef.current) {
+        try {
+          const total = wavesurferRef.current.getDuration();
+          if (total > 0) {
+            wavesurferRef.current.setTime(Math.min(total, Math.max(0, sec)));
+          }
+        } catch { /* ignore */ }
+      }
+      return;
+    }
     if (wavesurferRef.current) {
       const total = wavesurferRef.current.getDuration();
       if (total > 0) {
@@ -2025,52 +2119,52 @@ export default function SingleAnalyzer({
 
                 {audioUrl && (
                   <div className="lounge-dropzone-waveform">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 800, color: '#1ed760' }}>
-                        PRE-LISTEN STUDIO WAVEFORM
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#1ed760', letterSpacing: '0.03em' }}>
+                        {hubEmbedded ? '하단 플레이어 파형 연동' : 'PRE-LISTEN STUDIO WAVEFORM'}
                       </span>
-                      <span style={{ fontSize: '11px', color: '#a1a1aa' }}>
-                        {currentTime} / {duration}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span style={{ fontSize: '11px', color: '#a1a1aa', fontVariantNumeric: 'tabular-nums' }}>
+                          {effectiveCurrentTime} / {effectiveDuration}
+                        </span>
+                        {hubEmbedded && (
+                          <button
+                            type="button"
+                            onClick={togglePlay}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '5px 12px',
+                              borderRadius: '8px',
+                              border: effectiveIsPlaying
+                                ? '1px solid rgba(30, 215, 96, 0.55)'
+                                : '1px solid rgba(255, 255, 255, 0.14)',
+                              background: effectiveIsPlaying ? 'rgba(30, 215, 96, 0.14)' : '#18181b',
+                              color: effectiveIsPlaying ? '#1ed760' : '#f4f4f5',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {effectiveIsPlaying ? '일시정지' : '▶ 미리 듣기'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div ref={waveformRef} className="waveform-container" />
-                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
+                    {!hubEmbedded && (
                       <button
                         type="button"
                         className="analyze-btn"
-                        style={{ flex: 1, marginTop: 0, marginBottom: 0, padding: '9px', fontSize: '12.5px' }}
+                        style={{ marginTop: '8px', marginBottom: 0, padding: '9px', fontSize: '12.5px' }}
                         onClick={togglePlay}
                       >
                         {isPlaying
                           ? (isEn ? '⏸ Pause' : '⏸ 일시정지 (Pause)')
                           : (isEn ? '▶ Pre-Listen Waveform' : '▶ 분석 전 음원 파형 미리 들어보기')}
                       </button>
-                      <button
-                        type="button"
-                        className="analyze-btn"
-                        style={{
-                          flex: '0 0 auto',
-                          marginTop: 0,
-                          marginBottom: 0,
-                          padding: '9px 14px',
-                          fontSize: '12.5px',
-                          background: 'transparent',
-                          border: '1px solid #1ed760',
-                          color: '#1ed760',
-                        }}
-                        onClick={() =>
-                          playTrack({
-                            id: `studio:${file?.name || 'track'}:${file?.size || 0}`,
-                            title: file?.name || '내 분석곡',
-                            artist: '스튜디오 1곡 분석',
-                            src: file ? URL.createObjectURL(file) : audioUrl,
-                            source: 'studio',
-                          })
-                        }
-                      >
-                        ▶ 하단 플레이어로 듣기
-                      </button>
-                    </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2616,16 +2710,44 @@ export default function SingleAnalyzer({
         <div className="waveform-player-card">
           {audioUrl ? (
             <div style={{ marginBottom: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#1ed760' }}>STUDIO WAVEFORM PLAYER</span>
-                <span style={{ fontSize: '11.5px', color: '#a1a1aa' }}>{currentTime} / {duration}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1ed760' }}>
+                  {hubEmbedded ? '하단 플레이어 파형 연동' : 'STUDIO WAVEFORM PLAYER'}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span style={{ fontSize: '11.5px', color: '#a1a1aa', fontVariantNumeric: 'tabular-nums' }}>
+                    {effectiveCurrentTime} / {effectiveDuration}
+                  </span>
+                  {hubEmbedded && (
+                    <button
+                      type="button"
+                      onClick={togglePlay}
+                      style={{
+                        padding: '4px 11px',
+                        borderRadius: '7px',
+                        border: effectiveIsPlaying
+                          ? '1px solid rgba(30, 215, 96, 0.55)'
+                          : '1px solid rgba(255, 255, 255, 0.14)',
+                        background: effectiveIsPlaying ? 'rgba(30, 215, 96, 0.14)' : '#18181b',
+                        color: effectiveIsPlaying ? '#1ed760' : '#f4f4f5',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {effectiveIsPlaying ? '일시정지' : '▶ 재생'}
+                    </button>
+                  )}
+                </div>
               </div>
               <div ref={waveformRef} className="waveform-container" />
-              <button type="button" className="analyze-btn" style={{ marginTop: '6px', marginBottom: 0, padding: '7px 10px', fontSize: '12px' }} onClick={togglePlay}>
-                {isPlaying
-                  ? (isEn ? '⏸ Pause' : '⏸ 일시정지 (Pause)')
-                  : (isEn ? '▶ Play Waveform & Highlight' : '▶ 파형 재생 및 하이라이트 들어보기')}
-              </button>
+              {!hubEmbedded && (
+                <button type="button" className="analyze-btn" style={{ marginTop: '6px', marginBottom: 0, padding: '7px 10px', fontSize: '12px' }} onClick={togglePlay}>
+                  {isPlaying
+                    ? (isEn ? '⏸ Pause' : '⏸ 일시정지 (Pause)')
+                    : (isEn ? '▶ Play Waveform & Highlight' : '▶ 파형 재생 및 하이라이트 들어보기')}
+                </button>
+              )}
             </div>
           ) : (
             <div

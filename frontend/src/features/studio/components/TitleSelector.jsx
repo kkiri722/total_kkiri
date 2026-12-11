@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { getFreshAccessToken } from '../supabaseClient';
+import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { API_BASE_URL, GENRE_LIST, GENRE_LIST_EN, getKeyName } from './SingleAnalyzer';
 import { makePredictCacheKey, getCachedPrediction, setCachedPrediction } from '../utils/predictCache';
 import ShellConfirmModal from './ShellConfirmModal';
@@ -610,6 +611,7 @@ function assignAlbumRole(track, rank, winner, isEn = false) {
 
 export default function TitleSelector({
   lang = 'ko',
+  hubEmbedded = false,
   user = null,
   shellTokens = 0,
   onConsumeShells,
@@ -618,6 +620,7 @@ export default function TitleSelector({
   onOpenShop = null,
 }) {
   const isEn = lang === 'en';
+  const { current: gpCurrent, isPlaying: gpIsPlaying, playTrack } = useGlobalPlayer();
   const funMessages = isEn ? FUN_LOADING_MESSAGES_EN : FUN_LOADING_MESSAGES;
   const strategyModes = isEn ? STRATEGY_MODES_EN : STRATEGY_MODES;
   const activeGenres = isEn ? GENRE_LIST_EN : GENRE_LIST;
@@ -641,6 +644,55 @@ export default function TitleSelector({
   const [expandedTrack, setExpandedTrack] = useState(null);
 
   const fileInputRef = useRef(null);
+  const fileUrlMapRef = useRef(new Map());
+
+  useEffect(() => {
+    const map = fileUrlMapRef.current;
+    const activeSet = new Set(files);
+    for (const [f, url] of map.entries()) {
+      if (!activeSet.has(f)) {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+        map.delete(f);
+      }
+    }
+  }, [files]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of fileUrlMapRef.current.values()) {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      }
+      fileUrlMapRef.current.clear();
+    };
+  }, []);
+
+  const getTrackItemForFile = (f) => {
+    if (!(f instanceof File)) return null;
+    let url = fileUrlMapRef.current.get(f);
+    if (!url) {
+      url = URL.createObjectURL(f);
+      fileUrlMapRef.current.set(f, url);
+    }
+    return {
+      id: `title:${f.name}:${f.size}`,
+      title: f.name,
+      artist: '스튜디오 · 타이틀 후보',
+      src: url,
+      source: 'studio',
+    };
+  };
+
+  const playTitleCandidate = (fileOrName) => {
+    const targetFile =
+      fileOrName instanceof File
+        ? fileOrName
+        : files.find((f) => f.name === fileOrName) || null;
+    if (!targetFile) return;
+    const targetTrack = getTrackItemForFile(targetFile);
+    if (!targetTrack) return;
+    const queue = files.map(getTrackItemForFile).filter(Boolean);
+    playTrack(targetTrack, queue);
+  };
 
   useEffect(() => {
     if (!analyzing) {
@@ -1213,6 +1265,35 @@ export default function TitleSelector({
                         </span>
                       </div>
                       <div className="title-rank-score" style={{ color: idx === 0 ? '#1ed760' : '#e4e4e7' }}>
+                        {hubEmbedded && files.some((f) => f.name === t.fileName) && (() => {
+                          const matched = files.find((f) => f.name === t.fileName);
+                          const trackId = matched ? `title:${matched.name}:${matched.size}` : '';
+                          const isPlayingThis = Boolean(trackId && gpCurrent?.id === trackId && gpIsPlaying);
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                playTitleCandidate(matched);
+                              }}
+                              style={{
+                                marginRight: '8px',
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                border: isPlayingThis
+                                  ? '1px solid rgba(30, 215, 96, 0.55)'
+                                  : '1px solid rgba(255, 255, 255, 0.14)',
+                                background: isPlayingThis ? 'rgba(30, 215, 96, 0.14)' : '#18181b',
+                                color: isPlayingThis ? '#1ed760' : '#d4d4d8',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isPlayingThis ? '일시정지' : '▶ 듣기'}
+                            </button>
+                          );
+                        })()}
                         <span>{isEn ? `${scoreVal}` : `${scoreVal}점`}</span>
                         <span className="title-rank-chev">{isOpen ? '▲' : '▼'}</span>
                       </div>
@@ -1438,39 +1519,66 @@ export default function TitleSelector({
             </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {files.map((f, idx) => (
+            {files.map((f, idx) => {
+              const trackId = `title:${f.name}:${f.size}`;
+              const isPlayingThis = Boolean(hubEmbedded && gpCurrent?.id === trackId && gpIsPlaying);
+              return (
               <div
                 key={f.name}
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  gap: '8px',
                   background: 'rgba(255,255,255,0.04)',
                   padding: '7px 10px',
                   borderRadius: '8px',
                   fontSize: '12px',
                 }}
               >
-                <span style={{ color: '#e4e4e7', fontWeight: 600 }}>
+                <span style={{ color: '#e4e4e7', fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {idx + 1}. {f.name}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => removeFile(f.name)}
-                  style={{
-                    background: 'rgba(239, 68, 68, 0.15)',
-                    border: '1px solid rgba(239, 68, 68, 0.35)',
-                    color: '#f87171',
-                    borderRadius: '6px',
-                    padding: '2px 8px',
-                    fontSize: '11px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isEn ? 'Remove' : '제외'}
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  {hubEmbedded && (
+                    <button
+                      type="button"
+                      onClick={() => playTitleCandidate(f)}
+                      style={{
+                        background: isPlayingThis ? 'rgba(30, 215, 96, 0.14)' : '#18181b',
+                        border: isPlayingThis
+                          ? '1px solid rgba(30, 215, 96, 0.55)'
+                          : '1px solid rgba(255, 255, 255, 0.14)',
+                        color: isPlayingThis ? '#1ed760' : '#d4d4d8',
+                        borderRadius: '6px',
+                        padding: '2px 8px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isPlayingThis ? '일시정지' : '▶ 듣기'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeFile(f.name)}
+                    style={{
+                      background: 'rgba(239, 68, 68, 0.15)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      color: '#f87171',
+                      borderRadius: '6px',
+                      padding: '2px 8px',
+                      fontSize: '11px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isEn ? 'Remove' : '제외'}
+                  </button>
+                </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

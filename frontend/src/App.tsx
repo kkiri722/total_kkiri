@@ -30,7 +30,7 @@ export default function App() {
 
   if (APP_MODE === 'studio') {
     return (
-      <>
+      <GlobalPlayerProvider>
         {toaster}
         <Suspense
           fallback={
@@ -41,7 +41,7 @@ export default function App() {
         >
           <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
         </Suspense>
-      </>
+      </GlobalPlayerProvider>
     );
   }
 

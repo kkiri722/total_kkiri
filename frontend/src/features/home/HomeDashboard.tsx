@@ -56,16 +56,16 @@ const HUB_UPDATES: Array<{
   summary: string;
 }> = [
   {
-    date: '12.10',
+    date: '12.11',
     tag: 'NEW',
-    title: '실시간 음원 차트 TOP 30 & 인앱 미리듣기',
-    summary: '한국·글로벌 Apple Music Top 30과 하단 글로벌 플레이어 연동',
+    title: '스튜디오 파형·마스터링 하단 플레이어 통합',
+    summary: '1곡 분석·A/B 마스터링·타이틀 후보곡을 하단 플레이어로 바로 재생',
   },
   {
     date: '12.10',
     tag: 'NEW',
-    title: '커뮤니티 라운지 · 뮤지션 취향 투표 오픈',
-    summary: '취향 투표 라운지와 함께 만들어요·직접 만든 곡·AI 작업실 개편',
+    title: '실시간 음원 차트 TOP 30 & 인앱 미리듣기',
+    summary: '한국·글로벌 Apple Music Top 30과 하단 글로벌 플레이어 연동',
   },
   {
     date: '12.10',
@@ -457,9 +457,10 @@ export function HomeDashboard() {
           </div>
         </div>
 
-        {/* Right 4 cols: Clean My Workspace Stack */}
-        <div className="flex min-h-0 flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 lg:col-span-4">
-          <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden">
+        {/* Right 4 cols: Split Workspace + Compact Updates Cards */}
+        <div className="flex min-h-0 flex-col gap-3.5 lg:col-span-4">
+          {/* Card 1: Recent Studio Analysis + Recent Release + Zero-Retention */}
+          <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5">
             {/* A. Recent Studio Analysis */}
             <div className="shrink-0 space-y-2">
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
@@ -573,26 +574,31 @@ export function HomeDashboard() {
               )}
             </div>
 
-            {/* C. Hub Updates & News Feed */}
-            <div className="flex min-h-0 flex-1 flex-col space-y-2">
-              <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-2">
-                <div className="flex items-center gap-2">
-                  <Megaphone className="h-4 w-4 text-[#1ed760]" strokeWidth={1.75} />
-                  <h3 className="text-[13.5px] font-semibold text-zinc-100">
-                    통합웹 소식 · 업데이트
-                  </h3>
-                </div>
-                <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
-                  v1.0
-                </span>
-              </div>
+            {/* Zero-Retention Notice */}
+            <div className="shrink-0 rounded-lg border border-white/[0.06] bg-[#18181b]/70 px-3 py-2 text-[11px] text-zinc-500">
+              미발매 음원은 로컬 브라우저 또는 분석 직후 즉시 삭제(Zero-Retention)됩니다.
+            </div>
+          </div>
 
-              <ul className="min-h-0 flex-1 divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]/90">
-                {HUB_UPDATES.map((news) => (
-                  <li key={news.title} className="px-3 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
+          {/* Card 2: Compact News & Updates Card */}
+          <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-white/[0.08] bg-[#111114] p-3.5">
+            <div className="mb-2 flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-1.5">
+              <div className="flex items-center gap-1.5">
+                <Megaphone className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.75} />
+                <h3 className="text-[12.5px] font-semibold text-zinc-100">소식 · 업데이트</h3>
+              </div>
+              <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#4ade80]">
+                v1.0
+              </span>
+            </div>
+
+            <ul className="min-h-0 max-h-[176px] flex-1 divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]/80">
+              {HUB_UPDATES.map((news) => (
+                <li key={news.title} className="px-2.5 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className={`font-mono-code rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                        className={`font-mono-code shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
                           news.tag === 'NEW'
                             ? 'bg-[#1ed760]/15 text-[#4ade80]'
                             : news.tag === 'IMPROVE'
@@ -602,21 +608,18 @@ export function HomeDashboard() {
                       >
                         {news.tag}
                       </span>
-                      <span className="font-mono-code text-[10px] text-zinc-500">{news.date}</span>
+                      <span className="truncate text-[11.5px] font-semibold text-zinc-100">
+                        {news.title}
+                      </span>
                     </div>
-                    <div className="mt-1 truncate text-[12px] font-semibold text-zinc-100">
-                      {news.title}
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-zinc-400">{news.summary}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Zero-Retention Notice */}
-          <div className="shrink-0 rounded-lg border border-white/[0.06] bg-[#18181b]/70 px-3 py-2 text-[11px] text-zinc-500">
-            미발매 음원은 로컬 브라우저 또는 분석 직후 즉시 삭제(Zero-Retention)됩니다.
+                    <span className="font-mono-code shrink-0 text-[9.5px] text-zinc-500">
+                      {news.date}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[10.5px] text-zinc-400">{news.summary}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>

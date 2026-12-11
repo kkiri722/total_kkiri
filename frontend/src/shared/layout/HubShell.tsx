@@ -347,6 +347,8 @@ export function HubShell() {
                   enableExitGuard={false}
                   hubEmbedded={true}
                   onRequestHubAuth={openAuthModal}
+                  onNavigateHub={go}
+                  pipelinePendingCount={pendingCount}
                 />
               </Suspense>
             </div>

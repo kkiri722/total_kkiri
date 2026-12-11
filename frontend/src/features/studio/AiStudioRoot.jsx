@@ -179,12 +179,20 @@ const GUIDE_STEPS_EN = [
 ];
 
 /**
- * @param {{ enableExitGuard?: boolean, hubEmbedded?: boolean, onRequestHubAuth?: (() => void) | null }} [props]
+ * @param {{
+ *   enableExitGuard?: boolean,
+ *   hubEmbedded?: boolean,
+ *   onRequestHubAuth?: (() => void) | null,
+ *   onNavigateHub?: ((path: string) => void) | null,
+ *   pipelinePendingCount?: number,
+ * }} [props]
  */
 export default function AiStudioRoot({
   enableExitGuard = false,
   hubEmbedded = false,
   onRequestHubAuth = null,
+  onNavigateHub = null,
+  pipelinePendingCount = 0,
 } = {}) {
   const [user, setUser] = useState(null);
   const [wallet, setWallet] = useState(null);
@@ -1389,6 +1397,37 @@ export default function AiStudioRoot({
 
       <div className={hubEmbedded ? 'studio-folder-frame' : undefined}>
       <div className={hubEmbedded ? 'studio-folder-inner' : undefined}>
+      {hubEmbedded && typeof onNavigateHub === 'function' && (
+        <div className="studio-hub-bridge">
+          <div className="studio-hub-bridge-meta">
+            <span className="studio-hub-bridge-badge">연동 워크스페이스</span>
+            <span className="studio-hub-bridge-text">
+              {history[0]?.data?.file_name
+                ? `최근 분석: ${history[0].data.file_name} · 누적 ${history.length}곡`
+                : '분석 · 마스터링 · 커버 결과를 릴리즈 · 커뮤니티와 바로 연결하세요.'}
+            </span>
+          </div>
+          <div className="studio-hub-bridge-actions">
+            <button
+              type="button"
+              onClick={() => onNavigateHub('/release')}
+              className="studio-hub-bridge-btn"
+            >
+              <span>릴리즈 · 발매</span>
+              {pipelinePendingCount > 0 && (
+                <span className="studio-hub-bridge-count">{pipelinePendingCount}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateHub('/community')}
+              className="studio-hub-bridge-btn"
+            >
+              커뮤니티 피드백
+            </button>
+          </div>
+        </div>
+      )}
       {/* 3단계 핵심 발매 워크플로우 스트립 (1곡 분석 → AI 마스터링 → 앨범 커버 전용) */}
       {(activeStudioTab === 'single' || activeStudioTab === 'master' || activeStudioTab === 'cover') && (() => {
         const isSingleDone = singleStepDone || singleViewStep === 'result';
@@ -1446,6 +1485,7 @@ export default function AiStudioRoot({
       <div style={{ display: activeStudioTab === 'single' ? 'block' : 'none' }}>
         <SingleAnalyzer
           user={user}
+          hubEmbedded={hubEmbedded}
           paywallActive={false}
           freeCredits={999}
           lang={lang}
@@ -1472,6 +1512,7 @@ export default function AiStudioRoot({
           <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading AI Mastering Studio...' : 'AI 마스터링 스튜디오 불러오는 중...'}</div>}>
             <MasteringStudio
               user={user}
+              hubEmbedded={hubEmbedded}
               shellTokens={Number(wallet?.tokens ?? 0)}
               lang={lang}
               incomingTrack={masterIncomingTrack}
@@ -1501,6 +1542,7 @@ export default function AiStudioRoot({
           <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Title Picker...' : '타이틀 선정 스튜디오 불러오는 중...'}</div>}>
             <TitleSelector
               lang={lang}
+              hubEmbedded={hubEmbedded}
               user={user}
               shellTokens={Number(wallet?.tokens ?? 0)}
               onOpenAuth={requestStudioLogin}

@@ -100,6 +100,7 @@ function fmtTime(sec) {
 
 export default function MasteringStudio({
   user = null,
+  hubEmbedded = false,
   shellTokens = 0,
   lang = 'ko',
   incomingTrack = null,
@@ -115,7 +116,15 @@ export default function MasteringStudio({
   const isEn = lang === 'en';
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
-  const { playTrack } = useGlobalPlayer();
+  const {
+    current: gpCurrent,
+    isPlaying: gpIsPlaying,
+    currentTime: gpCurrentTime,
+    duration: gpDuration,
+    playTrack,
+    loadTrack,
+    seekToTime,
+  } = useGlobalPlayer();
 
   const [file, setFile] = useState(null);
   const [dragActive, setDragActive] = useState(false);
@@ -221,6 +230,54 @@ export default function MasteringStudio({
   useEffect(() => {
     abModeRef.current = abMode;
   }, [abMode]);
+
+  const getAbTrack = useCallback(
+    (mode) => {
+      if (!previewData) return null;
+      const src = mode === 'after' ? previewData.after_audio_url : previewData.before_audio_url;
+      if (!src) return null;
+      const pid = previewData.preview_id || file?.name || 'clip';
+      return {
+        id: `mastering:${mode}:${pid}`,
+        title: `[${mode === 'after' ? 'After 마스터' : 'Before 원본'}] ${file?.name || '마스터링 30초 비교'}`,
+        artist: '스튜디오 · AI 마스터링',
+        src,
+        source: 'mastering',
+      };
+    },
+    [previewData, file?.name],
+  );
+
+  const abAfterTrack = getAbTrack('after');
+  const abBeforeTrack = getAbTrack('before');
+  const isPreviewInPlayer = Boolean(
+    hubEmbedded &&
+      gpCurrent &&
+      ((abAfterTrack && gpCurrent.id === abAfterTrack.id) ||
+        (abBeforeTrack && gpCurrent.id === abBeforeTrack.id)),
+  );
+  const effectiveIsPlaying = isPreviewInPlayer ? gpIsPlaying : isPlaying;
+  const effectivePlayTime = isPreviewInPlayer ? gpCurrentTime : playTime;
+  const effectivePlayDur = isPreviewInPlayer
+    ? gpDuration || previewData?.clip_duration || playDur
+    : playDur;
+
+  useEffect(() => {
+    if (!hubEmbedded || !previewData) return;
+    const t = getAbTrack(abModeRef.current);
+    if (t) loadTrack(t);
+  }, [hubEmbedded, previewData, getAbTrack, loadTrack]);
+
+  useEffect(() => {
+    if (!hubEmbedded || !lastDownload?.url) return;
+    loadTrack({
+      id: `mastering:${lastDownload.name}`,
+      title: lastDownload.name,
+      artist: 'KKIRI AI 마스터링 (풀버전)',
+      src: lastDownload.url,
+      source: 'mastering',
+    });
+  }, [hubEmbedded, lastDownload, loadTrack]);
 
   // Clean up object URL on unmount / replacement
   useEffect(() => {
@@ -516,6 +573,22 @@ export default function MasteringStudio({
   };
 
   const switchAbMode = (nextMode) => {
+    if (hubEmbedded) {
+      const t = isPreviewInPlayer ? gpCurrentTime : playTime;
+      const wasPlaying = isPreviewInPlayer && gpIsPlaying;
+      setAbMode(nextMode);
+      const nextTrack = getAbTrack(nextMode);
+      if (nextTrack) {
+        if (wasPlaying) {
+          playTrack(nextTrack, undefined, { startAt: t, forcePlay: true });
+        } else {
+          loadTrack(nextTrack);
+          if (t > 0) seekToTime(t);
+        }
+      }
+      return;
+    }
+
     const prevEl = audioRefs.current[abModeRef.current];
     const nextEl = audioRefs.current[nextMode];
     const t = prevEl ? prevEl.currentTime : playTime;
@@ -541,6 +614,13 @@ export default function MasteringStudio({
   };
 
   const togglePlay = () => {
+    if (hubEmbedded) {
+      const activeTrack = getAbTrack(abModeRef.current);
+      if (activeTrack) {
+        playTrack(activeTrack);
+      }
+      return;
+    }
     const cur = audioRefs.current[abModeRef.current];
     if (!cur) return;
     if (cur.paused) {
@@ -560,6 +640,22 @@ export default function MasteringStudio({
   };
 
   const handleSeek = (val) => {
+    if (hubEmbedded) {
+      const dur =
+        (isPreviewInPlayer && gpDuration > 0 ? gpDuration : previewData?.clip_duration) ||
+        playDur ||
+        30;
+      const nextTime = (Number(val) / 1000) * dur;
+      const activeTrack = getAbTrack(abModeRef.current);
+      if (isPreviewInPlayer) {
+        seekToTime(nextTime);
+      } else if (activeTrack) {
+        loadTrack(activeTrack);
+        seekToTime(nextTime);
+      }
+      setPlayTime(nextTime);
+      return;
+    }
     const cur = audioRefs.current[abModeRef.current];
     const dur = cur?.duration || playDur || 30;
     const nextTime = (Number(val) / 1000) * dur;
@@ -573,6 +669,7 @@ export default function MasteringStudio({
   };
 
   useEffect(() => {
+    if (hubEmbedded) return undefined;
     const id = setInterval(() => {
       const cur = audioRefs.current[abModeRef.current];
       if (!cur) return;
@@ -584,7 +681,7 @@ export default function MasteringStudio({
       }
     }, 120);
     return () => clearInterval(id);
-  }, []);
+  }, [hubEmbedded]);
 
   const handleRequestFullMaster = () => {
     if (!(file instanceof File)) return;
@@ -934,7 +1031,7 @@ export default function MasteringStudio({
           {/* A/B 전환 버튼 + 재생 */}
           <div className="master-ab-controls">
             <button type="button" className="master-play-btn" onClick={togglePlay}>
-              {isPlaying ? (isEn ? '⏸ Pause' : '⏸ 일시정지') : (isEn ? '▶ Play' : '▶ 재생')}
+              {effectiveIsPlaying ? (isEn ? '⏸ Pause' : '⏸ 일시정지') : (isEn ? '▶ Play' : '▶ 재생')}
             </button>
             <button
               type="button"
@@ -958,26 +1055,30 @@ export default function MasteringStudio({
               className="master-seek-slider"
               min="0"
               max="1000"
-              value={playDur > 0 ? Math.min(1000, Math.round((playTime / playDur) * 1000)) : 0}
+              value={effectivePlayDur > 0 ? Math.min(1000, Math.round((effectivePlayTime / effectivePlayDur) * 1000)) : 0}
               onChange={(e) => handleSeek(e.target.value)}
             />
             <span className="master-time-label">
-              {fmtTime(playTime)} / {fmtTime(playDur)}
+              {fmtTime(effectivePlayTime)} / {fmtTime(effectivePlayDur)}
             </span>
           </div>
 
-          <audio
-            ref={(el) => { audioRefs.current.before = el; }}
-            src={previewData.before_audio_url}
-            preload="auto"
-            onEnded={() => setIsPlaying(false)}
-          />
-          <audio
-            ref={(el) => { audioRefs.current.after = el; }}
-            src={previewData.after_audio_url}
-            preload="auto"
-            onEnded={() => setIsPlaying(false)}
-          />
+          {!hubEmbedded && (
+            <>
+              <audio
+                ref={(el) => { audioRefs.current.before = el; }}
+                src={previewData.before_audio_url}
+                preload="auto"
+                onEnded={() => setIsPlaying(false)}
+              />
+              <audio
+                ref={(el) => { audioRefs.current.after = el; }}
+                src={previewData.after_audio_url}
+                preload="auto"
+                onEnded={() => setIsPlaying(false)}
+              />
+            </>
+          )}
 
           {/* Before -> After 실측 수치 비교 */}
           {b && a && (

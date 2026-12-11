@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  BarChart3,
   CheckCircle2,
   ExternalLink,
   Flag,
@@ -26,7 +25,6 @@ import {
 } from './communitySafety';
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
-type CommunityTabId = 'LOUNGE' | 'BOARD';
 type TopicFilterId = 'ALL' | BoardCategoryId;
 
 interface CommunityPostRow {
@@ -51,79 +49,6 @@ interface CommunityCommentRow {
   is_helpful: boolean;
   created_at: string;
 }
-
-interface LoungePollItem {
-  id: string;
-  tag: string;
-  question: string;
-  options: Array<{ label: string; seedVotes: number }>;
-}
-
-const POLL_STORAGE_KEY = 'kkiri_community_polls_v1';
-
-const LOUNGE_POLLS: LoungePollItem[] = [
-  {
-    id: 'p-style',
-    tag: '작업 방식',
-    question: '요즘 내 주력 작업 스타일은?',
-    options: [
-      { label: 'DAW 100% 직접 제작', seedVotes: 38 },
-      { label: 'DAW + AI 하이브리드', seedVotes: 44 },
-      { label: 'Suno · Udio AI 중심', seedVotes: 27 },
-      { label: '보컬 · 작사 중심', seedVotes: 19 },
-    ],
-  },
-  {
-    id: 'p-title',
-    tag: '타이틀 기준',
-    question: '타이틀곡 고를 때 제일 먼저 보는 건?',
-    options: [
-      { label: '첫 15초 후킹 (숏폼)', seedVotes: 46 },
-      { label: '후렴 멜로디 중독성', seedVotes: 52 },
-      { label: '믹싱 · 사운드 펀치감', seedVotes: 24 },
-      { label: '가사 · 감정선', seedVotes: 21 },
-    ],
-  },
-  {
-    id: 'p-mix',
-    tag: '사운드 고민',
-    question: '믹싱·마스터링에서 제일 막히는 부분은?',
-    options: [
-      { label: '보컬이 반주에 묻힘', seedVotes: 49 },
-      { label: '저역대 (킥·베이스) 정리', seedVotes: 37 },
-      { label: '상업 음압 (LUFS) 확보', seedVotes: 31 },
-      { label: '레퍼런스 톤 맞추기', seedVotes: 25 },
-    ],
-  },
-  {
-    id: 'p-routine',
-    tag: '작업 루틴',
-    question: '밤샘 작업할 때 나의 생존 루틴은?',
-    options: [
-      { label: '아아 · 카페인 풀충전', seedVotes: 58 },
-      { label: '일단 자고 아침 귀로 듣기', seedVotes: 41 },
-      { label: '일단 뽑고 다음날 수정', seedVotes: 34 },
-      { label: '다른 사람에게 먼저 들려주기', seedVotes: 22 },
-    ],
-  },
-];
-
-const COMMUNITY_TABS: Array<{
-  id: CommunityTabId;
-  label: string;
-  icon: typeof BarChart3;
-}> = [
-  {
-    id: 'LOUNGE',
-    label: '라운지',
-    icon: BarChart3,
-  },
-  {
-    id: 'BOARD',
-    label: '게시판',
-    icon: MessageSquare,
-  },
-];
 
 const POST_TOPICS: Record<
   BoardCategoryId,
@@ -160,16 +85,6 @@ const TOPIC_FILTER_LIST: Array<{ id: TopicFilterId; label: string }> = [
   { id: 'AI', label: 'AI' },
   { id: 'COLLAB', label: '협업' },
 ];
-
-function loadSavedPollVotes(): Record<string, number> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(POLL_STORAGE_KEY) || '{}');
-    if (!raw || typeof raw !== 'object') return {};
-    return raw as Record<string, number>;
-  } catch {
-    return {};
-  }
-}
 
 interface LocalStudioTrackOption {
   id: string;
@@ -222,9 +137,7 @@ function readLocalStudioTracks(): LocalStudioTrackOption[] {
 export function CommunityView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
-  const [activeTab, setActiveTab] = useState<CommunityTabId>('LOUNGE');
   const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
-  const [pollVotes, setPollVotes] = useState<Record<string, number>>(() => loadSavedPollVotes());
 
   const [posts, setPosts] = useState<CommunityPostRow[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
@@ -263,24 +176,7 @@ export function CommunityView() {
   );
   const topicMeta = POST_TOPICS[postCategory];
 
-  const handleVotePoll = (pollId: string, optionIdx: number) => {
-    setPollVotes((prev) => {
-      const next = { ...prev, [pollId]: optionIdx };
-      try {
-        localStorage.setItem(POLL_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-    toast.success('투표가 반영되었습니다.');
-  };
-
   const loadBoard = useCallback(async () => {
-    if (activeTab === 'LOUNGE') {
-      setLoading(false);
-      return;
-    }
     if (!supabase) {
       setLoading(false);
       return;
@@ -327,7 +223,7 @@ export function CommunityView() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, user?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     void loadBoard();
@@ -587,158 +483,17 @@ export function CommunityView() {
         aria-label="커뮤니티 보드 탭"
         className="relative z-10 -mb-px flex flex-wrap items-end gap-1 px-0.5"
       >
-        {COMMUNITY_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = tab.id === activeTab;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
-                isActive
-                  ? 'z-10 border-[#2A2A32] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-[#F4F4F5]'
-                  : 'cursor-pointer border-[#2A2A30] bg-[#131316] text-[#9E9EA8] hover:border-[#2A2A32] hover:text-[#F1F2F2]'
-              }`}
-            >
-              <span
-                className={`flex h-4 w-4 items-center justify-center rounded ${
-                  isActive ? 'bg-[#1ed760] text-[#09090b]' : 'bg-[#242429] text-[#8E8E98]'
-                }`}
-              >
-                <Icon className="h-2.5 w-2.5" strokeWidth={2} />
-              </span>
-              <span className="text-xs font-bold tracking-tight">{tab.label}</span>
-            </button>
-          );
-        })}
+        <div className="relative z-10 flex items-center gap-2 rounded-t-xl border border-b-0 border-[#2A2A32] border-t-2 border-t-[#1ed760] bg-[#101014] px-3.5 py-2 pb-2.5 text-[#F4F4F5]">
+          <span className="flex h-4 w-4 items-center justify-center rounded bg-[#1ed760] text-[#09090b]">
+            <MessageSquare className="h-2.5 w-2.5" strokeWidth={2} />
+          </span>
+          <span className="text-xs font-bold tracking-tight">게시판</span>
+        </div>
       </nav>
 
       {/* Attached Workspace Frame */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6">
-        {activeTab === 'LOUNGE' ? (
-          <div className="space-y-6">
-            {/* Lounge Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-              <div>
-                <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 취향 투표</h2>
-                <p className="mt-1 text-[12.5px] text-zinc-400">
-                  작업 방식부터 믹싱 고민까지, 클릭 한 번으로 다른 뮤지션들의 취향과 작업 스타일을 확인해 보세요.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('BOARD')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12.5px] font-semibold text-[#09090b] transition hover:brightness-105"
-              >
-                <span>게시판 보러가기</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {/* 2-Column Poll Cards */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {LOUNGE_POLLS.map((poll) => {
-                const selectedIdx = pollVotes[poll.id];
-                const hasVoted = typeof selectedIdx === 'number';
-                const counts = poll.options.map(
-                  (opt, idx) => opt.seedVotes + (selectedIdx === idx ? 1 : 0),
-                );
-                const totalVotes = counts.reduce((sum, n) => sum + n, 0);
-
-                return (
-                  <section
-                    key={poll.id}
-                    className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-md border border-[#1ed760]/25 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
-                          {poll.tag}
-                        </span>
-                        <span className="font-mono-code text-[11px] text-zinc-500">
-                          {totalVotes}명 참여
-                        </span>
-                      </div>
-                      <h3 className="mt-2.5 text-[14.5px] font-semibold text-zinc-100">
-                        {poll.question}
-                      </h3>
-
-                      <div className="mt-3.5 space-y-2">
-                        {poll.options.map((opt, idx) => {
-                          const isSelected = selectedIdx === idx;
-                          const pct = totalVotes > 0 ? Math.round((counts[idx] / totalVotes) * 100) : 0;
-                          return (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              onClick={() => handleVotePoll(poll.id, idx)}
-                              className={`relative w-full overflow-hidden rounded-lg border px-3.5 py-2.5 text-left transition ${
-                                isSelected
-                                  ? 'border-[#1ed760]/55 bg-[#1ed760]/[0.08] text-zinc-100'
-                                  : 'border-white/[0.08] bg-[#18181b]/70 text-zinc-300 hover:border-white/[0.18] hover:text-zinc-100'
-                              }`}
-                            >
-                              {hasVoted && (
-                                <span
-                                  aria-hidden="true"
-                                  className={`pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-300 ${
-                                    isSelected ? 'bg-[#1ed760]/20' : 'bg-white/[0.05]'
-                                  }`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              )}
-                              <div className="relative z-10 flex items-center justify-between gap-3 text-[12.5px]">
-                                <span className="flex items-center gap-2 font-medium">
-                                  {isSelected && (
-                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
-                                  )}
-                                  <span>{opt.label}</span>
-                                </span>
-                                {hasVoted ? (
-                                  <span
-                                    className={`font-mono-code shrink-0 text-[11.5px] font-semibold ${
-                                      isSelected ? 'text-[#4ade80]' : 'text-zinc-400'
-                                    }`}
-                                  >
-                                    {pct}%
-                                  </span>
-                                ) : (
-                                  <span className="shrink-0 text-[11px] text-zinc-500">투표</span>
-                                )}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
-
-            {/* Clean CTA to Unified Board */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#141418] px-4 py-3.5">
-              <div>
-                <div className="text-[13.5px] font-semibold text-zinc-100">
-                  다른 뮤지션들과 직접 이야기 나눠보세요
-                </div>
-                <p className="mt-0.5 text-[12px] text-zinc-400">
-                  트랙 피드백, AI 작업 팁, 보컬·믹싱 협업 글을 한 곳에서 올리고 볼 수 있습니다.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('BOARD')}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#18181b] px-3.5 py-2 text-[12px] font-semibold text-zinc-100 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
-              >
-                <span>게시판으로 이동</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left 8 cols: Unified Community Board */}
             <div className="space-y-4 lg:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
@@ -1048,7 +803,6 @@ export function CommunityView() {
               </div>
             </div>
           </div>
-        )}
       </div>
 
       {/* Create Post Modal */}
