@@ -289,7 +289,7 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
             parts.push(`AI 마스터링 +${data.master_bonus_awarded}회`);
           }
           if (data.capped_at_max) {
-            parts.push('최대 보유 한도(10개) 도달');
+            parts.push(`최대 보유 한도(${data.economy?.max_shells ?? 20}개) 도달`);
           }
           toast.success(
             parts.length > 0 ? `미션 완료 · ${parts.join(' · ')}` : '오늘의 미션이 완료되었습니다.',

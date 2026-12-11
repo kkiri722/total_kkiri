@@ -98,10 +98,10 @@ MISSION_DEFS: list[dict[str, Any]] = [
     {
         "key": "daily_quiz",
         "title": "오늘의 3분 퀴즈 통과",
-        "description": "마이페이지 오디오 퀴즈 2문항 이상 정답 달성",
+        "description": "커뮤니티 오디오 퀴즈 2문항 이상 정답 달성",
         "reward_shells": 1,
         "reward_master_bonus": 0,
-        "action_path": "/mypage",
+        "action_path": "/community",
         "cta_label": "퀴즈 풀러 가기",
     },
 ]

@@ -251,7 +251,8 @@ export default function AuthModal({
           password,
           options: {
             data: {
-              full_name: displayName.trim() || cleanEmail.split('@')[0],
+              full_name: displayName.trim() || 'KKIRI',
+              display_name: displayName.trim() || 'KKIRI',
             },
           },
         });
@@ -458,11 +459,11 @@ export default function AuthModal({
         <form onSubmit={handleEmailAuth} className="auth-form">
           {mode === 'signup' && (
             <div>
-              <label className="auth-input-label">프로듀서 활동명 (선택)</label>
+              <label className="auth-input-label">활동명 (선택)</label>
               <input
                 type="text"
                 className="auth-input"
-                placeholder="예: KKIRI Producer"
+                placeholder="기본값: KKIRI"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
               />

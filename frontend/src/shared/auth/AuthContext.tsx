@@ -411,7 +411,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           password,
           options: {
             data: {
-              full_name: displayName.trim() || cleanEmail.split('@')[0],
+              full_name: displayName.trim() || 'KKIRI',
+              display_name: displayName.trim() || 'KKIRI',
             },
           },
         });
@@ -615,7 +616,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               {mode === 'signup' && (
                 <div>
                   <label className="mb-1 block text-[11.5px] text-zinc-400">
-                    프로듀서 활동명 (선택)
+                    활동명 (선택)
                   </label>
                   <div className="flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2">
                     <UserIcon className="h-4 w-4 text-zinc-500" />
@@ -623,7 +624,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="예: KKIRI Producer"
+                      placeholder="기본값: KKIRI"
                       className="w-full bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
                     />
                   </div>

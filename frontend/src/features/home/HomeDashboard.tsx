@@ -51,33 +51,33 @@ interface LocalHistoryEntry {
 
 const HUB_UPDATES: Array<{
   date: string;
-  tag: 'NEW' | 'IMPROVE' | 'UPDATE';
+  tag: 'LAUNCH' | 'STUDIO' | 'RELEASE' | 'MISSION';
   title: string;
   summary: string;
 }> = [
   {
-    date: '12.11',
-    tag: 'NEW',
-    title: '스튜디오 파형·마스터링 하단 플레이어 통합',
-    summary: '1곡 분석·A/B 마스터링·타이틀 후보곡을 하단 플레이어로 바로 재생',
+    date: 'OPEN',
+    tag: 'LAUNCH',
+    title: 'KKIRI the plug 통합 웹 정식 오픈',
+    summary: '차트 분석·AI 스튜디오·릴리즈 자동화·커뮤니티를 무료로 통합 제공',
   },
   {
-    date: '12.10',
-    tag: 'NEW',
-    title: '실시간 음원 차트 TOP 30 & 인앱 미리듣기',
-    summary: '한국·글로벌 Apple Music Top 30과 하단 글로벌 플레이어 연동',
+    date: 'STUDIO',
+    tag: 'STUDIO',
+    title: 'AI 사운드 분석 · 마스터링 · 앨범 커버',
+    summary: '1곡 정밀 분석, A/B 마스터링, 라임·타이틀·커버 원스톱 제작',
   },
   {
-    date: '12.10',
-    tag: 'IMPROVE',
-    title: '스튜디오 → 릴리즈 선택 가져오기 & 알림 정리',
-    summary: '대기열 확인 후 1클릭 반영, 상단 중앙 단일 알림으로 개선',
+    date: 'RELEASE',
+    tag: 'RELEASE',
+    title: '로컬 음원 검수 · 유통 시트 자동화',
+    summary: 'Zero-Upload 폴더 검수 및 유통사 엑셀·DDEX 패키지 원클릭 생성',
   },
   {
-    date: '12.10',
-    tag: 'UPDATE',
-    title: '마이페이지 30일 계정 정책 & 고객지원 통합',
-    summary: '1:1 오픈카카오톡 자동 진단, FAQ·6단계 가이드 및 로컬 기록 삭제 지원',
+    date: 'MISSION',
+    tag: 'MISSION',
+    title: '일일 무료 패스 · 미션 조개 (최대 20개)',
+    summary: '매일 기본 분석 10회·마스터링 1회 무료 + 미션 적립(30일 순차 만료)',
   },
 ];
 
@@ -180,7 +180,7 @@ export function HomeDashboard() {
             <span className="relative inline-flex h-2 w-2 rounded-full bg-[#1ed760]" />
           </span>
           <span className="text-[13px] font-semibold tracking-tight text-zinc-100">
-            KKIRI Studio Hub
+            KKIRI the plug
           </span>
           <span className="hidden h-3.5 w-px bg-white/[0.1] sm:inline-block" />
           <span className="font-mono-code hidden text-[11.5px] text-zinc-400 sm:inline">
@@ -580,28 +580,28 @@ export function HomeDashboard() {
             </div>
           </div>
 
-          {/* Card 2: Compact News & Updates Card */}
-          <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-white/[0.08] bg-[#111114] p-3.5">
+          {/* Card 2: Compact Official Launch & Core Features Card */}
+          <div className="flex flex-col rounded-xl border border-white/[0.08] bg-[#111114] p-3.5">
             <div className="mb-2 flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-1.5">
               <div className="flex items-center gap-1.5">
                 <Megaphone className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.75} />
-                <h3 className="text-[12.5px] font-semibold text-zinc-100">소식 · 업데이트</h3>
+                <h3 className="text-[12.5px] font-semibold text-zinc-100">KKIRI the plug 정식 오픈</h3>
               </div>
               <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#4ade80]">
-                v1.0
+                v1.0 LIVE
               </span>
             </div>
 
-            <ul className="min-h-0 max-h-[176px] flex-1 divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]/80">
+            <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#18181b]/80">
               {HUB_UPDATES.map((news) => (
                 <li key={news.title} className="px-2.5 py-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span
                         className={`font-mono-code shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                          news.tag === 'NEW'
+                          news.tag === 'LAUNCH' || news.tag === 'STUDIO'
                             ? 'bg-[#1ed760]/15 text-[#4ade80]'
-                            : news.tag === 'IMPROVE'
+                            : news.tag === 'RELEASE'
                               ? 'bg-sky-500/15 text-sky-300'
                               : 'bg-purple-500/15 text-purple-300'
                         }`}

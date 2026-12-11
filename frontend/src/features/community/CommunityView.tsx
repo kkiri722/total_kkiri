@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { supabase } from '../../shared/auth/supabaseClient';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
+import { resolveApiUrl } from '../release/api/client';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
 import {
   checkContentSafety,
@@ -170,6 +171,75 @@ export function CommunityView() {
   // Report Modal
   const [reportTarget, setReportTarget] = useState<CommunityPostRow | null>(null);
   const [reportReason, setReportReason] = useState('스팸 / 무단 도용 의심');
+
+  // Daily 3-Minute Zero-API Audio Quiz State
+  const [quizQuestions, setQuizQuestions] = useState<
+    Array<{ id: string; category: string; prompt: string; options: string[] }>
+  >([]);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [quizResult, setQuizResult] = useState<{
+    correct_count: number;
+    total: number;
+    passed: boolean;
+    results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
+  } | null>(null);
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void fetch(resolveApiUrl('/api/hub/daily-quiz'))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { questions?: Array<{ id: string; category: string; prompt: string; options: string[] }> } | null) => {
+        if (!active || !d?.questions) return;
+        setQuizQuestions(d.questions);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmitDailyQuiz = async () => {
+    if (quizSubmitting || quizQuestions.length === 0) return;
+    if (Object.keys(quizAnswers).length < quizQuestions.length) {
+      toast.warning('3문항을 모두 선택해 주세요.');
+      return;
+    }
+    setQuizSubmitting(true);
+    try {
+      const res = await fetch(resolveApiUrl('/api/hub/daily-quiz/submit'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          answers: quizQuestions.map((q) => ({
+            question_id: q.id,
+            selected_index: quizAnswers[q.id] ?? 0,
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error('채점에 실패했습니다.');
+      const data = (await res.json()) as {
+        correct_count: number;
+        total: number;
+        passed: boolean;
+        results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
+      };
+      setQuizResult(data);
+      if (data.passed) {
+        if (user) {
+          void completeMission('daily_quiz');
+        } else {
+          toast.success(`${data.correct_count}/${data.total} 정답! 로그인하면 퀴즈 미션 조개를 받을 수 있습니다.`);
+        }
+      } else {
+        toast.info(`${data.correct_count}/${data.total} 정답 (2문항 이상 정답 시 미션 완료)`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '퀴즈 채점 중 오류가 발생했습니다.');
+    } finally {
+      setQuizSubmitting(false);
+    }
+  };
 
   const studioTracks = useMemo(() => readLocalStudioTracks(), [composeOpen]);
   const selectedTrack = useMemo(
@@ -497,9 +567,9 @@ export function CommunityView() {
 
       {/* Attached Workspace Frame */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Left 8 cols: Unified Community Board */}
-            <div className="space-y-4 lg:col-span-8">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_272px] xl:grid-cols-[minmax(0,1fr)_288px]">
+            {/* Left Main Area: Unified Community Board + Daily Audio Quiz */}
+            <div className="min-w-0 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
                 <div>
                   <div className="flex items-center gap-2">
@@ -747,46 +817,127 @@ export function CommunityView() {
                   })}
                 </div>
               )}
+
+              {/* Today's 3-Minute Zero-API Audio Quiz (Daily Mission) */}
+              {quizQuestions.length > 0 && (
+                <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-[14px] font-semibold text-zinc-100">오늘의 3분 오디오 퀴즈</h3>
+                        <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
+                          2문항+ 통과 시 조개 +1
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                        마스터링 · 차트 · 유통 실무 상식을 풀고 오늘의 미션을 완료하세요.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={quizSubmitting}
+                      onClick={() => void handleSubmitDailyQuiz()}
+                      className="rounded-lg bg-[#1ed760] px-3.5 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
+                    >
+                      {quizSubmitting ? '채점 중...' : '퀴즈 제출'}
+                    </button>
+                  </div>
+
+                  <div className="mt-3.5 grid grid-cols-1 gap-3 xl:grid-cols-3">
+                    {quizQuestions.map((q, qIdx) => {
+                      const graded = quizResult?.results.find((r) => r.question_id === q.id);
+                      return (
+                        <div
+                          key={q.id}
+                          className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between text-[10.5px] text-zinc-400">
+                              <span className="font-semibold text-[#4ade80]">{q.category}</span>
+                              <span>Q{qIdx + 1}</span>
+                            </div>
+                            <p className="mt-1 text-[12px] font-medium leading-relaxed text-zinc-100">
+                              {q.prompt}
+                            </p>
+                            <div className="mt-2.5 space-y-1.5">
+                              {q.options.map((opt, optIdx) => {
+                                const picked = quizAnswers[q.id] === optIdx;
+                                return (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() =>
+                                      setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                                    }
+                                    className={`w-full rounded-md border px-2.5 py-1.5 text-left text-[11.5px] transition ${
+                                      picked
+                                        ? 'border-[#1ed760]/60 bg-[#1ed760]/12 font-semibold text-[#4ade80]'
+                                        : 'border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.2]'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          {graded && (
+                            <div
+                              className={`mt-2.5 rounded-md border px-2.5 py-1.5 text-[11px] leading-relaxed ${
+                                graded.is_correct
+                                  ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#86efac]'
+                                  : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+                              }`}
+                            >
+                              {graded.explanation}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
             </div>
 
-            {/* Right 4 cols: Compact Governance & Reward Spec */}
-            <div className="space-y-4 lg:col-span-4">
-              <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-4">
-                <h3 className="text-[13px] font-semibold text-zinc-100">커뮤니티 이용 수칙</h3>
-                <ul className="mt-3 space-y-2.5 text-[12px] leading-relaxed text-zinc-400">
+            {/* Right Sidebar: Compact Governance & Safety Spec */}
+            <div className="space-y-3.5">
+              <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
+                <h3 className="text-[12.5px] font-semibold text-zinc-100">커뮤니티 이용 수칙</h3>
+                <ul className="mt-2.5 space-y-2 text-[11.5px] leading-relaxed text-zinc-400">
                   <li className="border-b border-white/[0.06] pb-2">
                     <span className="font-semibold text-zinc-200">욕설 · 비방 · 인신공격 금지</span>
-                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                    <p className="mt-0.5 text-[11px] text-zinc-400">
                       근거 없는 비난, 조롱, 혐오 표현 작성 시 즉시 삭제 및 이용이 제한됩니다.
                     </p>
                   </li>
                   <li className="border-b border-white/[0.06] pb-2">
                     <span className="font-semibold text-zinc-200">타인 저작물 무단 공유 금지</span>
-                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                    <p className="mt-0.5 text-[11px] text-zinc-400">
                       본인이 제작했거나 정당한 권한이 있는 데모·음원 링크만 게시해 주세요.
                     </p>
                   </li>
                   <li className="border-b border-white/[0.06] pb-2">
                     <span className="font-semibold text-zinc-200">도배 · 스팸 · 무단 홍보 금지</span>
-                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                    <p className="mt-0.5 text-[11px] text-zinc-400">
                       반복 도배, 금전 유도, 커뮤니티 취지와 무관한 상업 홍보 글은 차단됩니다.
                     </p>
                   </li>
                   <li>
                     <span className="font-semibold text-[#4ade80]">최초 1회 이용 수칙 동의 필수</span>
-                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                    <p className="mt-0.5 text-[11px] text-zinc-400">
                       로그인 후 첫 글 작성 시 위 운영 원칙을 확인하고 동의해야 게시할 수 있습니다.
                     </p>
                   </li>
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-4">
-                <div className="flex items-center gap-2 text-[13px] font-semibold text-zinc-100">
-                  <ShieldAlert className="h-4 w-4 text-zinc-400" strokeWidth={1.7} />
+              <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
+                <div className="flex items-center gap-2 text-[12.5px] font-semibold text-zinc-100">
+                  <ShieldAlert className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.7} />
                   <span>음원 보호 & UGC 안전 원칙</span>
                 </div>
-                <ul className="mt-3 space-y-2 text-[12px] leading-relaxed text-zinc-400">
+                <ul className="mt-2.5 space-y-2 text-[11.5px] leading-relaxed text-zinc-400">
                   <li className="flex items-start gap-2">
                     <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-zinc-500" />
                     <span>원본 WAV 제로 호스팅 (YouTube · SoundCloud 링크만 등록 가능)</span>

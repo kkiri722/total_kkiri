@@ -24,7 +24,6 @@ import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { supabase } from '../../shared/auth/supabaseClient';
-import { resolveApiUrl } from '../release/api/client';
 import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
 import {
   deleteRecentTemplate,
@@ -228,22 +227,9 @@ function writeLocalTimestamp(key: string, iso: string): void {
 export function MyPageView() {
   const navigate = useNavigate();
   const { user, openAuthModal, requestSignOut, getAccessToken, signOut } = useAuth();
-  const { economy, openMissionsModal, completeMission } = useHubEconomy();
+  const { economy, openMissionsModal } = useHubEconomy();
   const missionShells = economy?.mission_shells ?? 0;
   const [activeTab, setActiveTab] = useState<MyPageTabId>('support');
-
-  // Daily 3-Minute Zero-API Audio Quiz State
-  const [quizQuestions, setQuizQuestions] = useState<
-    Array<{ id: string; category: string; prompt: string; options: string[] }>
-  >([]);
-  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
-  const [quizResult, setQuizResult] = useState<{
-    correct_count: number;
-    total: number;
-    passed: boolean;
-    results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
-  } | null>(null);
-  const [quizSubmitting, setQuizSubmitting] = useState(false);
 
   const [studioHistory, setStudioHistory] = useState<LocalHistoryItem[]>(() =>
     loadLocalStudioHistory(),
@@ -262,7 +248,7 @@ export function MyPageView() {
     user?.user_metadata?.display_name ||
       user?.user_metadata?.full_name ||
       user?.email?.split('@')[0] ||
-      'KKIRI 프로듀서',
+      'KKIRI',
   );
   const [nicknameInput, setNicknameInput] = useState('');
   const [savingNickname, setSavingNickname] = useState(false);
@@ -277,62 +263,6 @@ export function MyPageView() {
   const [deleteAccountChecked, setDeleteAccountChecked] = useState(false);
   const [deleteAccountLoading, setDeleteAccountLoading] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    void fetch(resolveApiUrl('/api/hub/daily-quiz'))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { questions?: Array<{ id: string; category: string; prompt: string; options: string[] }> } | null) => {
-        if (!active || !d?.questions) return;
-        setQuizQuestions(d.questions);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleSubmitDailyQuiz = async () => {
-    if (quizSubmitting || quizQuestions.length === 0) return;
-    if (Object.keys(quizAnswers).length < quizQuestions.length) {
-      toast.warning('3문항을 모두 선택해 주세요.');
-      return;
-    }
-    setQuizSubmitting(true);
-    try {
-      const res = await fetch(resolveApiUrl('/api/hub/daily-quiz/submit'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          answers: quizQuestions.map((q) => ({
-            question_id: q.id,
-            selected_index: quizAnswers[q.id] ?? 0,
-          })),
-        }),
-      });
-      if (!res.ok) throw new Error('채점에 실패했습니다.');
-      const data = (await res.json()) as {
-        correct_count: number;
-        total: number;
-        passed: boolean;
-        results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
-      };
-      setQuizResult(data);
-      if (data.passed) {
-        if (user) {
-          void completeMission('daily_quiz');
-        } else {
-          toast.success(`${data.correct_count}/${data.total} 정답! 로그인하면 퀴즈 미션 조개를 받을 수 있습니다.`);
-        }
-      } else {
-        toast.info(`${data.correct_count}/${data.total} 정답 (2문항 이상 정답 시 미션 완료)`);
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '퀴즈 채점 중 오류가 발생했습니다.');
-    } finally {
-      setQuizSubmitting(false);
-    }
-  };
 
   useEffect(() => {
     let active = true;
@@ -736,87 +666,6 @@ export function MyPageView() {
                 </div>
               </section>
             </div>
-
-            {/* Today's 3-Minute Zero-API Audio Quiz (Daily Mission) */}
-            {quizQuestions.length > 0 && (
-              <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-[14px] font-semibold text-zinc-100">오늘의 3분 오디오 퀴즈</h3>
-                      <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
-                        2문항+ 통과 시 조개 +1
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
-                      마스터링 · 차트 · 유통 실무 상식을 풀고 오늘의 미션을 완료하세요.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={quizSubmitting}
-                    onClick={() => void handleSubmitDailyQuiz()}
-                    className="rounded-lg bg-[#1ed760] px-3.5 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
-                  >
-                    {quizSubmitting ? '채점 중...' : '퀴즈 제출'}
-                  </button>
-                </div>
-
-                <div className="mt-3.5 grid grid-cols-1 gap-3 lg:grid-cols-3">
-                  {quizQuestions.map((q, qIdx) => {
-                    const graded = quizResult?.results.find((r) => r.question_id === q.id);
-                    return (
-                      <div
-                        key={q.id}
-                        className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between text-[10.5px] text-zinc-400">
-                            <span className="font-semibold text-[#4ade80]">{q.category}</span>
-                            <span>Q{qIdx + 1}</span>
-                          </div>
-                          <p className="mt-1 text-[12px] font-medium leading-relaxed text-zinc-100">
-                            {q.prompt}
-                          </p>
-                          <div className="mt-2.5 space-y-1.5">
-                            {q.options.map((opt, optIdx) => {
-                              const picked = quizAnswers[q.id] === optIdx;
-                              return (
-                                <button
-                                  key={opt}
-                                  type="button"
-                                  onClick={() =>
-                                    setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
-                                  }
-                                  className={`w-full rounded-md border px-2.5 py-1.5 text-left text-[11.5px] transition ${
-                                    picked
-                                      ? 'border-[#1ed760]/60 bg-[#1ed760]/12 font-semibold text-[#4ade80]'
-                                      : 'border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.2]'
-                                  }`}
-                                >
-                                  {opt}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                        {graded && (
-                          <div
-                            className={`mt-2.5 rounded-md border px-2.5 py-1.5 text-[11px] leading-relaxed ${
-                              graded.is_correct
-                                ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#86efac]'
-                                : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
-                            }`}
-                          >
-                            {graded.explanation}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
 
             {/* Bottom Legal Links & Collapsible Engineering Specs */}
             <div className="space-y-3 border-t border-white/[0.08] pt-4">
