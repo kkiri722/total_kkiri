@@ -1409,14 +1409,14 @@ export default function AiStudioRoot({
 
       <div className={hubEmbedded ? 'studio-folder-frame' : undefined}>
       <div className={hubEmbedded ? 'studio-folder-inner' : undefined}>
-      {hubEmbedded && typeof onNavigateHub === 'function' && (
+      {hubEmbedded && typeof onNavigateHub === 'function' && (singleViewStep === 'result' || pipelinePendingCount > 0) && (
         <div className="studio-hub-bridge">
           <div className="studio-hub-bridge-meta">
-            <span className="studio-hub-bridge-badge">연동 워크스페이스</span>
+            <span className="studio-hub-bridge-badge">다음 단계</span>
             <span className="studio-hub-bridge-text">
-              {history[0]?.data?.file_name
-                ? `최근 분석: ${history[0].data.file_name} · 누적 ${history.length}곡`
-                : '분석 · 마스터링 · 커버 결과를 릴리즈 · 커뮤니티와 바로 연결하세요.'}
+              {pipelinePendingCount > 0
+                ? '방금 완성한 결과물을 릴리즈·커뮤니티로 바로 보낼 수 있어요.'
+                : 'Deep Coach·마스터링까지 마쳤다면 릴리즈 서류 자동화로 이어갈 수 있어요.'}
             </span>
           </div>
           <div className="studio-hub-bridge-actions">

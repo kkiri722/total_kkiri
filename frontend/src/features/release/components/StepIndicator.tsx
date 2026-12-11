@@ -35,13 +35,14 @@ interface StepIndicatorProps {
 const STEPS: Array<{
   id: WizardStep;
   label: string;
+  shortLabel: string;
   desc: string;
   icon: typeof FolderInput;
 }> = [
-  { id: 1, label: '1. 자료 · 양식 넣기', desc: '폴더 · 양식 · 메모', icon: FolderInput },
-  { id: 2, label: '2. 핵심 확인', desc: '기본정보 · 누락 · AI', icon: ClipboardCheck },
-  { id: 3, label: '3. 문서 확인', desc: '엑셀 · 워드 · 웹복사', icon: FolderOutput },
-  { id: 4, label: '4. 폴더 저장', desc: '납품 폴더 생성', icon: FolderOutput },
+  { id: 1, label: '1. 자료 · 양식 넣기', shortLabel: '1. 자료', desc: '폴더 · 양식 · 메모', icon: FolderInput },
+  { id: 2, label: '2. 핵심 확인', shortLabel: '2. 확인', desc: '기본정보 · 누락 · AI', icon: ClipboardCheck },
+  { id: 3, label: '3. 문서 확인', shortLabel: '3. 문서', desc: '엑셀 · 워드 · 웹복사', icon: FolderOutput },
+  { id: 4, label: '4. 폴더 저장', shortLabel: '4. 저장', desc: '납품 폴더 생성', icon: FolderOutput },
 ];
 
 export function StepIndicator({
@@ -84,7 +85,7 @@ export function StepIndicator({
         aria-label="진행 단계"
         className="relative z-10 -mb-px flex min-w-0 flex-wrap items-end justify-between gap-2 px-0.5"
       >
-        <div className="flex min-w-0 max-w-full flex-nowrap items-end gap-1 overflow-x-auto">
+        <div className="grid w-full grid-cols-4 items-end gap-1 sm:flex sm:w-auto sm:max-w-full sm:flex-nowrap">
           {STEPS.map((st) => {
             const Icon = st.icon;
             const isActive = currentStep === st.id;
@@ -99,7 +100,7 @@ export function StepIndicator({
                 type="button"
                 disabled={!clickable}
                 onClick={() => clickable && onGoStep(st.id)}
-                className={`group relative flex shrink-0 items-center gap-1.5 rounded-t-xl border border-b-0 px-2.5 py-1.5 text-left whitespace-nowrap transition sm:gap-2 sm:px-3.5 sm:py-2 ${
+                className={`group relative flex shrink-0 items-center justify-center gap-1 rounded-t-xl border border-b-0 px-1.5 py-1.5 text-center whitespace-nowrap transition sm:justify-start sm:gap-2 sm:px-3.5 sm:py-2 sm:text-left ${
                   isActive
                     ? 'z-10 border-[#343440] border-t-2 border-t-[#22C55E] bg-[#101014] pb-2.5 text-white'
                     : isCompleted
@@ -110,7 +111,7 @@ export function StepIndicator({
                 }`}
               >
                 <span
-                  className={`flex h-[18px] w-[18px] items-center justify-center rounded font-mono-code text-[10px] font-bold ${
+                  className={`hidden h-[18px] w-[18px] items-center justify-center rounded font-mono-code text-[10px] font-bold sm:flex ${
                     isActive
                       ? 'bg-[#22C55E] text-[#0B0B0C]'
                       : isCompleted
@@ -123,7 +124,8 @@ export function StepIndicator({
                   {isCompleted ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
                 </span>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-[13px] font-bold tracking-tight">{st.label}</span>
+                  <span className="text-[11.5px] font-bold tracking-tight sm:hidden">{st.shortLabel}</span>
+                  <span className="hidden text-[13px] font-bold tracking-tight sm:inline">{st.label}</span>
                   {st.desc && (
                     <span
                       className={`hidden lg:inline font-mono-code text-[10px] ${

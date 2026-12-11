@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "KKIRI AI Sound Producer - AI 히트곡 판별기",
-  "short_name": "KKIRI AI",
-  "description": "대규모 차트 데이터와 오디오 딥러닝 기반 AI 사운드 분석 및 마스터링 코칭 스튜디오",
+  "name": "KKIRI the plug — AI 사운드 스튜디오 · 릴리즈 통합 허브",
+  "short_name": "KKIRI the plug",
+  "description": "미발매 데모 AI 정밀 분석·처방, WAV 마스터링, 유통 서류 자동화까지 한 곳에서",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -23,12 +23,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ]
 }

@@ -177,8 +177,8 @@ export function Step1DropAll({
   }, [rawMemo, onChangeMemo]);
 
   return (
-    <div className="flex flex-1 flex-col items-center overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">
-      <div className="mx-auto my-auto w-full max-w-6xl space-y-5">
+    <div className="flex flex-1 flex-col items-center overflow-y-auto px-3 py-3 pb-4 sm:px-6 sm:py-5">
+      <div className="mx-auto my-auto w-full max-w-6xl space-y-3.5">
         {/* Hidden file/folder inputs stay mounted in both empty and active modes */}
         <input
           ref={folderInputRef}
@@ -227,9 +227,9 @@ export function Step1DropAll({
         />
 
         {/* Unified Main Studio Card matching Step0Home geometry */}
-        <section className="kkiri-hero-bg flex flex-col rounded-2xl border border-white/12 px-6 py-6 shadow-2xl shadow-black/40 sm:px-8 sm:py-7 lg:min-h-[480px]">
+        <section className="kkiri-hero-bg flex flex-col rounded-2xl border border-white/12 px-4 py-4 shadow-2xl shadow-black/40 sm:px-6 sm:py-5">
           {/* Top Workspace Header Row (consistent across empty and populated states) */}
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div className="min-w-0">
               <h1 className="text-lg font-extrabold tracking-tight text-[#F2F6FC] sm:text-xl">
                 자료 · 유통 양식 정리
@@ -350,7 +350,7 @@ export function Step1DropAll({
                       : '빈 양식을 넣거나 표준 시트로 진행하세요';
 
             return (
-              <div className="mb-4">
+              <div className={!hasMaterials ? 'mb-3 hidden sm:block' : 'mb-3'}>
                 <KkiriStepCheckpoint
                   stepLabel="1단계 점검"
                   headline={headline}
@@ -363,7 +363,7 @@ export function Step1DropAll({
           })()}
 
           {/* Equal-Height Desktop Web 2-Column Split Workspace (always rendered) */}
-          <div className="grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+          <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
             {/* LEFT COLUMN (7 cols): 아티스트 자료 — 직접 드롭 가능 */}
             <section
               onDragOver={(e) => {
@@ -378,7 +378,7 @@ export function Step1DropAll({
                   onDropDataTransfer(e.dataTransfer);
                 }
               }}
-              className={`flex min-h-[340px] flex-col rounded-xl border p-5 transition lg:col-span-7 lg:min-h-[370px] ${
+              className={`flex min-h-[240px] flex-col rounded-xl border p-4 transition lg:col-span-7 lg:min-h-[285px] ${
                 isDragging
                   ? 'border-[#22C55E] bg-[#22C55E]/[0.08] kkiri-brand-ring'
                   : 'border-[#25252D] bg-[#131318]'
@@ -418,21 +418,21 @@ export function Step1DropAll({
             </div>
 
             {/* Left Body */}
-            <div className="mt-3.5 flex flex-1 flex-col">
+            <div className="mt-3 flex flex-1 flex-col">
               {!hasArtistSources ? (
-                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#22C55E]/40 bg-[#101014] px-5 py-8 text-center">
+                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#22C55E]/40 bg-[#101014] px-4 py-5 text-center sm:py-6">
                   <img
                     src="/assets/kkiri-release-drop.webp"
                     alt="KKIRI"
-                    className="h-28 w-28 object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)] sm:h-32 sm:w-32"
+                    className="h-20 w-20 object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)] sm:h-24 sm:w-24"
                   />
-                  <p className="mt-3 text-sm font-extrabold text-[#F2F6FC] sm:text-base">
+                  <p className="mt-2.5 text-sm font-extrabold text-[#F2F6FC] sm:text-base">
                     폴더나 파일을 여기에 놓아주세요
                   </p>
                   <p className="mt-1 max-w-md text-xs leading-relaxed text-[#9AA8BA]">
                     <span className="font-semibold text-[#D9E2EC]">Ctrl+V</span>로 메모를 붙여넣을 수도 있어요
                   </p>
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                  <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
                       onClick={() => folderInputRef.current?.click()}
@@ -820,7 +820,7 @@ export function Step1DropAll({
                 onAddTemplates(e.dataTransfer.files);
               }
             }}
-            className={`flex min-h-[340px] flex-col rounded-xl border p-5 transition lg:col-span-5 lg:min-h-[370px] ${
+            className={`flex min-h-[240px] flex-col rounded-xl border p-4 transition lg:col-span-5 lg:min-h-[285px] ${
               isDraggingTmpl
                 ? 'border-[#22C55E] bg-[#22C55E]/[0.08] kkiri-brand-ring'
                 : 'border-[#25252D] bg-[#131318]'
