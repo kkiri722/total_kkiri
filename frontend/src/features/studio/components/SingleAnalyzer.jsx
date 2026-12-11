@@ -938,7 +938,7 @@ export default function SingleAnalyzer({
     }, 2200);
 
     try {
-      const [data] = await Promise.all([apiPromise, sleep(1600)]);
+      const [data] = await Promise.all([apiPromise, sleep(550)]);
 
       if (data && data.status === 'success') {
         if (pendingSingleConsumeRef.current?.active) {
@@ -1013,6 +1013,8 @@ export default function SingleAnalyzer({
       alert(isEn ? 'Please drop or select an audio track (.mp3, .wav) first!' : '분석할 데모 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
       return;
     }
+    const predictAbortCtrl = new AbortController();
+    let hubConsumePromise = null;
     if (hubEmbedded) {
       if (!user) {
         let usedGuest = false;
@@ -1026,16 +1028,20 @@ export default function SingleAnalyzer({
         }
         pendingSingleConsumeRef.current = { active: true, isUser: false };
       } else {
-        setLoading(true);
-        setLoadingStep(0);
-        try {
-          await consumeFeature('single_analysis');
-          pendingSingleConsumeRef.current = { active: true, isUser: true };
-        } catch (err) {
-          setLoading(false);
-          toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
+        const singleRemaining = hubEconomy?.daily_pass?.single_remaining;
+        if (!isHubAdmin && typeof singleRemaining === 'number' && singleRemaining <= 0) {
+          toast.error(
+            `오늘 1곡 기본 분석 한도(${hubEconomy?.daily_pass?.single_limit ?? 10}회)를 모두 사용했습니다. 내일 0시(KST)에 리셋됩니다.`,
+          );
           return;
         }
+        setLoading(true);
+        setLoadingStep(0);
+        pendingSingleConsumeRef.current = { active: true, isUser: true };
+        hubConsumePromise = consumeFeature('single_analysis').catch((err) => {
+          predictAbortCtrl.abort();
+          throw err;
+        });
       }
     } else if (paywallActive && freeCredits <= 0) {
       const ok = window.confirm(
@@ -1054,7 +1060,17 @@ export default function SingleAnalyzer({
     const cacheKey = makePredictCacheKey(file, genre, explicit);
     const cached = getCachedPrediction(cacheKey);
     if (cached) {
-      await runWithStepperPacing(Promise.resolve(cached));
+      try {
+        const cachedPromise = hubConsumePromise
+          ? hubConsumePromise.then(() => cached)
+          : Promise.resolve(cached);
+        await runWithStepperPacing(cachedPromise);
+      } catch (err) {
+        pendingSingleConsumeRef.current = null;
+        setLoading(false);
+        toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
+        return;
+      }
       if (!hubEmbedded && supabase && user) {
         try {
           const accessToken = await getFreshAccessToken();
@@ -1104,6 +1120,7 @@ export default function SingleAnalyzer({
       method: 'POST',
       body: formData,
       headers,
+      signal: predictAbortCtrl.signal,
     };
 
     const fetchPromise = fetch(`${API_BASE_URL}/api/predict`, fetchOptions)
@@ -1153,9 +1170,22 @@ export default function SingleAnalyzer({
           }
         }
         return data;
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return null;
+        throw err;
       });
 
-    await runWithStepperPacing(fetchPromise);
+    try {
+      const workPromise = hubConsumePromise
+        ? Promise.all([hubConsumePromise, fetchPromise]).then(([, data]) => data)
+        : fetchPromise;
+      await runWithStepperPacing(workPromise);
+    } catch (err) {
+      pendingSingleConsumeRef.current = null;
+      setLoading(false);
+      toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
+    }
   };
 
   const handleSampleLoad = (type) => {

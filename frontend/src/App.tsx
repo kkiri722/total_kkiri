@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './shared/auth/AuthContext';
@@ -7,8 +7,9 @@ import { HubEconomyProvider } from './shared/economy/HubEconomyContext';
 import { HubShell } from './shared/layout/HubShell';
 import { StudioPipelineProvider } from './shared/pipeline/StudioPipelineContext';
 import { GlobalPlayerProvider } from './shared/player/GlobalPlayerContext';
+import { lazyWithRetry } from './shared/utils/lazyWithRetry';
 
-const AiStudioRoot = lazy(() => import('./features/studio/AiStudioRoot'));
+const AiStudioRoot = lazyWithRetry(() => import('./features/studio/AiStudioRoot'));
 const APP_MODE = (import.meta.env.VITE_APP_MODE || 'hub').trim().toLowerCase();
 
 export default function App() {

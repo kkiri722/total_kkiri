@@ -6,6 +6,7 @@ with automatic SQLite fallback for local development and unit tests.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
 import sqlite3
@@ -480,7 +481,10 @@ class _SupabaseRestRepo:
         # whereas new Supabase `sb_secret_...` keys must only be sent via `apikey`.
         if not service_role_key.startswith("sb_secret_"):
             self.headers["Authorization"] = f"Bearer {service_role_key}"
-        self._client = httpx.Client(timeout=10.0)
+        self._client = httpx.Client(
+            timeout=10.0,
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+        )
 
     def _request(
         self,
@@ -696,6 +700,22 @@ class _RequestScopedRepo:
         self._passes: dict[tuple[str, str], dict[str, Any] | None] = {}
         self._missions: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self._streaks: dict[str, dict[str, Any] | None] = {}
+
+    def preload(self, user_id: str, date_str: str) -> None:
+        """Fetch independent per-user economy records concurrently for remote Supabase REST repos."""
+        if not isinstance(self._inner, _SupabaseRestRepo):
+            return
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            f_wallet = pool.submit(self._inner.get_wallet, user_id)
+            f_lots = pool.submit(self._inner.list_lots, user_id)
+            f_pass = pool.submit(self._inner.get_daily_pass, user_id, date_str)
+            f_missions = pool.submit(self._inner.list_daily_missions, user_id, date_str)
+            f_streak = pool.submit(self._inner.get_streak, user_id)
+            self._wallets[user_id] = f_wallet.result()
+            self._lots[user_id] = f_lots.result()
+            self._passes[(user_id, date_str)] = f_pass.result()
+            self._missions[(user_id, date_str)] = f_missions.result()
+            self._streaks[user_id] = f_streak.result()
 
     def get_wallet(self, user_id: str) -> dict[str, Any] | None:
         if user_id not in self._wallets:
@@ -1065,8 +1085,10 @@ class HubEconomyStore:
         self, user_id: str, now_dt: datetime | None = None, *, is_admin: bool = False
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
+        date_str = now_kst.strftime("%Y-%m-%d")
         with self._lock:
             repo = self._scoped_repo()
+            repo.preload(user_id, date_str)
             return self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
 
     def complete_mission(
@@ -1088,6 +1110,7 @@ class HubEconomyStore:
 
         with self._lock:
             repo = self._scoped_repo()
+            repo.preload(user_id, date_str)
             tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
                 repo, user_id, now_kst
             )
@@ -1201,6 +1224,7 @@ class HubEconomyStore:
 
         with self._lock:
             repo = self._scoped_repo()
+            repo.preload(user_id, date_str)
             tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
                 repo, user_id, now_kst
             )
@@ -1362,6 +1386,7 @@ class HubEconomyStore:
         safe_refund = max(0, min(MAX_MISSION_SHELLS, int(shells_spent)))
         with self._lock:
             repo = self._scoped_repo()
+            repo.preload(user_id, date_str)
             tokens, _, _, _, _, last_activity_at = self._ensure_wallet_and_expire(
                 repo, user_id, now_kst
             )

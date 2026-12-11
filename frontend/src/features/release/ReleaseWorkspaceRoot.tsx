@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudioPipeline } from '../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
@@ -34,26 +34,25 @@ import {
   clearStudioProfile,
   loadStudioProfile,
   saveStudioProfile,
+  StudioLoginModal,
   type StudioProfile,
 } from './components/StudioLoginModal';
+import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
 
-const Step2ConfirmWorkspace = lazy(() =>
+const Step2ConfirmWorkspace = lazyWithRetry(() =>
   import('./components/Step2ConfirmWorkspace').then((m) => ({ default: m.Step2ConfirmWorkspace })),
 );
-const Step3ResultWorkspace = lazy(() =>
+const Step3ResultWorkspace = lazyWithRetry(() =>
   import('./components/Step3ResultWorkspace').then((m) => ({ default: m.Step3ResultWorkspace })),
 );
-const Step4ExportWorkspace = lazy(() =>
+const Step4ExportWorkspace = lazyWithRetry(() =>
   import('./components/Step4ExportWorkspace').then((m) => ({ default: m.Step4ExportWorkspace })),
 );
-const AudioFixModal = lazy(() =>
+const AudioFixModal = lazyWithRetry(() =>
   import('./components/AudioFixModal').then((m) => ({ default: m.AudioFixModal })),
 );
-const CoverFixModal = lazy(() =>
+const CoverFixModal = lazyWithRetry(() =>
   import('./components/CoverFixModal').then((m) => ({ default: m.CoverFixModal })),
-);
-const StudioLoginModal = lazy(() =>
-  import('./components/StudioLoginModal').then((m) => ({ default: m.StudioLoginModal })),
 );
 import { KKIRI_SAMPLE_LYRICS, KKIRI_SAMPLE_MEMO } from './data/samples';
 import type {

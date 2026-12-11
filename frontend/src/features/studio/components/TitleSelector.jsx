@@ -1644,7 +1644,9 @@ export default function TitleSelector({
         {!user ? (
           <>
             <span>{isEn ? 'Sign In & Screen Titles' : '로그인하고 타이틀곡 분석'}</span>
-            <span className="btn-shell-badge muted">🐚 {effectiveCost}</span>
+            <span className="btn-shell-badge muted">
+              {hubEmbedded ? `미션 조개 ${effectiveCost}개` : `🐚 ${effectiveCost}`}
+            </span>
           </>
         ) : !isHubAdmin && Number(shellTokens) < effectiveCost ? (
           <>
@@ -1655,7 +1657,9 @@ export default function TitleSelector({
                   ? `Low Shells · ${shellTokens} left`
                   : `조개 충전 필요 · 보유 ${shellTokens}`}
             </span>
-            <span className="btn-shell-badge muted">🐚 {effectiveCost}</span>
+            <span className="btn-shell-badge muted">
+              {hubEmbedded ? `미션 조개 ${effectiveCost}개` : `🐚 ${effectiveCost}`}
+            </span>
           </>
         ) : (
           <>
@@ -1664,7 +1668,13 @@ export default function TitleSelector({
                 ? `Start Title Screening${files.length > 0 ? ` (${files.length})` : ''}`
                 : `${files.length > 0 ? `${files.length}곡 ` : ''}타이틀곡 분석 시작`}
             </span>
-            <span className="btn-shell-badge">🐚 {effectiveCost}</span>
+            <span className="btn-shell-badge">
+              {hubEmbedded
+                ? isHubAdmin
+                  ? 'ADMIN 무제한'
+                  : `미션 조개 ${effectiveCost}개`
+                : `🐚 ${effectiveCost}`}
+            </span>
           </>
         )}
       </button>
@@ -1677,7 +1687,7 @@ export default function TitleSelector({
             </>
           ) : hubEmbedded ? (
             <>
-              🐚 미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용 (오늘의 미션으로 적립)</>}
+              미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용 (오늘의 미션으로 적립)</>}
             </>
           ) : (
             <>
@@ -1736,13 +1746,33 @@ export default function TitleSelector({
         currentBalance={Number(shellTokens ?? 0)}
         lang={lang}
         onOpenShop={onOpenShop}
-        title={isEn ? `🐚 ${effectiveCost} Shells required` : `🐚 조개 ${effectiveCost}개가 필요해요!`}
-        message={
-          isEn
-            ? `KKIRI will screen ${files.length} tracks and pick your lead single.\nReady to start?`
-            : `KKIRI가 헤드폰 쓰고 후보 ${files.length}곡 중 타이틀곡을 골라드릴게요.\n지금 바로 시작할까요?`
+        title={
+          hubEmbedded
+            ? isHubAdmin
+              ? 'ADMIN 무제한 분석'
+              : `미션 조개 ${effectiveCost}개 사용`
+            : isEn
+              ? `🐚 ${effectiveCost} Shells required`
+              : `🐚 조개 ${effectiveCost}개가 필요해요!`
         }
-        confirmLabel={isEn ? `🐚 Spend ${effectiveCost} & Start` : `🐚 ${effectiveCost}개 쓰고 시작`}
+        message={
+          hubEmbedded
+            ? isHubAdmin
+              ? `관리자 계정으로 조개 차감 없이 후보 ${files.length}곡 타이틀 분석을 바로 시작합니다.\n지금 바로 시작할까요?`
+              : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡의 차트 경쟁력을 비교 분석합니다.\n지금 바로 시작할까요?`
+            : isEn
+              ? `KKIRI will screen ${files.length} tracks and pick your lead single.\nReady to start?`
+              : `KKIRI가 헤드폰 쓰고 후보 ${files.length}곡 중 타이틀곡을 골라드릴게요.\n지금 바로 시작할까요?`
+        }
+        confirmLabel={
+          hubEmbedded
+            ? isHubAdmin
+              ? '바로 분석 시작'
+              : `미션 조개 ${effectiveCost}개 쓰고 시작`
+            : isEn
+              ? `🐚 Spend ${effectiveCost} & Start`
+              : `🐚 ${effectiveCost}개 쓰고 시작`
+        }
         cancelLabel={isEn ? 'Cancel' : '취소'}
       />
     </div>

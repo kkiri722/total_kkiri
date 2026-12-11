@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
 import {
@@ -22,17 +22,18 @@ import { KkiriShellIcon } from '../components/KkiriShellIcon';
 import { useHubEconomy } from '../economy/HubEconomyContext';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const AiStudioRoot = lazy(() => import('../../features/studio/AiStudioRoot'));
-const ReleaseWorkspaceRoot = lazy(
+const AiStudioRoot = lazyWithRetry(() => import('../../features/studio/AiStudioRoot'));
+const ReleaseWorkspaceRoot = lazyWithRetry(
   () => import('../../features/release/ReleaseWorkspaceRoot'),
 );
-const CommunityView = lazy(() =>
+const CommunityView = lazyWithRetry(() =>
   import('../../features/community/CommunityView').then((m) => ({
     default: m.CommunityView,
   })),
 );
-const MyPageView = lazy(() =>
+const MyPageView = lazyWithRetry(() =>
   import('../../features/mypage/MyPageView').then((m) => ({
     default: m.MyPageView,
   })),

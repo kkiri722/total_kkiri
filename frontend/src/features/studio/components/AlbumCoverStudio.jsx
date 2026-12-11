@@ -1222,9 +1222,11 @@ export default function AlbumCoverStudio({
           {isEn ? 'Create your album cover' : '앨범 커버를 만들어보세요'}
         </h2>
         <p className="lounge-subtitle">
-          {isEn
-            ? 'Pick 4 quick steps to generate 3 album cover concepts.'
-            : '4단계 선택으로 앨범 커버 3종을 바로 제작합니다.'}
+          {hubEmbedded
+            ? '4단계 선택으로 앨범 커버 1장을 정밀 제작합니다. (미션 조개 5개 · 일 1회 제한)'
+            : isEn
+              ? 'Pick 4 quick steps to generate 3 album cover concepts.'
+              : '4단계 선택으로 앨범 커버 3종을 바로 제작합니다.'}
         </p>
       </div>
 
@@ -1602,7 +1604,11 @@ export default function AlbumCoverStudio({
               STEP 4 / 4
             </div>
             <div style={{ fontSize: '16px', fontWeight: 900, color: '#ffffff' }}>
-              {isEn ? 'Review & Paint 3 Cover Concepts' : '선택한 설정을 확인하고 커버 3종을 생성하세요'}
+              {hubEmbedded
+                ? '선택한 설정을 확인하고 앨범 커버 1장을 생성하세요'
+                : isEn
+                  ? 'Review & Paint 3 Cover Concepts'
+                  : '선택한 설정을 확인하고 커버 3종을 생성하세요'}
             </div>
           </div>
 
@@ -1657,7 +1663,7 @@ export default function AlbumCoverStudio({
                     </>
                   ) : hubEmbedded ? (
                     <>
-                      🐚 미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1장 생성 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> (일 1회 제한)</>}
+                      미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1장 생성 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> (일 1회 제한)</>}
                     </>
                   ) : (
                     <>
@@ -1726,7 +1732,9 @@ export default function AlbumCoverStudio({
               {!user ? (
                 <>
                   <span>{isEn ? 'Sign In & Generate Covers' : '로그인하고 앨범 커버 생성'}</span>
-                  <span className="btn-shell-badge muted">🐚 {effectiveCost}</span>
+                  <span className="btn-shell-badge muted">
+                    {hubEmbedded ? `미션 조개 ${effectiveCost}개` : `🐚 ${effectiveCost}`}
+                  </span>
                 </>
               ) : hubEmbedded && !isHubAdmin && coverDailyRemaining <= 0 ? (
                 <>
@@ -1742,7 +1750,9 @@ export default function AlbumCoverStudio({
                         ? `Low Shells · ${shellTokens} left`
                         : `조개 충전 필요 · 보유 ${shellTokens}`}
                   </span>
-                  <span className="btn-shell-badge muted">🐚 {effectiveCost}</span>
+                  <span className="btn-shell-badge muted">
+                    {hubEmbedded ? `미션 조개 ${effectiveCost}개` : `🐚 ${effectiveCost}`}
+                  </span>
                 </>
               ) : (
                 <>
@@ -1753,7 +1763,13 @@ export default function AlbumCoverStudio({
                         ? 'Generate 3 Album Covers'
                         : '앨범 커버 3종 생성'}
                   </span>
-                  <span className="btn-shell-badge">🐚 {effectiveCost}</span>
+                  <span className="btn-shell-badge">
+                    {hubEmbedded
+                      ? isHubAdmin
+                        ? 'ADMIN 무제한'
+                        : `미션 조개 ${effectiveCost}개`
+                      : `🐚 ${effectiveCost}`}
+                  </span>
                 </>
               )}
             </button>
@@ -1846,9 +1862,20 @@ export default function AlbumCoverStudio({
                 </div>
               </div>
               <div style={{ fontSize: '14.5px', fontWeight: 900, color: '#e4e4e7' }}>
-                {isEn ? '3 Generated Concepts · Pick Your Favorite' : '3종 시안 완성 · 마음에 드는 1장을 선택하세요'}
+                {result.covers.length === 1 || hubEmbedded
+                  ? '앨범 커버 1장 완성 · 목업과 보정을 바로 확인하세요'
+                  : isEn
+                    ? '3 Generated Concepts · Pick Your Favorite'
+                    : '3종 시안 완성 · 마음에 드는 1장을 선택하세요'}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    result.covers.length === 1 ? 'minmax(0, 280px)' : 'repeat(3, 1fr)',
+                  gap: '8px',
+                }}
+              >
                 {result.covers.map((c) => {
                   const on = c.id === selectedId;
                   return (
@@ -2133,15 +2160,33 @@ export default function AlbumCoverStudio({
         currentBalance={Number(shellTokens ?? 0)}
         lang={lang}
         onOpenShop={onOpenShop}
-        title={isEn ? `🐚 ${effectiveCost} Shells required` : `🐚 조개 ${effectiveCost}개가 필요해요!`}
+        title={
+          hubEmbedded
+            ? isHubAdmin
+              ? 'ADMIN 무제한 생성'
+              : `미션 조개 ${effectiveCost}개 사용`
+            : isEn
+              ? `🐚 ${effectiveCost} Shells required`
+              : `🐚 조개 ${effectiveCost}개가 필요해요!`
+        }
         message={
           hubEmbedded
-            ? `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
+            ? isHubAdmin
+              ? '관리자 계정으로 조개 차감 없이 앨범 커버 1장을 바로 생성합니다.\n지금 바로 시작할까요?'
+              : `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
             : isEn
               ? 'KKIRI will paint 3 custom cover concepts.\nReady to start?'
               : 'KKIRI가 물감 풀어서 3종 커버를 그려드릴게요.\n지금 바로 시작할까요?'
         }
-        confirmLabel={isEn ? `🐚 Spend ${effectiveCost} & Start` : `🐚 ${effectiveCost}개 쓰고 시작`}
+        confirmLabel={
+          hubEmbedded
+            ? isHubAdmin
+              ? '바로 생성 시작'
+              : `미션 조개 ${effectiveCost}개 쓰고 시작`
+            : isEn
+              ? `🐚 Spend ${effectiveCost} & Start`
+              : `🐚 ${effectiveCost}개 쓰고 시작`
+        }
         cancelLabel={isEn ? 'Cancel' : '취소'}
       />
     </div>
