@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -77,6 +78,7 @@ export function Step4ExportWorkspace({
   onGoConfirm,
   onGoHome,
 }: Step4ExportWorkspaceProps) {
+  const navigate = useNavigate();
   const [showAdvancedExports, setShowAdvancedExports] = useState(false);
 
   const primaryFmt: 'xlsx' | 'docx' =
@@ -356,24 +358,23 @@ export function Step4ExportWorkspace({
                     곡 분석 · AI 마스터링 · 앨범 커버가 필요하다면?
                   </h2>
                   <span className="rounded border border-[#22C55E]/35 bg-[#22C55E]/10 px-1.5 py-0.5 font-mono-code text-[10px] font-bold text-[#4ADE80]">
-                    KKIRI AI
+                    KKIRI 스튜디오
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#A1A1AA]">
-                  유통사 제출 전 플랫폼별 음압(LUFS) 비교, AI 마스터링, 앨범 커버 작업까지 자매 앱에서 바로 이어서 해보세요.
+                  유통사 제출 전 플랫폼별 음압(LUFS) 비교, AI 마스터링, 앨범 커버 작업까지 KKIRI 스튜디오에서 바로 이어서 해보세요.
                 </p>
               </div>
             </div>
 
-            <a
-              href="https://kkiri-ai.netlify.app/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#22C55E]/50 bg-[#22C55E]/15 px-3.5 py-2 text-xs font-bold text-[#86EFAC] transition hover:bg-[#22C55E]/25 hover:text-white"
+            <button
+              type="button"
+              onClick={() => navigate('/studio')}
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#22C55E]/50 bg-[#22C55E]/15 px-3.5 py-2 text-xs font-bold text-[#86EFAC] transition hover:bg-[#22C55E]/25 hover:text-white"
             >
-              <span>KKIRI AI에서 확인하기</span>
+              <span>스튜디오에서 바로 이어하기</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
+            </button>
           </div>
         </section>
 

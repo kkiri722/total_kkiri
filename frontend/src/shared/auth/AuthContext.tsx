@@ -547,14 +547,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
 
       {authModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
-          onClick={closeAuthModal}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <img

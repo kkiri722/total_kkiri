@@ -1231,14 +1231,8 @@ export function MyPageView() {
 
       {/* Zero-Retention Record Delete Confirmation Modal */}
       {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
-          onClick={() => !deletingRecord && setDeleteTarget(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl">
             <div className="flex items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
               <AlertTriangle className="h-4 w-4 text-amber-400" strokeWidth={2} />
               <span>로컬 기록 영구 삭제 확인</span>
@@ -1273,14 +1267,8 @@ export function MyPageView() {
 
       {/* Account Permanent Deletion Confirmation Modal */}
       {deleteAccountOpen && user && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
-          onClick={() => !deleteAccountLoading && setDeleteAccountOpen(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-red-500/30 bg-[#111114] p-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-red-500/30 bg-[#111114] p-5 shadow-2xl">
             <div className="flex items-center gap-2.5 text-[15px] font-semibold text-red-300">
               <AlertTriangle className="h-4 w-4 text-red-400" strokeWidth={2} />
               <span>KKIRI 계정 영구 탈퇴 확인</span>

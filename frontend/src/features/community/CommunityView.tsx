@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   ExternalLink,
   Flag,
+  Link2,
   Lock,
   MessageSquare,
   Plus,
   ShieldAlert,
+  Shuffle,
+  Sparkles,
   Trash2,
   UserX,
   X,
@@ -25,6 +30,15 @@ import {
   isAllowedCommunityMediaUrl,
   recordRateLimitHit,
 } from './communitySafety';
+import {
+  getCurrentLoungePoll,
+  getDailyDefaultInspiration,
+  pickRandomInspiration,
+  type InspirationCard,
+} from './loungeData';
+
+type CommunityTabId = 'board' | 'lounge';
+const LOUNGE_POLL_STORAGE_KEY = 'kkiri_lounge_poll_votes_v1';
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
 type TopicFilterId = 'ALL' | BoardCategoryId;
@@ -59,6 +73,7 @@ const POST_TOPICS: Record<
     titlePlaceholder: string;
     bodyPlaceholder: string;
     badgeClass: string;
+    lightBadgeClass: string;
   }
 > = {
   DAW: {
@@ -66,18 +81,21 @@ const POST_TOPICS: Record<
     titlePlaceholder: '예: 밤의 산책 (Mix v2)',
     bodyPlaceholder: '예: 후렴 보컬 밸런스나 저역대 정리 의견 부탁드립니다.',
     badgeClass: 'border-[#1ed760]/35 bg-[#1ed760]/12 text-[#4ade80]',
+    lightBadgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   },
   AI: {
     label: 'AI',
     titlePlaceholder: '예: Suno + 보컬 믹스 데모 공유',
     bodyPlaceholder: '예: AI 트랙 마스터링 톤이나 프롬프트 팁을 자유롭게 나눠보세요.',
     badgeClass: 'border-sky-400/35 bg-sky-500/12 text-sky-300',
+    lightBadgeClass: 'border-sky-200 bg-sky-50 text-sky-700',
   },
   COLLAB: {
     label: '협업',
     titlePlaceholder: '예: [R&B] 보컬 탑라인 / 믹싱 파트너 구합니다',
     bodyPlaceholder: '예: BPM 92 감성 R&B 트랙입니다. 함께 작업하실 분 찾습니다.',
     badgeClass: 'border-purple-400/35 bg-purple-500/12 text-purple-300',
+    lightBadgeClass: 'border-violet-200 bg-violet-50 text-violet-700',
   },
 };
 
@@ -136,12 +154,60 @@ function readLocalStudioTracks(): LocalStudioTrackOption[] {
   }
 }
 
+function formatBoardDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function CommunityView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
   const { economy, completeMission } = useHubEconomy();
   const isAdmin = Boolean(economy?.is_admin);
+  const myDisplayName = useMemo(
+    () =>
+      String(
+        user?.user_metadata?.display_name ||
+          user?.user_metadata?.full_name ||
+          user?.email?.split('@')[0] ||
+          '나',
+      ),
+    [user],
+  );
+  const [activeTab, setActiveTab] = useState<CommunityTabId>('board');
   const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+
+  // Lounge: Inspiration Card & 1-Click Musician Poll
+  const [inspiration, setInspiration] = useState<InspirationCard>(() =>
+    getDailyDefaultInspiration(),
+  );
+  const currentPoll = useMemo(() => getCurrentLoungePoll(), []);
+  const [pollVotes, setPollVotes] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem(LOUNGE_POLL_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+      return parsed && typeof parsed === 'object'
+        ? (parsed as Record<string, string>)
+        : {};
+    } catch {
+      return {};
+    }
+  });
+  const selectedPollOptionId = pollVotes[currentPoll.id] ?? null;
+
+  const handleVotePoll = (optionId: string) => {
+    setPollVotes((prev) => {
+      const next = { ...prev, [currentPoll.id]: optionId };
+      try {
+        localStorage.setItem(LOUNGE_POLL_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const [posts, setPosts] = useState<CommunityPostRow[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
@@ -169,11 +235,12 @@ export function CommunityView() {
   const [commentInput, setCommentInput] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
 
-  // Report & Delete Modals
+  // Report, Delete & Rules Modals
   const [reportTarget, setReportTarget] = useState<CommunityPostRow | null>(null);
   const [reportReason, setReportReason] = useState('스팸 / 무단 도용 의심');
   const [deleteTarget, setDeleteTarget] = useState<CommunityPostRow | null>(null);
   const [deletingPost, setDeletingPost] = useState(false);
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
 
   // Daily 3-Minute Zero-API Audio Quiz State
   const [quizQuestions, setQuizQuestions] = useState<
@@ -294,7 +361,27 @@ export function CommunityView() {
       }
 
       setSchemaPending(false);
-      setPosts((postRows || []) as CommunityPostRow[]);
+      const loadedPosts = (postRows || []) as CommunityPostRow[];
+      setPosts(loadedPosts);
+
+      if (loadedPosts.length > 0) {
+        const postIds = loadedPosts.map((p) => p.id);
+        const { data: commentRows } = await supabase
+          .from('community_comments')
+          .select('post_id')
+          .eq('status', 'active')
+          .in('post_id', postIds);
+        if (Array.isArray(commentRows)) {
+          const counts: Record<string, number> = {};
+          for (const row of commentRows) {
+            const pid = String((row as { post_id: string }).post_id);
+            counts[pid] = (counts[pid] ?? 0) + 1;
+          }
+          setCommentCounts(counts);
+        }
+      } else {
+        setCommentCounts({});
+      }
     } finally {
       setLoading(false);
     }
@@ -313,6 +400,16 @@ export function CommunityView() {
       }),
     [posts, blockedUserIds, topicFilter],
   );
+
+  const selectedPost = useMemo(
+    () => visiblePosts.find((p) => p.id === expandedPostId) ?? null,
+    [visiblePosts, expandedPostId],
+  );
+  const selectedRowNumber = useMemo(() => {
+    if (!selectedPost) return null;
+    const idx = visiblePosts.findIndex((p) => p.id === selectedPost.id);
+    return idx >= 0 ? visiblePosts.length - idx : null;
+  }, [visiblePosts, selectedPost]);
 
   const handleOpenCompose = async () => {
     if (!user) {
@@ -417,11 +514,8 @@ export function CommunityView() {
   };
 
   const handleToggleComments = async (postId: string) => {
-    if (expandedPostId === postId) {
-      setExpandedPostId(null);
-      return;
-    }
     setExpandedPostId(postId);
+    setCommentInput('');
     if (!supabase) return;
     const { data, error } = await supabase
       .from('community_comments')
@@ -433,6 +527,10 @@ export function CommunityView() {
       setCommentsByPost((prev) => ({
         ...prev,
         [postId]: data as CommunityCommentRow[],
+      }));
+      setCommentCounts((prev) => ({
+        ...prev,
+        [postId]: data.length,
       }));
     }
   };
@@ -481,6 +579,10 @@ export function CommunityView() {
         setCommentsByPost((prev) => ({
           ...prev,
           [postId]: data as CommunityCommentRow[],
+        }));
+        setCommentCounts((prev) => ({
+          ...prev,
+          [postId]: data.length,
         }));
       }
     } catch (err) {
@@ -531,6 +633,9 @@ export function CommunityView() {
       }
 
       setPosts((prev) => prev.filter((p) => p.id !== postId));
+      if (expandedPostId === postId) {
+        setExpandedPostId(null);
+      }
       setDeleteTarget(null);
       toast.success(isAdmin && !isMine ? '관리자 권한으로 게시글을 삭제했습니다.' : '게시글을 삭제했습니다.');
     } finally {
@@ -588,425 +693,795 @@ export function CommunityView() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-116px)] w-full max-w-[1600px] flex-1 flex-col px-3 pb-4 pt-4 sm:px-5">
-      {/* Folder-Tab Strip */}
+      {/* Folder-Tab Strip (게시판 · 라운지) */}
       <nav
         aria-label="커뮤니티 보드 탭"
         className="relative z-10 -mb-px flex flex-wrap items-end gap-1 px-0.5"
       >
-        <div className="relative z-10 flex items-center gap-2 rounded-t-xl border border-b-0 border-[#343440] border-t-2 border-t-[#1ed760] bg-[#101014] px-3.5 py-2 pb-2.5 text-white">
-          <span className="flex h-[18px] w-[18px] items-center justify-center rounded bg-[#1ed760] text-[#09090b]">
-            <MessageSquare className="h-3 w-3" strokeWidth={2.2} />
-          </span>
-          <span className="text-[13px] font-bold tracking-tight">게시판</span>
-        </div>
+        {(
+          [
+            { id: 'board', label: '게시판', icon: MessageSquare },
+            { id: 'lounge', label: '라운지', icon: Sparkles },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
+                isActive
+                  ? 'z-10 border-[#343440] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
+                  : 'cursor-pointer border-[#30303A] bg-[#15151A] text-[#D4D4D8] hover:border-[#3F3F4C] hover:bg-[#1B1B22] hover:text-white'
+              }`}
+            >
+              <span
+                className={`flex h-[18px] w-[18px] items-center justify-center rounded ${
+                  isActive ? 'bg-[#1ed760] text-[#09090b]' : 'bg-[#272730] text-[#D4D4D8]'
+                }`}
+              >
+                <Icon className="h-3 w-3" strokeWidth={2.2} />
+              </span>
+              <span className="text-[13px] font-bold tracking-tight">{tab.label}</span>
+            </button>
+          );
+        })}
       </nav>
 
       {/* Attached Workspace Frame */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6">
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_272px] xl:grid-cols-[minmax(0,1fr)_288px]">
-            {/* Left Main Area: Unified Community Board + Daily Audio Quiz */}
-            <div className="min-w-0 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 커뮤니티</h2>
-                    {schemaPending && (
-                      <span className="font-mono-code rounded border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] text-amber-300">
-                        SQL 적용 대기
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-[12.5px] text-zinc-400">
-                    피드백, AI 작업 이야기, 협업 파트너 찾기를 한 게시판에서 자유롭게 나눠보세요.
-                  </p>
+      <div
+        className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6 ${
+          activeTab === 'board' ? 'rounded-tl-none' : ''
+        }`}
+      >
+        {activeTab === 'board' ? (
+          <div className="flex min-h-0 flex-1 flex-col space-y-4">
+            {/* Top Header Row */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 커뮤니티</h2>
+                  {schemaPending && (
+                    <span className="font-mono-code rounded border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] text-amber-300">
+                      SQL 적용 대기
+                    </span>
+                  )}
                 </div>
+                <p className="mt-1 text-[12.5px] text-zinc-400">
+                  피드백, AI 작업 이야기, 협업 파트너 찾기를 한 게시판에서 자유롭게 나눠보세요.
+                </p>
+              </div>
 
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRulesModalOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#16161B] px-3 py-2 text-[12px] font-medium text-zinc-300 transition hover:border-white/[0.22] hover:text-white"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.8} />
+                  <span>이용 수칙 · 음원 보호</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleOpenCompose()}
                   disabled={schemaPending}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12.5px] font-semibold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12.5px] font-bold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
                 >
-                  <Plus className="h-4 w-4" strokeWidth={2} />
-                  <span>글 올리기</span>
+                  <Plus className="h-4 w-4" strokeWidth={2.2} />
+                  <span>글쓰기</span>
                 </button>
               </div>
+            </div>
 
-              {/* Topic Filter Chips */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {TOPIC_FILTER_LIST.map((f) => {
-                  const active = topicFilter === f.id;
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setTopicFilter(f.id)}
-                      className={`rounded-full border px-3 py-1 text-[12px] font-medium transition ${
-                        active
-                          ? 'border-[#1ed760]/55 bg-[#1ed760]/15 font-semibold text-[#4ade80]'
-                          : 'border-white/[0.08] bg-[#141418] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
+            {/* Bright Inven-Style Bulletin Board Box (Spacious Full-Height) */}
+            <div className="flex min-h-[540px] flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200/90 bg-white text-zinc-900 shadow-sm">
+              {selectedPost ? (
+                /* Dedicated Article Detail View */
+                (() => {
+                  const postComments = commentsByPost[selectedPost.id] || [];
+                  const commentCount =
+                    commentsByPost[selectedPost.id] !== undefined
+                      ? postComments.length
+                      : (commentCounts[selectedPost.id] ?? 0);
+                  const isMine = user?.id === selectedPost.user_id;
+                  const authorLabel = isMine
+                    ? myDisplayName
+                    : `뮤지션_${selectedPost.user_id.slice(0, 4)}`;
+                  const topic = POST_TOPICS[selectedPost.category] ?? POST_TOPICS.DAW;
+                  const hasValidLink = Boolean(
+                    selectedPost.embed_url &&
+                      isAllowedCommunityMediaUrl(selectedPost.embed_url),
                   );
-                })}
-              </div>
+                  return (
+                    <div className="flex flex-1 flex-col">
+                      {/* Detail Top Navigation Bar */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-[#FAFAFB] px-4 py-2.5 sm:px-6">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedPostId(null)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5" />
+                          <span>목록으로</span>
+                        </button>
+                        <div className="flex items-center gap-2 text-[12px]">
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${topic.lightBadgeClass}`}
+                          >
+                            {topic.label}
+                          </span>
+                          {selectedRowNumber !== null && (
+                            <span className="font-mono-code text-[11.5px] text-zinc-400">
+                              No.{selectedRowNumber}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-              {schemaPending ? (
-                <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-5 text-[13px] leading-relaxed text-amber-100">
-                  <p className="font-semibold text-amber-200">
-                    Supabase 커뮤니티 테이블 초기화가 필요합니다.
-                  </p>
-                  <p className="mt-1.5 text-[12px] text-amber-100/85">
-                    프로젝트 루트의 <code className="font-mono-code">supabase/migrations/001_hub_extension_schema.sql</code> 내용을 Supabase SQL Editor에서 1회 실행하면 즉시 실시간 글 작성·댓글·신고·차단이 동작합니다.
-                  </p>
-                </div>
-              ) : loading ? (
-                <div className="rounded-xl border border-white/[0.08] bg-[#141418] px-6 py-12 text-center text-[13px] text-zinc-400">
-                  게시글을 불러오는 중입니다...
-                </div>
-              ) : visiblePosts.length === 0 ? (
-                <div className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.1] bg-[#141418] px-6 py-12 text-center">
-                  <MessageSquare className="h-7 w-7 text-zinc-500" strokeWidth={1.6} />
-                  <p className="mt-3 text-[14px] font-medium text-zinc-200">
-                    아직 등록된 글이 없습니다.
-                  </p>
-                  <p className="mt-1.5 max-w-md text-[12.5px] text-zinc-500">
-                    트랙 피드백, AI 작업 팁, 협업 제안을 첫 번째로 올려 이야기를 시작해 보세요.
-                  </p>
-                  <div className="mt-5 flex flex-wrap justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleOpenCompose()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-4 py-2 text-[12.5px] font-semibold text-[#09090b]"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>첫 글 올리기</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/studio')}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#18181b] px-4 py-2 text-[12.5px] font-medium text-zinc-200"
-                    >
-                      <span>스튜디오로 이동</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-[#141418]">
-                  {visiblePosts.map((post) => {
-                    const isExpanded = expandedPostId === post.id;
-                    const postComments = commentsByPost[post.id] || [];
-                    const isMine = user?.id === post.user_id;
-                    const topic = POST_TOPICS[post.category] ?? POST_TOPICS.DAW;
-                    return (
-                      <div key={post.id} className="p-4">
-                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                          <div className="min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${topic.badgeClass}`}
-                              >
-                                {topic.label}
-                              </span>
-                              <span className="text-[14px] font-semibold text-zinc-100">
-                                {post.title}
-                              </span>
-                              {post.studio_score !== null && (
-                                <span className="font-mono-code rounded bg-[#1ed760]/15 px-1.5 py-0.5 text-[10.5px] text-[#1ed760]">
-                                  SCORE {post.studio_score}
-                                </span>
-                              )}
-                              {post.lufs_value !== null && (
-                                <span className="font-mono-code text-[11px] text-zinc-400">
-                                  {post.lufs_value} LUFS
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[12.5px] leading-relaxed text-zinc-300">
-                              {post.summary}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
-                              <span>{new Date(post.created_at).toLocaleDateString('ko-KR')}</span>
-                              {isAllowedCommunityMediaUrl(post.embed_url) && post.embed_url && (
-                                user ? (
-                                  <a
-                                    href={post.embed_url.trim()}
-                                    target="_blank"
-                                    rel="ugc nofollow noreferrer"
-                                    className="inline-flex items-center gap-1 text-[#1ed760] hover:underline"
-                                  >
-                                    <span>트랙 링크 듣기</span>
-                                    <ExternalLink className="h-3 w-3" />
-                                  </a>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={openAuthModal}
-                                    className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-[#18181b] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
-                                  >
-                                    <Lock className="h-2.5 w-2.5 text-[#1ed760]" />
-                                    <span>로그인 후 트랙 링크 확인</span>
-                                  </button>
-                                )
-                              )}
-                            </div>
+                      {/* Article Header */}
+                      <div className="border-b border-zinc-200 px-5 py-5 sm:px-7">
+                        <h3 className="text-[18px] font-bold tracking-tight text-zinc-900 sm:text-[20px]">
+                          {selectedPost.title}
+                        </h3>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-500">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-zinc-700">{authorLabel}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {formatBoardDate(selectedPost.created_at)}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              댓글 <strong className="font-semibold text-zinc-700">{commentCount}</strong>
+                            </span>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleComments(post.id)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-1.5 text-[12px] font-medium text-zinc-200 hover:border-[#1ed760]/40"
-                            >
-                              <MessageSquare className="h-3.5 w-3.5" />
-                              <span>의견 나누기</span>
-                            </button>
-
+                          <div className="flex items-center gap-1.5">
                             {(isMine || isAdmin) && (
                               <button
                                 type="button"
-                                onClick={() => setDeleteTarget(post)}
+                                onClick={() => setDeleteTarget(selectedPost)}
                                 title={isAdmin && !isMine ? '관리자 권한으로 삭제' : '삭제'}
-                                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1.5 text-[11.5px] text-zinc-400 hover:text-red-400"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11.5px] text-zinc-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
+                                <span>삭제</span>
                               </button>
                             )}
                             {!isMine && (
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => setReportTarget(post)}
+                                  onClick={() => setReportTarget(selectedPost)}
                                   title="신고"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1.5 text-[11.5px] text-zinc-400 hover:text-red-400"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11.5px] text-zinc-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                                 >
                                   <Flag className="h-3.5 w-3.5" />
+                                  <span>신고</span>
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void handleBlockAuthor(post.user_id)}
+                                  onClick={() => void handleBlockAuthor(selectedPost.user_id)}
                                   title="작성자 차단"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1.5 text-[11.5px] text-zinc-400 hover:text-zinc-100"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11.5px] text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900"
                                 >
                                   <UserX className="h-3.5 w-3.5" />
+                                  <span>차단</span>
                                 </button>
                               </>
                             )}
                           </div>
                         </div>
+                      </div>
 
-                        {isExpanded && (
-                          <div className="mt-4 space-y-3 rounded-lg border border-white/[0.06] bg-[#101014] p-3.5">
-                            {postComments.length === 0 ? (
-                              <div className="text-[12px] text-zinc-500">
-                                아직 댓글이 없습니다. 첫 번째 의견을 남겨보세요.
-                              </div>
-                            ) : (
-                              <ul className="space-y-2">
-                                {postComments.map((c) => (
-                                  <li
-                                    key={c.id}
-                                    className="rounded-md border border-white/[0.06] bg-[#18181b] px-3 py-2 text-[12px] text-zinc-200"
-                                  >
-                                    <p>{c.body}</p>
-                                    <div className="mt-1 flex items-center gap-2 text-[10.5px] text-zinc-500">
-                                      {c.user_id === post.user_id && (
-                                        <span className="rounded bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
-                                          작성자
-                                        </span>
-                                      )}
-                                      <span>{new Date(c.created_at).toLocaleString('ko-KR')}</span>
-                                      {c.is_helpful && (
-                                        <span className="inline-flex items-center gap-0.5 text-[#1ed760]">
-                                          <CheckCircle2 className="h-3 w-3" /> 도움됨 채택
-                                        </span>
-                                      )}
-                                    </div>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
+                      {/* Article Body (Spacious) */}
+                      <div className="min-h-[220px] flex-1 space-y-5 px-5 py-6 sm:px-7">
+                        <p className="whitespace-pre-wrap text-[14px] leading-7 text-zinc-800">
+                          {selectedPost.summary}
+                        </p>
 
-                            <div className="flex gap-2">
-                              <input
-                                type="text"
-                                value={commentInput}
-                                onChange={(e) => setCommentInput(e.target.value)}
-                                placeholder="트랙 감상이나 협업 관련 의견을 편하게 남겨보세요... (5자 이상)"
-                                className="flex-1 rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-1.5 text-[12.5px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => void handleSubmitComment(post.id)}
-                                disabled={submittingComment}
-                                className="rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-semibold text-[#09090b] disabled:opacity-50"
-                              >
-                                등록
-                              </button>
+                        {(selectedPost.studio_score !== null ||
+                          selectedPost.lufs_value !== null ||
+                          hasValidLink) && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-[#F8F9FB] p-4">
+                            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                              {selectedPost.studio_score !== null && (
+                                <span className="font-mono-code rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">
+                                  SCORE {selectedPost.studio_score}
+                                </span>
+                              )}
+                              {selectedPost.lufs_value !== null && (
+                                <span className="font-mono-code rounded border border-zinc-200 bg-white px-2.5 py-1 text-zinc-700">
+                                  {selectedPost.lufs_value} LUFS
+                                </span>
+                              )}
                             </div>
+
+                            {hasValidLink &&
+                              selectedPost.embed_url &&
+                              (user ? (
+                                <a
+                                  href={selectedPost.embed_url.trim()}
+                                  target="_blank"
+                                  rel="ugc nofollow noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                >
+                                  <span>트랙 링크 듣기</span>
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={openAuthModal}
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-700 transition hover:border-emerald-400 hover:text-emerald-700"
+                                >
+                                  <Lock className="h-3.5 w-3.5 text-emerald-600" />
+                                  <span>로그인 후 트랙 링크 확인</span>
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Comments Section */}
+                      <div className="space-y-3.5 border-t border-zinc-200 bg-[#FAFAFB] px-5 py-5 sm:px-7">
+                        <div className="text-[13px] font-bold text-zinc-800">
+                          댓글 <span className="text-emerald-700">{postComments.length}</span>
+                        </div>
+
+                        {postComments.length === 0 ? (
+                          <div className="rounded-lg border border-dashed border-zinc-200 bg-white px-4 py-4 text-[12px] text-zinc-500">
+                            아직 댓글이 없습니다. 첫 번째 의견을 남겨보세요.
+                          </div>
+                        ) : (
+                          <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
+                            {postComments.map((c) => (
+                              <li key={c.id} className="px-4 py-3 text-[12.5px] text-zinc-800">
+                                <p className="leading-relaxed">{c.body}</p>
+                                <div className="mt-1.5 flex items-center gap-2 text-[11px] text-zinc-500">
+                                  {c.user_id === selectedPost.user_id ? (
+                                    <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                      작성자
+                                    </span>
+                                  ) : (
+                                    <span className="font-medium text-zinc-600">
+                                      뮤지션_{c.user_id.slice(0, 4)}
+                                    </span>
+                                  )}
+                                  <span className="tabular-nums">
+                                    {formatBoardDate(c.created_at)}
+                                  </span>
+                                  {c.is_helpful && (
+                                    <span className="inline-flex items-center gap-0.5 font-medium text-emerald-700">
+                                      <CheckCircle2 className="h-3 w-3" /> 도움됨 채택
+                                    </span>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={commentInput}
+                            onChange={(e) => setCommentInput(e.target.value)}
+                            placeholder="트랙 감상이나 협업 관련 의견을 편하게 남겨보세요... (5자 이상)"
+                            className="flex-1 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-[12.5px] text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleSubmitComment(selectedPost.id)}
+                            disabled={submittingComment}
+                            className="cursor-pointer rounded-lg bg-[#1ed760] px-4 py-2 text-[12px] font-bold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
+                          >
+                            등록
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Detail Bottom Footer Bar */}
+                      <div className="flex items-center justify-start border-t border-zinc-200 bg-white px-5 py-3 sm:px-7">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedPostId(null)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5" />
+                          <span>목록으로</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                /* Inven-Style List View */
+                <>
+                  {/* Top Category Bar (전체 | 피드백 | AI | 협업) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-white px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {TOPIC_FILTER_LIST.map((f, idx) => {
+                        const active = topicFilter === f.id;
+                        return (
+                          <div key={f.id} className="flex items-center">
+                            {idx > 0 && (
+                              <span
+                                className="mx-1.5 text-[11px] text-zinc-300"
+                                aria-hidden="true"
+                              >
+                                |
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setTopicFilter(f.id)}
+                              className={`cursor-pointer transition ${
+                                active
+                                  ? 'rounded-full bg-zinc-600 px-3 py-0.5 text-[12px] font-semibold text-white'
+                                  : 'px-1.5 py-0.5 text-[12px] font-medium text-zinc-500 hover:text-zinc-900'
+                              }`}
+                            >
+                              {f.label}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <span className="text-[11.5px] text-zinc-400">
+                      총 <strong className="font-semibold text-zinc-600">{visiblePosts.length}</strong>건
+                    </span>
+                  </div>
+
+                  {/* Classic Table Header */}
+                  <div className="hidden border-y border-zinc-300 bg-[#FAFAFB] px-3 py-2 text-[12px] font-bold text-zinc-800 sm:grid sm:grid-cols-[72px_minmax(0,1fr)_120px_96px] sm:items-center">
+                    <span className="text-center">번호</span>
+                    <span className="text-center">제목</span>
+                    <span className="text-center">글쓴이</span>
+                    <span className="text-center">등록일</span>
+                  </div>
+
+                  {/* Posts Table Body */}
+                  <div className="flex flex-1 flex-col bg-white">
+                    {/* Pinned 공지 Rows */}
+                    {!schemaPending && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setRulesModalOpen(true)}
+                          className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-200/90 border-l-[3px] border-l-[#16a34a] bg-[#F6FAF7] px-3 py-2.5 text-left transition hover:bg-[#EDF7F0] sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
+                        >
+                          <span className="hidden text-center text-[11.5px] font-semibold text-zinc-700 sm:block">
+                            공지
+                          </span>
+                          <div className="flex min-w-0 items-center gap-1.5 pr-2">
+                            <span className="shrink-0 text-[12.5px] font-medium text-[#15803d] sm:hidden">
+                              [공지]
+                            </span>
+                            <span className="shrink-0 text-[12.5px] text-zinc-500">[안내]</span>
+                            <span className="truncate text-[13px] font-bold text-zinc-900">
+                              커뮤니티 이용 수칙 및 음원 보호 · UGC 안전 원칙 안내
+                            </span>
+                          </div>
+                          <span className="hidden truncate text-center text-[12px] font-medium text-zinc-700 sm:block">
+                            KKIRI 운영팀
+                          </span>
+                          <span className="hidden text-center text-[11.5px] font-semibold text-[#15803d] sm:block">
+                            필독
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenCompose()}
+                          className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-200/90 border-l-[3px] border-l-[#16a34a] bg-[#F6FAF7] px-3 py-2.5 text-left transition hover:bg-[#EDF7F0] sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
+                        >
+                          <span className="hidden text-center text-[11.5px] font-semibold text-zinc-700 sm:block">
+                            공지
+                          </span>
+                          <div className="flex min-w-0 items-center gap-1.5 pr-2">
+                            <span className="shrink-0 text-[12.5px] font-medium text-[#15803d] sm:hidden">
+                              [공지]
+                            </span>
+                            <span className="shrink-0 text-[12.5px] text-zinc-500">[안내]</span>
+                            <span className="truncate text-[13px] font-bold text-zinc-900">
+                              트랙 피드백 · AI 작업 팁 · 협업 파트너를 자유롭게 올려보세요
+                            </span>
+                          </div>
+                          <span className="hidden truncate text-center text-[12px] font-medium text-zinc-700 sm:block">
+                            KKIRI 운영팀
+                          </span>
+                          <span className="hidden text-center text-[11.5px] text-zinc-500 sm:block">
+                            안내
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
+                    {schemaPending ? (
+                      <div className="m-4 rounded-xl border border-amber-300 bg-amber-50 p-5 text-[13px] leading-relaxed text-amber-900">
+                        <p className="font-semibold text-amber-950">
+                          Supabase 커뮤니티 테이블 초기화가 필요합니다.
+                        </p>
+                        <p className="mt-1.5 text-[12px] text-amber-800">
+                          프로젝트 루트의 <code className="font-mono-code">supabase/migrations/001_hub_extension_schema.sql</code> 내용을 Supabase SQL Editor에서 1회 실행하면 즉시 실시간 글 작성·댓글·신고·차단이 동작합니다.
+                        </p>
+                      </div>
+                    ) : loading ? (
+                      <div className="flex flex-1 items-center justify-center px-6 py-16 text-[13px] text-zinc-500">
+                        게시글을 불러오는 중입니다...
+                      </div>
+                    ) : visiblePosts.length === 0 ? (
+                      <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+                        <MessageSquare className="h-7 w-7 text-zinc-400" strokeWidth={1.6} />
+                        <p className="mt-3 text-[14px] font-semibold text-zinc-800">
+                          아직 등록된 글이 없습니다.
+                        </p>
+                        <p className="mt-1.5 max-w-md text-[12.5px] text-zinc-500">
+                          트랙 피드백, AI 작업 팁, 협업 제안을 첫 번째로 올려 이야기를 시작해 보세요.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenCompose()}
+                          className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1ed760] px-4 py-2 text-[12.5px] font-bold text-[#09090b] transition hover:brightness-105"
+                        >
+                          <Plus className="h-4 w-4" />
+                          <span>첫 글 올리기</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div>
+                        {visiblePosts.map((post, idx) => {
+                          const postComments = commentsByPost[post.id] || [];
+                          const commentCount =
+                            commentsByPost[post.id] !== undefined
+                              ? postComments.length
+                              : (commentCounts[post.id] ?? 0);
+                          const isMine = user?.id === post.user_id;
+                          const authorLabel = isMine
+                            ? myDisplayName
+                            : `뮤지션_${post.user_id.slice(0, 4)}`;
+                          const topic = POST_TOPICS[post.category] ?? POST_TOPICS.DAW;
+                          const hasValidLink = Boolean(
+                            post.embed_url && isAllowedCommunityMediaUrl(post.embed_url),
+                          );
+                          const rowNumber = visiblePosts.length - idx;
+                          return (
+                            <button
+                              key={post.id}
+                              type="button"
+                              onClick={() => void handleToggleComments(post.id)}
+                              className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-200/90 bg-white px-3 py-2.5 text-left transition hover:bg-zinc-50/90 sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
+                            >
+                              <span className="hidden text-center text-[12px] text-zinc-500 tabular-nums sm:block">
+                                {rowNumber}
+                              </span>
+
+                              <div className="flex min-w-0 items-center gap-1.5 pr-2">
+                                <span className="shrink-0 text-[12.5px] text-zinc-500">
+                                  [{topic.label}]
+                                </span>
+                                <span className="truncate text-[13px] font-medium text-zinc-900">
+                                  {post.title}
+                                </span>
+                                {commentCount > 0 && (
+                                  <span className="shrink-0 text-[12px] font-semibold text-rose-500 tabular-nums">
+                                    [{commentCount}]
+                                  </span>
+                                )}
+                                {post.studio_score !== null && (
+                                  <span className="font-mono-code shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                    SCORE {post.studio_score}
+                                  </span>
+                                )}
+                                {hasValidLink && (
+                                  <Link2
+                                    className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+                                    aria-label="데모 링크 포함"
+                                  />
+                                )}
+                              </div>
+
+                              <span className="hidden truncate text-center text-[12px] text-zinc-700 sm:block">
+                                {authorLabel}
+                              </span>
+
+                              <span className="hidden text-center text-[12px] text-zinc-500 tabular-nums sm:block">
+                                {formatBoardDate(post.created_at)}
+                              </span>
+
+                              {/* Mobile compact sub-row */}
+                              <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-500 sm:hidden">
+                                <span>
+                                  No.{rowNumber} · {authorLabel}
+                                </span>
+                                <span className="tabular-nums">
+                                  {formatBoardDate(post.created_at)}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Lounge Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div>
+                <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 라운지</h2>
+                <p className="mt-1 text-[12.5px] text-zinc-400">
+                  가벼운 3분 퀴즈로 미션 조개도 챙기고, 막힌 작업에 새로운 방향과 다른 뮤지션들의 생각을 엿보세요.
+                </p>
+              </div>
+            </div>
+
+            {/* 1. [3분 퀴즈] (120문제 · 40일 비중복 로테이션) */}
+            <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[14.5px] font-semibold text-zinc-100">3분 퀴즈</h3>
+                    <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+                      2문항+ 통과 시 조개 +1
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[12px] text-zinc-400">
+                    재밌는 음악 상식부터 믹싱·마스터링·유통 팁까지 매일 00:00 새로운 3문제가 출제됩니다.
+                  </p>
+                </div>
+                {quizQuestions.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={quizSubmitting}
+                    onClick={() => void handleSubmitDailyQuiz()}
+                    className="cursor-pointer rounded-lg bg-[#1ed760] px-4 py-1.5 text-[12px] font-bold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
+                  >
+                    {quizSubmitting ? '채점 중...' : '퀴즈 제출'}
+                  </button>
+                )}
+              </div>
+
+              {quizQuestions.length > 0 ? (
+                <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  {quizQuestions.map((q, qIdx) => {
+                    const graded = quizResult?.results.find((r) => r.question_id === q.id);
+                    return (
+                      <div
+                        key={q.id}
+                        className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3.5"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                            <span className="font-semibold text-[#4ade80]">{q.category}</span>
+                            <span className="font-mono-code">Q{qIdx + 1}</span>
+                          </div>
+                          <p className="mt-1.5 text-[12.5px] font-medium leading-relaxed text-zinc-100">
+                            {q.prompt}
+                          </p>
+                          <div className="mt-3 space-y-1.5">
+                            {q.options.map((opt, optIdx) => {
+                              const picked = quizAnswers[q.id] === optIdx;
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() =>
+                                    setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                                  }
+                                  className={`w-full cursor-pointer rounded-md border px-2.5 py-1.5 text-left text-[12px] transition ${
+                                    picked
+                                      ? 'border-[#1ed760]/60 bg-[#1ed760]/12 font-semibold text-[#4ade80]'
+                                      : 'border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.22]'
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {graded && (
+                          <div
+                            className={`mt-3 rounded-md border px-2.5 py-2 text-[11.5px] leading-relaxed ${
+                              graded.is_correct
+                                ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#86efac]'
+                                : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+                            }`}
+                          >
+                            {graded.explanation}
                           </div>
                         )}
                       </div>
                     );
                   })}
                 </div>
+              ) : (
+                <div className="mt-4 rounded-lg border border-dashed border-white/[0.08] bg-[#111114] px-4 py-6 text-center text-[12.5px] text-zinc-400">
+                  오늘의 3분 퀴즈를 불러오는 중입니다. 잠시 후 다시 확인해 주세요.
+                </div>
               )}
+            </section>
 
-              {/* Today's 3-Minute Zero-API Audio Quiz (Daily Mission) */}
-              {quizQuestions.length > 0 && (
-                <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+            {/* 2. Bottom Split: 오늘의 영감 뽑기 + 뮤지션 1클릭 투표 */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {/* Left: 작업이 잘 안되시나요? (오늘의 영감 뽑기) */}
+              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+                <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-[14px] font-semibold text-zinc-100">오늘의 3분 오디오 퀴즈</h3>
-                        <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
-                          2문항+ 통과 시 조개 +1
+                        <h3 className="text-[14.5px] font-semibold text-zinc-100">
+                          작업이 잘 안되시나요?
+                        </h3>
+                        <span className="rounded border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
+                          오늘의 영감 뽑기
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11.5px] text-zinc-400">
-                        마스터링 · 차트 · 유통 실무 상식을 풀고 오늘의 미션을 완료하세요.
+                      <p className="mt-1 text-[12px] text-zinc-400">
+                        막힐 땐 억지로 쥐어짜지 말고, 가볍게 방향만 바꿔보세요. 오늘의 영감을 한 번 뽑아볼까요?
                       </p>
                     </div>
+                  </div>
+
+                  <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#111114] p-4">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[11px] font-semibold text-[#4ade80]">
+                        {inspiration.genre}
+                      </span>
+                      <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
+                        {inspiration.bpm}
+                      </span>
+                      <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
+                        {inspiration.musicalKey}
+                      </span>
+                    </div>
+
+                    <p className="mt-3.5 text-[14.5px] font-semibold leading-relaxed text-zinc-100">
+                      “{inspiration.moodLine}”
+                    </p>
+
+                    <div className="mt-3 space-y-1.5 border-t border-white/[0.06] pt-3 text-[12px]">
+                      <div className="text-zinc-400">
+                        <span className="font-medium text-zinc-300">추천 사운드</span>
+                        <span className="mx-1.5 text-zinc-600">·</span>
+                        <span>{inspiration.instruments}</span>
+                      </div>
+                      <div className="leading-relaxed text-zinc-400">
+                        <span className="font-medium text-[#4ade80]">작업 팁</span>
+                        <span className="mx-1.5 text-zinc-600">·</span>
+                        <span>{inspiration.tip}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInspiration((prev) => pickRandomInspiration(prev.id))}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12.5px] font-bold text-[#09090b] transition hover:brightness-105"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" strokeWidth={2.2} />
+                    <span>오늘의 영감 뽑기</span>
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={quizSubmitting}
-                      onClick={() => void handleSubmitDailyQuiz()}
-                      className="rounded-lg bg-[#1ed760] px-3.5 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
+                      onClick={() => navigate('/studio?tab=rhyme')}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
                     >
-                      {quizSubmitting ? '채점 중...' : '퀴즈 제출'}
+                      <span>라임 체커로 쓰기</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/studio?tab=cover')}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
+                    >
+                      <span>앨범 커버 뽑기</span>
+                      <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>
+                </div>
+              </section>
 
-                  <div className="mt-3.5 grid grid-cols-1 gap-3 xl:grid-cols-3">
-                    {quizQuestions.map((q, qIdx) => {
-                      const graded = quizResult?.results.find((r) => r.question_id === q.id);
-                      return (
-                        <div
-                          key={q.id}
-                          className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3"
-                        >
-                          <div>
-                            <div className="flex items-center justify-between text-[10.5px] text-zinc-400">
-                              <span className="font-semibold text-[#4ade80]">{q.category}</span>
-                              <span>Q{qIdx + 1}</span>
-                            </div>
-                            <p className="mt-1 text-[12px] font-medium leading-relaxed text-zinc-100">
-                              {q.prompt}
-                            </p>
-                            <div className="mt-2.5 space-y-1.5">
-                              {q.options.map((opt, optIdx) => {
-                                const picked = quizAnswers[q.id] === optIdx;
-                                return (
-                                  <button
-                                    key={opt}
-                                    type="button"
-                                    onClick={() =>
-                                      setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
-                                    }
-                                    className={`w-full rounded-md border px-2.5 py-1.5 text-left text-[11.5px] transition ${
-                                      picked
-                                        ? 'border-[#1ed760]/60 bg-[#1ed760]/12 font-semibold text-[#4ade80]'
-                                        : 'border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.2]'
-                                    }`}
-                                  >
-                                    {opt}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                          {graded && (
-                            <div
-                              className={`mt-2.5 rounded-md border px-2.5 py-1.5 text-[11px] leading-relaxed ${
-                                graded.is_correct
-                                  ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#86efac]'
-                                  : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+              {/* Right: 뮤지션 1클릭 밸런스 투표 */}
+              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="h-4 w-4 text-[#4ade80]" strokeWidth={2} />
+                      <h3 className="text-[14.5px] font-semibold text-zinc-100">
+                        뮤지션 1클릭 투표
+                      </h3>
+                      <span className="rounded border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
+                        {currentPoll.tag}
+                      </span>
+                    </div>
+                    <span className="font-mono-code text-[11px] text-zinc-500">
+                      주간 테마 투표
+                    </span>
+                  </div>
+
+                  <p className="mt-3.5 text-[13.5px] font-semibold leading-relaxed text-zinc-100">
+                    {currentPoll.question}
+                  </p>
+
+                  {(() => {
+                    const totalVotes =
+                      currentPoll.options.reduce((acc, o) => acc + o.baseVotes, 0) +
+                      (selectedPollOptionId ? 1 : 0);
+                    return (
+                      <div className="mt-3.5 space-y-2">
+                        {currentPoll.options.map((opt) => {
+                          const isSelected = selectedPollOptionId === opt.id;
+                          const count = opt.baseVotes + (isSelected ? 1 : 0);
+                          const pct =
+                            totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => handleVotePoll(opt.id)}
+                              className={`relative w-full cursor-pointer overflow-hidden rounded-lg border px-3.5 py-2.5 text-left transition ${
+                                isSelected
+                                  ? 'border-[#1ed760]/60 bg-[#1ed760]/10 text-white'
+                                  : 'border-white/[0.08] bg-[#111114] text-zinc-200 hover:border-white/[0.22]'
                               }`}
                             >
-                              {graded.explanation}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-            </div>
-
-            {/* Right Sidebar: Compact Governance & Safety Spec */}
-            <div className="space-y-3.5">
-              <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
-                <h3 className="text-[12.5px] font-semibold text-zinc-100">커뮤니티 이용 수칙</h3>
-                <ul className="mt-2.5 space-y-2 text-[11.5px] leading-relaxed text-zinc-400">
-                  <li className="border-b border-white/[0.06] pb-2">
-                    <span className="font-semibold text-zinc-200">욕설 · 비방 · 인신공격 금지</span>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">
-                      근거 없는 비난, 조롱, 혐오 표현 작성 시 즉시 삭제 및 이용이 제한됩니다.
-                    </p>
-                  </li>
-                  <li className="border-b border-white/[0.06] pb-2">
-                    <span className="font-semibold text-zinc-200">타인 저작물 무단 공유 금지</span>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">
-                      본인이 제작했거나 정당한 권한이 있는 데모·음원 링크만 게시해 주세요.
-                    </p>
-                  </li>
-                  <li className="border-b border-white/[0.06] pb-2">
-                    <span className="font-semibold text-zinc-200">도배 · 스팸 · 무단 홍보 금지</span>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">
-                      반복 도배, 금전 유도, 커뮤니티 취지와 무관한 상업 홍보 글은 차단됩니다.
-                    </p>
-                  </li>
-                  <li>
-                    <span className="font-semibold text-[#4ade80]">최초 1회 이용 수칙 동의 필수</span>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">
-                      로그인 후 첫 글 작성 시 위 운영 원칙을 확인하고 동의해야 게시할 수 있습니다.
-                    </p>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
-                <div className="flex items-center gap-2 text-[12.5px] font-semibold text-zinc-100">
-                  <ShieldAlert className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.7} />
-                  <span>음원 보호 & UGC 안전 원칙</span>
+                              {selectedPollOptionId && (
+                                <div
+                                  className={`pointer-events-none absolute inset-y-0 left-0 transition-all duration-300 ${
+                                    isSelected ? 'bg-[#1ed760]/18' : 'bg-white/[0.05]'
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              )}
+                              <div className="relative flex items-center justify-between gap-3">
+                                <span className="flex items-center gap-2 text-[12.5px] font-medium">
+                                  {isSelected && (
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#4ade80]" />
+                                  )}
+                                  <span>{opt.label}</span>
+                                </span>
+                                {selectedPollOptionId && (
+                                  <span className="font-mono-code shrink-0 text-[11.5px] font-semibold text-zinc-300">
+                                    {pct}% ({count})
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
-                <ul className="mt-2.5 space-y-2 text-[11.5px] leading-relaxed text-zinc-400">
-                  <li className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-zinc-500" />
-                    <span>원본 WAV 제로 호스팅 (YouTube · SoundCloud 링크만 등록 가능)</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
-                    <span>외부 링크는 로그인 회원에게만 열리며, 링크 공개·회수 및 저작권 관리는 작성자 본인 책임입니다.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                    <span>신고 3건 누적 시 DB 트리거로 즉시 자동 블라인드 처리</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <UserX className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                    <span>유저 차단 시 해당 작성자의 글/댓글 즉시 숨김 처리</span>
-                  </li>
-                </ul>
-              </div>
+
+                <p className="mt-4 text-[11.5px] text-zinc-500">
+                  {selectedPollOptionId
+                    ? '참여 완료 · 다른 항목을 누르면 선택을 바꿀 수 있습니다.'
+                    : '클릭 한 번으로 참여하고 다른 뮤지션들의 선택 비율을 확인해 보세요.'}
+                </p>
+              </section>
             </div>
           </div>
+        )}
       </div>
 
       {/* Create Post Modal */}
       {composeOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-xs"
-          onClick={() => setComposeOpen(false)}
-        >
-          <div
-            className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl sm:p-7"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-xs">
+          <div className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
               <div>
                 <h3 className="text-[16px] font-semibold text-zinc-100">커뮤니티 글 올리기</h3>
@@ -1272,14 +1747,8 @@ export function CommunityView() {
 
       {/* Report Modal */}
       {reportTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4"
-          onClick={() => setReportTarget(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-xl border border-white/[0.12] bg-[#111114] p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4">
+          <div className="w-full max-w-md rounded-xl border border-white/[0.12] bg-[#111114] p-5">
             <h3 className="text-[15px] font-semibold text-zinc-100">게시물 신고</h3>
             <p className="mt-1 text-[12.5px] text-zinc-400">
               대상: {reportTarget.title} (3건 누적 시 자동 블라인드 처리)
@@ -1315,14 +1784,8 @@ export function CommunityView() {
 
       {/* Delete Post Confirm Modal */}
       {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
-          onClick={() => !deletingPost && setDeleteTarget(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl">
             <h3 className="text-[15px] font-semibold text-zinc-100">글을 삭제하시겠습니까?</h3>
             <p className="mt-1.5 text-[12.5px] text-zinc-400">
               대상: <strong className="text-zinc-200">{deleteTarget.title}</strong>
@@ -1346,6 +1809,99 @@ export function CommunityView() {
                 className="rounded-lg bg-red-500 px-3.5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-red-600 disabled:opacity-50"
               >
                 {deletingPost ? '삭제 중...' : '삭제하기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Community Rules & Audio Safety Modal */}
+      {rulesModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-xs"
+          onClick={() => setRulesModalOpen(false)}
+        >
+          <div
+            className="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-[#1ed760]" />
+                <h3 className="text-[15px] font-semibold text-zinc-100">
+                  커뮤니티 이용 수칙 · 음원 보호 원칙
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRulesModalOpen(false)}
+                className="cursor-pointer rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-5">
+              <div>
+                <h4 className="text-[13px] font-semibold text-zinc-100">커뮤니티 이용 수칙</h4>
+                <ul className="mt-2.5 space-y-2.5 rounded-xl border border-white/[0.08] bg-[#141418] p-4 text-[12px] leading-relaxed text-zinc-400">
+                  <li className="border-b border-white/[0.06] pb-2">
+                    <span className="font-semibold text-zinc-200">욕설 · 비방 · 인신공격 금지</span>
+                    <p className="mt-0.5 text-[11.5px]">
+                      근거 없는 비난, 조롱, 혐오 표현 작성 시 즉시 삭제 및 이용이 제한됩니다.
+                    </p>
+                  </li>
+                  <li className="border-b border-white/[0.06] pb-2">
+                    <span className="font-semibold text-zinc-200">타인 저작물 무단 공유 금지</span>
+                    <p className="mt-0.5 text-[11.5px]">
+                      본인이 제작했거나 정당한 권한이 있는 데모·음원 링크만 게시해 주세요.
+                    </p>
+                  </li>
+                  <li className="border-b border-white/[0.06] pb-2">
+                    <span className="font-semibold text-zinc-200">도배 · 스팸 · 무단 홍보 금지</span>
+                    <p className="mt-0.5 text-[11.5px]">
+                      반복 도배, 금전 유도, 커뮤니티 취지와 무관한 상업 홍보 글은 차단됩니다.
+                    </p>
+                  </li>
+                  <li>
+                    <span className="font-semibold text-[#4ade80]">최초 1회 이용 수칙 동의 필수</span>
+                    <p className="mt-0.5 text-[11.5px]">
+                      로그인 후 첫 글 작성 시 위 운영 원칙을 확인하고 동의해야 게시할 수 있습니다.
+                    </p>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <h4 className="text-[13px] font-semibold text-zinc-100">음원 보호 & UGC 안전 원칙</h4>
+                <ul className="mt-2.5 space-y-2 rounded-xl border border-white/[0.08] bg-[#141418] p-4 text-[12px] leading-relaxed text-zinc-400">
+                  <li className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-zinc-500" />
+                    <span>원본 WAV 제로 호스팅 (YouTube · SoundCloud 링크만 등록 가능)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
+                    <span>외부 링크는 로그인 회원에게만 열리며, 링크 공개·회수 및 저작권 관리는 작성자 본인 책임입니다.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                    <span>신고 3건 누적 시 DB 트리거로 즉시 자동 블라인드 처리</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <UserX className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                    <span>유저 차단 시 해당 작성자의 글/댓글 즉시 숨김 처리</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setRulesModalOpen(false)}
+                className="cursor-pointer rounded-lg bg-[#1ed760] px-4 py-1.5 text-[12.5px] font-bold text-[#09090b] transition hover:brightness-105"
+              >
+                확인
               </button>
             </div>
           </div>

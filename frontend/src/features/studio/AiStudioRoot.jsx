@@ -211,7 +211,17 @@ export default function AiStudioRoot({
   const { economy: hubEconomy, openMissionsModal, refreshEconomy } = useHubEconomy();
   const [shellShopOpen, setShellShopOpen] = useState(false);
   const [shellShopHint, setShellShopHint] = useState(null);
-  const [activeStudioTab, _setActiveStudioTab] = useState('single');
+  const [activeStudioTab, _setActiveStudioTab] = useState(() => {
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (['single', 'master', 'title', 'cover', 'rhyme'].includes(tab)) {
+        return tab;
+      }
+    } catch {
+      // ignore invalid URLSearchParams
+    }
+    return 'single';
+  });
   const [visitedTabs, setVisitedTabs] = useState({ single: true });
   const setActiveStudioTab = (nextTab) => {
     _setActiveStudioTab(nextTab);

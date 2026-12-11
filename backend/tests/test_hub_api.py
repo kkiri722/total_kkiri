@@ -66,3 +66,32 @@ def test_defense_status_and_rate_limiter_and_circuit_breaker() -> None:
     assert cb.status()["state"] == "ok"
     assert cb.record_spend(0.85)["state"] == "degraded"
     assert cb.record_spend(0.20)["state"] == "halted"
+
+
+def test_quiz_bank_120_and_40_day_non_repeating() -> None:
+    import datetime
+    from app.api.hub_routes import _pick_daily_questions
+    from app.data.quiz_bank import QUIZ_BANK
+
+    assert len(QUIZ_BANK) == 120
+    seen_ids: set[str] = set()
+    for q in QUIZ_BANK:
+        assert q["id"] not in seen_ids
+        seen_ids.add(q["id"])
+        assert q["category"]
+        assert q["prompt"]
+        assert len(q["options"]) == 4
+        assert len(set(q["options"])) == 4
+        assert 0 <= q["correct_index"] <= 3
+        assert q["explanation"]
+
+    start = datetime.date(2026, 1, 1)
+    cycle_ids: list[str] = []
+    for offset in range(40):
+        day = (start + datetime.timedelta(days=offset)).isoformat()
+        picked = _pick_daily_questions(day)
+        assert len(picked) == 3
+        cycle_ids.extend(item["id"] for item in picked)
+
+    assert len(cycle_ids) == 120
+    assert len(set(cycle_ids)) == 120

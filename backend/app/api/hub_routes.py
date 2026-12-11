@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import hashlib
+import datetime
 import os
+import random
 from typing import Any
 
 import httpx
@@ -17,6 +18,7 @@ from app.core.hub_economy import (
     MAX_MISSION_SHELLS,
     is_admin_email,
 )
+from app.data.quiz_bank import QUIZ_BANK
 from app.core.security import (
     HUB_CIRCUIT_BREAKER,
     HUB_INFLIGHT_LOCK,
@@ -79,66 +81,25 @@ _DEFAULT_CHART_BENCHMARKS: list[dict[str, Any]] = [
     },
 ]
 
-_QUIZ_BANK: list[dict[str, Any]] = [
-    {
-        "id": "q-true-peak",
-        "category": "마스터링",
-        "prompt": "스트리밍 유통사(Spotify · Melon · Apple Music) 납품 시 인코딩 클리핑을 막기 위해 권장되는 마스터 True Peak 상한선은?",
-        "options": ["+0.5 dBTP", "-1.0 dBTP", "-6.0 dBTP", "-14.0 dBTP"],
-        "correct_index": 1,
-        "explanation": "AAC/OGG 손실 압축 트랜스코딩 과정에서 샘플 간 피크(ISP)가 상승하므로 -1.0 dBTP 이하 리미팅이 표준입니다.",
-    },
-    {
-        "id": "q-kpop-lufs",
-        "category": "차트 기준",
-        "prompt": "KKIRI 월간 차트 기준, K-POP 최신 차트 상위권 트랙의 평균 통합 음압(Integrated LUFS) 구간에 가장 가까운 값은?",
-        "options": ["-16.0 LUFS", "-12.5 LUFS", "-6.8 LUFS", "-2.0 LUFS"],
-        "correct_index": 2,
-        "explanation": "K-POP 상업 음원은 펀치감 있는 리미팅으로 평균 -6.8 LUFS 내외의 높은 음압을 유지합니다.",
-    },
-    {
-        "id": "q-rnb-bpm",
-        "category": "차트 기준",
-        "prompt": "R&B 및 Hip-Hop 차트 트랙의 중심 템포(BPM) 구간으로 가장 알맞은 것은?",
-        "options": ["60 ~ 70 BPM", "90 ~ 98 BPM", "128 ~ 135 BPM", "150 ~ 165 BPM"],
-        "correct_index": 1,
-        "explanation": "월간 R&B 평균 92 BPM, Hip-Hop 평균 96 BPM으로 90~98 BPM 그루브가 중심을 이룹니다.",
-    },
-    {
-        "id": "q-low-mono",
-        "category": "믹싱 위상",
-        "prompt": "클럽·모바일 스피커 재생 시 베이스 캔슬링을 방지하기 위해 모노(Mono) 정리가 권장되는 초저역 주파수 기준은?",
-        "options": ["120Hz 이하", "1kHz 이상", "3kHz ~ 5kHz", "12kHz 이상"],
-        "correct_index": 0,
-        "explanation": "120Hz 이하 초저역대 스테레오 위상 차이는 모노 환경에서 음량이 크게 꺼지므로 모노 호환성 점검이 중요합니다.",
-    },
-    {
-        "id": "q-cover-size",
-        "category": "유통 규격",
-        "prompt": "국내외 주요 음원 유통사(Spotify · Apple Music · Melon) 납품용 앨범 커버 정사각형 최소·권장 해상도는?",
-        "options": ["640 × 640 px", "1080 × 1080 px", "3000 × 3000 px", "4096 × 2160 px"],
-        "correct_index": 2,
-        "explanation": "KKIRI 앨범 커버 스튜디오는 유통사 표준인 3000 × 3000 px (1:1) 고해상도 PNG 내보내기를 지원합니다.",
-    },
-    {
-        "id": "q-ai-cid",
-        "category": "AI 유통",
-        "prompt": "생성형 AI(Suno · Udio 등)가 포함된 트랙을 음원 유통사로 제출할 때 일반적으로 비활성화가 권장되는 옵션은?",
-        "options": ["ISRC 코드 발급", "가사 텍스트 등록", "YouTube Content ID (CID)", "아티스트 영문명"],
-        "correct_index": 2,
-        "explanation": "생성형 AI 트랙은 독점 저작권 충돌 위험이 있어 YouTube CID 및 Meta Rights Manager 등록을 끄는 것이 안전합니다.",
-    },
-]
+_QUIZ_BANK: list[dict[str, Any]] = QUIZ_BANK
 
 
 def _pick_daily_questions(date_key: str) -> list[dict[str, Any]]:
-    digest = hashlib.sha256(date_key.encode("utf-8")).digest()
-    start = digest[0] % len(_QUIZ_BANK)
-    picked: list[dict[str, Any]] = []
-    for offset in range(3):
-        idx = (start + offset * 2) % len(_QUIZ_BANK)
-        picked.append(_QUIZ_BANK[idx])
-    return picked
+    try:
+        target_date = datetime.date.fromisoformat(date_key)
+    except ValueError:
+        target_date = datetime.date(2026, 1, 1)
+
+    day_num = (target_date - datetime.date(2026, 1, 1)).days
+    per_day = 3
+    slots_per_cycle = max(1, len(_QUIZ_BANK) // per_day)
+    cycle = day_num // slots_per_cycle
+    slot = day_num % slots_per_cycle
+
+    indices = list(range(len(_QUIZ_BANK)))
+    random.Random(f"kkiri-quiz-cycle-{cycle}").shuffle(indices)
+    start = slot * per_day
+    return [_QUIZ_BANK[idx] for idx in indices[start : start + per_day]]
 
 
 class QuizAnswerItem(BaseModel):

@@ -383,8 +383,8 @@ export default function AuthModal({
   };
 
   return (
-    <div className="auth-modal-backdrop" onClick={onClose}>
-      <div className="auth-modal-card" onClick={(e) => e.stopPropagation()}>
+    <div className="auth-modal-backdrop">
+      <div className="auth-modal-card">
         <div className="auth-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div className="kkiri-holo-avatar sm">
