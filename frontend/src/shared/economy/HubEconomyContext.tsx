@@ -224,21 +224,6 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
             : '획득 후 30일이 지난 미션 조개가 순차 자동 소멸되었습니다.',
         );
       }
-      if (data.kst_date && data.remaining_missions_count > 0) {
-        const seenKey = `kkiri_missions_popup_seen_${user.id}_${data.kst_date}`;
-        let alreadySeen = false;
-        try {
-          alreadySeen = localStorage.getItem(seenKey) === '1';
-          if (!alreadySeen) {
-            localStorage.setItem(seenKey, '1');
-          }
-        } catch {
-          // ignore storage errors
-        }
-        if (!alreadySeen) {
-          setMissionsOpen(true);
-        }
-      }
       return data;
     } catch {
       return null;

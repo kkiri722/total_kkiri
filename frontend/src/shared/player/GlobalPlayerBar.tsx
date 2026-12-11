@@ -165,6 +165,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
   const prevVolumeRef = useRef(0.8);
 
   const isIdle = !current;
+  if (isIdle) return null;
   const hasMultiple = queue.length > 1;
   const clampedProgress = Math.min(100, Math.max(0, Number.isFinite(progress) ? progress : 0));
 

@@ -775,8 +775,8 @@ export function CommunityView() {
               </div>
             </div>
 
-            {/* Bright Inven-Style Bulletin Board Box (Spacious Full-Height) */}
-            <div className="flex min-h-[540px] flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200/90 bg-white text-zinc-900 shadow-sm">
+            {/* Soft-Gray Inven-Style Bulletin Board Box (Spacious Full-Height) */}
+            <div className="flex min-h-[540px] flex-1 flex-col overflow-hidden rounded-xl border border-zinc-300/80 bg-[#F3F4F6] text-zinc-900 shadow-sm">
               {selectedPost ? (
                 /* Dedicated Article Detail View */
                 (() => {
@@ -795,13 +795,13 @@ export function CommunityView() {
                       isAllowedCommunityMediaUrl(selectedPost.embed_url),
                   );
                   return (
-                    <div className="flex flex-1 flex-col">
+                    <div className="flex flex-1 flex-col bg-[#F3F4F6]">
                       {/* Detail Top Navigation Bar */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-[#FAFAFB] px-4 py-2.5 sm:px-6">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-300/80 bg-[#EAECEF] px-4 py-2.5 sm:px-6">
                         <button
                           type="button"
                           onClick={() => setExpandedPostId(null)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-300 bg-[#F8F9FA] px-2.5 py-1 text-[12px] font-semibold text-zinc-700 transition hover:bg-zinc-200/70 hover:text-zinc-900"
                         >
                           <ArrowLeft className="h-3.5 w-3.5" />
                           <span>목록으로</span>
@@ -813,7 +813,7 @@ export function CommunityView() {
                             {topic.label}
                           </span>
                           {selectedRowNumber !== null && (
-                            <span className="font-mono-code text-[11.5px] text-zinc-400">
+                            <span className="font-mono-code text-[11.5px] text-zinc-500">
                               No.{selectedRowNumber}
                             </span>
                           )}
@@ -821,20 +821,20 @@ export function CommunityView() {
                       </div>
 
                       {/* Article Header */}
-                      <div className="border-b border-zinc-200 px-5 py-5 sm:px-7">
+                      <div className="border-b border-zinc-300/80 px-5 py-5 sm:px-7">
                         <h3 className="text-[18px] font-bold tracking-tight text-zinc-900 sm:text-[20px]">
                           {selectedPost.title}
                         </h3>
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-500">
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-600">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-zinc-700">{authorLabel}</span>
+                            <span className="font-semibold text-zinc-800">{authorLabel}</span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
                               {formatBoardDate(selectedPost.created_at)}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span>
-                              댓글 <strong className="font-semibold text-zinc-700">{commentCount}</strong>
+                              댓글 <strong className="font-semibold text-zinc-800">{commentCount}</strong>
                             </span>
                           </div>
 
@@ -844,7 +844,7 @@ export function CommunityView() {
                                 type="button"
                                 onClick={() => setDeleteTarget(selectedPost)}
                                 title={isAdmin && !isMine ? '관리자 권한으로 삭제' : '삭제'}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11.5px] text-zinc-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-300 bg-[#F8F9FA] px-2.5 py-1 text-[11.5px] text-zinc-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                                 <span>삭제</span>
@@ -856,7 +856,7 @@ export function CommunityView() {
                                   type="button"
                                   onClick={() => setReportTarget(selectedPost)}
                                   title="신고"
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11.5px] text-zinc-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-300 bg-[#F8F9FA] px-2.5 py-1 text-[11.5px] text-zinc-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                                 >
                                   <Flag className="h-3.5 w-3.5" />
                                   <span>신고</span>
@@ -865,7 +865,7 @@ export function CommunityView() {
                                   type="button"
                                   onClick={() => void handleBlockAuthor(selectedPost.user_id)}
                                   title="작성자 차단"
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11.5px] text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-300 bg-[#F8F9FA] px-2.5 py-1 text-[11.5px] text-zinc-700 transition hover:bg-zinc-200/70 hover:text-zinc-900"
                                 >
                                   <UserX className="h-3.5 w-3.5" />
                                   <span>차단</span>
@@ -885,7 +885,7 @@ export function CommunityView() {
                         {(selectedPost.studio_score !== null ||
                           selectedPost.lufs_value !== null ||
                           hasValidLink) && (
-                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-[#F8F9FB] p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-300/80 bg-[#EAECEF] p-4">
                             <div className="flex flex-wrap items-center gap-2 text-[12px]">
                               {selectedPost.studio_score !== null && (
                                 <span className="font-mono-code rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">
@@ -893,7 +893,7 @@ export function CommunityView() {
                                 </span>
                               )}
                               {selectedPost.lufs_value !== null && (
-                                <span className="font-mono-code rounded border border-zinc-200 bg-white px-2.5 py-1 text-zinc-700">
+                                <span className="font-mono-code rounded border border-zinc-300 bg-[#F8F9FA] px-2.5 py-1 text-zinc-700">
                                   {selectedPost.lufs_value} LUFS
                                 </span>
                               )}
@@ -906,7 +906,7 @@ export function CommunityView() {
                                   href={selectedPost.embed_url.trim()}
                                   target="_blank"
                                   rel="ugc nofollow noreferrer"
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
                                 >
                                   <span>트랙 링크 듣기</span>
                                   <ExternalLink className="h-3.5 w-3.5" />
@@ -915,7 +915,7 @@ export function CommunityView() {
                                 <button
                                   type="button"
                                   onClick={openAuthModal}
-                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-700 transition hover:border-emerald-400 hover:text-emerald-700"
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-300 bg-[#F8F9FA] px-3 py-1.5 text-[12px] font-medium text-zinc-700 transition hover:border-emerald-500 hover:text-emerald-800"
                                 >
                                   <Lock className="h-3.5 w-3.5 text-emerald-600" />
                                   <span>로그인 후 트랙 링크 확인</span>
@@ -926,17 +926,17 @@ export function CommunityView() {
                       </div>
 
                       {/* Comments Section */}
-                      <div className="space-y-3.5 border-t border-zinc-200 bg-[#FAFAFB] px-5 py-5 sm:px-7">
+                      <div className="space-y-3.5 border-t border-zinc-300/80 bg-[#EAECEF] px-5 py-5 sm:px-7">
                         <div className="text-[13px] font-bold text-zinc-800">
                           댓글 <span className="text-emerald-700">{postComments.length}</span>
                         </div>
 
                         {postComments.length === 0 ? (
-                          <div className="rounded-lg border border-dashed border-zinc-200 bg-white px-4 py-4 text-[12px] text-zinc-500">
+                          <div className="rounded-lg border border-dashed border-zinc-300 bg-[#F3F4F6] px-4 py-4 text-[12px] text-zinc-500">
                             아직 댓글이 없습니다. 첫 번째 의견을 남겨보세요.
                           </div>
                         ) : (
-                          <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
+                          <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-300/80 bg-[#F3F4F6]">
                             {postComments.map((c) => (
                               <li key={c.id} className="px-4 py-3 text-[12.5px] text-zinc-800">
                                 <p className="leading-relaxed">{c.body}</p>
@@ -970,7 +970,7 @@ export function CommunityView() {
                             value={commentInput}
                             onChange={(e) => setCommentInput(e.target.value)}
                             placeholder="트랙 감상이나 협업 관련 의견을 편하게 남겨보세요... (5자 이상)"
-                            className="flex-1 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-[12.5px] text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none"
+                            className="flex-1 rounded-lg border border-zinc-300 bg-[#F8F9FA] px-3.5 py-2 text-[12.5px] text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none"
                           />
                           <button
                             type="button"
@@ -984,11 +984,11 @@ export function CommunityView() {
                       </div>
 
                       {/* Detail Bottom Footer Bar */}
-                      <div className="flex items-center justify-start border-t border-zinc-200 bg-white px-5 py-3 sm:px-7">
+                      <div className="flex items-center justify-start border-t border-zinc-300/80 bg-[#EAECEF] px-5 py-3 sm:px-7">
                         <button
                           type="button"
                           onClick={() => setExpandedPostId(null)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-300 bg-[#F8F9FA] px-3 py-1.5 text-[12px] font-semibold text-zinc-700 transition hover:bg-zinc-200/70 hover:text-zinc-900"
                         >
                           <ArrowLeft className="h-3.5 w-3.5" />
                           <span>목록으로</span>
@@ -1001,7 +1001,7 @@ export function CommunityView() {
                 /* Inven-Style List View */
                 <>
                   {/* Top Category Bar (전체 | 피드백 | AI | 협업) */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-white px-4 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-300/80 bg-[#EAECEF] px-4 py-2.5">
                     <div className="flex flex-wrap items-center gap-1">
                       {TOPIC_FILTER_LIST.map((f, idx) => {
                         const active = topicFilter === f.id;
@@ -1009,7 +1009,7 @@ export function CommunityView() {
                           <div key={f.id} className="flex items-center">
                             {idx > 0 && (
                               <span
-                                className="mx-1.5 text-[11px] text-zinc-300"
+                                className="mx-1.5 text-[11px] text-zinc-400"
                                 aria-hidden="true"
                               >
                                 |
@@ -1020,8 +1020,8 @@ export function CommunityView() {
                               onClick={() => setTopicFilter(f.id)}
                               className={`cursor-pointer transition ${
                                 active
-                                  ? 'rounded-full bg-zinc-600 px-3 py-0.5 text-[12px] font-semibold text-white'
-                                  : 'px-1.5 py-0.5 text-[12px] font-medium text-zinc-500 hover:text-zinc-900'
+                                  ? 'rounded-full bg-zinc-700 px-3 py-0.5 text-[12px] font-semibold text-white'
+                                  : 'px-1.5 py-0.5 text-[12px] font-medium text-zinc-600 hover:text-zinc-900'
                               }`}
                             >
                               {f.label}
@@ -1030,13 +1030,13 @@ export function CommunityView() {
                         );
                       })}
                     </div>
-                    <span className="text-[11.5px] text-zinc-400">
-                      총 <strong className="font-semibold text-zinc-600">{visiblePosts.length}</strong>건
+                    <span className="text-[11.5px] text-zinc-500">
+                      총 <strong className="font-semibold text-zinc-700">{visiblePosts.length}</strong>건
                     </span>
                   </div>
 
                   {/* Classic Table Header */}
-                  <div className="hidden border-y border-zinc-300 bg-[#FAFAFB] px-3 py-2 text-[12px] font-bold text-zinc-800 sm:grid sm:grid-cols-[72px_minmax(0,1fr)_120px_96px] sm:items-center">
+                  <div className="hidden border-b border-zinc-300 bg-[#EAECEF] px-3 py-2 text-[12px] font-bold text-zinc-800 sm:grid sm:grid-cols-[72px_minmax(0,1fr)_120px_96px] sm:items-center">
                     <span className="text-center">번호</span>
                     <span className="text-center">제목</span>
                     <span className="text-center">글쓴이</span>
@@ -1044,14 +1044,14 @@ export function CommunityView() {
                   </div>
 
                   {/* Posts Table Body */}
-                  <div className="flex flex-1 flex-col bg-white">
+                  <div className="flex flex-1 flex-col bg-[#F3F4F6]">
                     {/* Pinned 공지 Rows */}
                     {!schemaPending && (
                       <div>
                         <button
                           type="button"
                           onClick={() => setRulesModalOpen(true)}
-                          className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-200/90 border-l-[3px] border-l-[#16a34a] bg-[#F6FAF7] px-3 py-2.5 text-left transition hover:bg-[#EDF7F0] sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
+                          className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-300/75 border-l-[3px] border-l-[#16a34a] bg-[#EAF2EC] px-3 py-2.5 text-left transition hover:bg-[#E1EDE4] sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
                         >
                           <span className="hidden text-center text-[11.5px] font-semibold text-zinc-700 sm:block">
                             공지
@@ -1060,7 +1060,7 @@ export function CommunityView() {
                             <span className="shrink-0 text-[12.5px] font-medium text-[#15803d] sm:hidden">
                               [공지]
                             </span>
-                            <span className="shrink-0 text-[12.5px] text-zinc-500">[안내]</span>
+                            <span className="shrink-0 text-[12.5px] text-zinc-600">[안내]</span>
                             <span className="truncate text-[13px] font-bold text-zinc-900">
                               커뮤니티 이용 수칙 및 음원 보호 · UGC 안전 원칙 안내
                             </span>
@@ -1076,7 +1076,7 @@ export function CommunityView() {
                         <button
                           type="button"
                           onClick={() => void handleOpenCompose()}
-                          className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-200/90 border-l-[3px] border-l-[#16a34a] bg-[#F6FAF7] px-3 py-2.5 text-left transition hover:bg-[#EDF7F0] sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
+                          className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-300/75 border-l-[3px] border-l-[#16a34a] bg-[#EAF2EC] px-3 py-2.5 text-left transition hover:bg-[#E1EDE4] sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
                         >
                           <span className="hidden text-center text-[11.5px] font-semibold text-zinc-700 sm:block">
                             공지
@@ -1085,7 +1085,7 @@ export function CommunityView() {
                             <span className="shrink-0 text-[12.5px] font-medium text-[#15803d] sm:hidden">
                               [공지]
                             </span>
-                            <span className="shrink-0 text-[12.5px] text-zinc-500">[안내]</span>
+                            <span className="shrink-0 text-[12.5px] text-zinc-600">[안내]</span>
                             <span className="truncate text-[13px] font-bold text-zinc-900">
                               트랙 피드백 · AI 작업 팁 · 협업 파트너를 자유롭게 올려보세요
                             </span>
@@ -1093,7 +1093,7 @@ export function CommunityView() {
                           <span className="hidden truncate text-center text-[12px] font-medium text-zinc-700 sm:block">
                             KKIRI 운영팀
                           </span>
-                          <span className="hidden text-center text-[11.5px] text-zinc-500 sm:block">
+                          <span className="hidden text-center text-[11.5px] text-zinc-600 sm:block">
                             안내
                           </span>
                         </button>
@@ -1153,7 +1153,7 @@ export function CommunityView() {
                               key={post.id}
                               type="button"
                               onClick={() => void handleToggleComments(post.id)}
-                              className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-200/90 bg-white px-3 py-2.5 text-left transition hover:bg-zinc-50/90 sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
+                              className="grid w-full cursor-pointer grid-cols-1 items-center border-b border-zinc-300/75 bg-[#F3F4F6] px-3 py-2.5 text-left transition hover:bg-[#EAECEF] sm:grid-cols-[72px_minmax(0,1fr)_120px_96px]"
                             >
                               <span className="hidden text-center text-[12px] text-zinc-500 tabular-nums sm:block">
                                 {rowNumber}

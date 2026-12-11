@@ -2,19 +2,21 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  CheckCircle2,
+  ClipboardCheck,
   Disc3,
-  FolderArchive,
-  History,
-  Megaphone,
+  FileText,
+  FolderInput,
+  FolderOutput,
   Pause,
   Play,
+  ShieldCheck,
   Sliders,
+  Sparkles,
   Volume2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useGlobalPlayer, type PlayerTrack } from '../../shared/player/GlobalPlayerContext';
-import { listVaultItems, type VaultReleaseRecord } from '../release/utils/releaseVaultDb';
-import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
 
 interface LiveChartTrack {
   rank: number;
@@ -38,67 +40,49 @@ interface LiveChartsPayload {
 
 type MarketKey = 'KR' | 'GLOBAL';
 
-interface LocalHistoryEntry {
-  id: string;
-  dateLabel?: string;
-  timestamp?: string;
-  data?: {
-    file_name?: string;
-    detected_genre?: string;
-    genre?: string;
-  };
-}
-
-const HUB_UPDATES: Array<{
-  date: string;
-  tag: 'LAUNCH' | 'STUDIO' | 'RELEASE' | 'MISSION';
-  title: string;
-  summary: string;
-}> = [
-  {
-    date: 'OPEN',
-    tag: 'LAUNCH',
-    title: 'KKIRI the plug 통합 웹 정식 오픈',
-    summary: '차트 분석·AI 스튜디오·릴리즈 자동화·커뮤니티를 무료로 통합 제공',
-  },
-  {
-    date: 'STUDIO',
-    tag: 'STUDIO',
-    title: 'AI 사운드 분석 · 마스터링 · 앨범 커버',
-    summary: '1곡 정밀 분석, A/B 마스터링, 라임·타이틀·커버 원스톱 제작',
-  },
-  {
-    date: 'RELEASE',
-    tag: 'RELEASE',
-    title: '로컬 음원 검수 · 유통 시트 자동화',
-    summary: 'Zero-Upload 폴더 검수 및 유통사 엑셀·DDEX 패키지 원클릭 생성',
-  },
-  {
-    date: 'MISSION',
-    tag: 'MISSION',
-    title: '일일 무료 패스 · 미션 조개 (최대 20개)',
-    summary: '매일 기본 분석 10회·마스터링 1회 무료 + 미션 적립(30일 순차 만료)',
-  },
+const SAMPLE_WAVEFORM_BARS = [
+  24, 34, 28, 42, 30, 48, 36, 52, 32, 44,
+  78, 92, 98, 88, 95, 84, 72,
+  26, 20, 16, 18, 22, 18, 24, 38, 30, 46, 54, 42, 36, 28, 22,
 ];
 
-function readLocalHistory(): LocalHistoryEntry[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]');
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((item) => item && item.data).slice(0, 20);
-  } catch {
-    return [];
-  }
-}
+const FREE_BENEFIT_CHIPS = [
+  {
+    id: 'single',
+    title: '1곡 분석',
+    badge: '오늘 무료 10회',
+    desc: '히트 점수 · 킬링파트 · LUFS 정밀 진단',
+    path: '/studio',
+  },
+  {
+    id: 'master',
+    title: 'AI 마스터링',
+    badge: 'WAV 24-bit 일 1회',
+    desc: '30초 A/B 청취 후 무손실 마스터 추출',
+    path: '/studio?tab=master',
+  },
+  {
+    id: 'rhyme',
+    title: '라임 체커',
+    badge: '한·영 무제한',
+    desc: '실시간 가사 라임 맵 · 다음절 단어 추천',
+    path: '/studio?tab=rhyme',
+  },
+  {
+    id: 'release',
+    title: '릴리즈 서류 자동화',
+    badge: '엑셀·폴더 무료',
+    desc: '메모 한 번에 유통사 시트·납품 폴더 생성',
+    path: '/release',
+  },
+] as const;
 
-function getKstTodayLabel(): { key: string; display: string } {
-  const kst = new Date(Date.now() + 9 * 3600 * 1000);
-  const iso = kst.toISOString().slice(0, 10);
-  return {
-    key: iso,
-    display: iso.replace(/-/g, '.'),
-  };
-}
+const RELEASE_STEPS_PREVIEW = [
+  { step: '1', label: '자료 · 양식 넣기', desc: '음원·커버·메모 드롭', icon: FolderInput },
+  { step: '2', label: '핵심 확인 · AI 고지', desc: '누락 항목·규격 검수', icon: ClipboardCheck },
+  { step: '3', label: '문서 확인', desc: '엑셀·워드·웹복사 카드', icon: FileText },
+  { step: '4', label: '납품 폴더 저장', desc: '유통 제출용 패키지 완성', icon: FolderOutput },
+] as const;
 
 export function HomeDashboard() {
   const navigate = useNavigate();
@@ -106,39 +90,19 @@ export function HomeDashboard() {
   const [liveMarket, setLiveMarket] = useState<MarketKey>('KR');
   const [liveCharts, setLiveCharts] = useState<LiveChartsPayload | null>(null);
   const [liveLoading, setLiveLoading] = useState(true);
-  const [vaultItems, setVaultItems] = useState<VaultReleaseRecord[]>([]);
-
-  const localHistory = useMemo(() => readLocalHistory(), []);
-  const kstToday = useMemo(() => getKstTodayLabel(), []);
 
   useEffect(() => {
     let active = true;
+    void fetch('/data/live-charts.json')
+      .then((r) => (r.ok ? (r.json() as Promise<LiveChartsPayload>) : null))
+      .then((data) => {
+        if (active && data) setLiveCharts(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLiveLoading(false);
+      });
 
-    const loadAll = async () => {
-      try {
-        const [liveRes, vaultRes] = await Promise.allSettled([
-          fetch('/data/live-charts.json').then((r) =>
-            r.ok ? (r.json() as Promise<LiveChartsPayload>) : null,
-          ),
-          listVaultItems(),
-        ]);
-
-        if (!active) return;
-
-        if (liveRes.status === 'fulfilled' && liveRes.value) {
-          setLiveCharts(liveRes.value);
-        }
-        if (vaultRes.status === 'fulfilled' && Array.isArray(vaultRes.value)) {
-          setVaultItems(vaultRes.value.slice(0, 6));
-        }
-      } finally {
-        if (active) {
-          setLiveLoading(false);
-        }
-      }
-    };
-
-    void loadAll();
     return () => {
       active = false;
     };
@@ -148,6 +112,8 @@ export function HomeDashboard() {
     if (!liveCharts) return [];
     return liveMarket === 'KR' ? (liveCharts.kr ?? []) : (liveCharts.global ?? []);
   }, [liveCharts, liveMarket]);
+
+  const topTenTracks = useMemo(() => liveTracks.slice(0, 10), [liveTracks]);
 
   const toPlayerTrack = (t: LiveChartTrack): PlayerTrack => ({
     id: `chart:${liveMarket}:${t.id}`,
@@ -163,463 +129,412 @@ export function HomeDashboard() {
       toast.info('이 곡은 미리듣기를 지원하지 않습니다.');
       return;
     }
-    const queue = liveTracks.filter((t) => Boolean(t.preview_url?.trim())).map(toPlayerTrack);
+    const queue = topTenTracks.filter((t) => Boolean(t.preview_url?.trim())).map(toPlayerTrack);
     playTrack(toPlayerTrack(track), queue);
   };
 
-  const topFourTracks = liveTracks.slice(0, 4);
-  const restTracks = liveTracks.slice(4, 30);
-
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-116px)] w-full max-w-[1600px] flex-1 flex-col gap-3.5 px-3 pb-4 pt-4 sm:px-5 lg:h-[calc(100vh-116px)] lg:overflow-hidden">
-      {/* 1. Ultra-Slim Workspace Action Bar */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111114]/90 px-4 py-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="relative flex h-2 w-2 shrink-0">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#1ed760] opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#1ed760]" />
-          </span>
-          <span className="text-[13px] font-semibold tracking-tight text-zinc-100">
-            KKIRI the plug
-          </span>
-          <span className="hidden h-3.5 w-px bg-white/[0.1] sm:inline-block" />
-          <span className="font-mono-code hidden text-[11.5px] text-zinc-400 sm:inline">
-            {kstToday.display} KST
-          </span>
-        </div>
+    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-5 px-3 pb-8 pt-4 sm:px-5">
+      {/* 1. Hero Section: Clear Studio & Release Identity + Dr. KKIRI + Sample Card */}
+      <section className="relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-[#101c15] via-[#101014] to-[#121218] p-5 shadow-[0_16px_48px_rgba(0,0,0,0.45)] sm:p-7 lg:p-8">
+        <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#1ed760]/12 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 right-10 h-64 w-64 rounded-full bg-[#8b5cf6]/10 blur-3xl" />
 
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('/studio')}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105"
-          >
-            <Sliders className="h-3.5 w-3.5" strokeWidth={2} />
-            <span>+ 곡 분석</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/release')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#18181b] px-3 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:bg-[#27272a]"
-          >
-            <Disc3 className="h-3.5 w-3.5 text-zinc-300" strokeWidth={1.8} />
-            <span>릴리즈 준비</span>
-          </button>
-        </div>
-      </section>
+        <div className="relative grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-8">
+          {/* Left 7 Cols: Pitch Copy + Unclipped Dr. KKIRI */}
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between lg:col-span-7">
+            <div className="min-w-0 flex-1 space-y-5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#1ed760]/30 bg-[#1ed760]/10 px-3 py-1 text-[11.5px] font-semibold text-[#4ade80]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
+                <span>AI 사운드 스튜디오 · 릴리즈 통합 허브</span>
+              </div>
 
-      {/* 2. Main Upper Grid: Left (Symmetric 4+26 Live Top 30) / Right (My Workspace) */}
-      <section className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left 8 cols: Trendy Live Chart */}
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#111114] lg:col-span-8">
-          {/* Clean Gradient Header (88px tall, unclipped animated KKIRI mascot) */}
-          <div className="relative flex h-[88px] shrink-0 items-center overflow-hidden border-b border-white/[0.08] bg-gradient-to-r from-[#1ed760]/[0.11] via-[#121218] to-[#8b5cf6]/[0.14] px-5">
-            <div className="pointer-events-none absolute -right-6 -top-8 h-40 w-40 rounded-full bg-[#1ed760]/18 blur-3xl" />
-            <div className="pointer-events-none absolute right-24 -bottom-10 h-32 w-32 rounded-full bg-[#8b5cf6]/20 blur-3xl" />
+              <div className="space-y-3">
+                <h1 className="text-[28px] font-extrabold leading-[1.2] tracking-tight text-zinc-50 sm:text-[36px] xl:text-[40px]">
+                  미발매 데모, 차트 기준으로
+                  <br />
+                  정밀 <span className="text-[#1ed760]">분석·처방해 드립니다</span>
+                </h1>
+                <p className="max-w-lg text-[13.5px] leading-relaxed text-zinc-300 sm:text-[14.5px]">
+                  <strong className="font-semibold text-white">오늘 무료 10곡 분석</strong> ·
+                  업로드하면 분석 끝나자마자 삭제.
+                  <br className="hidden sm:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
+                  확인하세요.
+                </p>
+              </div>
 
-            <div className="relative flex w-full flex-wrap items-center justify-between gap-3 sm:pr-24">
-              <h2 className="text-[18px] font-bold tracking-tight text-zinc-50 sm:text-[19px]">
-                실시간 음원 차트 TOP 30
-              </h2>
-
-              <div className="inline-flex rounded-lg border border-white/[0.1] bg-[#09090b]/85 p-0.5 text-[11.5px] backdrop-blur-xs">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setLiveMarket('KR')}
-                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                    liveMarket === 'KR'
-                      ? 'bg-[#1ed760] text-[#09090b]'
-                      : 'text-zinc-400 hover:text-zinc-100'
-                  }`}
+                  onClick={() => navigate('/studio')}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1ed760] px-5 py-3 text-[13.5px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.28)] transition hover:brightness-105"
                 >
-                  KR TOP 30
+                  <span>무료로 분석하기</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={2.4} />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLiveMarket('GLOBAL')}
-                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                    liveMarket === 'GLOBAL'
-                      ? 'bg-[#1ed760] text-[#09090b]'
-                      : 'text-zinc-400 hover:text-zinc-100'
-                  }`}
+                  onClick={() => navigate('/studio?tab=rhyme')}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.14] bg-[#18181b]/90 px-4 py-3 text-[13px] font-semibold text-zinc-200 transition hover:border-white/[0.26] hover:text-white"
                 >
-                  GLOBAL TOP 30
+                  <span>가사만 먼저 체크</span>
                 </button>
+              </div>
+
+              <div className="flex items-center gap-2 text-[12px] text-zinc-400">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={2} />
+                <span>
+                  <strong className="font-semibold text-zinc-200">Zero-Retention</strong> · 분석 후
+                  즉시 영구 삭제 — 곡이 서버에 남지 않아요
+                </span>
               </div>
             </div>
 
-            {/* Unclipped Animated KKIRI Mascot */}
-            <div className="pointer-events-none absolute right-4 top-1/2 hidden h-[78px] w-[78px] -translate-y-1/2 select-none sm:block">
-              <div className="absolute inset-1 rounded-full bg-gradient-to-tr from-[#1ed760]/30 to-[#8b5cf6]/30 blur-lg" />
+            {/* Dr. KKIRI Mascot (Transparent, Unclipped) */}
+            <div className="relative mx-auto shrink-0 select-none sm:mx-0">
+              <div className="pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-[#1ed760]/25 to-[#8b5cf6]/25 blur-2xl" />
               <img
-                src="/assets/kkiri-chart-live.webp"
-                alt="KKIRI 실시간 차트 마스코트"
-                className="relative h-full w-full object-contain drop-shadow-[0_6px_14px_rgba(30,215,96,0.28)]"
+                src="/assets/kkiri-doctor.webp"
+                alt="사운드 정밀 검진 끼리"
+                className="relative h-[150px] w-[150px] object-contain drop-shadow-[0_12px_24px_rgba(30,215,96,0.22)] sm:h-[185px] sm:w-[185px] xl:h-[210px] xl:w-[210px]"
               />
             </div>
           </div>
 
-          {/* Chart Body: Symmetric 4 Cover Cards + 26 Compact Scrollable Rows */}
-          <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 lg:max-h-none">
+          {/* Right 5 Cols: Realistic Analysis & Prescription Sample Card */}
+          <div className="lg:col-span-5">
+            <div className="rounded-2xl border border-white/[0.11] bg-[#121216]/95 p-4 shadow-2xl sm:p-5">
+              {/* Sample Track Header */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#1ed760]/30 bg-[#1ed760]/12 text-[#4ade80]">
+                    <Sliders className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate font-mono-code text-[13px] font-bold text-zinc-100">
+                      FINAL_v12.wav
+                    </div>
+                    <div className="text-[11px] text-zinc-400">내 데모 · 2:47 · 정밀 검진 완료</div>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">
+                  분석 샘플
+                </span>
+              </div>
+
+              {/* Score Summary Banner */}
+              <div className="mt-3.5 flex items-center gap-3.5 rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.08] px-4 py-3">
+                <div className="flex shrink-0 items-baseline gap-0.5">
+                  <span className="font-mono-code text-[34px] font-extrabold leading-none text-[#1ed760]">
+                    82
+                  </span>
+                  <span className="text-[13px] font-bold text-[#4ade80]">점</span>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold text-zinc-100">
+                    사운드 완성도 우수 · 믹싱 처방 1건
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">
+                    음압 -8.4 LUFS · <span className="text-[#4ade80]">차트 기준 정밀 진단</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Highlight Waveform Preview */}
+              <div className="mt-4">
+                <div className="flex h-10 items-center justify-between gap-[3px] px-1">
+                  {SAMPLE_WAVEFORM_BARS.map((heightPct, idx) => {
+                    const isHook = idx >= 10 && idx <= 16;
+                    return (
+                      <span
+                        key={idx}
+                        className={`flex-1 rounded-full ${
+                          isHook
+                            ? 'bg-[#1ed760] shadow-[0_0_8px_rgba(30,215,96,0.45)]'
+                            : 'bg-zinc-700/75'
+                        }`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-zinc-500">
+                  <span className="font-mono-code">0:00</span>
+                  <span className="font-semibold text-[#4ade80]">킬링파트 0:47 — 훅 진입</span>
+                  <span className="font-mono-code">2:47</span>
+                </div>
+              </div>
+
+              {/* 3 Sub-Scores */}
+              <div className="mt-3.5 space-y-2 text-[11.5px]">
+                {[
+                  { label: '곡 완성도', score: 88, barClass: 'bg-[#1ed760]' },
+                  { label: '보컬 선명도', score: 79, barClass: 'bg-[#1ed760]' },
+                  { label: '믹스 밸런스', score: 74, barClass: 'bg-amber-400' },
+                ].map((metric) => (
+                  <div key={metric.label} className="grid grid-cols-[68px_1fr_24px] items-center gap-2.5">
+                    <span className="text-zinc-400">{metric.label}</span>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                      <div
+                        className={`h-full rounded-full ${metric.barClass}`}
+                        style={{ width: `${metric.score}%` }}
+                      />
+                    </div>
+                    <span className="font-mono-code text-right font-semibold text-zinc-200">
+                      {metric.score}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Deep Coach One-Liner */}
+              <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-white/[0.08] bg-[#18181b]/90 p-3">
+                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-violet-500/20 text-violet-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                </div>
+                <div className="min-w-0 text-[11.5px] leading-relaxed text-zinc-300">
+                  <div className="font-mono-code text-[10px] font-bold text-violet-300">
+                    DEEP COACH 처방
+                  </div>
+                  <p className="mt-0.5">
+                    250Hz 중저역 먹먹함을{' '}
+                    <span className="font-semibold text-[#4ade80]">-1.5dB 정리하면</span> 보컬
+                    선명도와 후렴 펀치감이 확 살아납니다.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Free Benefits Strip ("오늘 무료로 할 수 있는 것") */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[14px] font-bold text-zinc-100">오늘 무료로 할 수 있는 것</h2>
+            <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+              FREE PASS
+            </span>
+          </div>
+          <span className="text-[12px] text-zinc-400">
+            미션만 해도 매일 무료 · 별도 유료 결제 없음
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {FREE_BENEFIT_CHIPS.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => navigate(chip.path)}
+              className="group flex cursor-pointer flex-col justify-between rounded-xl border border-white/[0.08] bg-[#16161B] p-3.5 text-left transition hover:border-[#1ed760]/50 hover:bg-[#191b22]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13.5px] font-bold text-zinc-100 group-hover:text-[#4ade80]">
+                  {chip.title}
+                </span>
+                <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+                  {chip.badge}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[11.5px] text-zinc-400">{chip.desc}</p>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Clean 2-Column Finish: Release 4-Step Preview (Left) + Live Chart TOP 10 (Right) */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* Left 5 Cols: Release 4-Step Preview */}
+        <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 lg:col-span-5">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Disc3 className="h-4 w-4 text-[#1ed760]" />
+                  <h2 className="text-[14.5px] font-bold text-zinc-100">
+                    릴리즈 · 서류 자동 작성 도구 (4단계)
+                  </h2>
+                </div>
+                <p className="mt-1 text-[12px] text-zinc-400">
+                  유통 대행이 아니라, 직접 제출할 엑셀·워드 서류와 납품 폴더를 로컬에서 자동 작성·검수합니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/release')}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-bold text-[#09090b] transition hover:brightness-105"
+              >
+                <span>릴리즈 시작</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+              {RELEASE_STEPS_PREVIEW.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.step}
+                    type="button"
+                    onClick={() => navigate('/release')}
+                    className="flex cursor-pointer flex-col rounded-xl border border-white/[0.07] bg-[#16161B] p-3 text-left transition hover:border-[#1ed760]/40"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono-code flex h-5 w-5 items-center justify-center rounded bg-[#1ed760]/15 text-[11px] font-bold text-[#4ade80]">
+                        {item.step}
+                      </span>
+                      <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                    </div>
+                    <div className="mt-2 text-[12.5px] font-bold text-zinc-100">{item.label}</div>
+                    <div className="mt-0.5 text-[11px] text-zinc-400">{item.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-3.5 flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#16161B]/80 px-3 py-2 text-[11.5px] text-zinc-400">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
+            <span>
+              WAV 24-bit 음원·3000×3000 커버 규격 검수까지 브라우저 로컬에서 바로 처리됩니다.
+            </span>
+          </div>
+        </div>
+
+        {/* Right 7 Cols: Live Chart TOP 10 */}
+        <div className="flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#111114] lg:col-span-7">
+          <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-gradient-to-r from-[#1ed760]/[0.09] via-[#121218] to-[#8b5cf6]/[0.11] px-4 py-3 sm:px-5">
+            <div>
+              <h2 className="text-[14.5px] font-bold tracking-tight text-zinc-100">
+                실시간 음원 차트 TOP 10
+              </h2>
+              <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                레퍼런스 확인용 30초 미리듣기 · 클릭 시 하단 플레이어로 재생됩니다
+              </p>
+            </div>
+
+            <div className="inline-flex shrink-0 rounded-lg border border-white/[0.1] bg-[#09090b]/85 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setLiveMarket('KR')}
+                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition ${
+                  liveMarket === 'KR'
+                    ? 'bg-[#1ed760] text-[#09090b]'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                KR TOP 10
+              </button>
+              <button
+                type="button"
+                onClick={() => setLiveMarket('GLOBAL')}
+                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition ${
+                  liveMarket === 'GLOBAL'
+                    ? 'bg-[#1ed760] text-[#09090b]'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                GLOBAL TOP 10
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 p-3.5 sm:p-4">
             {liveLoading ? (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {Array.from({ length: 4 }).map((_, idx) => (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {Array.from({ length: 6 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="aspect-square animate-pulse rounded-xl border border-white/[0.05] bg-[#18181b]"
+                    className="h-12 animate-pulse rounded-lg border border-white/[0.05] bg-[#18181b]"
                   />
                 ))}
               </div>
-            ) : topFourTracks.length > 0 ? (
-              <>
-                {/* Top 4: 4-Column Square Album Cover Cards */}
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {topFourTracks.map((track) => {
-                    const trackId = toPlayerTrack(track).id;
-                    const isActive = current?.id === trackId;
-                    const isTrackPlaying = isActive && isPlaying;
-                    const isFirst = track.rank === 1;
-                    return (
-                      <button
-                        key={`${liveMarket}-top-${track.id}-${track.rank}`}
-                        type="button"
-                        onClick={() => handleTogglePreview(track)}
-                        className={`group relative flex flex-col overflow-hidden rounded-xl border p-2 text-left transition ${
-                          isActive
-                            ? 'border-[#1ed760]/60 bg-[#1ed760]/[0.09]'
-                            : isFirst
-                              ? 'border-[#1ed760]/30 bg-gradient-to-b from-[#1ed760]/[0.07] to-[#18181b] hover:border-[#1ed760]/55'
-                              : 'border-white/[0.07] bg-[#18181b]/95 hover:-translate-y-0.5 hover:border-[#1ed760]/40'
-                        }`}
-                      >
-                        <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-white/[0.08] bg-[#09090b]">
+            ) : topTenTracks.length > 0 ? (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {topTenTracks.map((track) => {
+                  const rankLabel = String(track.rank).padStart(2, '0');
+                  const trackId = toPlayerTrack(track).id;
+                  const isActive = current?.id === trackId;
+                  const isTrackPlaying = isActive && isPlaying;
+                  return (
+                    <button
+                      key={`${liveMarket}-${track.id}-${track.rank}`}
+                      type="button"
+                      onClick={() => handleTogglePreview(track)}
+                      className={`group relative flex w-full cursor-pointer items-center justify-between gap-2.5 overflow-hidden rounded-lg border px-3 py-1.5 text-left transition ${
+                        isActive
+                          ? 'border-[#1ed760]/55 bg-[#1ed760]/[0.08]'
+                          : 'border-white/[0.06] bg-[#18181b]/90 hover:border-[#1ed760]/35 hover:bg-[#1d1d22]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`font-mono-code w-5 shrink-0 text-center text-[12px] font-bold ${
+                            isActive || track.rank <= 3 ? 'text-[#4ade80]' : 'text-zinc-500'
+                          }`}
+                        >
+                          {rankLabel}
+                        </span>
+                        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md border border-white/[0.08] bg-[#09090b]">
                           {track.artwork ? (
                             <img
                               src={track.artwork}
                               alt={track.title}
                               loading="lazy"
-                              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              className="h-full w-full object-cover"
                             />
                           ) : null}
-
-                          <span
-                            className={`font-mono-code absolute left-1.5 top-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold shadow ${
-                              isFirst
-                                ? 'bg-[#1ed760] text-[#09090b]'
-                                : 'border border-white/15 bg-black/75 text-zinc-100 backdrop-blur-xs'
-                            }`}
-                          >
-                            #{track.rank}
-                          </span>
-
                           <div
-                            className={`absolute inset-0 flex items-center justify-center bg-black/45 transition ${
-                              isTrackPlaying
-                                ? 'opacity-100'
-                                : 'opacity-0 group-hover:opacity-100'
+                            className={`absolute inset-0 flex items-center justify-center bg-black/50 transition ${
+                              isTrackPlaying ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                             }`}
                           >
-                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1ed760] text-[#09090b] shadow-lg">
-                              {isTrackPlaying ? (
-                                <Pause className="h-4 w-4 fill-current" />
-                              ) : (
-                                <Play className="ml-0.5 h-4 w-4 fill-current" />
-                              )}
-                            </span>
+                            {isTrackPlaying ? (
+                              <Pause className="h-3.5 w-3.5 fill-white text-white" />
+                            ) : (
+                              <Play className="h-3.5 w-3.5 fill-white text-white" />
+                            )}
                           </div>
                         </div>
-
-                        <div className="mt-2 min-w-0 space-y-0.5">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span
-                              className={`truncate text-[12.5px] font-bold ${
-                                isActive
-                                  ? 'text-[#1ed760]'
-                                  : 'text-zinc-100 group-hover:text-[#1ed760]'
-                              }`}
-                            >
-                              {track.title}
-                            </span>
-                            {isTrackPlaying && (
-                              <Volume2 className="h-3.5 w-3.5 shrink-0 animate-pulse text-[#1ed760]" />
-                            )}
+                        <div className="min-w-0">
+                          <div
+                            className={`truncate text-[12.5px] font-semibold ${
+                              isActive ? 'text-[#1ed760]' : 'text-zinc-100 group-hover:text-[#1ed760]'
+                            }`}
+                          >
+                            {track.title}
                           </div>
                           <div className="truncate text-[11px] text-zinc-400">{track.artist}</div>
                         </div>
+                      </div>
 
-                        {isActive && (
-                          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/10">
-                            <div
-                              className="h-full bg-[#1ed760] transition-[width] duration-150"
-                              style={{ width: `${progress}%` }}
-                            />
-                          </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {isTrackPlaying ? (
+                          <Volume2 className="h-3.5 w-3.5 animate-pulse text-[#1ed760]" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5 text-zinc-500 transition group-hover:text-[#1ed760]" />
                         )}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </div>
 
-                {/* Ranks 5 ~ 30: Symmetric 2-Column Scrollable Grid */}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {restTracks.map((track) => {
-                    const rankLabel = String(track.rank).padStart(2, '0');
-                    const trackId = toPlayerTrack(track).id;
-                    const isActive = current?.id === trackId;
-                    const isTrackPlaying = isActive && isPlaying;
-                    return (
-                      <button
-                        key={`${liveMarket}-${track.id}-${track.rank}`}
-                        type="button"
-                        onClick={() => handleTogglePreview(track)}
-                        className={`group relative flex w-full items-center justify-between gap-2.5 overflow-hidden rounded-lg border px-3 py-1.5 text-left transition ${
-                          isActive
-                            ? 'border-[#1ed760]/55 bg-[#1ed760]/[0.08]'
-                            : 'border-white/[0.06] bg-[#18181b]/90 hover:-translate-y-0.5 hover:border-[#1ed760]/35 hover:bg-[#1d1d22]'
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span
-                            className={`font-mono-code w-5 shrink-0 text-center text-[12px] font-bold ${
-                              isActive ? 'text-[#4ade80]' : 'text-zinc-500'
-                            }`}
-                          >
-                            {rankLabel}
-                          </span>
-                          <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md border border-white/[0.08] bg-[#09090b]">
-                            {track.artwork ? (
-                              <img
-                                src={track.artwork}
-                                alt={track.title}
-                                loading="lazy"
-                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                              />
-                            ) : null}
-                            <div
-                              className={`absolute inset-0 flex items-center justify-center bg-black/50 transition ${
-                                isTrackPlaying
-                                  ? 'opacity-100'
-                                  : 'opacity-0 group-hover:opacity-100'
-                              }`}
-                            >
-                              {isTrackPlaying ? (
-                                <Pause className="h-3.5 w-3.5 fill-white text-white" />
-                              ) : (
-                                <Play className="h-3.5 w-3.5 fill-white text-white" />
-                              )}
-                            </div>
-                          </div>
-                          <div className="min-w-0">
-                            <div
-                              className={`truncate text-[12.5px] font-semibold ${
-                                isActive
-                                  ? 'text-[#1ed760]'
-                                  : 'text-zinc-100 group-hover:text-[#1ed760]'
-                              }`}
-                            >
-                              {track.title}
-                            </div>
-                            <div className="truncate text-[11px] text-zinc-400">
-                              {track.artist}
-                            </div>
-                          </div>
+                      {isActive && (
+                        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/10">
+                          <div
+                            className="h-full bg-[#1ed760] transition-[width] duration-150"
+                            style={{ width: `${progress}%` }}
+                          />
                         </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <span className="hidden rounded border border-white/[0.07] bg-[#111114] px-1.5 py-0.5 text-[10px] text-zinc-400 md:inline">
-                            {track.genre}
-                          </span>
-                          {isTrackPlaying ? (
-                            <Volume2 className="h-3.5 w-3.5 animate-pulse text-[#1ed760]" />
-                          ) : (
-                            <Play className="h-3.5 w-3.5 text-zinc-500 transition group-hover:text-[#1ed760]" />
-                          )}
-                        </div>
-
-                        {isActive && (
-                          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/10">
-                            <div
-                              className="h-full bg-[#1ed760] transition-[width] duration-150"
-                              style={{ width: `${progress}%` }}
-                            />
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             ) : (
               <div className="rounded-lg border border-dashed border-white/[0.1] bg-[#18181b]/60 p-6 text-center text-[12.5px] text-zinc-400">
                 실시간 차트 데이터를 불러오지 못했습니다.
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Right 4 cols: Split Workspace + Compact Updates Cards */}
-        <div className="flex min-h-0 flex-col gap-3.5 lg:col-span-4">
-          {/* Card 1: Recent Studio Analysis + Recent Release + Zero-Retention */}
-          <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5">
-            {/* A. Recent Studio Analysis */}
-            <div className="shrink-0 space-y-2">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                <div className="flex items-center gap-2">
-                  <History className="h-4 w-4 text-[#1ed760]" strokeWidth={1.75} />
-                  <h3 className="text-[13.5px] font-semibold text-zinc-100">최근 스튜디오 분석</h3>
-                </div>
-                <span className="font-mono-code text-[10.5px] text-zinc-500">
-                  LOCAL {localHistory.length}건
-                </span>
-              </div>
-
-              {localHistory.length > 0 ? (
-                <ul className="max-h-[156px] divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]">
-                  {localHistory.map((item) => {
-                    const metrics = extractMetrics(item.data || {});
-                    return (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => navigate('/studio')}
-                          className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[12px] transition hover:bg-white/[0.03]"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-medium text-zinc-100">
-                              {item.data?.file_name || 'Untitled Track'}
-                            </div>
-                            <div className="text-[10.5px] text-zinc-500">
-                              {item.dateLabel || item.timestamp || '최근 분석'} ·{' '}
-                              {metrics.integratedLufs !== null
-                                ? `${metrics.integratedLufs} LUFS`
-                                : `${metrics.loudness} dB`}
-                            </div>
-                          </div>
-                          <span className="font-mono-code shrink-0 rounded border border-[#1ed760]/25 bg-[#111114] px-2 py-0.5 text-[11px] font-semibold text-[#1ed760]">
-                            {metrics.overall}점
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => navigate('/studio')}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-white/[0.1] bg-[#18181b]/50 px-3.5 py-2.5 text-left transition hover:border-[#1ed760]/40"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[12px] font-medium text-zinc-200">
-                      첫 곡을 분석해 점수를 받아보세요
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-zinc-500">
-                      LUFS · 히트 점수 · 마스터링 기록이 여기에 쌓입니다
-                    </div>
-                  </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-[#1ed760]" />
-                </button>
-              )}
-            </div>
-
-            {/* B. Recent Release Projects */}
-            <div className="shrink-0 space-y-2">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                <div className="flex items-center gap-2">
-                  <FolderArchive className="h-4 w-4 text-zinc-300" strokeWidth={1.75} />
-                  <h3 className="text-[13.5px] font-semibold text-zinc-100">최근 릴리즈 작업</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/release')}
-                  className="text-[11px] text-zinc-400 transition hover:text-[#1ed760]"
-                >
-                  열기 →
-                </button>
-              </div>
-
-              {vaultItems.length > 0 ? (
-                <ul className="max-h-[116px] divide-y divide-white/[0.06] overflow-y-auto rounded-lg border border-white/[0.06] bg-[#18181b]">
-                  {vaultItems.map((rec) => (
-                    <li key={rec.id}>
-                      <button
-                        type="button"
-                        onClick={() => navigate('/release')}
-                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[12px] transition hover:bg-white/[0.03]"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate font-medium text-zinc-100">
-                            {rec.albumTitle}
-                          </div>
-                          <div className="text-[10.5px] text-zinc-500">
-                            {rec.artistName || '아티스트 미입력'} · {rec.trackCount}곡
-                          </div>
-                        </div>
-                        <span className="font-mono-code shrink-0 rounded border border-white/[0.08] bg-[#111114] px-2 py-0.5 text-[10.5px] text-zinc-300">
-                          이어 편집
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => navigate('/release')}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/[0.07] bg-[#18181b] px-3.5 py-2.5 text-left text-[12px] text-zinc-300 transition hover:border-white/[0.16]"
-                >
-                  <span>릴리즈 폴더 검수 & 유통 시트 바로 시작</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-zinc-500" />
-                </button>
-              )}
-            </div>
-
-            {/* Zero-Retention Notice */}
-            <div className="shrink-0 rounded-lg border border-white/[0.06] bg-[#18181b]/70 px-3 py-2 text-[11px] text-zinc-500">
-              미발매 음원은 로컬 브라우저 또는 분석 직후 즉시 삭제(Zero-Retention)됩니다.
-            </div>
-          </div>
-
-          {/* Card 2: Compact Official Launch & Core Features Card */}
-          <div className="flex flex-col rounded-xl border border-white/[0.08] bg-[#111114] p-3.5">
-            <div className="mb-2 flex shrink-0 items-center justify-between border-b border-white/[0.08] pb-1.5">
-              <div className="flex items-center gap-1.5">
-                <Megaphone className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.75} />
-                <h3 className="text-[12.5px] font-semibold text-zinc-100">KKIRI the plug 정식 오픈</h3>
-              </div>
-              <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#4ade80]">
-                v1.0 LIVE
-              </span>
-            </div>
-
-            <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#18181b]/80">
-              {HUB_UPDATES.map((news) => (
-                <li key={news.title} className="px-2.5 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className={`font-mono-code shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                          news.tag === 'LAUNCH' || news.tag === 'STUDIO'
-                            ? 'bg-[#1ed760]/15 text-[#4ade80]'
-                            : news.tag === 'RELEASE'
-                              ? 'bg-sky-500/15 text-sky-300'
-                              : 'bg-purple-500/15 text-purple-300'
-                        }`}
-                      >
-                        {news.tag}
-                      </span>
-                      <span className="truncate text-[11.5px] font-semibold text-zinc-100">
-                        {news.title}
-                      </span>
-                    </div>
-                    <span className="font-mono-code shrink-0 text-[9.5px] text-zinc-500">
-                      {news.date}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-[10.5px] text-zinc-400">{news.summary}</p>
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
       </section>

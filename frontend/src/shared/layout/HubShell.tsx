@@ -22,6 +22,7 @@ import { KkiriShellIcon } from '../components/KkiriShellIcon';
 import { useHubEconomy } from '../economy/HubEconomyContext';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
+import { useGlobalPlayer } from '../player/GlobalPlayerContext';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 const AiStudioRoot = lazyWithRetry(() => import('../../features/studio/AiStudioRoot'));
@@ -118,6 +119,7 @@ export function HubShell() {
   const { pendingCount } = useStudioPipeline();
   const { user, openAuthModal, requestSignOut } = useAuth();
   const { economy, openMissionsModal } = useHubEconomy();
+  const { current: activePlayerTrack } = useGlobalPlayer();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -370,7 +372,17 @@ export function HubShell() {
         </header>
 
         {/* Viewport Area */}
-        <main className={`min-h-0 flex-1 ${activeTab === 'release' ? 'pb-[136px] md:pb-0' : 'pb-[136px] md:pb-16'}`}>
+        <main
+          className={`min-h-0 flex-1 ${
+            activePlayerTrack
+              ? activeTab === 'release'
+                ? 'pb-[136px] md:pb-0'
+                : 'pb-[136px] md:pb-16'
+              : activeTab === 'release'
+                ? 'pb-[72px] md:pb-0'
+                : 'pb-[72px] md:pb-0'
+          }`}
+        >
           {activeTab === 'home' && (
             <ErrorBoundary sectionName="홈" onGoHome={() => go('/')}>
               <HomeDashboard />

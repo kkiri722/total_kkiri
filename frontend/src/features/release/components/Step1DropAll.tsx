@@ -234,6 +234,9 @@ export function Step1DropAll({
               <h1 className="text-lg font-extrabold tracking-tight text-[#F2F6FC] sm:text-xl">
                 자료 · 유통 양식 정리
               </h1>
+              <p className="mt-1 text-xs text-[#A1A1AA]">
+                유통 대행이 아닌, 유통사 제출용 엑셀·워드 서류와 납품 폴더를 자동 작성·검수하는 무료 도구입니다.
+              </p>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
