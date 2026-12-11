@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "tsc -b && vite build",
+    "check:jsx": "node scripts/check-jsx-safety.mjs",
+    "check": "tsc -b && npm run check:jsx && npm run test",
+    "build": "tsc -b && npm run check:jsx && vite build",
     "test": "vitest run src",
     "preview": "vite preview --host 127.0.0.1 --port 5173"
   },

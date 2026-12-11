@@ -6,6 +6,45 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const p = id.replace(/\\/g, '/');
+          if (!p.includes('/node_modules/')) return undefined;
+          if (
+            p.includes('/node_modules/react/') ||
+            p.includes('/node_modules/react-dom/') ||
+            p.includes('/node_modules/react-router') ||
+            p.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (p.includes('/node_modules/@supabase/')) {
+            return 'vendor-supabase';
+          }
+          if (
+            p.includes('/node_modules/lucide-react/') ||
+            p.includes('/node_modules/sonner/') ||
+            p.includes('/node_modules/cmdk/')
+          ) {
+            return 'vendor-ui';
+          }
+          if (
+            p.includes('/node_modules/jszip/') ||
+            p.includes('/node_modules/docx-preview/') ||
+            p.includes('/node_modules/jspdf/') ||
+            p.includes('/node_modules/html2canvas/') ||
+            p.includes('/node_modules/qrcode/')
+          ) {
+            return 'vendor-docs';
+          }
+          if (p.includes('/node_modules/@tanstack/')) {
+            return 'vendor-table';
+          }
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     host: '127.0.0.1',

@@ -16,9 +16,8 @@ import {
   User,
 } from 'lucide-react';
 import { HomeDashboard } from '../../features/home/HomeDashboard';
-import { CommunityView } from '../../features/community/CommunityView';
-import { MyPageView } from '../../features/mypage/MyPageView';
 import { useAuth } from '../auth/AuthContext';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { KkiriShellIcon } from '../components/KkiriShellIcon';
 import { useHubEconomy } from '../economy/HubEconomyContext';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
@@ -27,6 +26,16 @@ import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
 const AiStudioRoot = lazy(() => import('../../features/studio/AiStudioRoot'));
 const ReleaseWorkspaceRoot = lazy(
   () => import('../../features/release/ReleaseWorkspaceRoot'),
+);
+const CommunityView = lazy(() =>
+  import('../../features/community/CommunityView').then((m) => ({
+    default: m.CommunityView,
+  })),
+);
+const MyPageView = lazy(() =>
+  import('../../features/mypage/MyPageView').then((m) => ({
+    default: m.MyPageView,
+  })),
 );
 
 interface NavItem {
@@ -361,30 +370,50 @@ export function HubShell() {
 
         {/* Viewport Area */}
         <main className={`min-h-0 flex-1 ${activeTab === 'release' ? 'pb-[136px] md:pb-0' : 'pb-[136px] md:pb-16'}`}>
-          {activeTab === 'home' && <HomeDashboard />}
-          {activeTab === 'community' && <CommunityView />}
-          {activeTab === 'mypage' && <MyPageView />}
+          {activeTab === 'home' && (
+            <ErrorBoundary sectionName="홈" onGoHome={() => go('/')}>
+              <HomeDashboard />
+            </ErrorBoundary>
+          )}
+          {activeTab === 'community' && (
+            <ErrorBoundary sectionName="커뮤니티" onGoHome={() => go('/')}>
+              <Suspense fallback={<StudioFallback label="커뮤니티" />}>
+                <CommunityView />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {activeTab === 'mypage' && (
+            <ErrorBoundary sectionName="마이페이지" onGoHome={() => go('/')}>
+              <Suspense fallback={<StudioFallback label="마이페이지" />}>
+                <MyPageView />
+              </Suspense>
+            </ErrorBoundary>
+          )}
 
           {/* Non-destructive Mounts for Studio and Release */}
           {mountedHeavy.studio && (
             <div className={activeTab === 'studio' ? 'block' : 'hidden'}>
-              <Suspense fallback={<StudioFallback label="스튜디오" />}>
-                <AiStudioRoot
-                  enableExitGuard={false}
-                  hubEmbedded={true}
-                  onRequestHubAuth={openAuthModal}
-                  onNavigateHub={go}
-                  pipelinePendingCount={pendingCount}
-                />
-              </Suspense>
+              <ErrorBoundary sectionName="스튜디오" onGoHome={() => go('/')}>
+                <Suspense fallback={<StudioFallback label="스튜디오" />}>
+                  <AiStudioRoot
+                    enableExitGuard={false}
+                    hubEmbedded={true}
+                    onRequestHubAuth={openAuthModal}
+                    onNavigateHub={go}
+                    pipelinePendingCount={pendingCount}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
 
           {mountedHeavy.release && (
             <div className={activeTab === 'release' ? 'block h-full' : 'hidden'}>
-              <Suspense fallback={<StudioFallback label="릴리즈 · 발매" />}>
-                <ReleaseWorkspaceRoot />
-              </Suspense>
+              <ErrorBoundary sectionName="릴리즈 · 발매" onGoHome={() => go('/')}>
+                <Suspense fallback={<StudioFallback label="릴리즈 · 발매" />}>
+                  <ReleaseWorkspaceRoot />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
         </main>
