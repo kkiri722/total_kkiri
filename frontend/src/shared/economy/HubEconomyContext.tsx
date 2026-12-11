@@ -1,0 +1,387 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { toast } from 'sonner';
+import { resolveApiUrl } from '../../features/release/api/client';
+import { useAuth } from '../auth/AuthContext';
+import { getFreshAccessToken } from '../auth/supabaseClient';
+import { DailyMissionsModal } from './DailyMissionsModal';
+
+export type HubFeatureKey =
+  | 'single_analysis'
+  | 'mastering'
+  | 'deep_coach'
+  | 'title_picker'
+  | 'album_cover';
+
+export type HubMissionKey =
+  | 'attendance'
+  | 'single_analysis'
+  | 'rhyme_checker'
+  | 'community_activity'
+  | 'release_compile'
+  | 'daily_quiz';
+
+export interface HubDailyPassStatus {
+  single_used: number;
+  single_limit: number;
+  single_remaining: number;
+  master_used: number;
+  master_free_total: number;
+  master_free_remaining: number;
+  master_extra_shell_cost: number;
+  deep_coach_used: number;
+  deep_coach_free_limit: number;
+  deep_coach_free_remaining: number;
+  deep_coach_daily_limit: number;
+  deep_coach_daily_remaining: number;
+  deep_coach_shell_cost: number;
+  title_used: number;
+  title_shell_cost: number;
+  cover_used: number;
+  cover_daily_limit: number;
+  cover_daily_remaining: number;
+  cover_shell_cost: number;
+}
+
+export interface HubMissionItem {
+  key: HubMissionKey;
+  title: string;
+  description: string;
+  reward_shells: number;
+  reward_master_bonus: number;
+  action_path: string | null;
+  cta_label: string;
+  completed: boolean;
+  completed_at: string | null;
+}
+
+export interface HubEconomyStatus {
+  kst_date: string;
+  is_admin?: boolean;
+  mission_shells: number;
+  max_shells: number;
+  days_until_expiry: number;
+  inactivity_expire_days: number;
+  expired_recently: boolean;
+  expired_shells_recently?: number;
+  next_expiry_date?: string | null;
+  next_expiry_amount?: number;
+  daily_pass: HubDailyPassStatus;
+  streak: {
+    current: number;
+    longest: number;
+    attended_today: boolean;
+    next_milestone: number;
+    day3_bonus: number;
+    day7_bonus: number;
+  };
+  missions: HubMissionItem[];
+  remaining_missions_count: number;
+}
+
+export interface ConsumeResult {
+  allowed: boolean;
+  feature: HubFeatureKey;
+  used_source: 'daily_pass' | 'mission_shells' | 'admin';
+  shells_spent: number;
+  economy: HubEconomyStatus;
+}
+
+interface HubEconomyContextValue {
+  isHubEconomyActive: boolean;
+  economy: HubEconomyStatus | null;
+  loading: boolean;
+  missionsOpen: boolean;
+  openMissionsModal: () => void;
+  closeMissionsModal: () => void;
+  refreshEconomy: () => Promise<HubEconomyStatus | null>;
+  applyEconomyPayload: (next: HubEconomyStatus) => void;
+  completeMission: (
+    missionKey: HubMissionKey,
+    opts?: { silent?: boolean },
+  ) => Promise<boolean>;
+  consumeFeature: (feature: HubFeatureKey) => Promise<ConsumeResult>;
+  refundFeature: (feature: HubFeatureKey, shellsSpent: number) => Promise<void>;
+}
+
+const NOOP_VALUE: HubEconomyContextValue = {
+  isHubEconomyActive: false,
+  economy: null,
+  loading: false,
+  missionsOpen: false,
+  openMissionsModal: () => {},
+  closeMissionsModal: () => {},
+  refreshEconomy: async () => null,
+  applyEconomyPayload: () => {},
+  completeMission: async () => false,
+  consumeFeature: async (feature) => ({
+    allowed: true,
+    feature,
+    used_source: 'daily_pass',
+    shells_spent: 0,
+    economy: {
+      kst_date: '',
+      is_admin: false,
+      mission_shells: 0,
+      max_shells: 20,
+      days_until_expiry: 30,
+      inactivity_expire_days: 30,
+      expired_recently: false,
+      expired_shells_recently: 0,
+      next_expiry_date: null,
+      next_expiry_amount: 0,
+      daily_pass: {
+        single_used: 0,
+        single_limit: 10,
+        single_remaining: 10,
+        master_used: 0,
+        master_free_total: 1,
+        master_free_remaining: 1,
+        master_extra_shell_cost: 2,
+        deep_coach_used: 0,
+        deep_coach_free_limit: 1,
+        deep_coach_free_remaining: 1,
+        deep_coach_daily_limit: 3,
+        deep_coach_daily_remaining: 3,
+        deep_coach_shell_cost: 3,
+        title_used: 0,
+        title_shell_cost: 3,
+        cover_used: 0,
+        cover_daily_limit: 1,
+        cover_daily_remaining: 1,
+        cover_shell_cost: 5,
+      },
+      streak: {
+        current: 0,
+        longest: 0,
+        attended_today: false,
+        next_milestone: 3,
+        day3_bonus: 2,
+        day7_bonus: 4,
+      },
+      missions: [],
+      remaining_missions_count: 0,
+    },
+  }),
+  refundFeature: async () => {},
+};
+
+const HubEconomyContext = createContext<HubEconomyContextValue>(NOOP_VALUE);
+
+async function parseErrorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const json = (await res.json()) as { detail?: string; message?: string };
+    if (json?.detail) return String(json.detail);
+    if (json?.message) return String(json.message);
+  } catch {
+    // ignore JSON error
+  }
+  return fallback;
+}
+
+export function HubEconomyProvider({ children }: { children: ReactNode }) {
+  const { user, openAuthModal } = useAuth();
+  const [economy, setEconomy] = useState<HubEconomyStatus | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const expiryNotifiedRef = useRef<string | null>(null);
+
+  const applyEconomyPayload = useCallback((next: HubEconomyStatus) => {
+    setEconomy(next);
+  }, []);
+
+  const refreshEconomy = useCallback(async (): Promise<HubEconomyStatus | null> => {
+    if (!user?.id) {
+      setEconomy(null);
+      return null;
+    }
+    const token = await getFreshAccessToken();
+    if (!token) {
+      setEconomy(null);
+      return null;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(resolveApiUrl('/api/hub/economy'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as HubEconomyStatus;
+      setEconomy(data);
+      if (data.expired_recently && expiryNotifiedRef.current !== data.kst_date) {
+        expiryNotifiedRef.current = data.kst_date;
+        const expiredCnt = data.expired_shells_recently ?? 0;
+        toast.info(
+          expiredCnt > 0
+            ? `획득 후 30일이 지난 미션 조개 ${expiredCnt}개가 순차 자동 소멸되었습니다.`
+            : '획득 후 30일이 지난 미션 조개가 순차 자동 소멸되었습니다.',
+        );
+      }
+      if (data.kst_date && data.remaining_missions_count > 0) {
+        const seenKey = `kkiri_missions_popup_seen_${user.id}_${data.kst_date}`;
+        let alreadySeen = false;
+        try {
+          alreadySeen = localStorage.getItem(seenKey) === '1';
+          if (!alreadySeen) {
+            localStorage.setItem(seenKey, '1');
+          }
+        } catch {
+          // ignore storage errors
+        }
+        if (!alreadySeen) {
+          setMissionsOpen(true);
+        }
+      }
+      return data;
+    } catch {
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setEconomy(null);
+      expiryNotifiedRef.current = null;
+      return;
+    }
+    void refreshEconomy();
+  }, [user?.id, refreshEconomy]);
+
+  const completeMission = useCallback(
+    async (missionKey: HubMissionKey, opts?: { silent?: boolean }): Promise<boolean> => {
+      if (!user?.id) return false;
+      const token = await getFreshAccessToken();
+      if (!token) return false;
+      try {
+        const res = await fetch(
+          resolveApiUrl(`/api/hub/missions/${encodeURIComponent(missionKey)}/complete`),
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        );
+        if (!res.ok) return false;
+        const data = (await res.json()) as {
+          newly_completed: boolean;
+          shells_awarded: number;
+          streak_bonus_shells: number;
+          master_bonus_awarded: number;
+          capped_at_max: boolean;
+          economy: HubEconomyStatus;
+        };
+        setEconomy(data.economy);
+        if (data.newly_completed && !opts?.silent) {
+          const parts: string[] = [];
+          if (data.shells_awarded > 0) parts.push(`미션 조개 +${data.shells_awarded}`);
+          if (data.streak_bonus_shells > 0) {
+            parts.push(`연속 출석 보너스 +${data.streak_bonus_shells}`);
+          }
+          if (data.master_bonus_awarded > 0) {
+            parts.push(`AI 마스터링 +${data.master_bonus_awarded}회`);
+          }
+          if (data.capped_at_max) {
+            parts.push('최대 보유 한도(10개) 도달');
+          }
+          toast.success(
+            parts.length > 0 ? `미션 완료 · ${parts.join(' · ')}` : '오늘의 미션이 완료되었습니다.',
+          );
+        }
+        return data.newly_completed;
+      } catch {
+        return false;
+      }
+    },
+    [user?.id],
+  );
+
+  const consumeFeature = useCallback(
+    async (feature: HubFeatureKey): Promise<ConsumeResult> => {
+      if (!user?.id) {
+        openAuthModal();
+        throw new Error('로그인이 필요합니다.');
+      }
+      const token = await getFreshAccessToken();
+      if (!token) {
+        openAuthModal();
+        throw new Error('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+      }
+      const res = await fetch(resolveApiUrl('/api/hub/passes/consume'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ feature }),
+      });
+      if (!res.ok) {
+        const msg = await parseErrorDetail(res, '이용 한도 또는 미션 조개를 확인해 주세요.');
+        if (res.status === 402) {
+          setMissionsOpen(true);
+        }
+        throw new Error(msg);
+      }
+      const data = (await res.json()) as ConsumeResult;
+      setEconomy(data.economy);
+      return data;
+    },
+    [user?.id, openAuthModal],
+  );
+
+  const refundFeature = useCallback(
+    async (feature: HubFeatureKey, shellsSpent: number): Promise<void> => {
+      if (!user?.id) return;
+      const token = await getFreshAccessToken();
+      if (!token) return;
+      try {
+        const res = await fetch(resolveApiUrl('/api/hub/passes/refund'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ feature, shells_spent: shellsSpent }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { economy?: HubEconomyStatus };
+        if (data.economy) setEconomy(data.economy);
+      } catch {
+        // ignore refund network error
+      }
+    },
+    [user?.id],
+  );
+
+  return (
+    <HubEconomyContext.Provider
+      value={{
+        isHubEconomyActive: true,
+        economy,
+        loading,
+        missionsOpen,
+        openMissionsModal: () => setMissionsOpen(true),
+        closeMissionsModal: () => setMissionsOpen(false),
+        refreshEconomy,
+        applyEconomyPayload,
+        completeMission,
+        consumeFeature,
+        refundFeature,
+      }}
+    >
+      {children}
+      <DailyMissionsModal />
+    </HubEconomyContext.Provider>
+  );
+}
+
+export function useHubEconomy(): HubEconomyContextValue {
+  return useContext(HubEconomyContext);
+}

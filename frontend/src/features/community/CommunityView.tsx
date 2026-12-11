@@ -16,6 +16,7 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { supabase } from '../../shared/auth/supabaseClient';
+import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
 import {
   checkContentSafety,
@@ -137,6 +138,7 @@ function readLocalStudioTracks(): LocalStudioTrackOption[] {
 export function CommunityView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
+  const { completeMission } = useHubEconomy();
   const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
 
   const [posts, setPosts] = useState<CommunityPostRow[]>([]);
@@ -325,6 +327,7 @@ export function CommunityView() {
 
       recordRateLimitHit('post', `${title}::${summary}`);
       toast.success('게시글이 등록되었습니다.');
+      void completeMission('community_activity');
       setComposeOpen(false);
       setPostTitle('');
       setPostSummary('');
@@ -394,6 +397,7 @@ export function CommunityView() {
       recordRateLimitHit('comment', `${postId}::${body}`);
       setCommentInput('');
       toast.success('피드백 댓글이 등록되었습니다.');
+      void completeMission('community_activity');
       const { data } = await supabase
         .from('community_comments')
         .select('id, post_id, user_id, listened_seconds, body, is_helpful, created_at')

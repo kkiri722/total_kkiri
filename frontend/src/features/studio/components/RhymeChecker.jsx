@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { API_BASE_URL } from './SingleAnalyzer';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 
 const MAX_BARS = 16;
 
@@ -300,10 +301,11 @@ async function postRhymeEndpoint(path, bodyObj) {
   return data;
 }
 
-export default function RhymeChecker({ lang = 'ko' }) {
+export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
   const isEn = lang === 'en';
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
+  const { completeMission } = useHubEconomy();
   const textareaRef = useRef(null);
   const suggestionCardRef = useRef(null);
 
@@ -384,6 +386,9 @@ export default function RhymeChecker({ lang = 'ko' }) {
         lang,
       });
       setResult(data);
+      if (hubEmbedded) {
+        void completeMission('rhyme_checker');
+      }
       setEditingBarIdx(null);
       setEditingText('');
       setViewStep('result');

@@ -8,6 +8,7 @@ const AuthModal = lazy(() => import('./components/AuthModal'));
 const WhatsNewModal = lazy(() => import('./components/WhatsNewModal'));
 const ShellShopModal = lazy(() => import('./components/ShellShopModal'));
 import { supabase, getFreshAccessToken } from './supabaseClient';
+import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { getInitialLang, setStoredLang } from './utils/i18n';
 import { isPlayBillingPlatform, recoverUnconsumedPlayPurchases } from './utils/playBilling';
 import {
@@ -207,6 +208,7 @@ export default function AiStudioRoot({
     setHubSyncDialog('login');
   };
   const requestStudioLogout = () => setHubSyncDialog('logout');
+  const { economy: hubEconomy, openMissionsModal, refreshEconomy } = useHubEconomy();
   const [shellShopOpen, setShellShopOpen] = useState(false);
   const [shellShopHint, setShellShopHint] = useState(null);
   const [activeStudioTab, _setActiveStudioTab] = useState('single');
@@ -1482,6 +1484,19 @@ export default function AiStudioRoot({
         );
       })()}
 
+      {(() => {
+        const activeShellTokens = hubEmbedded
+          ? Number(hubEconomy?.mission_shells ?? 0)
+          : Number(wallet?.tokens ?? 0);
+        const activeOpenShop = hubEmbedded ? openMissionsModal : openShellShop;
+        const activeSyncTokens = hubEmbedded
+          ? () => {
+              void refreshEconomy();
+            }
+          : handleSyncShellTokens;
+
+        return (
+          <>
       <div style={{ display: activeStudioTab === 'single' ? 'block' : 'none' }}>
         <SingleAnalyzer
           user={user}
@@ -1490,11 +1505,11 @@ export default function AiStudioRoot({
           freeCredits={999}
           lang={lang}
           history={history}
-          shellTokens={Number(wallet?.tokens ?? 0)}
+          shellTokens={activeShellTokens}
           onOpenAuth={requestStudioLogin}
-          onSyncShellTokens={handleSyncShellTokens}
+          onSyncShellTokens={activeSyncTokens}
           onAnalysisShellReward={handleAnalysisShellReward}
-          onOpenShop={openShellShop}
+          onOpenShop={activeOpenShop}
           onSaveHistory={handleSaveHistory}
           onUpdateHistory={handleUpdateHistory}
           onOpenMyPageTracks={openMyPageTracks}
@@ -1513,7 +1528,7 @@ export default function AiStudioRoot({
             <MasteringStudio
               user={user}
               hubEmbedded={hubEmbedded}
-              shellTokens={Number(wallet?.tokens ?? 0)}
+              shellTokens={activeShellTokens}
               lang={lang}
               incomingTrack={masterIncomingTrack}
               prewarmedMaster={prewarmedMaster}
@@ -1522,8 +1537,8 @@ export default function AiStudioRoot({
               onMasterReady={() => setMasterStepDone(true)}
               onOpenCoverWithTrack={handleOpenCoverWithTrack}
               onOpenAuth={requestStudioLogin}
-              onSyncShellTokens={handleSyncShellTokens}
-              onOpenShop={openShellShop}
+              onSyncShellTokens={activeSyncTokens}
+              onOpenShop={activeOpenShop}
             />
           </Suspense>
         )}
@@ -1532,7 +1547,7 @@ export default function AiStudioRoot({
       <div style={{ display: activeStudioTab === 'rhyme' ? 'block' : 'none' }}>
         {visitedTabs.rhyme && (
           <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Rhyme Studio...' : '라임 스튜디오 불러오는 중...'}</div>}>
-            <RhymeChecker lang={lang} />
+            <RhymeChecker lang={lang} hubEmbedded={hubEmbedded} />
           </Suspense>
         )}
       </div>
@@ -1544,11 +1559,11 @@ export default function AiStudioRoot({
               lang={lang}
               hubEmbedded={hubEmbedded}
               user={user}
-              shellTokens={Number(wallet?.tokens ?? 0)}
+              shellTokens={activeShellTokens}
               onOpenAuth={requestStudioLogin}
               onConsumeShells={handleConsumeShells}
-              onSyncShellTokens={handleSyncShellTokens}
-              onOpenShop={openShellShop}
+              onSyncShellTokens={activeSyncTokens}
+              onOpenShop={activeOpenShop}
             />
           </Suspense>
         )}
@@ -1559,19 +1574,23 @@ export default function AiStudioRoot({
           <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Cover Studio...' : '앨범 커버 스튜디오 불러오는 중...'}</div>}>
             <AlbumCoverStudio
               user={user}
-              shellTokens={Number(wallet?.tokens ?? 0)}
+              hubEmbedded={hubEmbedded}
+              shellTokens={activeShellTokens}
               lang={lang}
               isActive={activeStudioTab === 'cover'}
               incomingTrack={coverIncomingTrack}
               onConsumeIncomingTrack={() => setCoverIncomingTrack(null)}
               onOpenAuth={requestStudioLogin}
               onConsumeShells={handleConsumeShells}
-              onSyncShellTokens={handleSyncShellTokens}
-              onOpenShop={openShellShop}
+              onSyncShellTokens={activeSyncTokens}
+              onOpenShop={activeOpenShop}
             />
           </Suspense>
         )}
       </div>
+          </>
+        );
+      })()}
       </div>
       </div>
 

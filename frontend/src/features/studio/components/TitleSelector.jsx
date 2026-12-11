@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { getFreshAccessToken } from '../supabaseClient';
+import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { API_BASE_URL, GENRE_LIST, GENRE_LIST_EN, getKeyName } from './SingleAnalyzer';
 import { makePredictCacheKey, getCachedPrediction, setCachedPrediction } from '../utils/predictCache';
@@ -620,6 +621,9 @@ export default function TitleSelector({
   onOpenShop = null,
 }) {
   const isEn = lang === 'en';
+  const { economy: hubEconomy, consumeFeature, refundFeature, openMissionsModal } = useHubEconomy();
+  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
+  const effectiveCost = hubEmbedded ? (isHubAdmin ? 0 : 3) : ALBUM_SHELL_COST;
   const { current: gpCurrent, isPlaying: gpIsPlaying, playTrack } = useGlobalPlayer();
   const funMessages = isEn ? FUN_LOADING_MESSAGES_EN : FUN_LOADING_MESSAGES;
   const strategyModes = isEn ? STRATEGY_MODES_EN : STRATEGY_MODES;
@@ -774,23 +778,31 @@ export default function TitleSelector({
     }
     if (!user) {
       setShellError(
-        isEn
-          ? `Sign in to run Album Multi-Track Screening (${ALBUM_SHELL_COST} 🐚 Shells per run · 4 Welcome + 6 on 1st track analysis = 10 total!).`
-          : `앨범 다중 분석은 로그인 후 이용할 수 있어요. (웰컴 4개 + 첫 1곡 분석 시 +6개 = 총 10개 선물!)`
+        hubEmbedded
+          ? `타이틀곡 선정은 로그인 후 미션 조개 ${effectiveCost}개로 이용할 수 있습니다.`
+          : isEn
+            ? `Sign in to run Album Multi-Track Screening (${effectiveCost} 🐚 Shells per run · 4 Welcome + 6 on 1st track analysis = 10 total!).`
+            : `앨범 다중 분석은 로그인 후 이용할 수 있어요. (웰컴 4개 + 첫 1곡 분석 시 +6개 = 총 10개 선물!)`
       );
       onOpenAuth?.();
       return;
     }
-    if (Number(shellTokens) < ALBUM_SHELL_COST) {
+    if (!isHubAdmin && Number(shellTokens) < effectiveCost) {
       setShellError(
-        isEn
-          ? `Not enough 🐚 Shells (${shellTokens}/${ALBUM_SHELL_COST} · Analyze 1 track daily for +1 Shell)`
-          : `🐚 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${ALBUM_SHELL_COST}개 · 매일 1곡 분석 시 +1개 선물)`
+        hubEmbedded
+          ? `미션 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 오늘의 미션으로 조개를 모아보세요)`
+          : isEn
+            ? `Not enough 🐚 Shells (${shellTokens}/${effectiveCost} · Analyze 1 track daily for +1 Shell)`
+            : `🐚 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 매일 1곡 분석 시 +1개 선물)`
       );
-      onOpenShop?.({
-        requiredShells: ALBUM_SHELL_COST,
-        featureName: isEn ? 'Multi-Track Title Picker' : '타이틀곡 선정',
-      });
+      if (hubEmbedded) {
+        openMissionsModal();
+      } else {
+        onOpenShop?.({
+          requiredShells: effectiveCost,
+          featureName: isEn ? 'Multi-Track Title Picker' : '타이틀곡 선정',
+        });
+      }
       return;
     }
     setShellError('');
@@ -804,6 +816,7 @@ export default function TitleSelector({
     setRawResults([]);
     setShellError('');
     const collected = [];
+    let hubConsumed = null;
 
     try {
       const accessToken = await getFreshAccessToken();
@@ -812,13 +825,17 @@ export default function TitleSelector({
         throw new Error(isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
       }
 
-      const verifyRes = await fetch(`${API_BASE_URL}/api/verify-title-shells`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (verifyRes.status === 401 || verifyRes.status === 402) {
-        const vData = await verifyRes.json().catch(() => ({}));
-        throw new Error(vData?.detail || (isEn ? 'Shell verification failed.' : '조개 잔액 검증에 실패했습니다.'));
+      if (hubEmbedded) {
+        hubConsumed = await consumeFeature('title_picker');
+      } else {
+        const verifyRes = await fetch(`${API_BASE_URL}/api/verify-title-shells`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (verifyRes.status === 401 || verifyRes.status === 402) {
+          const vData = await verifyRes.json().catch(() => ({}));
+          throw new Error(vData?.detail || (isEn ? 'Shell verification failed.' : '조개 잔액 검증에 실패했습니다.'));
+        }
       }
 
       for (let i = 0; i < files.length; i++) {
@@ -850,29 +867,34 @@ export default function TitleSelector({
         }
       }
 
-      const consumeRes = await fetch(`${API_BASE_URL}/api/consume-title-shells`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (consumeRes.ok) {
-        const cData = await consumeRes.json().catch(() => ({}));
-        if (cData.tokens_remaining !== undefined && cData.tokens_remaining !== null) {
-          onSyncShellTokens?.(cData.tokens_remaining);
+      if (!hubEmbedded) {
+        const consumeRes = await fetch(`${API_BASE_URL}/api/consume-title-shells`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (consumeRes.ok) {
+          const cData = await consumeRes.json().catch(() => ({}));
+          if (cData.tokens_remaining !== undefined && cData.tokens_remaining !== null) {
+            onSyncShellTokens?.(cData.tokens_remaining);
+          }
+        } else if (consumeRes.status === 404) {
+          const spent = await onConsumeShells?.(effectiveCost);
+          if (spent === false) {
+            throw new Error(isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.');
+          }
+        } else {
+          const cData = await consumeRes.json().catch(() => ({}));
+          throw new Error(cData?.detail || (isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.'));
         }
-      } else if (consumeRes.status === 404) {
-        const spent = await onConsumeShells?.(ALBUM_SHELL_COST);
-        if (spent === false) {
-          throw new Error(isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.');
-        }
-      } else {
-        const cData = await consumeRes.json().catch(() => ({}));
-        throw new Error(cData?.detail || (isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.'));
       }
       setRawResults(collected);
       setResultTab('ranking');
       setExpandedTrack(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
+      if (hubEmbedded && hubConsumed) {
+        await refundFeature('title_picker', hubConsumed.shells_spent);
+      }
       alert(
         isEn
           ? `Analysis failed: ${err.message || 'Server connection error'}`
@@ -1606,13 +1628,13 @@ export default function TitleSelector({
           padding: '15px',
           borderRadius: '14px',
           border: 'none',
-          background: (!user || Number(shellTokens) < ALBUM_SHELL_COST) ? 'linear-gradient(90deg, #3f3f46, #27272a)' : '#1ed760',
-          color: (!user || Number(shellTokens) < ALBUM_SHELL_COST) ? '#e4e4e7' : '#09090b',
+          background: (!user || (!isHubAdmin && Number(shellTokens) < effectiveCost)) ? 'linear-gradient(90deg, #3f3f46, #27272a)' : '#1ed760',
+          color: (!user || (!isHubAdmin && Number(shellTokens) < effectiveCost)) ? '#e4e4e7' : '#09090b',
           fontSize: '15px',
           fontWeight: 900,
           cursor: 'pointer',
           marginBottom: '8px',
-          boxShadow: (!user || Number(shellTokens) < ALBUM_SHELL_COST) ? 'none' : '0 8px 25px rgba(30, 215, 96, 0.25)',
+          boxShadow: (!user || (!isHubAdmin && Number(shellTokens) < effectiveCost)) ? 'none' : '0 8px 25px rgba(30, 215, 96, 0.25)',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -1622,12 +1644,18 @@ export default function TitleSelector({
         {!user ? (
           <>
             <span>{isEn ? 'Sign In & Screen Titles' : '로그인하고 타이틀곡 분석'}</span>
-            <span className="btn-shell-badge muted">🐚 {ALBUM_SHELL_COST}</span>
+            <span className="btn-shell-badge muted">🐚 {effectiveCost}</span>
           </>
-        ) : Number(shellTokens) < ALBUM_SHELL_COST ? (
+        ) : !isHubAdmin && Number(shellTokens) < effectiveCost ? (
           <>
-            <span>{isEn ? `Low Shells · ${shellTokens} left` : `조개 충전 필요 · 보유 ${shellTokens}`}</span>
-            <span className="btn-shell-badge muted">🐚 {ALBUM_SHELL_COST}</span>
+            <span>
+              {hubEmbedded
+                ? `미션 조개 부족 · 보유 ${shellTokens}/${effectiveCost}`
+                : isEn
+                  ? `Low Shells · ${shellTokens} left`
+                  : `조개 충전 필요 · 보유 ${shellTokens}`}
+            </span>
+            <span className="btn-shell-badge muted">🐚 {effectiveCost}</span>
           </>
         ) : (
           <>
@@ -1636,7 +1664,7 @@ export default function TitleSelector({
                 ? `Start Title Screening${files.length > 0 ? ` (${files.length})` : ''}`
                 : `${files.length > 0 ? `${files.length}곡 ` : ''}타이틀곡 분석 시작`}
             </span>
-            <span className="btn-shell-badge">🐚 {ALBUM_SHELL_COST}</span>
+            <span className="btn-shell-badge">🐚 {effectiveCost}</span>
           </>
         )}
       </button>
@@ -1645,18 +1673,24 @@ export default function TitleSelector({
         {user ? (
           isEn ? (
             <>
-              🐚 Balance: <strong style={{ color: Number(shellTokens) >= ALBUM_SHELL_COST ? '#4ade80' : '#fbbf24' }}>{shellTokens}</strong> · Cost <strong style={{ color: '#c4b5fd' }}>{ALBUM_SHELL_COST}</strong> (+1 per daily track analysis)
+              🐚 Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}</strong> · Cost <strong style={{ color: '#c4b5fd' }}>{effectiveCost}</strong> (+1 per daily track analysis)
+            </>
+          ) : hubEmbedded ? (
+            <>
+              🐚 미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용 (오늘의 미션으로 적립)</>}
             </>
           ) : (
             <>
-              🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= ALBUM_SHELL_COST ? '#4ade80' : '#fbbf24' }}>{shellTokens}개</strong> · 1회 <strong style={{ color: '#c4b5fd' }}>{ALBUM_SHELL_COST}개</strong> 사용 (매일 1곡 분석 시 +1개)
+              🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}개</strong> · 1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용 (매일 1곡 분석 시 +1개)
             </>
           )
         ) : (
           <span style={{ color: '#a1a1aa' }}>
-            {isEn
-              ? `Sign in required · 4 Welcome + 6 on 1st track analysis (10 total)`
-              : `로그인 후 이용 가능 · 웰컴 4개 + 첫 1곡 분석 시 +6개`}
+            {hubEmbedded
+              ? `로그인 후 오늘의 미션 조개 ${effectiveCost}개로 이용 가능`
+              : isEn
+                ? `Sign in required · 4 Welcome + 6 on 1st track analysis (10 total)`
+                : `로그인 후 이용 가능 · 웰컴 4개 + 첫 1곡 분석 시 +6개`}
           </span>
         )}
       </div>
@@ -1698,17 +1732,17 @@ export default function TitleSelector({
         isOpen={showShellConfirm}
         onClose={() => setShowShellConfirm(false)}
         onConfirm={handleStartBatchAnalysis}
-        cost={ALBUM_SHELL_COST}
+        cost={effectiveCost}
         currentBalance={Number(shellTokens ?? 0)}
         lang={lang}
         onOpenShop={onOpenShop}
-        title={isEn ? `🐚 ${ALBUM_SHELL_COST} Shells required` : `🐚 조개 ${ALBUM_SHELL_COST}개가 필요해요!`}
+        title={isEn ? `🐚 ${effectiveCost} Shells required` : `🐚 조개 ${effectiveCost}개가 필요해요!`}
         message={
           isEn
             ? `KKIRI will screen ${files.length} tracks and pick your lead single.\nReady to start?`
             : `KKIRI가 헤드폰 쓰고 후보 ${files.length}곡 중 타이틀곡을 골라드릴게요.\n지금 바로 시작할까요?`
         }
-        confirmLabel={isEn ? `🐚 Spend ${ALBUM_SHELL_COST} & Start` : `🐚 ${ALBUM_SHELL_COST}개 쓰고 시작`}
+        confirmLabel={isEn ? `🐚 Spend ${effectiveCost} & Start` : `🐚 ${effectiveCost}개 쓰고 시작`}
         cancelLabel={isEn ? 'Cancel' : '취소'}
       />
     </div>

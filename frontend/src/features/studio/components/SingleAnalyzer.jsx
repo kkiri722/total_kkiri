@@ -20,6 +20,8 @@ import {
   localizeFeedbackItemEn,
 } from '../utils/localizeCoachingEn';
 import { validateAudioFileClient } from '../utils/audioValidation';
+import { toast } from 'sonner';
+import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 
 export const API_BASE_URL =
@@ -114,14 +116,6 @@ const STEPPER_STEPS_EN = [
 
 function AudioDNAProfileBars({ features, lang = 'ko' }) {
   const isEn = lang === 'en';
-  const {
-    current: gpCurrent,
-    isPlaying: gpIsPlaying,
-    currentTime: gpCurrentTime,
-    duration: gpDuration,
-    playTrack,
-    loadTrack,
-  } = useGlobalPlayer();
   const items = isEn
     ? [
         {
@@ -220,14 +214,6 @@ function AudioDNAProfileBars({ features, lang = 'ko' }) {
 
 function buildDoctorSummaryLines(result, lang = 'ko') {
   const isEn = lang === 'en';
-  const {
-    current: gpCurrent,
-    isPlaying: gpIsPlaying,
-    currentTime: gpCurrentTime,
-    duration: gpDuration,
-    playTrack,
-    loadTrack,
-  } = useGlobalPlayer();
   const rawList = Array.isArray(result?.feedback) ? result.feedback : [];
   const improvements = rawList.filter((item) => item && item.status !== 'good').slice(0, 3);
 
@@ -255,14 +241,6 @@ function buildDoctorSummaryLines(result, lang = 'ko') {
 
 function buildDoctorGoodSummary(result, lang = 'ko') {
   const isEn = lang === 'en';
-  const {
-    current: gpCurrent,
-    isPlaying: gpIsPlaying,
-    currentTime: gpCurrentTime,
-    duration: gpDuration,
-    playTrack,
-    loadTrack,
-  } = useGlobalPlayer();
   const rawList = Array.isArray(result?.feedback) ? result.feedback : [];
   const rawGood = rawList.find((item) => item && item.status === 'good');
   if (!rawGood) return null;
@@ -300,6 +278,23 @@ export default function SingleAnalyzer({
   setViewStep: externalSetViewStep = null,
 }) {
   const isEn = lang === 'en';
+  const {
+    economy: hubEconomy,
+    completeMission,
+    consumeFeature,
+    refundFeature,
+    openMissionsModal,
+  } = useHubEconomy();
+  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
+  const deepCoachFreeRemaining = hubEconomy?.daily_pass?.deep_coach_free_remaining ?? 1;
+  const deepCoachDailyRemaining = isHubAdmin
+    ? 999
+    : (hubEconomy?.daily_pass?.deep_coach_daily_remaining ?? 3);
+  const hubDeepCoachCost = hubEmbedded
+    ? isHubAdmin || deepCoachFreeRemaining > 0
+      ? 0
+      : 3
+    : 3;
   const {
     current: gpCurrent,
     isPlaying: gpIsPlaying,
@@ -412,6 +407,7 @@ export default function SingleAnalyzer({
   const wavesurferRef = useRef(null);
   const activeAudioUrlRef = useRef(null);
   const pinnedCompareIdRef = useRef(pinnedCompareEntryId);
+  const pendingSingleConsumeRef = useRef(null);
   const hubAudioStateRef = useRef({ hubEmbedded, track: null, playTrack });
 
   const formatTime = (seconds) => {
@@ -790,6 +786,21 @@ export default function SingleAnalyzer({
       reattachFileInputRef.current?.click();
       return;
     }
+    if (hubEmbedded) {
+      if (deepCoachDailyRemaining <= 0) {
+        setDeepCoachError('Deep Coach는 하루 최대 3회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.');
+        return;
+      }
+      if (hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost) {
+        setDeepCoachError(
+          `미션 조개가 부족합니다. (현재 🐚 ${shellTokens}개 / 필요 🐚 ${hubDeepCoachCost}개 · 오늘의 미션으로 조개를 모아보세요)`
+        );
+        openMissionsModal();
+        return;
+      }
+      setDeepCoachConfirmOpen(true);
+      return;
+    }
     if (Number(shellTokens) < DEEP_COACH_SHELL_COST) {
       setDeepCoachError(
         isEn
@@ -813,6 +824,7 @@ export default function SingleAnalyzer({
     setDeepCoachElapsedSec(0);
     setDeepCoachLoading(true);
     setDeepCoachError('');
+    let hubConsumed = null;
     try {
       let accessToken = '';
       if (supabase) {
@@ -824,6 +836,15 @@ export default function SingleAnalyzer({
           isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.'
         );
         return;
+      }
+
+      if (hubEmbedded) {
+        try {
+          hubConsumed = await consumeFeature('deep_coach');
+        } catch (econErr) {
+          setDeepCoachError(econErr?.message || '오늘 Deep Coach 한도 또는 조개를 확인해 주세요.');
+          return;
+        }
       }
 
       const activeMeter = result?.studio_metering || result?.extracted_features?.studio_metering || {};
@@ -851,6 +872,10 @@ export default function SingleAnalyzer({
 
       const respData = await res.json().catch(() => ({}));
       if (!res.ok || respData?.status !== 'success' || !respData?.deep_coach) {
+        if (hubEmbedded && hubConsumed) {
+          await refundFeature('deep_coach', hubConsumed.shells_spent);
+          hubConsumed = null;
+        }
         setDeepCoachError(
           respData?.detail ||
           respData?.message ||
@@ -861,7 +886,7 @@ export default function SingleAnalyzer({
         return;
       }
 
-      if (onSyncShellTokens && respData.tokens_remaining !== undefined && respData.tokens_remaining !== null) {
+      if (!hubEmbedded && onSyncShellTokens && respData.tokens_remaining !== undefined && respData.tokens_remaining !== null) {
         onSyncShellTokens(respData.tokens_remaining);
       }
 
@@ -916,6 +941,16 @@ export default function SingleAnalyzer({
       const [data] = await Promise.all([apiPromise, sleep(1600)]);
 
       if (data && data.status === 'success') {
+        if (pendingSingleConsumeRef.current?.active) {
+          if (pendingSingleConsumeRef.current.isUser) {
+            void completeMission('single_analysis');
+          } else {
+            try {
+              localStorage.setItem('kkiri_guest_single_used_v1', '1');
+            } catch { /* ignore */ }
+          }
+          pendingSingleConsumeRef.current = null;
+        }
         setResult(data);
         setReportTab('doctor');
         const savedId = onSaveHistory ? onSaveHistory(data) : localSaveToHistory(data);
@@ -942,14 +977,26 @@ export default function SingleAnalyzer({
         setViewStep('result');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (data && data.status === 'non_music') {
+        if (pendingSingleConsumeRef.current?.active && pendingSingleConsumeRef.current.isUser) {
+          void refundFeature('single_analysis', 0);
+        }
+        pendingSingleConsumeRef.current = null;
         setNonMusicNotice(data);
         setViewStep('input');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
+        if (pendingSingleConsumeRef.current?.active && pendingSingleConsumeRef.current.isUser) {
+          void refundFeature('single_analysis', 0);
+        }
+        pendingSingleConsumeRef.current = null;
         const msg = data?.detail || data?.message || (isEn ? 'Invalid server response' : '응답 형식 오류');
         alert(String(msg).startsWith('⚠️') ? msg : (isEn ? `Analysis error: ${msg}` : `분석 오류: ${msg}`));
       }
     } catch {
+      if (pendingSingleConsumeRef.current?.active && pendingSingleConsumeRef.current.isUser) {
+        void refundFeature('single_analysis', 0);
+      }
+      pendingSingleConsumeRef.current = null;
       alert(
         isEn
           ? `Failed to connect to AI server (${API_BASE_URL}).`
@@ -966,7 +1013,28 @@ export default function SingleAnalyzer({
       alert(isEn ? 'Please drop or select an audio track (.mp3, .wav) first!' : '분석할 데모 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
       return;
     }
-    if (paywallActive && freeCredits <= 0) {
+    if (hubEmbedded) {
+      if (!user) {
+        let usedGuest = false;
+        try {
+          usedGuest = localStorage.getItem('kkiri_guest_single_used_v1') === '1';
+        } catch { /* ignore */ }
+        if (usedGuest) {
+          toast.info('비로그인 무료 1곡 분석이 완료되었습니다. 로그인 시 매일 10회 · AI 마스터링 1회 · Deep Coach 1회가 무료 제공됩니다.');
+          onOpenAuth?.();
+          return;
+        }
+        pendingSingleConsumeRef.current = { active: true, isUser: false };
+      } else {
+        try {
+          await consumeFeature('single_analysis');
+          pendingSingleConsumeRef.current = { active: true, isUser: true };
+        } catch (err) {
+          toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
+          return;
+        }
+      }
+    } else if (paywallActive && freeCredits <= 0) {
       const ok = window.confirm(
         isEn
           ? '⚡ Free daily credits reached. Watch a quick promo for +1 analysis credit?'
@@ -984,7 +1052,7 @@ export default function SingleAnalyzer({
     const cached = getCachedPrediction(cacheKey);
     if (cached) {
       await runWithStepperPacing(Promise.resolve(cached));
-      if (supabase && user) {
+      if (!hubEmbedded && supabase && user) {
         try {
           const accessToken = await getFreshAccessToken();
           if (accessToken) {
@@ -997,7 +1065,7 @@ export default function SingleAnalyzer({
             });
             const rData = await rRes.json().catch(() => ({}));
             const dailyReward = rData?.daily_analysis_reward;
-            if (dailyReward && typeof dailyReward === 'object') {
+            if (!hubEmbedded && dailyReward && typeof dailyReward === 'object') {
               if (dailyReward.tokens !== undefined && dailyReward.tokens !== null) {
                 onSyncShellTokens?.(dailyReward.tokens);
               }
@@ -1072,7 +1140,7 @@ export default function SingleAnalyzer({
         if (data?.status === 'success') {
           setCachedPrediction(cacheKey, data);
           const dailyReward = data?.daily_analysis_reward;
-          if (dailyReward && typeof dailyReward === 'object') {
+          if (!hubEmbedded && dailyReward && typeof dailyReward === 'object') {
             if (dailyReward.tokens !== undefined && dailyReward.tokens !== null) {
               onSyncShellTokens?.(dailyReward.tokens);
             }
@@ -2213,6 +2281,28 @@ export default function SingleAnalyzer({
             {isEn ? 'Start Track Analysis' : '곡 정밀 분석 시작'}
           </button>
 
+          {hubEmbedded && (
+            <div style={{ marginTop: '6px', fontSize: '11.5px', color: '#a1a1aa', textAlign: 'center' }}>
+              {user ? (
+                isHubAdmin ? (
+                  <strong style={{ color: '#1ed760' }}>
+                    ADMIN 관리자 계정 · 일일 한도 및 조개 차감 없이 무제한 분석
+                  </strong>
+                ) : (
+                  <>
+                    오늘 무료 1곡 분석 잔여{' '}
+                    <strong style={{ color: '#1ed760' }}>
+                      {hubEconomy?.daily_pass?.single_remaining ?? 10} / {hubEconomy?.daily_pass?.single_limit ?? 10}회
+                    </strong>
+                    {' · 완료 시 AI 마스터링 +1회 & 조개 +1 적립'}
+                  </>
+                )
+              ) : (
+                '비로그인 무료 체험 1회 제공 · 로그인 시 매일 10회 + 마스터링·Deep Coach 무료'
+              )}
+            </div>
+          )}
+
           <div
             style={{
               marginTop: '8px',
@@ -3147,12 +3237,22 @@ export default function SingleAnalyzer({
                               {!user ? (
                                 <>
                                   <span>{isEn ? 'Sign In & Open Deep Coach' : '로그인하고 Deep Coach 열기'}</span>
-                                  <span className="btn-shell-badge">🐚 {DEEP_COACH_SHELL_COST}</span>
+                                  <span className="btn-shell-badge">{hubEmbedded ? '일 1회 무료' : `🐚 ${DEEP_COACH_SHELL_COST}`}</span>
                                 </>
                               ) : (
                                 <>
                                   <span>{isEn ? 'Open Deep Coach' : 'Deep Coach 열기'}</span>
-                                  <span className="btn-shell-badge">🐚 {DEEP_COACH_SHELL_COST}</span>
+                                  <span className="btn-shell-badge">
+                                    {hubEmbedded
+                                      ? isHubAdmin
+                                        ? 'ADMIN 무제한'
+                                        : deepCoachDailyRemaining <= 0
+                                          ? '오늘 한도 마감 (3/3)'
+                                          : deepCoachFreeRemaining > 0
+                                            ? '오늘 무료 1회'
+                                            : `미션 조개 ${hubDeepCoachCost}개 (잔여 ${deepCoachDailyRemaining}회)`
+                                      : `🐚 ${DEEP_COACH_SHELL_COST}`}
+                                  </span>
                                 </>
                               )}
                             </button>
@@ -3409,7 +3509,7 @@ export default function SingleAnalyzer({
                   isOpen={deepCoachConfirmOpen}
                   onClose={() => setDeepCoachConfirmOpen(false)}
                   onConfirm={executeDeepCoach}
-                  cost={DEEP_COACH_SHELL_COST}
+                  cost={hubDeepCoachCost}
                   currentBalance={shellTokens}
                   lang={lang}
                   onOpenShop={onOpenShop}
@@ -3417,9 +3517,17 @@ export default function SingleAnalyzer({
                   message={
                     isEn
                       ? 'Combines studio audio measurements with highlight ear auditioning to generate timestamped mix notes and DAW knob settings.\n(Shells are deducted only after the report succeeds.)'
-                      : '실측 스튜디오 수치와 하이라이트 정밀 청음을 결합해 초 단위 타임코드 노트와 DAW 실전 노브 세팅표를 생성합니다.\n(리포트 생성이 정상 완료된 후에만 조개 3개가 차감됩니다.)'
+                      : hubEmbedded && hubDeepCoachCost === 0
+                        ? '오늘 무료 1회 패스를 사용해 초 단위 타임코드 노트와 DAW 실전 노브 세팅표를 생성합니다. (추가 이용 시 조개 3개 · 일 최대 3회)'
+                        : `실측 스튜디오 수치와 하이라이트 정밀 청음을 결합해 초 단위 타임코드 노트와 DAW 실전 노브 세팅표를 생성합니다.\n(리포트 생성이 정상 완료된 후에만 조개 ${hubDeepCoachCost}개가 차감됩니다.)`
                   }
-                  confirmLabel={isEn ? `Unlock Prescriptions (🐚 ${DEEP_COACH_SHELL_COST})` : `정밀 처방 열기 (🐚 ${DEEP_COACH_SHELL_COST}개)`}
+                  confirmLabel={
+                    isEn
+                      ? `Unlock Prescriptions (🐚 ${hubDeepCoachCost})`
+                      : hubEmbedded && hubDeepCoachCost === 0
+                        ? '무료 1회로 처방 열기'
+                        : `정밀 처방 열기 (🐚 ${hubDeepCoachCost}개)`
+                  }
                 />
               </div>
             </div>

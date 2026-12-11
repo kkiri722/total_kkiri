@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Disc3,
   ExternalLink,
+  Gift,
   Home,
   LogIn,
   LogOut,
@@ -19,6 +20,7 @@ import { CommunityView } from '../../features/community/CommunityView';
 import { MyPageView } from '../../features/mypage/MyPageView';
 import { useAuth } from '../auth/AuthContext';
 import { KkiriShellIcon } from '../components/KkiriShellIcon';
+import { useHubEconomy } from '../economy/HubEconomyContext';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
 
@@ -104,7 +106,8 @@ export function HubShell() {
   const activeTab = resolveActiveTab(location.pathname);
   const currentMeta = NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
   const { pendingCount } = useStudioPipeline();
-  const { user, walletTokens, openAuthModal, requestSignOut } = useAuth();
+  const { user, openAuthModal, requestSignOut } = useAuth();
+  const { economy, openMissionsModal } = useHubEconomy();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -282,21 +285,44 @@ export function HubShell() {
           <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
-              onClick={() => go('/mypage')}
-              title="보유 조개"
-              aria-label="보유 조개"
+              onClick={openMissionsModal}
+              title="오늘의 미션 & 일일 패스"
+              className="relative flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white"
+            >
+              <Gift className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
+              <span>오늘의 미션</span>
+              {user && (economy?.remaining_missions_count ?? 0) > 0 && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={openMissionsModal}
+              title="미션 조개 (최대 20개 · 획득일 기준 30일 순차 소멸)"
+              aria-label="미션 조개"
               className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
             >
               <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
               {user && (
                 <span className="font-mono-code text-[12px] font-semibold">
-                  {walletTokens ?? 0}
+                  {economy
+                    ? `${economy.mission_shells}/${economy.max_shells ?? 20}`
+                    : '0/20'}
                 </span>
               )}
             </button>
 
             {user ? (
               <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2 pr-1 text-[12px] sm:gap-1.5 sm:pl-2.5 sm:pr-1.5">
+                {economy?.is_admin && (
+                  <span
+                    title="관리자 계정 (전체 기능 무제한 · 조개 미차감)"
+                    className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#4ade80]"
+                  >
+                    ADMIN
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => go('/mypage')}

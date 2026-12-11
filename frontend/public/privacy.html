@@ -3,46 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>개인정보처리방침 - KKIRI AI Sound Producer</title>
+  <title>개인정보처리방침 - KKIRI the plug</title>
   <style>
-    body { background: #09090b; color: #e4e4e7; font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 720px; margin: 0 auto; padding: 32px 20px; line-height: 1.7; }
+    body { background: #09090b; color: #e4e4e7; font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px; line-height: 1.75; }
     h1 { color: #1ed760; font-size: 22px; margin-bottom: 8px; }
-    h2 { color: #ffffff; font-size: 16px; margin-top: 24px; }
+    h2 { color: #ffffff; font-size: 16px; margin-top: 24px; margin-bottom: 8px; }
     p, li { font-size: 14px; color: #d4d4d8; }
     .card { background: #18181b; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 20px; margin-top: 16px; }
     a { color: #1ed760; text-decoration: none; }
   </style>
 </head>
 <body>
-  <h1>KKIRI AI Sound Producer 개인정보처리방침 (Privacy Policy)</h1>
-  <p>시행일자: 2026년 12월 4일 (개정)</p>
+  <h1>KKIRI the plug 개인정보처리방침 (Privacy Policy)</h1>
+  <p>시행일자: 2026년 12월 11일 (개정)</p>
   <div class="card">
-    <h2>1. 수집하는 개인정보 항목 및 목적</h2>
-    <p>KKIRI AI Sound Producer(이하 "서비스")은 사용자의 음원 분석 리포트 보관, 회원 식별 및 유료 조개 결제·검증을 위해 최소한의 정보만 수집합니다.</p>
+    <h2>1. 수집하는 개인정보 항목 및 이용 목적</h2>
+    <p><strong>KKIRI the plug</strong>(이하 "서비스")는 통합 웹서비스 제공, 회원 식별, 일일 무료 패스·미션 조개 관리 및 부정 이용 방지를 위해 필요한 최소한의 개인정보만 수집합니다. 통합 웹서비스는 유료 결제를 제공하지 않으므로 신용카드 번호·계좌번호 등 결제 수단 정보를 수집하지 않습니다.</p>
     <ul>
-      <li><strong>필수 항목(회원가입 시):</strong> 이메일 주소, 표시 이름(닉네임), 소셜 로그인 식별자(Google OAuth 이용 시)</li>
-      <li><strong>서비스 이용 기록:</strong> 출석 체크 일자, 보유 조개 잔액, 업로드 음원의 분석 결과 수치(원본 오디오 파일은 처리 직후 즉시 파기되며 영구 저장되지 않습니다)</li>
-      <li><strong>인앱 결제 기록(Google Play Billing 이용 시):</strong> 주문 번호(`order_id`), 구매 상품 ID(`product_id`), 결제 토큰·영수증 검증 상태, 결제 금액/통화, 결제 일시. <em>(신용카드 번호·계좌번호 등 금융 결제수단 정보는 Google Play가 직접 처리하며 서비스는 일절 수집·저장하지 않습니다.)</em></li>
-      <li><strong>부정 이용 및 로그인 보안 방지:</strong> 런칭 보너스 중복 수령 및 무차별 대입 로그인(5회 실패 잠금) 차단을 위한 기기 식별자(`kkiri_device_id`) 및 접속 IP의 <strong>일방향 암호화 해시값</strong> (원본 복원 불가).</li>
+      <li><strong>회원가입·로그인 시:</strong> 이메일 주소, 표시 이름(닉네임), 소셜 로그인 식별자(Google OAuth 이용 시)</li>
+      <li><strong>통합웹 서비스 이용 기록:</strong> 일일 무료 패스 사용 횟수, 미션 조개 보유량(최대 20개)·지급일 기준 30일 순차 만료 이력, 일일 미션·출석 스트릭 기록, 커뮤니티 게시글·댓글·신고·차단 및 약관 동의 기록</li>
+      <li><strong>보안 및 부정 이용 방지:</strong> 로그인 무차별 대입 공격 차단(5회 실패 시 10분 잠금), 무료 한도·어뷰징 방지를 위한 접속 IP 및 기기 식별자(<code>kkiri_device_id</code>)의 <strong>일방향 암호화 해시값</strong>(원본 복원 불가)</li>
     </ul>
 
-    <h2>2. 오디오 파일 보안 및 AI 일회성 처리 원칙 (Zero-Retention)</h2>
-    <p>사용자가 분석 또는 마스터링을 위해 업로드한 음원 파일(.mp3, .wav 등)은 AI 스펙 추출 및 오디오 처리 직후 서버 임시 저장소에서 즉시 삭제(unlink)되며, 제3자에게 제공되거나 AI 학습용으로 저장·활용되지 않습니다. 또한 Deep Coach 정밀 코칭(최대 36초 하이라이트) 및 AI 앨범 커버 생성(텍스트 프롬프트) 시 Google Gemini API로 일회성 분석·생성 요청만 전달되며 학습 데이터로 저장되지 않습니다.</p>
-
-    <h2>3. 개인정보의 보유 및 법령에 따른 예외 보관 (계정 삭제)</h2>
-    <p>회원 탈퇴 또는 계정 삭제 요청 시 해당 사용자의 프로필 정보, 출석 기록, 분석 히스토리는 지체 없이 영구 삭제됩니다. 단, 「전자상거래 등에서의 소비자보호에 관한 법률」 등 관계 법령에 따라 아래 거래 기록은 개인 식별 프로필과 분리·익명화하여 법정 기간 동안 안전하게 보관한 뒤 파기합니다.</p>
+    <h2>2. 오디오 파일 Zero-Retention 및 브라우저 로컬 처리 원칙</h2>
     <ul>
-      <li><strong>계약 또는 청약철회, 대금결제 및 재화 등의 공급에 관한 기록:</strong> 5년 (전자상거래법)</li>
-      <li><strong>소비자의 불만 또는 분쟁처리에 관한 기록:</strong> 3년 (전자상거래법)</li>
+      <li><strong>음원 파일 즉시 파기(Zero-Retention):</strong> 스튜디오 1곡 분석·AI 마스터링·Deep Coach를 위해 업로드된 음원(.mp3, .wav 등)은 분석 및 오디오 처리 직후 서버 임시 저장소에서 즉시 삭제되며, 제3자 공개나 AI 모델 학습 데이터로 사용되지 않습니다.</li>
+      <li><strong>브라우저 로컬 전용 처리(Zero-Upload):</strong> 릴리즈·발매 탭에서 입력하는 음원, 앨범 커버, 메모, 유통사 양식 및 보관함 데이터는 서버에 영구 저장되지 않고 이용자 브라우저 내부 저장소(<code>localStorage</code> · <code>IndexedDB</code>)에만 보관됩니다.</li>
     </ul>
-    <p>계정 삭제 절차는 <a href="/delete-account.html">계정 및 데이터 삭제 안내 페이지</a>에서 언제든 확인하실 수 있습니다.</p>
 
-    <h2>4. 약관·환불 및 개인정보 보호책임자·문의처</h2>
-    <p>유료 조개 환불 규정 및 면책 사항은 <a href="/terms.html">이용약관 및 유료서비스 환불규정</a>을 따릅니다. 서비스 및 개인정보 열람·정정·삭제 관련 문의는 아래 공식 창구로 접수해 주세요. (<a href="/">스튜디오 홈으로 돌아가기</a>)</p>
+    <h2>3. 외부 API 처리 위탁 및 국외 전송 고지</h2>
+    <p>서비스는 안정적인 인증과 AI 기능 제공을 위해 아래 외부 인프라를 일회성 API 호출 또는 위탁 처리에 활용합니다.</p>
+    <ul>
+      <li><strong>Supabase:</strong> 회원 인증, 커뮤니티 게시판 및 미션·패스 원장 데이터 저장</li>
+      <li><strong>Google Gemini API:</strong> Deep Coach 정밀 청음 코칭(최대 36초 하이라이트), AI 앨범 커버 1장 생성(텍스트 프롬프트), 릴리즈 비정형 메모·헤더 매핑 보조(일회성 요청)</li>
+      <li><strong>Hugging Face Spaces:</strong> 오디오 DSP 계측 및 마스터링 일회성 연산(처리 직후 음원 삭제)</li>
+    </ul>
+
+    <h2>4. 개인정보의 보유·이용 기간 및 파기 (계정 삭제)</h2>
+    <p>회원 탈퇴 요청 시 회원의 프로필, 일일 패스, 미션 조개, 출석 기록, 커뮤니티 작성 내역 및 분석 기록은 지체 없이 영구 파기됩니다(<code>ON DELETE CASCADE</code>). 미션 조개는 지급(획득)일로부터 30일 경과 시 해당 지급분부터 순차 자동 소멸됩니다.</p>
+    <p>단, 연동된 별도 단독 모바일 앱(<code>KKIRI AI</code>)에서 과거 Google Play 유료 인앱 결제를 진행한 이력이 있는 경우에 한해 「전자상거래 등에서의 소비자보호에 관한 법률」에 따라 개인 식별 정보와 분리·익명화된 대금결제 기록(5년) 및 분쟁처리 기록(3년)만 법정 기간 보관 후 파기합니다.</p>
+    <p>삭제 절차는 <a href="/delete-account.html">계정 및 데이터 삭제 안내 페이지</a>에서 확인하실 수 있습니다.</p>
+
+    <h2>5. 이용자의 권리 및 개인정보 보호책임자·문의처</h2>
+    <p>이용자는 언제든지 [마이페이지]에서 개인정보 조회·닉네임/비밀번호 변경·로컬 기록 삭제·회원 탈퇴를 직접 수행하거나 공식 창구를 통해 열람·정정·삭제를 요청할 수 있습니다. 서비스 이용 정책 및 면책 기준은 <a href="/terms.html">이용약관 및 운영정책</a>을 따릅니다.</p>
     <ul>
       <li><strong>서비스 운영자 / 개인정보 보호책임자:</strong> 고대윤</li>
       <li><strong>공식 CS·개인정보 문의 이메일:</strong> <a href="mailto:436dus@gmail.com">436dus@gmail.com</a></li>
-      <li><strong>1:1 고객센터:</strong> <a href="https://open.kakao.com/me/kkiriai" target="_blank" rel="noreferrer">오픈카카오톡 고객센터</a></li>
+      <li><strong>1:1 실시간 고객센터:</strong> <a href="https://open.kakao.com/me/kkiriai" target="_blank" rel="noreferrer">오픈카카오톡 고객센터</a></li>
+      <li><a href="/">← KKIRI the plug 홈으로 돌아가기</a></li>
     </ul>
   </div>
 </body>

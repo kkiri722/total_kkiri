@@ -22,7 +22,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { supabase } from '../../shared/auth/supabaseClient';
+import { resolveApiUrl } from '../release/api/client';
 import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
 import {
   deleteRecentTemplate,
@@ -96,8 +98,13 @@ const FAQ_ITEMS_KO = [
   },
   {
     id: 'q5',
-    q: 'Q5. 🐚 조개는 어떻게 모으고 어디에 사용하나요?',
-    a: '커뮤니티 정성 피드백 활동 등으로 무상 조개(최대 300 Cap)를 적립하거나 필요 시 충전해 사용할 수 있습니다. 1곡 기본 분석·라임 체커·릴리즈 로컬 검수는 언제나 무료 개방되며, AI 마스터링 저장·Deep Coach·타이틀곡 선정·AI 앨범 커버 생성 등에 조개가 사용됩니다.',
+    q: 'Q5. 🐚 미션 조개와 일일 패스는 어떻게 모으고 사용하나요?',
+    a: 'KKIRI the plug 통합웹은 100% 무료 비영리 서비스로 운영됩니다. 로그인 시 매일 00:00(KST)마다 1곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 무료 패스가 리셋되며, 상단 [오늘의 미션]에서 활동 및 출석(3일 +2 · 7일 +4)을 완료해 미션 조개를 최대 20개까지 모을 수 있습니다. (지급일 기준 30일 경과 시 지급분별 순차 자동 소멸 · 사용 시 만료 임박분 우선 차감 · 현금 환불 및 양도 불가)',
+  },
+  {
+    id: 'q6',
+    q: 'Q6. AI 분석·커버 결과물과 릴리즈 서류 검수 책임은 어떻게 되나요?',
+    a: '스튜디오 점수·Deep Coach·타이틀 추천과 AI 앨범 커버, 릴리즈 유통 시트/DDEX 결과물은 참고용 자동화 도구이며 상업적 성과나 유통사 승인을 보증하지 않습니다. 업로드 음원의 저작권 적법성, 유통사 AI 생성물 표기(YouTube Content ID 비활성화 권장 등) 및 최종 배포 전 권리 검수 책임은 이용자 본인에게 있습니다.',
   },
 ];
 
@@ -140,29 +147,29 @@ const GUIDE_STEPS: Array<{
     id: 'cover',
     badge: '스튜디오',
     target: '/studio',
-    title: 'AI 앨범 커버 스튜디오',
-    desc: '3000×3000 유통사 규격 아트워크와 9:16 숏폼 커버에 실시간 타이포그래피·필름 마감 필터를 입혀 내보냅니다.',
+    title: 'AI 앨범 커버 스튜디오 (일 1회 · 조개 5개)',
+    desc: '미션 조개 5개로 AI 커버 1장을 정밀 생성(일 1회)한 뒤 3000×3000 유통사 규격 아트워크와 9:16 숏폼 커버로 내보냅니다.',
   },
   {
     id: 'title',
     badge: '스튜디오',
     target: '/studio',
-    title: '다중 비교 타이틀곡 선정',
+    title: '다중 비교 타이틀곡 선정 (조개 3개)',
     desc: '여러 데모나 수록곡(2~10곡)을 올려 대중성·사운드 완성도·숏폼 후킹력을 비교해 최적의 타이틀곡을 추천받으세요.',
   },
   {
     id: 'rhyme',
     badge: '스튜디오',
     target: '/studio',
-    title: '한·영 라임 체커',
-    desc: '가사를 붙여넣으면 실시간 음운 라임 맵과 자연스러운 라임 단어 추천을 무료로 받아볼 수 있습니다.',
+    title: '한·영 라임 체커 (무제한)',
+    desc: '가사를 붙여넣으면 실시간 음운 라임 맵과 자연스러운 라임 단어 추천을 무제한 무료로 받아볼 수 있습니다.',
   },
   {
     id: 'community',
     badge: '커뮤니티',
     target: '/community',
-    title: '뮤지션 라운지 · 투표 & 협업 보드',
-    desc: '취향 투표 라운지부터 작업 파트너 찾기, 직접 만든 곡·AI 작업실 피드백까지 안전하게 소통할 수 있습니다.',
+    title: '뮤지션 피드백 · AI · 협업 게시판',
+    desc: '트랙 피드백, AI 작업 팁, 보컬·믹싱 협업 글을 한 게시판에서 나누고 댓글 작성 시 오늘의 미션 보상을 받을 수 있습니다.',
   },
 ];
 
@@ -220,8 +227,23 @@ function writeLocalTimestamp(key: string, iso: string): void {
 
 export function MyPageView() {
   const navigate = useNavigate();
-  const { user, walletTokens, openAuthModal, requestSignOut, getAccessToken, signOut } = useAuth();
+  const { user, openAuthModal, requestSignOut, getAccessToken, signOut } = useAuth();
+  const { economy, openMissionsModal, completeMission } = useHubEconomy();
+  const missionShells = economy?.mission_shells ?? 0;
   const [activeTab, setActiveTab] = useState<MyPageTabId>('support');
+
+  // Daily 3-Minute Zero-API Audio Quiz State
+  const [quizQuestions, setQuizQuestions] = useState<
+    Array<{ id: string; category: string; prompt: string; options: string[] }>
+  >([]);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [quizResult, setQuizResult] = useState<{
+    correct_count: number;
+    total: number;
+    passed: boolean;
+    results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
+  } | null>(null);
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
 
   const [studioHistory, setStudioHistory] = useState<LocalHistoryItem[]>(() =>
     loadLocalStudioHistory(),
@@ -255,6 +277,62 @@ export function MyPageView() {
   const [deleteAccountChecked, setDeleteAccountChecked] = useState(false);
   const [deleteAccountLoading, setDeleteAccountLoading] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void fetch(resolveApiUrl('/api/hub/daily-quiz'))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { questions?: Array<{ id: string; category: string; prompt: string; options: string[] }> } | null) => {
+        if (!active || !d?.questions) return;
+        setQuizQuestions(d.questions);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmitDailyQuiz = async () => {
+    if (quizSubmitting || quizQuestions.length === 0) return;
+    if (Object.keys(quizAnswers).length < quizQuestions.length) {
+      toast.warning('3문항을 모두 선택해 주세요.');
+      return;
+    }
+    setQuizSubmitting(true);
+    try {
+      const res = await fetch(resolveApiUrl('/api/hub/daily-quiz/submit'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          answers: quizQuestions.map((q) => ({
+            question_id: q.id,
+            selected_index: quizAnswers[q.id] ?? 0,
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error('채점에 실패했습니다.');
+      const data = (await res.json()) as {
+        correct_count: number;
+        total: number;
+        passed: boolean;
+        results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
+      };
+      setQuizResult(data);
+      if (data.passed) {
+        if (user) {
+          void completeMission('daily_quiz');
+        } else {
+          toast.success(`${data.correct_count}/${data.total} 정답! 로그인하면 퀴즈 미션 조개를 받을 수 있습니다.`);
+        }
+      } else {
+        toast.info(`${data.correct_count}/${data.total} 정답 (2문항 이상 정답 시 미션 완료)`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '퀴즈 채점 중 오류가 발생했습니다.');
+    } finally {
+      setQuizSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -307,7 +385,7 @@ export function MyPageView() {
     const diagText = [
       '[KKIRI 통합 웹 1:1 문의 진단 정보]',
       `• 계정: ${user ? user.email || user.id : '비로그인 게스트'}`,
-      `• 보유 조개: ${user ? `${walletTokens ?? 0}개` : '비로그인'}`,
+      `• 보유 미션 조개: ${user ? `${missionShells} / ${economy?.max_shells ?? 20}개` : '비로그인'}`,
       `• 최근 분석 곡: ${recentTrackLine}`,
       `• 접속 기기: ${navigator.userAgent}`,
     ].join('\n');
@@ -659,6 +737,87 @@ export function MyPageView() {
               </section>
             </div>
 
+            {/* Today's 3-Minute Zero-API Audio Quiz (Daily Mission) */}
+            {quizQuestions.length > 0 && (
+              <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-[14px] font-semibold text-zinc-100">오늘의 3분 오디오 퀴즈</h3>
+                      <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#4ade80]">
+                        2문항+ 통과 시 조개 +1
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] text-zinc-400">
+                      마스터링 · 차트 · 유통 실무 상식을 풀고 오늘의 미션을 완료하세요.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={quizSubmitting}
+                    onClick={() => void handleSubmitDailyQuiz()}
+                    className="rounded-lg bg-[#1ed760] px-3.5 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
+                  >
+                    {quizSubmitting ? '채점 중...' : '퀴즈 제출'}
+                  </button>
+                </div>
+
+                <div className="mt-3.5 grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  {quizQuestions.map((q, qIdx) => {
+                    const graded = quizResult?.results.find((r) => r.question_id === q.id);
+                    return (
+                      <div
+                        key={q.id}
+                        className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between text-[10.5px] text-zinc-400">
+                            <span className="font-semibold text-[#4ade80]">{q.category}</span>
+                            <span>Q{qIdx + 1}</span>
+                          </div>
+                          <p className="mt-1 text-[12px] font-medium leading-relaxed text-zinc-100">
+                            {q.prompt}
+                          </p>
+                          <div className="mt-2.5 space-y-1.5">
+                            {q.options.map((opt, optIdx) => {
+                              const picked = quizAnswers[q.id] === optIdx;
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() =>
+                                    setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                                  }
+                                  className={`w-full rounded-md border px-2.5 py-1.5 text-left text-[11.5px] transition ${
+                                    picked
+                                      ? 'border-[#1ed760]/60 bg-[#1ed760]/12 font-semibold text-[#4ade80]'
+                                      : 'border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.2]'
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {graded && (
+                          <div
+                            className={`mt-2.5 rounded-md border px-2.5 py-1.5 text-[11px] leading-relaxed ${
+                              graded.is_correct
+                                ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#86efac]'
+                                : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+                            }`}
+                          >
+                            {graded.explanation}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             {/* Bottom Legal Links & Collapsible Engineering Specs */}
             <div className="space-y-3 border-t border-white/[0.08] pt-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -678,7 +837,7 @@ export function MyPageView() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141418] px-3 py-1.5 text-zinc-300 hover:border-white/[0.2] hover:text-zinc-100"
                   >
-                    <span>이용약관 · 환불규정</span>
+                    <span>이용약관 · 운영정책</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                   <a
@@ -738,6 +897,11 @@ export function MyPageView() {
                     <h2 className="text-[15.5px] font-bold text-zinc-100">
                       {user ? currentNickname : 'KKIRI 통합 계정'}
                     </h2>
+                    {user && economy?.is_admin && (
+                      <span className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
+                        ADMIN
+                      </span>
+                    )}
                     {user && isGoogleProvider && (
                       <span className="rounded border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-medium text-sky-300">
                         Google 연동
@@ -751,12 +915,24 @@ export function MyPageView() {
                   </p>
                   {user && (
                     <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1 text-[12px] font-semibold text-zinc-100">
+                      <button
+                        type="button"
+                        onClick={openMissionsModal}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1 text-[12px] font-semibold text-zinc-100 transition hover:border-[#1ed760]/45"
+                      >
                         <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
-                        <span className="font-mono-code">보유 {walletTokens ?? 0}</span>
-                      </span>
+                        <span className="font-mono-code">
+                          미션 조개 {missionShells} / {economy?.max_shells ?? 20}
+                        </span>
+                      </button>
                       <span className="text-[11.5px] text-zinc-500">
-                        1곡 분석 · 라임 · 릴리즈 검수 무료
+                        {economy?.is_admin
+                          ? '관리자 계정 · 일일 한도 및 조개 차감 무제한'
+                          : economy
+                            ? economy.next_expiry_date
+                              ? `1곡 분석 ${economy.daily_pass.single_remaining}/10 · 다음 소멸 ${economy.next_expiry_date} (${economy.next_expiry_amount ?? 0}개)`
+                              : `1곡 분석 ${economy.daily_pass.single_remaining}/10 · 획득일 30일 순차 소멸`
+                            : '1곡 분석 10회 · 마스터링 1회 · Deep Coach 1회 무료'}
                       </span>
                     </div>
                   )}

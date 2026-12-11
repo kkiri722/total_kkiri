@@ -4,13 +4,28 @@ import hashlib
 import os
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+import httpx
+from fastapi import APIRouter, Form, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.config import get_settings
+from app.core.hub_economy import (
+    COVER_SHELL_COST,
+    EconomyError,
+    FeatureKey,
+    HUB_ECONOMY,
+    MAX_MISSION_SHELLS,
+    is_admin_email,
+)
 from app.core.security import (
     HUB_CIRCUIT_BREAKER,
+    HUB_INFLIGHT_LOCK,
     HUB_RATE_LIMITER,
+    LLM_RATE_LIMITER,
+    extract_bearer_token,
+    get_client_ip,
     kst_today_str,
+    verify_supabase_access_token,
 )
 
 hub_router = APIRouter(prefix="/api/hub", tags=["hub"])
@@ -226,6 +241,225 @@ def get_defense_status() -> dict[str, Any]:
         "tiers": [
             {"tier": "Tier 0", "cost": "0원", "policy": "무제한 개방 (릴리즈 로컬 검수 · 라임 · 차트 · 커버 후가공)"},
             {"tier": "Tier 1", "cost": "CPU/RAM", "policy": "일일 패스 & 동시성 큐 보호 (1곡 분석 · 마스터링)"},
-            {"tier": "Tier 2", "cost": "Gemini API", "policy": "JWT + Turnstile + 조개 차감 + 일일 서킷 브레이커"},
+            {"tier": "Tier 2", "cost": "Gemini API", "policy": "JWT + Turnstile + 미션 조개 차감 + 일일 서킷 브레이커"},
         ],
     }
+
+
+async def _require_hub_user(request: Request) -> dict[str, Any]:
+    token = extract_bearer_token(request)
+    user = await verify_supabase_access_token(token)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+    return user
+
+
+class ConsumePassRequest(BaseModel):
+    feature: FeatureKey
+
+
+class RefundPassRequest(BaseModel):
+    feature: FeatureKey
+    shells_spent: int = Field(default=0, ge=0, le=MAX_MISSION_SHELLS)
+
+
+@hub_router.get("/economy")
+async def get_hub_economy(request: Request) -> dict[str, Any]:
+    """Return KST daily pass quotas, mission shell balance (cap 20), and daily missions."""
+    user = await _require_hub_user(request)
+    return HUB_ECONOMY.get_status(str(user["id"]), is_admin=is_admin_email(user.get("email")))
+
+
+@hub_router.post("/missions/{mission_key}/complete")
+async def complete_hub_mission(mission_key: str, request: Request) -> dict[str, Any]:
+    """Idempotently claim a daily mission reward (and 3d/7d streak bonuses for attendance)."""
+    user = await _require_hub_user(request)
+    admin_user = is_admin_email(user.get("email"))
+    if not admin_user:
+        allowed, retry_after = HUB_RATE_LIMITER.check(f"mission:{user['id']}")
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"미션 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+            )
+    try:
+        return HUB_ECONOMY.complete_mission(str(user["id"]), mission_key, is_admin=admin_user)
+    except EconomyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@hub_router.post("/passes/consume")
+async def consume_hub_pass(req: ConsumePassRequest, request: Request) -> dict[str, Any]:
+    """Consume a daily free pass or mission shells atomically for hub Studio features."""
+    user = await _require_hub_user(request)
+    try:
+        return HUB_ECONOMY.consume_feature(
+            str(user["id"]), req.feature, is_admin=is_admin_email(user.get("email"))
+        )
+    except EconomyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@hub_router.post("/passes/refund")
+async def refund_hub_pass(req: RefundPassRequest, request: Request) -> dict[str, Any]:
+    """Roll back a consumed daily pass/shell deduction when an upstream call fails."""
+    user = await _require_hub_user(request)
+    try:
+        return HUB_ECONOMY.refund_feature(
+            str(user["id"]),
+            req.feature,
+            req.shells_spent,
+            is_admin=is_admin_email(user.get("email")),
+        )
+    except EconomyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+def _call_gemini_single_cover(
+    *,
+    genre: str,
+    album_title: str,
+    artist_name: str,
+    art_style: str,
+    user_prompt: str,
+    market: str,
+    include_typography: bool,
+) -> tuple[str, str]:
+    """Generate 1 album cover image via Gemini Image model; returns (data_uri, model_used)."""
+    settings = get_settings()
+    api_key = settings.gemini_api_key or os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY가 설정되지 않았습니다.")
+
+    configured = os.getenv("GEMINI_IMAGE_MODEL", "").strip() or "gemini-3.1-flash-image"
+    models: list[str] = []
+    for m in [configured, "gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
+        if m and m not in models:
+            models.append(m)
+
+    title_hint = (album_title or "Untitled Release").strip()
+    artist_hint = (artist_name or "KKIRI Artist").strip()
+    typo_instruction = (
+        f"Subtly integrate clean album typography reading '{title_hint}' and '{artist_hint}'."
+        if include_typography and album_title.strip()
+        else "NO text, NO letters, NO watermark, pure artwork only."
+    )
+    prompt = (
+        f"Design a cohesive 1:1 square music album cover artwork.\n"
+        f"Genre mood: {genre or 'pop'} | Market aesthetic: {market or 'KR'} | Visual style: {art_style or 'analog_film'}.\n"
+        f"{typo_instruction}\n"
+        f"Creative direction: {user_prompt.strip() or 'Atmospheric studio lighting, high editorial contrast, streaming-ready composition.'}"
+    )
+
+    headers = {"x-goog-api-key": api_key}
+    last_err: Exception | None = None
+    with httpx.Client(timeout=45.0) as client:
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            body = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"responseModalities": ["IMAGE"]},
+            }
+            try:
+                resp = client.post(url, headers=headers, json=body)
+                if resp.status_code == 404 and model != models[-1]:
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                parts = data["candidates"][0]["content"]["parts"]
+                for part in parts:
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if isinstance(inline, dict) and inline.get("data"):
+                        mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
+                        return f"data:{mime};base64,{inline['data']}", model
+                last_err = RuntimeError("Gemini 이미지 응답이 비어 있습니다.")
+            except httpx.HTTPStatusError as exc:
+                last_err = exc
+                if exc.response.status_code in (401, 403):
+                    break
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+    raise last_err or RuntimeError("앨범 커버 생성에 실패했습니다.")
+
+
+@hub_router.post("/generate-cover-single")
+async def generate_hub_single_cover(
+    request: Request,
+    genre: str = Form(default="pop"),
+    album_title: str = Form(default=""),
+    artist_name: str = Form(default=""),
+    user_prompt: str = Form(default=""),
+    art_style: str = Form(default="analog_film"),
+    market: str = Form(default="KR"),
+    include_typography: str = Form(default="false"),
+) -> dict[str, Any]:
+    """Generate 1 AI cover image (capped at 1/day, costs 5 mission shells) under 7-layer defense."""
+    user = await _require_hub_user(request)
+    uid = str(user["id"])
+    admin_user = is_admin_email(user.get("email"))
+
+    if not admin_user and HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
+        raise HTTPException(
+            status_code=503,
+            detail="오늘의 AI 이미지 생성 서버 예산 한도가 마감되어 내일 0시(KST)에 재개됩니다.",
+        )
+
+    client_ip = get_client_ip(request)
+    if not admin_user:
+        allowed, retry_after = LLM_RATE_LIMITER.check(f"cover:{uid}:{client_ip}")
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"이미지 생성 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+            )
+
+    with HUB_INFLIGHT_LOCK.guard(f"cover:{uid}") as acquired:
+        if not acquired:
+            raise HTTPException(
+                status_code=429,
+                detail="이미 앨범 커버 생성이 진행 중입니다. 잠시만 기다려 주세요.",
+            )
+        try:
+            consumed = HUB_ECONOMY.consume_feature(uid, "album_cover", is_admin=admin_user)
+        except EconomyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+        try:
+            data_uri, model_used = _call_gemini_single_cover(
+                genre=genre,
+                album_title=album_title,
+                artist_name=artist_name,
+                art_style=art_style,
+                user_prompt=user_prompt,
+                market=market,
+                include_typography=include_typography.strip().lower() == "true",
+            )
+        except Exception as exc:
+            HUB_ECONOMY.refund_feature(uid, "album_cover", COVER_SHELL_COST, is_admin=admin_user)
+            refund_note = (
+                "관리자 계정은 차감 없이 처리되었습니다."
+                if admin_user
+                else f"미션 조개 {COVER_SHELL_COST}개가 즉시 환불되었습니다."
+            )
+            raise HTTPException(
+                status_code=502,
+                detail=f"앨범 커버 생성에 실패해 {refund_note} ({exc})",
+            ) from exc
+
+        HUB_CIRCUIT_BREAKER.record_spend(0.045)
+        economy = consumed["economy"]
+        return {
+            "status": "success",
+            "model": model_used,
+            "tokens_remaining": economy["mission_shells"],
+            "economy": economy,
+            "covers": [
+                {
+                    "id": "A",
+                    "label": "시안 A · 차트 트렌드 풀샷",
+                    "image": data_uri,
+                    "concept": user_prompt.strip() or f"{genre} · {art_style}",
+                    "is_ai_generated": True,
+                }
+            ],
+        }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudioPipeline } from '../../shared/pipeline/StudioPipelineContext';
+import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import {
   checkHealth,
   classifyTemplates,
@@ -116,6 +117,7 @@ import {
 
 export function App() {
   const { pendingFiles, pendingCount, consumePendingFiles } = useStudioPipeline();
+  const { completeMission } = useHubEconomy();
   const [step, setStep] = useState<WizardStep>(1);
   const [isSampleMode, setIsSampleMode] = useState(false);
   const isSampleModeRef = useRef(false);
@@ -488,6 +490,7 @@ export function App() {
         setConfirmSection(1);
         setStep(preferredRightTab === 'portal' ? 3 : 2);
         setRightTab(preferredRightTab);
+        void completeMission('release_compile');
       } catch (err) {
         showToast(err instanceof Error ? err.message : '양식 채우기에 실패했습니다.');
       } finally {

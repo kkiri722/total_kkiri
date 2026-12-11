@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import ShellConfirmModal from './ShellConfirmModal';
 
@@ -117,6 +118,12 @@ export default function MasteringStudio({
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
   const {
+    economy: hubEconomy,
+    consumeFeature,
+    refundFeature,
+    openMissionsModal,
+  } = useHubEconomy();
+  const {
     current: gpCurrent,
     isPlaying: gpIsPlaying,
     currentTime: gpCurrentTime,
@@ -133,7 +140,16 @@ export default function MasteringStudio({
   const [intensity, setIntensity] = useState('standard');
   const [genre, setGenre] = useState('auto');
   const [outputFormat, setOutputFormat] = useState('mp3');
-  const activeMasterCost = outputFormat === 'wav' ? MASTER_WAV_SHELL_COST : MASTER_MP3_SHELL_COST;
+  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
+  const masterFreeRemaining = hubEconomy?.daily_pass?.master_free_remaining ?? 1;
+  const masterFreeTotal = hubEconomy?.daily_pass?.master_free_total ?? 1;
+  const activeMasterCost = hubEmbedded
+    ? isHubAdmin || masterFreeRemaining > 0
+      ? 0
+      : 2
+    : outputFormat === 'wav'
+      ? MASTER_WAV_SHELL_COST
+      : MASTER_MP3_SHELL_COST;
 
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
@@ -689,18 +705,24 @@ export default function MasteringStudio({
       if (onOpenAuth) onOpenAuth();
       return;
     }
-    if (Number(shellTokens ?? 0) < activeMasterCost) {
+    if (!isHubAdmin && activeMasterCost > 0 && Number(shellTokens ?? 0) < activeMasterCost) {
       setFullError(
-        isEn
-          ? `You need ${activeMasterCost} 🐚 Shells to export ${outputFormat.toUpperCase()} master (Current balance: ${shellTokens}). Analyze 1 track daily for +1 Shell!`
-          : `${outputFormat.toUpperCase()} 풀버전 마스터에는 🐚 조개 ${activeMasterCost}개가 필요합니다. (현재 보유: ${shellTokens}개 · 매일 1곡 분석 시 +1개 선물)`
+        hubEmbedded
+          ? `오늘 무료 마스터링 횟수를 모두 사용했습니다. 추가 저장에는 미션 조개 ${activeMasterCost}개가 필요합니다. (현재 ${shellTokens}개)`
+          : isEn
+            ? `You need ${activeMasterCost} 🐚 Shells to export ${outputFormat.toUpperCase()} master (Current balance: ${shellTokens}). Analyze 1 track daily for +1 Shell!`
+            : `${outputFormat.toUpperCase()} 풀버전 마스터에는 🐚 조개 ${activeMasterCost}개가 필요합니다. (현재 보유: ${shellTokens}개 · 매일 1곡 분석 시 +1개 선물)`
       );
-      onOpenShop?.({
-        requiredShells: activeMasterCost,
-        featureName: isEn
-          ? `Full-Track AI Mastering (${outputFormat.toUpperCase()})`
-          : `AI 마스터링 ${outputFormat.toUpperCase()} 저장`,
-      });
+      if (hubEmbedded) {
+        openMissionsModal();
+      } else {
+        onOpenShop?.({
+          requiredShells: activeMasterCost,
+          featureName: isEn
+            ? `Full-Track AI Mastering (${outputFormat.toUpperCase()})`
+            : `AI 마스터링 ${outputFormat.toUpperCase()} 저장`,
+        });
+      }
       return;
     }
     setFullError('');
@@ -712,6 +734,7 @@ export default function MasteringStudio({
     setConfirmOpen(false);
     setFullLoading(true);
     setFullError('');
+    let hubConsumed = null;
 
     try {
       const accessToken = await getFreshAccessToken();
@@ -719,6 +742,15 @@ export default function MasteringStudio({
         if (onOpenAuth) onOpenAuth();
         setFullError(isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
         return;
+      }
+
+      if (hubEmbedded) {
+        try {
+          hubConsumed = await consumeFeature('mastering');
+        } catch (econErr) {
+          setFullError(econErr?.message || '오늘 마스터링 이용 한도 또는 미션 조개를 확인해 주세요.');
+          return;
+        }
       }
 
       const fd = new FormData();
@@ -735,6 +767,10 @@ export default function MasteringStudio({
       });
 
       if (!res.ok) {
+        if (hubEmbedded && hubConsumed) {
+          await refundFeature('mastering', hubConsumed.shells_spent);
+          hubConsumed = null;
+        }
         const errJson = await res.json().catch(() => ({}));
         throw new Error(
           errJson.detail ||
@@ -743,7 +779,7 @@ export default function MasteringStudio({
       }
 
       const remHeader = res.headers.get('X-KKIRI-Tokens-Remaining');
-      if (remHeader !== null && remHeader !== '' && onSyncShellTokens) {
+      if (!hubEmbedded && remHeader !== null && remHeader !== '' && onSyncShellTokens) {
         const parsedRem = Number(remHeader);
         if (Number.isFinite(parsedRem)) onSyncShellTokens(parsedRem);
       }
@@ -782,6 +818,9 @@ export default function MasteringStudio({
       a.click();
       document.body.removeChild(a);
     } catch (err) {
+      if (hubEmbedded && hubConsumed) {
+        await refundFeature('mastering', hubConsumed.shells_spent);
+      }
       setFullError(err?.message || (isEn ? 'Full-track mastering failed.' : '풀버전 마스터링 중 오류가 발생했습니다.'));
     } finally {
       setFullLoading(false);
@@ -1119,9 +1158,13 @@ export default function MasteringStudio({
                   {isEn ? 'Save Full Track with This Sound' : '이 사운드 그대로 풀버전 저장하기'}
                 </div>
                 <div className="master-download-sub">
-                  {isEn
-                    ? `Release-safe (-1.0 dBTP) finishing · Deducted only after export succeeds (MP3 🐚 ${MASTER_MP3_SHELL_COST} / WAV 🐚 ${MASTER_WAV_SHELL_COST})`
-                    : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 완성 후 MP3 ${MASTER_MP3_SHELL_COST}개 / WAV ${MASTER_WAV_SHELL_COST}개 차감`}
+                  {hubEmbedded
+                    ? isHubAdmin
+                      ? 'ADMIN 관리자 계정 · 일일 횟수 및 조개 차감 없이 무제한 마스터링 가능'
+                      : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 오늘 무료 패스 잔여 ${masterFreeRemaining}/${masterFreeTotal}회 (추가 저장 조개 2개)`
+                    : isEn
+                      ? `Release-safe (-1.0 dBTP) finishing · Deducted only after export succeeds (MP3 🐚 ${MASTER_MP3_SHELL_COST} / WAV 🐚 ${MASTER_WAV_SHELL_COST})`
+                      : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 완성 후 MP3 ${MASTER_MP3_SHELL_COST}개 / WAV ${MASTER_WAV_SHELL_COST}개 차감`}
                 </div>
               </div>
               <div className="master-format-toggle">
@@ -1131,7 +1174,7 @@ export default function MasteringStudio({
                   onClick={() => setOutputFormat('mp3')}
                   disabled={fullLoading}
                 >
-                  {isEn ? `MP3 320k · 🐚 ${MASTER_MP3_SHELL_COST}` : `MP3 320k · 🐚 ${MASTER_MP3_SHELL_COST}`}
+                  {hubEmbedded ? 'MP3 320k' : `MP3 320k · 🐚 ${MASTER_MP3_SHELL_COST}`}
                 </button>
                 <button
                   type="button"
@@ -1139,7 +1182,7 @@ export default function MasteringStudio({
                   onClick={() => setOutputFormat('wav')}
                   disabled={fullLoading}
                 >
-                  {isEn ? `WAV 24-bit · 🐚 ${MASTER_WAV_SHELL_COST}` : `WAV 24-bit · 🐚 ${MASTER_WAV_SHELL_COST}`}
+                  {hubEmbedded ? 'WAV 24-bit' : `WAV 24-bit · 🐚 ${MASTER_WAV_SHELL_COST}`}
                 </button>
               </div>
             </div>
@@ -1241,7 +1284,7 @@ export default function MasteringStudio({
                 {!user ? (
                   <>
                     <span>{isEn ? 'Sign In & Save Full Track' : '로그인하고 풀버전 저장'}</span>
-                    <span className="btn-shell-badge">🐚 {activeMasterCost}</span>
+                    <span className="btn-shell-badge">{hubEmbedded ? '일 1회 무료' : `🐚 ${activeMasterCost}`}</span>
                   </>
                 ) : (
                   <>
@@ -1250,7 +1293,15 @@ export default function MasteringStudio({
                         ? `Save Full ${outputFormat.toUpperCase()} Master`
                         : `풀버전 ${outputFormat.toUpperCase()} 저장`}
                     </span>
-                    <span className="btn-shell-badge">🐚 {activeMasterCost}</span>
+                    <span className="btn-shell-badge">
+                      {hubEmbedded
+                        ? isHubAdmin
+                          ? 'ADMIN 무제한'
+                          : activeMasterCost === 0
+                            ? `오늘 무료 (${masterFreeRemaining}/${masterFreeTotal})`
+                            : `미션 조개 ${activeMasterCost}개`
+                        : `🐚 ${activeMasterCost}`}
+                    </span>
                   </>
                 )}
               </button>
@@ -1340,9 +1391,17 @@ export default function MasteringStudio({
         message={
           isEn
             ? `Style: ${activeStyleObj.en}${genre !== 'auto' ? ` (${activeGenreObj.en})` : ''} · Intensity: ${activeIntenObj.en} (${activeIntenObj.lufs}) · Format: ${outputFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(${activeMasterCost} Shells are deducted only after the file finishes cleanly.)`
-            : `설정: ${activeStyleObj.ko}${genre !== 'auto' ? ` (${activeGenreObj.ko})` : ''} · 강도: ${activeIntenObj.ko} (${activeIntenObj.lufs}) · 포맷: ${outputFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(완성 파일이 정상 생성된 후에만 조개 ${activeMasterCost}개가 차감됩니다.)`
+            : hubEmbedded && activeMasterCost === 0
+              ? `설정: ${activeStyleObj.ko}${genre !== 'auto' ? ` (${activeGenreObj.ko})` : ''} · 강도: ${activeIntenObj.ko} (${activeIntenObj.lufs}) · 포맷: ${outputFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(오늘 무료 마스터링 패스가 1회 차감됩니다.)`
+              : `설정: ${activeStyleObj.ko}${genre !== 'auto' ? ` (${activeGenreObj.ko})` : ''} · 강도: ${activeIntenObj.ko} (${activeIntenObj.lufs}) · 포맷: ${outputFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(완성 파일이 정상 생성된 후에만 조개 ${activeMasterCost}개가 차감됩니다.)`
         }
-        confirmLabel={isEn ? `Create Master (🐚 ${activeMasterCost})` : `마스터 파일 만들기 (🐚 ${activeMasterCost}개)`}
+        confirmLabel={
+          isEn
+            ? `Create Master (🐚 ${activeMasterCost})`
+            : hubEmbedded && activeMasterCost === 0
+              ? '무료 패스로 만들기'
+              : `마스터 파일 만들기 (🐚 ${activeMasterCost}개)`
+        }
       />
     </div>
   );

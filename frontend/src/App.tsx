@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './shared/auth/AuthContext';
+import { HubEconomyProvider } from './shared/economy/HubEconomyContext';
 import { HubShell } from './shared/layout/HubShell';
 import { StudioPipelineProvider } from './shared/pipeline/StudioPipelineContext';
 import { GlobalPlayerProvider } from './shared/player/GlobalPlayerContext';
@@ -50,15 +51,17 @@ export default function App() {
       <StudioPipelineProvider>
         <GlobalPlayerProvider>
           <BrowserRouter>
-            {toaster}
-            <Routes>
-              <Route path="/" element={<HubShell />} />
-              <Route path="/studio/*" element={<HubShell />} />
-              <Route path="/release/*" element={<HubShell />} />
-              <Route path="/community/*" element={<HubShell />} />
-              <Route path="/mypage/*" element={<HubShell />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            <HubEconomyProvider>
+              {toaster}
+              <Routes>
+                <Route path="/" element={<HubShell />} />
+                <Route path="/studio/*" element={<HubShell />} />
+                <Route path="/release/*" element={<HubShell />} />
+                <Route path="/community/*" element={<HubShell />} />
+                <Route path="/mypage/*" element={<HubShell />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </HubEconomyProvider>
           </BrowserRouter>
         </GlobalPlayerProvider>
       </StudioPipelineProvider>
