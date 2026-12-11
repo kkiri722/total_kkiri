@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
-import { supabase } from '../../shared/auth/supabaseClient';
+import { getFreshAccessToken, supabase } from '../../shared/auth/supabaseClient';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { resolveApiUrl } from '../release/api/client';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
@@ -139,7 +139,8 @@ function readLocalStudioTracks(): LocalStudioTrackOption[] {
 export function CommunityView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
-  const { completeMission } = useHubEconomy();
+  const { economy, completeMission } = useHubEconomy();
+  const isAdmin = Boolean(economy?.is_admin);
   const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
 
   const [posts, setPosts] = useState<CommunityPostRow[]>([]);
@@ -168,9 +169,11 @@ export function CommunityView() {
   const [commentInput, setCommentInput] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
 
-  // Report Modal
+  // Report & Delete Modals
   const [reportTarget, setReportTarget] = useState<CommunityPostRow | null>(null);
   const [reportReason, setReportReason] = useState('스팸 / 무단 도용 의심');
+  const [deleteTarget, setDeleteTarget] = useState<CommunityPostRow | null>(null);
+  const [deletingPost, setDeletingPost] = useState(false);
 
   // Daily 3-Minute Zero-API Audio Quiz State
   const [quizQuestions, setQuizQuestions] = useState<
@@ -487,19 +490,52 @@ export function CommunityView() {
     }
   };
 
-  const handleDeletePost = async (postId: string) => {
-    if (!supabase || !user) return;
-    const { error } = await supabase
-      .from('community_posts')
-      .delete()
-      .eq('id', postId)
-      .eq('user_id', user.id);
-    if (error) {
-      toast.error('삭제 권한이 없거나 오류가 발생했습니다.');
-      return;
+  const handleDeletePost = async () => {
+    if (!deleteTarget || !user || deletingPost) return;
+    const postId = deleteTarget.id;
+    const isMine = deleteTarget.user_id === user.id;
+
+    setDeletingPost(true);
+    try {
+      if (isMine && supabase) {
+        const { error } = await supabase
+          .from('community_posts')
+          .delete()
+          .eq('id', postId)
+          .eq('user_id', user.id);
+        if (error) {
+          toast.error('삭제 권한이 없거나 오류가 발생했습니다.');
+          return;
+        }
+      } else if (isAdmin) {
+        const token = await getFreshAccessToken();
+        if (!token) {
+          toast.error('관리자 인증 세션을 확인할 수 없습니다.');
+          return;
+        }
+        const res = await fetch(
+          resolveApiUrl(`/api/hub/community/posts/${encodeURIComponent(postId)}`),
+          {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        );
+        if (!res.ok) {
+          const err = (await res.json().catch(() => null)) as { detail?: string } | null;
+          toast.error(err?.detail || '관리자 게시글 삭제에 실패했습니다.');
+          return;
+        }
+      } else {
+        toast.error('삭제 권한이 없습니다.');
+        return;
+      }
+
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      setDeleteTarget(null);
+      toast.success(isAdmin && !isMine ? '관리자 권한으로 게시글을 삭제했습니다.' : '게시글을 삭제했습니다.');
+    } finally {
+      setDeletingPost(false);
     }
-    setPosts((prev) => prev.filter((p) => p.id !== postId));
-    toast.success('게시글을 삭제했습니다.');
   };
 
   const handleBlockAuthor = async (authorId: string) => {
@@ -729,16 +765,17 @@ export function CommunityView() {
                               <span>의견 나누기</span>
                             </button>
 
-                            {isMine ? (
+                            {(isMine || isAdmin) && (
                               <button
                                 type="button"
-                                onClick={() => void handleDeletePost(post.id)}
-                                title="삭제"
+                                onClick={() => setDeleteTarget(post)}
+                                title={isAdmin && !isMine ? '관리자 권한으로 삭제' : '삭제'}
                                 className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1.5 text-[11.5px] text-zinc-400 hover:text-red-400"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
-                            ) : (
+                            )}
+                            {!isMine && (
                               <>
                                 <button
                                   type="button"
@@ -1270,6 +1307,45 @@ export function CommunityView() {
                 className="rounded-lg bg-red-500 px-3.5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-red-600"
               >
                 신고 접수
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Post Confirm Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
+          onClick={() => !deletingPost && setDeleteTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-[15px] font-semibold text-zinc-100">글을 삭제하시겠습니까?</h3>
+            <p className="mt-1.5 text-[12.5px] text-zinc-400">
+              대상: <strong className="text-zinc-200">{deleteTarget.title}</strong>
+            </p>
+            <p className="mt-1 text-[11.5px] text-zinc-500">
+              삭제된 게시글과 댓글은 복구할 수 없습니다.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingPost}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-white/[0.1] px-3 py-1.5 text-[12.5px] text-zinc-300 hover:bg-white/[0.05] disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={deletingPost}
+                onClick={() => void handleDeletePost()}
+                className="rounded-lg bg-red-500 px-3.5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+              >
+                {deletingPost ? '삭제 중...' : '삭제하기'}
               </button>
             </div>
           </div>

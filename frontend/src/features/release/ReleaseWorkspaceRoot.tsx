@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudioPipeline } from '../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
@@ -9,8 +9,6 @@ import {
   exportFile,
   parseMemo,
 } from './api/client';
-import { AudioFixModal } from './components/AudioFixModal';
-import { CoverFixModal } from './components/CoverFixModal';
 import { ExportSetupModal, StatusProgressOverlay } from './components/ExportSetupModal';
 import { KkiriMediaPopHelper } from './components/KkiriMediaPopHelper';
 import {
@@ -31,17 +29,32 @@ import {
 } from './utils/trustHelper';
 import { SheetReviewGrid } from './components/SheetReviewGrid';
 import { Step1DropAll } from './components/Step1DropAll';
-import { Step2ConfirmWorkspace } from './components/Step2ConfirmWorkspace';
-import { Step3ResultWorkspace } from './components/Step3ResultWorkspace';
-import { Step4ExportWorkspace } from './components/Step4ExportWorkspace';
 import { StepIndicator, type WizardStep } from './components/StepIndicator';
 import {
   clearStudioProfile,
   loadStudioProfile,
   saveStudioProfile,
-  StudioLoginModal,
   type StudioProfile,
 } from './components/StudioLoginModal';
+
+const Step2ConfirmWorkspace = lazy(() =>
+  import('./components/Step2ConfirmWorkspace').then((m) => ({ default: m.Step2ConfirmWorkspace })),
+);
+const Step3ResultWorkspace = lazy(() =>
+  import('./components/Step3ResultWorkspace').then((m) => ({ default: m.Step3ResultWorkspace })),
+);
+const Step4ExportWorkspace = lazy(() =>
+  import('./components/Step4ExportWorkspace').then((m) => ({ default: m.Step4ExportWorkspace })),
+);
+const AudioFixModal = lazy(() =>
+  import('./components/AudioFixModal').then((m) => ({ default: m.AudioFixModal })),
+);
+const CoverFixModal = lazy(() =>
+  import('./components/CoverFixModal').then((m) => ({ default: m.CoverFixModal })),
+);
+const StudioLoginModal = lazy(() =>
+  import('./components/StudioLoginModal').then((m) => ({ default: m.StudioLoginModal })),
+);
 import { KKIRI_SAMPLE_LYRICS, KKIRI_SAMPLE_MEMO } from './data/samples';
 import type {
   AudioFileQAReport,
@@ -2302,7 +2315,8 @@ export function App() {
       )}
 
       {step === 2 && compileResult && (
-        <Step2ConfirmWorkspace
+        <Suspense fallback={<div className="py-12 text-center text-xs text-zinc-400">2단계 확인 화면을 불러오는 중입니다...</div>}>
+          <Step2ConfirmWorkspace
           compileResult={compileResult}
           albumTitle={release?.album.title_kr.value || ''}
           missingRequired={missingRequired}
@@ -2361,10 +2375,12 @@ export function App() {
             setStep(3);
           }}
         />
+        </Suspense>
       )}
 
       {step === 3 && compileResult && (
-        <Step3ResultWorkspace
+        <Suspense fallback={<div className="py-12 text-center text-xs text-zinc-400">3단계 문서 검수 화면을 불러오는 중입니다...</div>}>
+          <Step3ResultWorkspace
           compileResult={compileResult}
           missingRequired={missingRequired}
           effectiveErrorCount={effectiveErrorCount}
@@ -2401,10 +2417,12 @@ export function App() {
           renderSpreadsheetGrid={renderSpreadsheetGrid}
           renderMemoHighlight={renderMemoHighlight}
         />
+        </Suspense>
       )}
 
       {step === 4 && compileResult && release && (
-        <Step4ExportWorkspace
+        <Suspense fallback={<div className="py-12 text-center text-xs text-zinc-400">4단계 내보내기 화면을 불러오는 중입니다...</div>}>
+          <Step4ExportWorkspace
           release={release}
           compileResult={compileResult}
           fallbackFolderName={folderName}
@@ -2436,59 +2454,72 @@ export function App() {
             setStep(1);
           }}
         />
+        </Suspense>
       )}
         </div>
       </div>
 
-      <StudioLoginModal
-        open={loginOpen}
-        profile={studioProfile}
-        vaultItems={vaultItems}
-        recentTemplates={recentTemplates}
-        isCompiling={isCompiling}
-        onClose={() => setLoginOpen(false)}
-        onSaveProfile={(p) => {
-          saveStudioProfile(p);
-          setStudioProfile(p);
-          if (p.labelName && !quickMeta.label) {
-            handleQuickMetaChange({ ...quickMeta, label: p.labelName });
-          }
-          toast.success(`${p.displayName} 스튜디오 설정이 저장되었습니다.`);
-        }}
-        onLogout={() => {
-          clearStudioProfile();
-          setStudioProfile(null);
-          toast.info('스튜디오 정보가 초기화되었습니다.');
-        }}
-        onOpenVaultItem={(rec) => void handleOpenVaultItem(rec)}
-        onDownloadVaultDoc={handleDownloadVaultDoc}
-        onExtractTemplateFromVault={handleExtractTemplateFromVault}
-        onDeleteVaultItem={handleDeleteVaultItem}
-        onUseRecentTemplate={(rec) => {
-          handleAddRecentTemplateOnStep2(rec);
-          setLoginOpen(false);
-        }}
-        onDeleteRecentTemplate={(id) => {
-          void deleteRecentTemplate(id).then(setRecentTemplates);
-        }}
-      />
+      {loginOpen && (
+        <Suspense fallback={null}>
+          <StudioLoginModal
+            open={loginOpen}
+            profile={studioProfile}
+            vaultItems={vaultItems}
+            recentTemplates={recentTemplates}
+            isCompiling={isCompiling}
+            onClose={() => setLoginOpen(false)}
+            onSaveProfile={(p) => {
+              saveStudioProfile(p);
+              setStudioProfile(p);
+              if (p.labelName && !quickMeta.label) {
+                handleQuickMetaChange({ ...quickMeta, label: p.labelName });
+              }
+              toast.success(`${p.displayName} 스튜디오 설정이 저장되었습니다.`);
+            }}
+            onLogout={() => {
+              clearStudioProfile();
+              setStudioProfile(null);
+              toast.info('스튜디오 정보가 초기화되었습니다.');
+            }}
+            onOpenVaultItem={(rec) => void handleOpenVaultItem(rec)}
+            onDownloadVaultDoc={handleDownloadVaultDoc}
+            onExtractTemplateFromVault={handleExtractTemplateFromVault}
+            onDeleteVaultItem={handleDeleteVaultItem}
+            onUseRecentTemplate={(rec) => {
+              handleAddRecentTemplateOnStep2(rec);
+              setLoginOpen(false);
+            }}
+            onDeleteRecentTemplate={(id) => {
+              void deleteRecentTemplate(id).then(setRecentTemplates);
+            }}
+          />
+        </Suspense>
+      )}
 
-      <CoverFixModal
-        open={coverFixOpen}
-        coverFile={coverFileRef.current}
-        currentReport={mediaReport.cover_art ?? null}
-        onClose={() => setCoverFixOpen(false)}
-        onApplyFixedCover={handleApplyFixedCover}
-      />
+      {coverFixOpen && (
+        <Suspense fallback={null}>
+          <CoverFixModal
+            open={coverFixOpen}
+            coverFile={coverFileRef.current}
+            currentReport={mediaReport.cover_art ?? null}
+            onClose={() => setCoverFixOpen(false)}
+            onApplyFixedCover={handleApplyFixedCover}
+          />
+        </Suspense>
+      )}
 
-      <AudioFixModal
-        open={audioFixOpen}
-        audioReports={mediaReport.audio_files}
-        audioFilesMap={audioFilesMap}
-        tracks={release?.tracks || []}
-        onClose={() => setAudioFixOpen(false)}
-        onApplyFixedAudios={handleApplyFixedAudios}
-      />
+      {audioFixOpen && (
+        <Suspense fallback={null}>
+          <AudioFixModal
+            open={audioFixOpen}
+            audioReports={mediaReport.audio_files}
+            audioFilesMap={audioFilesMap}
+            tracks={release?.tracks || []}
+            onClose={() => setAudioFixOpen(false)}
+            onApplyFixedAudios={handleApplyFixedAudios}
+          />
+        </Suspense>
+      )}
 
       <StatusProgressOverlay
         visible={isCompiling || isExporting}

@@ -686,6 +686,118 @@ class _SupabaseRestRepo:
         )
 
 
+class _RequestScopedRepo:
+    """Per-operation read-through cache over `_EconomyRepo` to eliminate redundant round-trips."""
+
+    def __init__(self, inner: _EconomyRepo) -> None:
+        self._inner = inner
+        self._wallets: dict[str, dict[str, Any] | None] = {}
+        self._lots: dict[str, list[dict[str, Any]]] = {}
+        self._passes: dict[tuple[str, str], dict[str, Any] | None] = {}
+        self._missions: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._streaks: dict[str, dict[str, Any] | None] = {}
+
+    def get_wallet(self, user_id: str) -> dict[str, Any] | None:
+        if user_id not in self._wallets:
+            self._wallets[user_id] = self._inner.get_wallet(user_id)
+        return self._wallets[user_id]
+
+    def upsert_wallet(
+        self, user_id: str, tokens: int, last_activity_at: str, updated_at: str
+    ) -> None:
+        self._inner.upsert_wallet(user_id, tokens, last_activity_at, updated_at)
+        self._wallets[user_id] = {
+            "tokens": tokens,
+            "last_activity_at": last_activity_at,
+        }
+
+    def list_lots(self, user_id: str) -> list[dict[str, Any]]:
+        if user_id not in self._lots:
+            self._lots[user_id] = self._inner.list_lots(user_id)
+        return self._lots[user_id]
+
+    def insert_lot(
+        self,
+        user_id: str,
+        amount: int,
+        remaining: int,
+        source: str,
+        earned_at: str,
+        expires_at: str,
+    ) -> None:
+        self._inner.insert_lot(user_id, amount, remaining, source, earned_at, expires_at)
+        self._lots.pop(user_id, None)
+
+    def update_lot_remaining(self, lot_id: int, remaining: int) -> None:
+        self._inner.update_lot_remaining(lot_id, remaining)
+        for lots in self._lots.values():
+            for lot in lots:
+                if int(lot.get("id", -1)) == lot_id:
+                    lot["remaining"] = remaining
+
+    def get_daily_pass(self, user_id: str, pass_date: str) -> dict[str, Any] | None:
+        key = (user_id, pass_date)
+        if key not in self._passes:
+            self._passes[key] = self._inner.get_daily_pass(user_id, pass_date)
+        return self._passes[key]
+
+    def upsert_daily_pass(self, row: dict[str, Any]) -> None:
+        self._inner.upsert_daily_pass(row)
+        self._passes[(row["user_id"], row["pass_date"])] = dict(row)
+
+    def list_daily_missions(self, user_id: str, mission_date: str) -> list[dict[str, Any]]:
+        key = (user_id, mission_date)
+        if key not in self._missions:
+            self._missions[key] = self._inner.list_daily_missions(user_id, mission_date)
+        return self._missions[key]
+
+    def insert_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
+        reward_shells: int,
+        reward_master_bonus: int,
+        completed_at: str,
+    ) -> None:
+        self._inner.insert_daily_mission(
+            user_id,
+            mission_date,
+            mission_key,
+            reward_shells,
+            reward_master_bonus,
+            completed_at,
+        )
+        key = (user_id, mission_date)
+        if key in self._missions:
+            if not any(r.get("mission_key") == mission_key for r in self._missions[key]):
+                self._missions[key].append(
+                    {"mission_key": mission_key, "completed_at": completed_at}
+                )
+
+    def get_streak(self, user_id: str) -> dict[str, Any] | None:
+        if user_id not in self._streaks:
+            self._streaks[user_id] = self._inner.get_streak(user_id)
+        return self._streaks[user_id]
+
+    def upsert_streak(
+        self,
+        user_id: str,
+        current_streak: int,
+        longest_streak: int,
+        last_attend_date: str,
+        updated_at: str,
+    ) -> None:
+        self._inner.upsert_streak(
+            user_id, current_streak, longest_streak, last_attend_date, updated_at
+        )
+        self._streaks[user_id] = {
+            "current_streak": current_streak,
+            "longest_streak": longest_streak,
+            "last_attend_date": last_attend_date,
+        }
+
+
 class HubEconomyStore:
     """Thread-safe ledger for KKIRI the plug hub daily passes, missions & shell lots."""
 
@@ -721,6 +833,9 @@ class HubEconomyStore:
         if self._sqlite_repo is None:
             self._sqlite_repo = _SqliteRepo(self.db_path)
         return self._sqlite_repo
+
+    def _scoped_repo(self) -> _RequestScopedRepo:
+        return _RequestScopedRepo(self._repo())
 
     def _expiry_iso_for_earned(self, earned_kst: datetime) -> str:
         expire_date = earned_kst.date() + timedelta(days=SHELL_EXPIRE_DAYS)
@@ -951,7 +1066,7 @@ class HubEconomyStore:
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         with self._lock:
-            repo = self._repo()
+            repo = self._scoped_repo()
             return self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
 
     def complete_mission(
@@ -972,7 +1087,7 @@ class HubEconomyStore:
         iso_now = now_kst.isoformat()
 
         with self._lock:
-            repo = self._repo()
+            repo = self._scoped_repo()
             tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
                 repo, user_id, now_kst
             )
@@ -1085,7 +1200,7 @@ class HubEconomyStore:
         iso_now = now_kst.isoformat()
 
         with self._lock:
-            repo = self._repo()
+            repo = self._scoped_repo()
             tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
                 repo, user_id, now_kst
             )
@@ -1246,7 +1361,7 @@ class HubEconomyStore:
 
         safe_refund = max(0, min(MAX_MISSION_SHELLS, int(shells_spent)))
         with self._lock:
-            repo = self._repo()
+            repo = self._scoped_repo()
             tokens, _, _, _, _, last_activity_at = self._ensure_wallet_and_expire(
                 repo, user_id, now_kst
             )

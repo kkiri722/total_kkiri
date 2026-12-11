@@ -1026,10 +1026,13 @@ export default function SingleAnalyzer({
         }
         pendingSingleConsumeRef.current = { active: true, isUser: false };
       } else {
+        setLoading(true);
+        setLoadingStep(0);
         try {
           await consumeFeature('single_analysis');
           pendingSingleConsumeRef.current = { active: true, isUser: true };
         } catch (err) {
+          setLoading(false);
           toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
           return;
         }
