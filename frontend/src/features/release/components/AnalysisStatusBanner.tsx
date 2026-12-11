@@ -1,9 +1,10 @@
-import { AlertTriangle, Loader2, RefreshCw, Undo2 } from 'lucide-react';
+import { AlertTriangle, Loader2, RefreshCw, Sparkles, Undo2 } from 'lucide-react';
 
 export interface ParseInfo {
   parserUsed: 'rule' | 'openai' | 'gemini';
   llmAttempted: boolean;
   llmError: string | null;
+  llmModel?: string | null;
 }
 
 interface AnalysisStatusBannerProps {
@@ -26,6 +27,7 @@ export function AnalysisStatusBanner({
     parseInfo && parseInfo.parserUsed === 'rule' && parseInfo.llmAttempted && parseInfo.llmError
   );
   const hasMissing = missingRequired.length > 0;
+  const canBoostWithAi = Boolean(parseInfo && parseInfo.parserUsed === 'rule' && !aiFailed);
   if (!aiFailed && !hasMissing) return null;
 
   return (
@@ -73,14 +75,31 @@ export function AnalysisStatusBanner({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onGoMaterials}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-300/50 bg-[#151C2C] px-3 py-1.5 text-xs font-bold text-rose-100 transition hover:bg-rose-500/20 cursor-pointer"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            자료 보완하러 가기
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {canBoostWithAi && (
+              <button
+                type="button"
+                disabled={isRetrying}
+                onClick={onRetry}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/45 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-[#1ed760] transition hover:bg-emerald-500/25 disabled:opacity-60 cursor-pointer"
+              >
+                {isRetrying ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                {isRetrying ? 'AI 분석 중...' : 'AI 정밀 보강'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onGoMaterials}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300/50 bg-[#151C2C] px-3 py-1.5 text-xs font-bold text-rose-100 transition hover:bg-rose-500/20 cursor-pointer"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              자료 보완하러 가기
+            </button>
+          </div>
         </div>
       )}
     </div>

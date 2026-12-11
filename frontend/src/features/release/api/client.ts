@@ -53,11 +53,16 @@ export async function parseMemo(payload: {
   target_market: TargetMarket;
   risk_gates: RiskGates;
   use_llm?: boolean;
+  force_llm?: boolean;
 }): Promise<ParseMemoResponse> {
   const res = await fetch(resolveApiUrl('/api/parse-memo'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...payload, use_llm: payload.use_llm ?? false }),
+    body: JSON.stringify({
+      ...payload,
+      use_llm: payload.use_llm ?? true,
+      force_llm: payload.force_llm ?? false,
+    }),
   });
   return handleJson<ParseMemoResponse>(res);
 }

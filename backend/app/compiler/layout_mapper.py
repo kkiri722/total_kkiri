@@ -212,6 +212,18 @@ def _tier_c_gemini_map(
     """Tier-C semantic mapping for unknown headers via Gemini JSON mode."""
     if not candidates:
         return {}
+    from app.core.security import HUB_CIRCUIT_BREAKER
+    from app.parser.llm_adapter import (
+        build_gemini_generation_config,
+        extract_gemini_text,
+        llm_enabled,
+    )
+
+    if not llm_enabled():
+        return {}
+    if HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
+        return {}
+
     settings = get_settings()
     if settings.llm_provider != "gemini" or not settings.gemini_api_key:
         return {}
@@ -228,7 +240,6 @@ def _tier_c_gemini_map(
         {"sheet": sheet_title, "headers": candidates},
         ensure_ascii=False,
     )
-    from app.parser.llm_adapter import build_gemini_generation_config, extract_gemini_text
 
     primary_model = settings.llm_model or "gemini-4-hydrogen"
     models_to_try: list[str] = []
@@ -251,6 +262,7 @@ def _tier_c_gemini_map(
                 if resp.status_code == 404 and model != models_to_try[-1]:
                     continue
                 resp.raise_for_status()
+                HUB_CIRCUIT_BREAKER.record_spend(0.0004)
                 raw_text = extract_gemini_text(resp.json())
                 break
     except Exception:

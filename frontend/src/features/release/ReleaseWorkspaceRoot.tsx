@@ -399,7 +399,8 @@ export function App() {
       overrideMeta?: QuickMissingMeta,
       overrideHints?: InferredAudioTrack[],
       overrideMedia?: LocalMediaQAReport,
-      preferredRightTab: 'sheet' | 'portal' = 'sheet'
+      preferredRightTab: 'sheet' | 'portal' = 'sheet',
+      forceLlm = false
     ) => {
       const memoToUse = overrideMemo ?? rawMemo;
       const lyricsToUse = overrideLyrics ?? lyricsFiles;
@@ -420,7 +421,8 @@ export function App() {
           lyrics_files: lyricsToUse,
           target_market: targetMarket,
           risk_gates: riskGates,
-          use_llm: false,
+          use_llm: true,
+          force_llm: forceLlm,
         });
 
         const parsedArtist = parsed.release.album.primary_artists.value?.[0] || '';
@@ -460,6 +462,7 @@ export function App() {
           parserUsed: parsed.parser_used,
           llmAttempted: Boolean(parsed.llm_attempted),
           llmError: parsed.llm_error ?? null,
+          llmModel: parsed.llm_model ?? null,
         });
         setCellOverrides({});
         setDismissedKeys(new Set());
@@ -2099,7 +2102,8 @@ export function App() {
       undefined,
       undefined,
       undefined,
-      rightTab
+      rightTab,
+      true
     );
   };
 

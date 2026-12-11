@@ -178,13 +178,26 @@ const GUIDE_STEPS_EN = [
   },
 ];
 
-export default function AiStudioRoot({ enableExitGuard = false } = {}) {
+/**
+ * @param {{ enableExitGuard?: boolean, hubEmbedded?: boolean, onRequestHubAuth?: (() => void) | null }} [props]
+ */
+export default function AiStudioRoot({
+  enableExitGuard = false,
+  hubEmbedded = false,
+  onRequestHubAuth = null,
+} = {}) {
   const [user, setUser] = useState(null);
   const [wallet, setWallet] = useState(null);
   const [shellToast, setShellToast] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [hubSyncDialog, setHubSyncDialog] = useState(null);
-  const requestStudioLogin = () => setHubSyncDialog('login');
+  const requestStudioLogin = () => {
+    if (hubEmbedded && typeof onRequestHubAuth === 'function') {
+      onRequestHubAuth();
+      return;
+    }
+    setHubSyncDialog('login');
+  };
   const requestStudioLogout = () => setHubSyncDialog('logout');
   const [shellShopOpen, setShellShopOpen] = useState(false);
   const [shellShopHint, setShellShopHint] = useState(null);
@@ -328,8 +341,8 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
     }
     setActiveStudioTab('cover');
   };
-  const [lang, setLang] = useState(() => getInitialLang());
-  const isEn = lang === 'en';
+  const [lang, setLang] = useState(() => (hubEmbedded ? 'ko' : getInitialLang()));
+  const isEn = !hubEmbedded && lang === 'en';
   const showBillingUi =
     import.meta.env.VITE_BILLING_ENABLED === 'true' && isPlayBillingPlatform();
   const langRef = useRef(lang);
@@ -337,6 +350,7 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
   const syncedUserIdRef = useRef(null);
 
   const [splashState, setSplashState] = useState(() => {
+    if (hubEmbedded) return 'done';
     try {
       return sessionStorage.getItem('kkiri_boot_splash_shown') === '1' ? 'done' : 'visible';
     } catch {
@@ -1052,9 +1066,9 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
   const guideSteps = isEn ? GUIDE_STEPS_EN : GUIDE_STEPS_KO;
 
   return (
-    <div className="kkiri-ai-scope">
+    <div className={`kkiri-ai-scope${hubEmbedded ? ' kkiri-hub-embedded' : ''}`}>
     <div className="studio-wrapper">
-      {splashState !== 'done' && (
+      {!hubEmbedded && splashState !== 'done' && (
         <div
           className={`kkiri-boot-splash ${splashState === 'fading' ? 'fade-out' : ''}`}
           role="status"
@@ -1080,7 +1094,8 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
         </div>
       )}
 
-      <header className="studio-header">
+      {!hubEmbedded && (
+        <header className="studio-header">
         <div className="brand-box">
           <div className="kkiri-holo-avatar">
             <img src={MASCOT_URL} alt="KKIRI" />
@@ -1167,6 +1182,7 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
           )}
         </div>
       </header>
+      )}
 
       {/* 오늘의 🐚 조개 출석 보상 알림 배너 (로그인 유저에게만 1일 1회 노출) */}
       {shellToast && (
@@ -1198,6 +1214,90 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
       )}
 
       {/* 스튜디오 메인 기능 5탭 스위처 (1곡 분석 → AI 마스터링 → 타이틀 선정 → 앨범 커버 → 라임 체커) */}
+      {hubEmbedded ? (
+        <nav className="studio-folder-tabs" role="tablist" aria-label="스튜디오 기능">
+          {[
+            {
+              id: 'single',
+              label: '1곡 분석',
+              icon: (
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3" />
+                </svg>
+              ),
+            },
+            {
+              id: 'master',
+              label: 'AI 마스터링',
+              icon: (
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="4" y1="21" x2="4" y2="14" />
+                  <line x1="4" y1="10" x2="4" y2="3" />
+                  <line x1="12" y1="21" x2="12" y2="12" />
+                  <line x1="12" y1="8" x2="12" y2="3" />
+                  <line x1="20" y1="21" x2="20" y2="16" />
+                  <line x1="20" y1="12" x2="20" y2="3" />
+                  <line x1="2" y1="14" x2="6" y2="14" />
+                  <line x1="10" y1="8" x2="14" y2="8" />
+                  <line x1="18" y1="16" x2="22" y2="16" />
+                </svg>
+              ),
+            },
+            {
+              id: 'title',
+              label: '타이틀 선정',
+              icon: (
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                  <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                  <path d="M4 22h16" />
+                  <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                  <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                  <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                </svg>
+              ),
+            },
+            {
+              id: 'cover',
+              label: '앨범 커버',
+              icon: (
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="2.5" />
+                  <path d="M12 7a5 5 0 0 1 5 5" />
+                </svg>
+              ),
+            },
+            {
+              id: 'rhyme',
+              label: '라임 체커',
+              icon: (
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 7h12" />
+                  <path d="M4 12h16" />
+                  <path d="M4 17h9" />
+                  <circle cx="18.5" cy="17" r="2.5" />
+                </svg>
+              ),
+            },
+          ].map((item) => {
+            const active = activeStudioTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveStudioTab(item.id)}
+                className={`studio-folder-tab${active ? ' is-active' : ''}`}
+              >
+                <span className="studio-folder-tab-icon">{item.icon}</span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      ) : (
       <div className="desktop-top-tabs">
         <button
           type="button"
@@ -1285,7 +1385,10 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
           {isEn ? 'Rhyme Checker' : '라임 체커'}
         </button>
       </div>
+      )}
 
+      <div className={hubEmbedded ? 'studio-folder-frame' : undefined}>
+      <div className={hubEmbedded ? 'studio-folder-inner' : undefined}>
       {/* 3단계 핵심 발매 워크플로우 스트립 (1곡 분석 → AI 마스터링 → 앨범 커버 전용) */}
       {(activeStudioTab === 'single' || activeStudioTab === 'master' || activeStudioTab === 'cover') && (() => {
         const isSingleDone = singleStepDone || singleViewStep === 'result';
@@ -1427,8 +1530,10 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
           </Suspense>
         )}
       </div>
+      </div>
+      </div>
 
-      {hubSyncDialog && (
+      {!hubEmbedded && hubSyncDialog && (
         <div
           style={{
             position: 'fixed',
@@ -1512,7 +1617,7 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
       )}
 
       <Suspense fallback={null}>
-        {authModalOpen && (
+        {!hubEmbedded && authModalOpen && (
           <AuthModal
             isOpen={authModalOpen}
             apiBaseUrl={API_BASE_URL}
@@ -2250,6 +2355,7 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
       )}
 
       {/* 모바일 전용 하단 고정 5탭 네비게이션 바 (768px 이하: 1곡 분석 · 마스터링 · 타이틀 · 커버 · 라임) */}
+      {!hubEmbedded && (
       <nav className="mobile-bottom-nav" aria-label={isEn ? 'Studio bottom navigation' : '스튜디오 하단 탭 메뉴'}>
         <button
           type="button"
@@ -2324,6 +2430,7 @@ export default function AiStudioRoot({ enableExitGuard = false } = {}) {
           <span>{isEn ? 'Rhyme' : '라임'}</span>
         </button>
       </nav>
+      )}
     </div>
     </div>
   );

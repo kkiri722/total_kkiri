@@ -87,6 +87,7 @@ class ParseMemoRequest(BaseModel):
     target_market: TargetMarket = "BOTH"
     risk_gates: RiskGates = Field(default_factory=RiskGates)
     use_llm: Optional[bool] = None
+    force_llm: bool = False
 
 
 class AutoFixItem(BaseModel):
@@ -107,6 +108,7 @@ class ParseMemoResponse(BaseModel):
     llm_attempted: bool = False
     llm_error: Optional[str] = None
     llm_model: Optional[str] = None
+    cache_hit: bool = False
 
 
 class ValidateRequest(BaseModel):

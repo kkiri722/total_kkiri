@@ -2,12 +2,20 @@ from __future__ import annotations
 
 import base64
 import json
-from typing import Optional
+import threading
+import time
+from typing import Literal, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 
-from app.core.security import HUB_CIRCUIT_BREAKER, LLM_RATE_LIMITER, get_client_ip
+from app.core.security import (
+    HUB_CIRCUIT_BREAKER,
+    HUB_INFLIGHT_LOCK,
+    LLM_RATE_LIMITER,
+    compute_content_hash,
+    get_client_ip,
+)
 
 from app.compiler.ddex_ern43 import build_ddex_batch_bundle
 from app.compiler.docx_compiler import compile_docx_preview_and_bytes
@@ -19,7 +27,8 @@ from app.compiler.preview import build_sheet_previews
 from app.compiler.royalty_seed import export_royalty_seed_csv_bytes
 from app.compiler.template_classifier import classify_template_bytes
 from app.compiler.web_portal_cards import build_web_portal_copy_cards, format_melon_credit_block
-from app.parser.llm_adapter import LLMMemoParser
+from app.parser.llm_adapter import LLMMemoParser, llm_enabled, should_escalate_to_llm
+from app.parser.rule_parser import RuleMemoParser
 from app.parser.sanitizer import auto_sanitize_release
 from app.qa.engine import QARuleEngine
 from app.qa.helpers import clean_lyrics
@@ -43,6 +52,93 @@ from app.schemas.sheet import (
 
 router = APIRouter()
 _qa_engine = QARuleEngine()
+
+_MEMO_CACHE_MAX_SIZE = 256
+_MEMO_CACHE_TTL_SEC = 1800.0
+_MEMO_LLM_CACHE: dict[str, tuple[float, str, Literal["rule", "openai", "gemini"], Optional[str]]] = {}
+_MEMO_CACHE_LOCK = threading.Lock()
+
+
+def clear_memo_llm_cache() -> None:
+    """Clear the bounded in-memory memo LLM cache (used by unit tests)."""
+    with _MEMO_CACHE_LOCK:
+        _MEMO_LLM_CACHE.clear()
+
+
+def _memo_cache_key(req: ParseMemoRequest) -> str:
+    lyrics_sig = json.dumps(req.lyrics_files or {}, sort_keys=True, ensure_ascii=False)
+    return compute_content_hash(f"{req.target_market}|{req.raw_memo.strip()}|{lyrics_sig}")
+
+
+def _get_cached_memo_release(
+    key: str,
+) -> Optional[tuple[CanonicalRelease, Literal["rule", "openai", "gemini"], Optional[str]]]:
+    now = time.monotonic()
+    with _MEMO_CACHE_LOCK:
+        entry = _MEMO_LLM_CACHE.get(key)
+        if not entry:
+            return None
+        expires_at, release_json, provider, model_used = entry
+        if expires_at <= now:
+            _MEMO_LLM_CACHE.pop(key, None)
+            return None
+        return CanonicalRelease.model_validate_json(release_json), provider, model_used
+
+
+def _set_cached_memo_release(
+    key: str,
+    release: CanonicalRelease,
+    provider: Literal["rule", "openai", "gemini"],
+    model_used: Optional[str],
+) -> None:
+    now = time.monotonic()
+    payload = release.model_dump_json()
+    with _MEMO_CACHE_LOCK:
+        if len(_MEMO_LLM_CACHE) >= _MEMO_CACHE_MAX_SIZE:
+            expired = [k for k, v in _MEMO_LLM_CACHE.items() if v[0] <= now]
+            for k in expired:
+                _MEMO_LLM_CACHE.pop(k, None)
+            if len(_MEMO_LLM_CACHE) >= _MEMO_CACHE_MAX_SIZE:
+                oldest_key = next(iter(_MEMO_LLM_CACHE))
+                _MEMO_LLM_CACHE.pop(oldest_key, None)
+        _MEMO_LLM_CACHE[key] = (now + _MEMO_CACHE_TTL_SEC, payload, provider, model_used)
+
+
+def _finalize_parse_response(
+    req: ParseMemoRequest,
+    release: CanonicalRelease,
+    *,
+    parser_used: Literal["rule", "openai", "gemini"],
+    llm_attempted: bool,
+    llm_error: Optional[str] = None,
+    llm_model: Optional[str] = None,
+    cache_hit: bool = False,
+) -> ParseMemoResponse:
+    auto_fixes = auto_sanitize_release(release)
+    apply_precision_gate(release)
+    issues, summary = _qa_engine.run(release, target_market=req.target_market)
+    return ParseMemoResponse(
+        release=release,
+        parser_used=parser_used,
+        qa_issues=issues,
+        qa_summary=summary,
+        auto_fixes=auto_fixes,
+        llm_attempted=llm_attempted,
+        llm_error=llm_error if parser_used == "rule" else None,
+        llm_model=llm_model,
+        cache_hit=cache_hit,
+    )
+
+
+def _can_use_tier_c_llm(request: Request, is_custom_upload: bool) -> bool:
+    """Gate Tier-C Gemini header mapping to custom uploads under circuit breaker & rate limit."""
+    if not is_custom_upload or not llm_enabled():
+        return False
+    if HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
+        return False
+    client_ip = get_client_ip(request)
+    allowed, _ = LLM_RATE_LIMITER.check(f"llm-header:{client_ip}")
+    return allowed
 
 
 def _load_template(
@@ -89,37 +185,109 @@ def download_preset(preset_id: str) -> Response:
 
 @router.post("/api/parse-memo", response_model=ParseMemoResponse)
 def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
-    force_rule = req.use_llm is not True
-    if req.use_llm is True:
-        client_ip = get_client_ip(request)
-        allowed, retry_after = LLM_RATE_LIMITER.check(f"llm:{client_ip}")
-        if not allowed:
+    if req.use_llm is not True or not llm_enabled():
+        parser = LLMMemoParser()
+        release = parser.parse(
+            raw_text=req.raw_memo,
+            lyrics_files=req.lyrics_files,
+            target_market=req.target_market,
+            risk_gates=req.risk_gates,
+            force_rule=True,
+        )
+        return _finalize_parse_response(
+            req,
+            release,
+            parser_used=parser.last_provider_used,
+            llm_attempted=parser.llm_attempted,
+            llm_error=parser.last_error,
+            llm_model=parser.last_model_used,
+        )
+
+    cache_key = _memo_cache_key(req)
+    cached = _get_cached_memo_release(cache_key)
+    if cached is not None:
+        cached_release, provider, model_used = cached
+        cached_release.risk_gates = req.risk_gates
+        return _finalize_parse_response(
+            req,
+            cached_release,
+            parser_used=provider,
+            llm_attempted=False,
+            llm_model=model_used,
+            cache_hit=True,
+        )
+
+    rule_release: Optional[CanonicalRelease] = None
+    if not req.force_llm:
+        rule_release = RuleMemoParser().parse(
+            raw_text=req.raw_memo,
+            lyrics_files=req.lyrics_files,
+            target_market=req.target_market,
+            risk_gates=req.risk_gates,
+        )
+        if not should_escalate_to_llm(req.raw_memo, rule_release):
+            return _finalize_parse_response(
+                req,
+                rule_release,
+                parser_used="rule",
+                llm_attempted=False,
+            )
+
+    if HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
+        fallback_release = rule_release or RuleMemoParser().parse(
+            raw_text=req.raw_memo,
+            lyrics_files=req.lyrics_files,
+            target_market=req.target_market,
+            risk_gates=req.risk_gates,
+        )
+        return _finalize_parse_response(
+            req,
+            fallback_release,
+            parser_used="rule",
+            llm_attempted=True,
+            llm_error="오늘의 무료 AI 쿼터가 마감되어 간이 분석 결과를 표시합니다.",
+        )
+
+    client_ip = get_client_ip(request)
+    allowed, retry_after = LLM_RATE_LIMITER.check(f"llm:{client_ip}")
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"AI 파싱 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+        )
+
+    lock_key = f"memo:{client_ip}"
+    with HUB_INFLIGHT_LOCK.guard(lock_key) as acquired:
+        if not acquired:
             raise HTTPException(
                 status_code=429,
-                detail=f"AI 파싱 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+                detail="이미 AI 분석이 진행 중입니다. 잠시 후 다시 시도해 주세요.",
             )
-        if HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
-            force_rule = True
+        parser = LLMMemoParser()
+        release = parser.parse(
+            raw_text=req.raw_memo,
+            lyrics_files=req.lyrics_files,
+            target_market=req.target_market,
+            risk_gates=req.risk_gates,
+            force_rule=False,
+            hybrid=False,
+        )
+        if parser.llm_attempted:
+            HUB_CIRCUIT_BREAKER.record_spend(0.0005)
+        if parser.last_provider_used in ("gemini", "openai"):
+            _set_cached_memo_release(
+                cache_key,
+                release,
+                parser.last_provider_used,
+                parser.last_model_used,
+            )
 
-    parser = LLMMemoParser()
-    release = parser.parse(
-        raw_text=req.raw_memo,
-        lyrics_files=req.lyrics_files,
-        target_market=req.target_market,
-        risk_gates=req.risk_gates,
-        force_rule=force_rule,
-    )
-    auto_fixes = auto_sanitize_release(release)
-    apply_precision_gate(release)
-    issues, summary = _qa_engine.run(release, target_market=req.target_market)
-    return ParseMemoResponse(
-        release=release,
+    return _finalize_parse_response(
+        req,
+        release,
         parser_used=parser.last_provider_used,
-        qa_issues=issues,
-        qa_summary=summary,
-        auto_fixes=auto_fixes,
         llm_attempted=parser.llm_attempted,
-        llm_error=parser.last_error if parser.last_provider_used == "rule" else None,
+        llm_error=parser.last_error,
         llm_model=parser.last_model_used,
     )
 
@@ -160,6 +328,7 @@ def classify_templates(req: ClassifyTemplatesRequest) -> ClassifyTemplatesRespon
 
 @router.post("/api/inspect-template", response_model=TemplateInspection)
 async def inspect_template(
+    request: Request,
     file: Optional[UploadFile] = File(default=None),
     preset_id: Optional[str] = Query(default=None),
     preset_id_form: Optional[str] = Form(default=None),
@@ -190,7 +359,10 @@ async def inspect_template(
             matched_from_cache=False,
         )
 
-    plans = analyze_workbook(wb, allow_llm=False)
+    plans = analyze_workbook(
+        wb,
+        allow_llm=_can_use_tier_c_llm(request, is_custom_upload=(file is not None)),
+    )
     previews, _ = build_sheet_previews(wb, plans)
     matched_cache = any(p.matched_from_cache for p in plans)
     return TemplateInspection(
@@ -204,7 +376,7 @@ async def inspect_template(
 
 
 @router.post("/api/compile-sheet", response_model=CompileSheetResponse)
-def compile_sheet(req: CompileSheetRequest) -> CompileSheetResponse:
+def compile_sheet(req: CompileSheetRequest, request: Request) -> CompileSheetResponse:
     wb, _ = _load_template(req.preset_id, req.template_base64, req.template_filename)
     apply_precision_gate(req.release, req.media_report)
     cards = build_web_portal_copy_cards(req.release, req.target_market)
@@ -236,7 +408,10 @@ def compile_sheet(req: CompileSheetRequest) -> CompileSheetResponse:
 
     fp_store = FingerprintStore()
     plans = analyze_workbook(
-        wb, column_overrides=req.column_overrides, fingerprint_store=fp_store, allow_llm=False
+        wb,
+        column_overrides=req.column_overrides,
+        fingerprint_store=fp_store,
+        allow_llm=_can_use_tier_c_llm(request, is_custom_upload=bool(req.template_base64)),
     )
     if req.save_fingerprint_mapping and req.column_overrides:
         fp_store.save(wb.template_fingerprint, req.column_overrides)
@@ -452,7 +627,10 @@ def export_batch_zip(req: BatchExportRequest) -> Response:
             counter += 1
 
         if wb.file_format == "xlsx":
-            plans = analyze_workbook(wb, allow_llm=False)
+            plans = analyze_workbook(
+        wb,
+        allow_llm=_can_use_tier_c_llm(request, is_custom_upload=(file is not None)),
+    )
             patched_bytes, _, _ = patch_xlsx_bytes(wb, plans, req.release, req.target_market)
             bundle[out_name] = patched_bytes
             used_names.add(out_name)

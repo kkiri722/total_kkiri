@@ -34,7 +34,7 @@ def _clean_key(raw: str) -> str:
 
 def get_settings() -> Settings:
     if ENV_FILE.exists():
-        load_dotenv(ENV_FILE, override=True)
+        load_dotenv(ENV_FILE, override=False)
 
     provider_raw = os.getenv("KKIRI_LLM_PROVIDER", "none").strip().lower()
     if provider_raw not in ("none", "openai", "gemini"):

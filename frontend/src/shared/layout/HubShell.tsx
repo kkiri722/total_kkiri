@@ -12,7 +12,6 @@ import {
   MessageSquare,
   Search,
   Sliders,
-  Smartphone,
   User,
 } from 'lucide-react';
 import { HomeDashboard } from '../../features/home/HomeDashboard';
@@ -264,8 +263,19 @@ export function HubShell() {
                 <span>← 메인</span>
               </button>
             )}
-            <div className="hidden items-baseline gap-2.5 md:flex">
+            <div className="hidden items-center gap-2.5 md:flex">
               <h1 className="text-[13.5px] font-semibold text-zinc-100">{currentMeta.label}</h1>
+              {activeTab === 'studio' && (
+                <a
+                  href="https://kkiri-ai.netlify.app/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#111114] px-2.5 py-0.5 text-[11.5px] font-medium text-zinc-400 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
+                >
+                  <span>스튜디오는 단독 앱으로도 사용 가능합니다</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                </a>
+              )}
             </div>
           </div>
 
@@ -332,27 +342,12 @@ export function HubShell() {
           {/* Non-destructive Mounts for Studio and Release */}
           {mountedHeavy.studio && (
             <div className={activeTab === 'studio' ? 'block' : 'hidden'}>
-              <div className="mx-auto max-w-[1180px] px-4 pt-3.5 sm:px-7">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-[12px]">
-                  <div className="flex items-center gap-2 text-zinc-300">
-                    <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.7} />
-                    <span>
-                      스튜디오 기능은 <strong className="font-semibold text-zinc-100">KKIRI AI 단독 앱</strong>으로도 동일 계정 연동하여 별도 이용할 수 있습니다.
-                    </span>
-                  </div>
-                  <a
-                    href="https://kkiri-ai.netlify.app/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-[#18181b] px-2.5 py-1 text-[11.5px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-[#1ed760]"
-                  >
-                    <span>KKIRI AI 앱 열기</span>
-                    <ExternalLink className="h-3 w-3" strokeWidth={1.7} />
-                  </a>
-                </div>
-              </div>
               <Suspense fallback={<StudioFallback label="스튜디오" />}>
-                <AiStudioRoot enableExitGuard={false} />
+                <AiStudioRoot
+                  enableExitGuard={false}
+                  hubEmbedded={true}
+                  onRequestHubAuth={openAuthModal}
+                />
               </Suspense>
             </div>
           )}

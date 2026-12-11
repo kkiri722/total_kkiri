@@ -737,10 +737,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-[15px] font-semibold text-zinc-100">
-              KKIRI AI 스튜디오를 포함해 전체 로그아웃할까요?
+              KKIRI 계정에서 로그아웃할까요?
             </h3>
             <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">
-              KKIRI the plug에서 로그아웃하면 연동된 KKIRI AI 스튜디오에서도 함께 로그아웃됩니다.
+              로그아웃하면 스튜디오 · 릴리즈 · 커뮤니티 세션이 함께 종료됩니다.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -755,7 +755,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 onClick={() => void signOut()}
                 className="rounded-lg bg-red-500 px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-red-600"
               >
-                전체 로그아웃
+                로그아웃
               </button>
             </div>
           </div>

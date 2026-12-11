@@ -290,6 +290,7 @@ export interface ParseMemoResponse {
   llm_attempted?: boolean;
   llm_error?: string | null;
   llm_model?: string | null;
+  cache_hit?: boolean;
 }
 
 export interface CompileSheetResponse {

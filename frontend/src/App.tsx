@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './shared/auth/AuthContext';
@@ -5,27 +6,51 @@ import { HubShell } from './shared/layout/HubShell';
 import { StudioPipelineProvider } from './shared/pipeline/StudioPipelineContext';
 import { GlobalPlayerProvider } from './shared/player/GlobalPlayerContext';
 
+const AiStudioRoot = lazy(() => import('./features/studio/AiStudioRoot'));
+const APP_MODE = (import.meta.env.VITE_APP_MODE || 'hub').trim().toLowerCase();
+
 export default function App() {
+  const toaster = (
+    <Toaster
+      position="top-center"
+      theme="dark"
+      visibleToasts={1}
+      duration={2500}
+      offset={{ top: 60 }}
+      mobileOffset={{ top: 60 }}
+      toastOptions={{
+        style: {
+          background: '#18181b',
+          border: '1px solid rgba(255, 255, 255, 0.12)',
+          color: '#f4f4f5',
+        },
+      }}
+    />
+  );
+
+  if (APP_MODE === 'studio') {
+    return (
+      <>
+        {toaster}
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
+              KKIRI AI 스튜디오를 불러오는 중입니다...
+            </div>
+          }
+        >
+          <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
+        </Suspense>
+      </>
+    );
+  }
+
   return (
     <AuthProvider>
       <StudioPipelineProvider>
         <GlobalPlayerProvider>
           <BrowserRouter>
-            <Toaster
-              position="top-center"
-              theme="dark"
-              visibleToasts={1}
-              duration={2500}
-              offset={{ top: 60 }}
-              mobileOffset={{ top: 60 }}
-              toastOptions={{
-                style: {
-                  background: '#18181b',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  color: '#f4f4f5',
-                },
-              }}
-            />
+            {toaster}
             <Routes>
               <Route path="/" element={<HubShell />} />
               <Route path="/studio/*" element={<HubShell />} />

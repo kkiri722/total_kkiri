@@ -5,9 +5,10 @@ import os
 import time
 from typing import Literal, Optional
 
+from dotenv import load_dotenv
 import httpx
 
-from app.config import Settings, get_settings
+from app.config import ENV_FILE, Settings, get_settings
 from app.parser.base import BaseMemoParser
 from app.parser.rule_parser import RuleMemoParser
 from app.schemas.release import CanonicalRelease, RiskGates, TargetMarket
@@ -24,7 +25,42 @@ _LLM_REQUEST_TIMEOUT_SEC = 28.0
 
 def llm_enabled() -> bool:
     """External LLM calls are OFF by default (Zero-LLM mode). Opt in with KKIRI_ENABLE_LLM=1."""
-    return os.environ.get("KKIRI_ENABLE_LLM", "").strip() == "1"
+    val = os.environ.get("KKIRI_ENABLE_LLM")
+    if val is None and ENV_FILE.exists():
+        load_dotenv(ENV_FILE, override=False)
+        val = os.environ.get("KKIRI_ENABLE_LLM", "")
+    return (val or "").strip() == "1"
+
+
+def should_escalate_to_llm(raw_text: str, rule_release: CanonicalRelease) -> bool:
+    """Return True when rule-based parsing left low completeness and LLM precision boost helps."""
+    stripped = (raw_text or "").strip()
+    if len(stripped) < 15 or len(raw_text) > 12_000:
+        return False
+
+    has_album_title = bool(rule_release.album.title_kr.value or rule_release.album.title_en.value)
+    has_artists = bool(rule_release.album.primary_artists.value)
+    if not has_album_title or not has_artists:
+        return True
+
+    tracks = rule_release.tracks or []
+    if len(tracks) == 0 and len(stripped) >= 30:
+        return True
+
+    if tracks:
+        missing_credit_tracks = sum(
+            1
+            for tr in tracks
+            if not (tr.lyricist.value or tr.composer.value or tr.producer.value)
+        )
+        if missing_credit_tracks * 2 > len(tracks):
+            return True
+
+    unmapped = rule_release.unmapped_spans or []
+    if len(unmapped) >= 3 or sum(len(u.text or "") for u in unmapped) >= 60:
+        return True
+
+    return False
 
 
 def extract_gemini_text(data: dict) -> str:
@@ -91,6 +127,7 @@ class LLMMemoParser(BaseMemoParser):
         target_market: TargetMarket = "BOTH",
         risk_gates: Optional[RiskGates] = None,
         force_rule: bool = False,
+        hybrid: bool = False,
     ) -> CanonicalRelease:
         self.llm_attempted = False
         self.last_error = None
@@ -103,6 +140,15 @@ class LLMMemoParser(BaseMemoParser):
         if force_rule or provider == "none" or not llm_enabled():
             self.last_provider_used = "rule"
             return self.fallback.parse(raw_text, lyrics_files, target_market, risk_gates)
+
+        cached_rule_release: Optional[CanonicalRelease] = None
+        if hybrid:
+            cached_rule_release = self.fallback.parse(
+                raw_text, lyrics_files, target_market, risk_gates
+            )
+            if not should_escalate_to_llm(raw_text, cached_rule_release):
+                self.last_provider_used = "rule"
+                return cached_rule_release
 
         if provider == "openai" and self.settings.openai_api_key:
             self.llm_attempted = True
@@ -135,6 +181,8 @@ class LLMMemoParser(BaseMemoParser):
             self.last_error = "API 키가 설정되지 않았습니다"
 
         self.last_provider_used = "rule"
+        if cached_rule_release is not None:
+            return cached_rule_release
         return self.fallback.parse(raw_text, lyrics_files, target_market, risk_gates)
 
     def _build_prompt(self, raw_text: str, target_market: TargetMarket) -> str:
