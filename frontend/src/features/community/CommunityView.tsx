@@ -593,11 +593,11 @@ export function CommunityView() {
         aria-label="커뮤니티 보드 탭"
         className="relative z-10 -mb-px flex flex-wrap items-end gap-1 px-0.5"
       >
-        <div className="relative z-10 flex items-center gap-2 rounded-t-xl border border-b-0 border-[#2A2A32] border-t-2 border-t-[#1ed760] bg-[#101014] px-3.5 py-2 pb-2.5 text-[#F4F4F5]">
-          <span className="flex h-4 w-4 items-center justify-center rounded bg-[#1ed760] text-[#09090b]">
-            <MessageSquare className="h-2.5 w-2.5" strokeWidth={2} />
+        <div className="relative z-10 flex items-center gap-2 rounded-t-xl border border-b-0 border-[#343440] border-t-2 border-t-[#1ed760] bg-[#101014] px-3.5 py-2 pb-2.5 text-white">
+          <span className="flex h-[18px] w-[18px] items-center justify-center rounded bg-[#1ed760] text-[#09090b]">
+            <MessageSquare className="h-3 w-3" strokeWidth={2.2} />
           </span>
-          <span className="text-xs font-bold tracking-tight">게시판</span>
+          <span className="text-[13px] font-bold tracking-tight">게시판</span>
         </div>
       </nav>
 

@@ -133,7 +133,7 @@ const GUIDE_STEPS: Array<{
     badge: '스튜디오',
     target: '/studio',
     title: 'AI 마스터링 (KKIRI MASTER)',
-    desc: '밸런스·펀치·선명 3가지 질감과 강도를 선택해 30초 Before/After A/B 비교 청취 후 MP3/WAV로 저장합니다.',
+    desc: '밸런스·펀치·선명 3가지 질감과 강도를 선택해 30초 Before/After A/B 비교 청취 후 무손실 WAV 24-bit로 저장합니다.',
   },
   {
     id: 'charts',
@@ -529,18 +529,18 @@ export function MyPageView() {
               onClick={() => setActiveTab(tab.id)}
               className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
                 isActive
-                  ? 'z-10 border-[#2A2A32] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-[#F4F4F5]'
-                  : 'cursor-pointer border-[#2A2A30] bg-[#131316] text-[#9E9EA8] hover:border-[#2A2A32] hover:text-[#F1F2F2]'
+                  ? 'z-10 border-[#343440] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
+                  : 'cursor-pointer border-[#30303A] bg-[#15151A] text-[#D4D4D8] hover:border-[#3F3F4C] hover:bg-[#1B1B22] hover:text-white'
               }`}
             >
               <span
-                className={`flex h-4 w-4 items-center justify-center rounded ${
-                  isActive ? 'bg-[#1ed760] text-[#09090b]' : 'bg-[#242429] text-[#8E8E98]'
+                className={`flex h-[18px] w-[18px] items-center justify-center rounded ${
+                  isActive ? 'bg-[#1ed760] text-[#09090b]' : 'bg-[#272730] text-[#D4D4D8]'
                 }`}
               >
-                <Icon className="h-2.5 w-2.5" strokeWidth={2} />
+                <Icon className="h-3 w-3" strokeWidth={2.2} />
               </span>
-              <span className="text-xs font-bold tracking-tight">{tab.label}</span>
+              <span className="text-[13px] font-bold tracking-tight">{tab.label}</span>
               {badge !== null && badge > 0 && (
                 <span className="font-mono-code rounded bg-[#18181b] px-1.5 py-0.5 text-[10px] text-zinc-300">
                   {badge}

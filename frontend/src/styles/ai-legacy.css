@@ -5627,12 +5627,12 @@
       align-items: center;
       gap: 8px;
       border-radius: 12px 12px 0 0;
-      border: 1px solid #2A2A30;
+      border: 1px solid #30303A;
       border-bottom: 0;
-      background: #131316;
-      color: #9E9EA8;
-      padding: 8px 14px;
-      font-size: 12px;
+      background: #15151A;
+      color: #D4D4D8;
+      padding: 9px 15px;
+      font-size: 13px;
       font-weight: 700;
       letter-spacing: -0.01em;
       white-space: nowrap;
@@ -5641,28 +5641,29 @@
     }
 
     .studio-folder-tab:hover {
-      border-color: #2A2A32;
-      color: #F1F2F2;
+      border-color: #3F3F4C;
+      background: #1B1B22;
+      color: #FFFFFF;
     }
 
     .studio-folder-tab.is-active {
       z-index: 10;
-      border-color: #2A2A32;
+      border-color: #343440;
       border-top: 2px solid #1ed760;
       background: #101014;
-      padding-bottom: 10px;
-      color: #F4F4F5;
+      padding-bottom: 11px;
+      color: #FFFFFF;
     }
 
     .studio-folder-tab-icon {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 16px;
-      height: 16px;
+      width: 18px;
+      height: 18px;
       border-radius: 4px;
-      background: #242429;
-      color: #8E8E98;
+      background: #272730;
+      color: #D4D4D8;
       flex-shrink: 0;
     }
 

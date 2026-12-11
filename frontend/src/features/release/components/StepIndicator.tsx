@@ -101,31 +101,33 @@ export function StepIndicator({
                 onClick={() => clickable && onGoStep(st.id)}
                 className={`group relative flex shrink-0 items-center gap-1.5 rounded-t-xl border border-b-0 px-2.5 py-1.5 text-left whitespace-nowrap transition sm:gap-2 sm:px-3.5 sm:py-2 ${
                   isActive
-                    ? 'z-10 border-[#2A2A32] border-t-2 border-t-[#22C55E] bg-[#101014] pb-2.5 text-[#F4F4F5]'
+                    ? 'z-10 border-[#343440] border-t-2 border-t-[#22C55E] bg-[#101014] pb-2.5 text-white'
                     : isCompleted
-                      ? 'border-[#2A2A30] bg-[#131316] text-[#D4D4D8] hover:bg-[#1B1B20] hover:text-white cursor-pointer'
+                      ? 'border-[#30303A] bg-[#15151A] text-[#E4E4E7] hover:bg-[#1B1B22] hover:text-white cursor-pointer'
                       : clickable
-                        ? 'border-[#2A2A30] bg-[#131316] text-[#9E9EA8] hover:border-[#2A2A32] hover:text-[#F1F2F2] cursor-pointer'
-                        : 'border-[#222228] bg-[#111113] text-[#52525B] cursor-not-allowed'
+                        ? 'border-[#30303A] bg-[#15151A] text-[#D4D4D8] hover:border-[#3F3F4C] hover:bg-[#1B1B22] hover:text-white cursor-pointer'
+                        : 'border-[#26262E] bg-[#121216] text-[#8E8E98] cursor-not-allowed'
                 }`}
               >
                 <span
-                  className={`flex h-4 w-4 items-center justify-center rounded font-mono-code text-[10px] font-bold ${
+                  className={`flex h-[18px] w-[18px] items-center justify-center rounded font-mono-code text-[10px] font-bold ${
                     isActive
                       ? 'bg-[#22C55E] text-[#0B0B0C]'
                       : isCompleted
                         ? 'bg-emerald-500/20 text-emerald-400'
-                        : 'bg-[#242429] text-[#8E8E98]'
+                        : clickable
+                          ? 'bg-[#272730] text-[#D4D4D8]'
+                          : 'bg-[#22222A] text-[#8E8E98]'
                   }`}
                 >
-                  {isCompleted ? <Check className="h-2.5 w-2.5" /> : <Icon className="h-2.5 w-2.5" />}
+                  {isCompleted ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
                 </span>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-xs font-bold tracking-tight">{st.label}</span>
+                  <span className="text-[13px] font-bold tracking-tight">{st.label}</span>
                   {st.desc && (
                     <span
                       className={`hidden lg:inline font-mono-code text-[10px] ${
-                        isActive ? 'text-[#A1A1AA]' : 'text-[#6E6E78]'
+                        isActive ? 'text-[#D4D4D8]' : 'text-[#9E9EA8]'
                       }`}
                     >
                       {st.desc}

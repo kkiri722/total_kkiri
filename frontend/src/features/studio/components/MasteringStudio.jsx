@@ -139,7 +139,8 @@ export default function MasteringStudio({
   const [style, setStyle] = useState('balanced');
   const [intensity, setIntensity] = useState('standard');
   const [genre, setGenre] = useState('auto');
-  const [outputFormat, setOutputFormat] = useState('mp3');
+  const [outputFormat, setOutputFormat] = useState('wav');
+  const effectiveFormat = hubEmbedded ? 'wav' : outputFormat;
   const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
   const masterFreeRemaining = hubEconomy?.daily_pass?.master_free_remaining ?? 1;
   const masterFreeTotal = hubEconomy?.daily_pass?.master_free_total ?? 1;
@@ -147,7 +148,7 @@ export default function MasteringStudio({
     ? isHubAdmin || masterFreeRemaining > 0
       ? 0
       : 2
-    : outputFormat === 'wav'
+    : effectiveFormat === 'wav'
       ? MASTER_WAV_SHELL_COST
       : MASTER_MP3_SHELL_COST;
 
@@ -710,8 +711,8 @@ export default function MasteringStudio({
         hubEmbedded
           ? `오늘 무료 마스터링 횟수를 모두 사용했습니다. 추가 저장에는 미션 조개 ${activeMasterCost}개가 필요합니다. (현재 ${shellTokens}개)`
           : isEn
-            ? `You need ${activeMasterCost} 🐚 Shells to export ${outputFormat.toUpperCase()} master (Current balance: ${shellTokens}). Analyze 1 track daily for +1 Shell!`
-            : `${outputFormat.toUpperCase()} 풀버전 마스터에는 🐚 조개 ${activeMasterCost}개가 필요합니다. (현재 보유: ${shellTokens}개 · 매일 1곡 분석 시 +1개 선물)`
+            ? `You need ${activeMasterCost} 🐚 Shells to export ${effectiveFormat.toUpperCase()} master (Current balance: ${shellTokens}). Analyze 1 track daily for +1 Shell!`
+            : `${effectiveFormat.toUpperCase()} 풀버전 마스터에는 🐚 조개 ${activeMasterCost}개가 필요합니다. (현재 보유: ${shellTokens}개 · 매일 1곡 분석 시 +1개 선물)`
       );
       if (hubEmbedded) {
         openMissionsModal();
@@ -719,8 +720,8 @@ export default function MasteringStudio({
         onOpenShop?.({
           requiredShells: activeMasterCost,
           featureName: isEn
-            ? `Full-Track AI Mastering (${outputFormat.toUpperCase()})`
-            : `AI 마스터링 ${outputFormat.toUpperCase()} 저장`,
+            ? `Full-Track AI Mastering (${effectiveFormat.toUpperCase()})`
+            : `AI 마스터링 ${effectiveFormat.toUpperCase()} 저장`,
         });
       }
       return;
@@ -758,7 +759,7 @@ export default function MasteringStudio({
       fd.append('style', style);
       fd.append('intensity', intensity);
       fd.append('genre', genre);
-      fd.append('output_format', outputFormat);
+      fd.append('output_format', effectiveFormat);
 
       const res = await fetch(`${API_BASE_URL}/api/master-full`, {
         method: 'POST',
@@ -797,7 +798,7 @@ export default function MasteringStudio({
       }
 
       const blob = await res.blob();
-      const ext = outputFormat === 'wav' ? 'wav' : 'mp3';
+      const ext = effectiveFormat === 'wav' ? 'wav' : 'mp3';
       const baseName = (file.name || 'kkiri_track').replace(/\.[^/.]+$/, '');
       const downloadName = `${baseName}_KKIRI_MASTER_${style}.${ext}`;
       const masterFile = new File([blob], downloadName, {
@@ -1155,36 +1156,56 @@ export default function MasteringStudio({
             <div className="master-download-head">
               <div>
                 <div className="master-download-title">
-                  {isEn ? 'Save Full Track with This Sound' : '이 사운드 그대로 풀버전 저장하기'}
+                  {isEn ? 'Full-Track Mastering with This Sound' : '이 사운드 그대로 풀버전 마스터링'}
                 </div>
                 <div className="master-download-sub">
                   {hubEmbedded
                     ? isHubAdmin
-                      ? 'ADMIN 관리자 계정 · 일일 횟수 및 조개 차감 없이 무제한 마스터링 가능'
-                      : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 오늘 무료 패스 잔여 ${masterFreeRemaining}/${masterFreeTotal}회 (추가 저장 조개 2개)`
+                      ? 'ADMIN 관리자 계정 · 무손실 WAV 24-bit · 풀트랙 렌더링 약 30~60초 소요'
+                      : `유통사 기준(-1.0 dBTP) 무손실 WAV 마무리 · 풀트랙 렌더링 약 30~60초 소요 · 오늘 무료 패스 잔여 ${masterFreeRemaining}/${masterFreeTotal}회 (추가 저장 조개 2개)`
                     : isEn
                       ? `Release-safe (-1.0 dBTP) finishing · Deducted only after export succeeds (MP3 🐚 ${MASTER_MP3_SHELL_COST} / WAV 🐚 ${MASTER_WAV_SHELL_COST})`
                       : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 완성 후 MP3 ${MASTER_MP3_SHELL_COST}개 / WAV ${MASTER_WAV_SHELL_COST}개 차감`}
                 </div>
               </div>
-              <div className="master-format-toggle">
-                <button
-                  type="button"
-                  className={outputFormat === 'mp3' ? 'active' : ''}
-                  onClick={() => setOutputFormat('mp3')}
-                  disabled={fullLoading}
+              {hubEmbedded ? (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 12px',
+                    borderRadius: '10px',
+                    background: 'rgba(30, 215, 96, 0.14)',
+                    border: '1px solid rgba(30, 215, 96, 0.35)',
+                    color: '#4ade80',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                  }}
                 >
-                  {hubEmbedded ? 'MP3 320k' : `MP3 320k · 🐚 ${MASTER_MP3_SHELL_COST}`}
-                </button>
-                <button
-                  type="button"
-                  className={outputFormat === 'wav' ? 'active' : ''}
-                  onClick={() => setOutputFormat('wav')}
-                  disabled={fullLoading}
-                >
-                  {hubEmbedded ? 'WAV 24-bit' : `WAV 24-bit · 🐚 ${MASTER_WAV_SHELL_COST}`}
-                </button>
-              </div>
+                  WAV 24-bit 무손실
+                </div>
+              ) : (
+                <div className="master-format-toggle">
+                  <button
+                    type="button"
+                    className={outputFormat === 'mp3' ? 'active' : ''}
+                    onClick={() => setOutputFormat('mp3')}
+                    disabled={fullLoading}
+                  >
+                    {`MP3 320k · 🐚 ${MASTER_MP3_SHELL_COST}`}
+                  </button>
+                  <button
+                    type="button"
+                    className={outputFormat === 'wav' ? 'active' : ''}
+                    onClick={() => setOutputFormat('wav')}
+                    disabled={fullLoading}
+                  >
+                    {`WAV 24-bit · 🐚 ${MASTER_WAV_SHELL_COST}`}
+                  </button>
+                </div>
+              )}
             </div>
 
             {fullError && <div className="deep-coach-error-box" style={{ marginTop: '8px' }}>{fullError}</div>}
@@ -1270,8 +1291,8 @@ export default function MasteringStudio({
                         : '⏳ 정밀 마스터링을 위해 약 20~60초 정도 소요돼요'}
                     </strong>
                     {isEn
-                      ? `Unlike the 30s preview, KKIRI processes every sample across the full track with True-Peak safe limiting and ${outputFormat === 'wav' ? 'lossless 24-bit WAV' : '320kbps MP3'} encoding. It hasn't frozen—please keep this screen open!`
-                      : `30초 미리듣기와 달리 곡 전체를 정밀 연산하고 ${outputFormat === 'wav' ? '무손실 24-bit WAV' : '320kbps MP3'}로 인코딩하느라 시간이 걸립니다. 멈춘 것이 아니니 창을 닫지 말고 잠시만 기다려 주세요!`}
+                      ? `Unlike the 30s preview, KKIRI processes every sample across the full track with True-Peak safe limiting and ${effectiveFormat === 'wav' ? 'lossless 24-bit WAV' : '320kbps MP3'} encoding. It hasn't frozen—please keep this screen open!`
+                      : `30초 미리듣기와 달리 곡 전체를 정밀 연산하고 ${effectiveFormat === 'wav' ? '무손실 24-bit WAV' : '320kbps MP3'}로 인코딩하느라 시간이 걸립니다. 멈춘 것이 아니니 창을 닫지 말고 잠시만 기다려 주세요!`}
                   </div>
                 </div>
               );
@@ -1283,15 +1304,15 @@ export default function MasteringStudio({
               >
                 {!user ? (
                   <>
-                    <span>{isEn ? 'Sign In & Save Full Track' : '로그인하고 풀버전 저장'}</span>
+                    <span>{isEn ? 'Sign In & Export Full WAV Master' : '로그인하고 풀버전 마스터링 · WAV 추출'}</span>
                     <span className="btn-shell-badge">{hubEmbedded ? '일 1회 무료' : `🐚 ${activeMasterCost}`}</span>
                   </>
                 ) : (
                   <>
                     <span>
                       {isEn
-                        ? `Save Full ${outputFormat.toUpperCase()} Master`
-                        : `풀버전 ${outputFormat.toUpperCase()} 저장`}
+                        ? `Full-Track Master · Export ${effectiveFormat.toUpperCase()}`
+                        : `풀버전 마스터링 · ${effectiveFormat.toUpperCase()} 추출`}
                     </span>
                     <span className="btn-shell-badge">
                       {hubEmbedded
@@ -1390,10 +1411,10 @@ export default function MasteringStudio({
         title={isEn ? 'Create Full-Track Master?' : '이 설정으로 풀버전 마스터를 만들까요?'}
         message={
           isEn
-            ? `Style: ${activeStyleObj.en}${genre !== 'auto' ? ` (${activeGenreObj.en})` : ''} · Intensity: ${activeIntenObj.en} (${activeIntenObj.lufs}) · Format: ${outputFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(${activeMasterCost} Shells are deducted only after the file finishes cleanly.)`
+            ? `Style: ${activeStyleObj.en}${genre !== 'auto' ? ` (${activeGenreObj.en})` : ''} · Intensity: ${activeIntenObj.en} (${activeIntenObj.lufs}) · Format: ${effectiveFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(${activeMasterCost} Shells are deducted only after the file finishes cleanly.)`
             : hubEmbedded && activeMasterCost === 0
-              ? `설정: ${activeStyleObj.ko}${genre !== 'auto' ? ` (${activeGenreObj.ko})` : ''} · 강도: ${activeIntenObj.ko} (${activeIntenObj.lufs}) · 포맷: ${outputFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(오늘 무료 마스터링 패스가 1회 차감됩니다.)`
-              : `설정: ${activeStyleObj.ko}${genre !== 'auto' ? ` (${activeGenreObj.ko})` : ''} · 강도: ${activeIntenObj.ko} (${activeIntenObj.lufs}) · 포맷: ${outputFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(완성 파일이 정상 생성된 후에만 조개 ${activeMasterCost}개가 차감됩니다.)`
+              ? `설정: ${activeStyleObj.ko}${genre !== 'auto' ? ` (${activeGenreObj.ko})` : ''} · 강도: ${activeIntenObj.ko} (${activeIntenObj.lufs}) · 포맷: ${effectiveFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(오늘 무료 마스터링 패스가 1회 차감됩니다.)`
+              : `설정: ${activeStyleObj.ko}${genre !== 'auto' ? ` (${activeGenreObj.ko})` : ''} · 강도: ${activeIntenObj.ko} (${activeIntenObj.lufs}) · 포맷: ${effectiveFormat === 'wav' ? 'WAV 24-bit' : 'MP3 320k'}\n(완성 파일이 정상 생성된 후에만 조개 ${activeMasterCost}개가 차감됩니다.)`
         }
         confirmLabel={
           isEn
