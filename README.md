@@ -5,7 +5,7 @@
 > - 🌐 서비스: **https://www.kkiriplug.com/** (https://kkiriplug.com, 구 주소 https://kkiri-plug.pages.dev/)
 > - 📦 레포: `kkiri722/total_kkiri` (private, TypeScript 모노레포)
 > - 👤 개발: 대윤 (kkiri722, 1인 개발)
-> - 📝 작성 기준: 2026-12-11, 최신 커밋 `1b7b81c` (2026-12-11 13:13 KST) 기준. 루트에 README가 없어 새로 작성한 초안이다.
+> - 📝 작성 기준: 2026-12-11, 최신 커밋 `1b7b81c` (2026-12-11 13:13 KST) 기준. 2026-12-11 개발 노트북 4종·릴리즈 컴파일러 심층 조사 보고서·수익화 청사진 반영해 갱신했다.
 
 ---
 
@@ -165,6 +165,7 @@ total_kkiri/
 - **파서** (`backend/app/parser/`): 규칙 파서 우선(`rule_parser.py`, `dictionaries/rules_data.py`·`synonyms.py`), 조건 충족 시 LLM 에스컬레이션(`llm_adapter.py`). QA는 `app/qa/engine.py`·`precision_gate.py`.
 - **프리셋 6종** (`backend/templates/`): 기본값 `sony_kr`, 그 외 `sony_global`·`mipi_bulk`·`riak_mims`·`global_orchard`·`standard_release`.
 - **AI 유통 컴플라이언스:** YouTube AI 선언 문구 복사 + Content ID·Meta Rights Manager 비활성화 가드 (`features/release/utils/aiDisclosure.ts`, 파일 존재 확인. 문구 전문은 미검증).
+- **설계 근거 (심층 조사 보고서, 2026-12-11 반영):** 릴리즈 컴파일러의 규칙 체계는 '음원 유통 납품 문서 자동 컴파일러 설계 및 실무 규격 심층 조사 보고서'에 기반한다 — 멜론 MLB·Apple Music Style Guide·Spotify·RIAK·DDEX ERN 4.3 기준, 국내·글로벌 39개 QA 규칙, 원본 서식 보존 OOXML/HWPX 직접 패치(openpyxl 재직렬화 우회), 미발매 음원 Zero-Upload 브라우저 평면(바이너리 헤더 파서 + WASM ebur128 + 온디바이스 OCR) + 서버 컴파일러 평면 분리. AI 고지는 DDEX ERN·Apple Transparency Tags 기준, 리스 비트·비독점 샘플이 있으면 Content ID·Meta Rights Manager 신청을 강제 해제하는 가드가 설계에 포함돼 있다.
 
 ### 실시간 차트 TOP 30 — `scripts/fetch_live_charts.py`
 
@@ -257,6 +258,7 @@ npm run dev   # http://127.0.0.1:5173, /api·/health를 8000으로 프록시
 - **홈 대시보드 고도화:** KKIRI TREND LAB 차트 브리핑, 내 작업·발매 현황, 커뮤니티 핫 피드백, 6대 스튜디오 진입.
 - **커뮤니티 쇼케이스 보드:** 점수 카드 + 30초 하이라이트 공유, 협업·크레딧 매칭.
 - **유지비 목표:** 월 0원~최저 (무료 티어 조합 — 문서상 계획).
+- **수익화 청사진 (계획 문서, 미구현 — 2026-12-11 반영):** 비사업자 운영 청사진 기준 3트랙 하이브리드 — 무료 경량 체험 + 보상형 광고·오퍼월 기반 조개 자가조달 + BYOK(본인 키 입력). 조개 1개 = 1원 기준, 조개당 허용 API 원가 상한 0.70원 설계, 이중 지갑(일일 무료 소멸형 + 적립 이월형) 분리. Gemini 2027-01-01 요금 2배 인상 대비. 애드센스 일반 배너에 조개 보상을 연결하는 방식은 정책 위반이라 제외하고, 웹 오퍼월(BitLabs·CPX) + GAM 웹 보상형 + AdMob(앱) 순으로 단계적 도입하는 설계다.
 
 ---
 
@@ -265,7 +267,7 @@ npm run dev   # http://127.0.0.1:5173, /api·/health를 8000으로 프록시
 - 1곡 분석의 DSP·ML 실체(CatBoost, Sound Doctor, 히트 점수 산식, 학습 데이터)는 이 레포에 코드가 없고 외부 HF 백엔드 코드를 직접 조사하지는 않았다. 다만 설계·학습 과정은 대윤의 개발 노트북 4종(2026-11-11~11-18, Drive 히트송판별기/자료들)에 문서화돼 있고, KKIRIAI README '개발 노트북' 절에 정리했다. 라이브 백엔드 코드와의 일치 여부는 미확인이다.
 - 정확한 의존성 고정 버전: `requirements.txt`는 하한(`>=`)만, `package.json`은 `^` 범위만 있다. lockfile의 실제 설치 버전은 미확인.
 - 배포 실운영 상태(Cloudflare Pages·HF Space·Supabase 가동 여부, 트래픽·사용자 수)는 코드만으로 미확인.
-- 문서 2건(`비사업자 웹 수익화·조개 운영 전략.docx`, `assets/음원 유통 문서 자동화 연구.docx`)은 도구상 표시 불가로 내용 미확인. `비사업자 뮤지션 플랫폼 운영 전략.md`(817KB)는 첫머리만 확인했다.
+- 문서 2건(`비사업자 웹 수익화·조개 운영 전략.docx`, `assets/음원 유통 문서 자동화 연구.docx`)은 2026-12-11 대윤이 텍스트본으로 제공해 반영했다 (릴리즈 컴파일러 심층 조사 보고서 → 릴리즈 절 '설계 근거', 수익화·조개 운영 청사진 → 로드맵 '수익화 청사진'). `비사업자 뮤지션 플랫폼 운영 전략.md`(817KB)는 첫머리만 확인했다.
 - 구 문서 수치(로드맵 "조개 상한 예: 20~30개", 아키텍처 가이드 "300 Cap", 호스팅 계획 Netlify/Render)는 최신 코드와 다르거나 계획 단계라 수치로 쓰지 않았다. 최신 코드는 20 Cap이다.
 - 마스터링 MP3 3개/WAV 5개와 데일리 패스 마스터링 추가 2개의 합산·우선순위는 코드 경로가 달라 정확한 과금 합계는 미확인.
 - 커버 "15,824곡 DB 실측" TF-IDF 컬러 기본값의 원본 데이터 출처·수집 시점은 코드 주석만 있고 검증 불가하다.
