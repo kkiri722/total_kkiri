@@ -345,3 +345,88 @@ def test_admin_account_unlimited_bypass(
         )
         assert r_cov.status_code == 200
         assert r_cov.json()["economy"]["is_admin"] is True
+
+
+def test_supabase_rest_repo_persists_across_store_restarts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When SUPABASE_SERVICE_ROLE_KEY is set, economy state survives container/store restarts."""
+    from app.core.hub_economy import _SupabaseRestRepo
+
+    db: dict[str, list[dict]] = {
+        "hub_mission_wallets": [],
+        "hub_mission_shell_lots": [],
+        "hub_daily_passes": [],
+        "hub_daily_missions": [],
+        "hub_attendance_streaks": [],
+    }
+    next_lot_id = [1]
+
+    def fake_request(self, method: str, table: str, *, params=None, json_body=None, prefer=None):
+        params = params or {}
+        rows = db[table]
+        if method == "GET":
+            filtered = list(rows)
+            for k, v in params.items():
+                if k in ("select", "limit", "order"):
+                    continue
+                if isinstance(v, str) and v.startswith("eq."):
+                    val = v[3:]
+                    filtered = [r for r in filtered if str(r.get(k)) == val]
+            if params.get("order") == "expires_at.asc,id.asc":
+                filtered.sort(key=lambda r: (str(r.get("expires_at", "")), int(r.get("id", 0))))
+            if params.get("limit"):
+                filtered = filtered[: int(params["limit"])]
+            return [dict(r) for r in filtered]
+
+        if method == "POST":
+            conflict_cols = [c for c in (params.get("on_conflict") or "").split(",") if c]
+            record = dict(json_body)
+            if table == "hub_mission_shell_lots" and "id" not in record:
+                record["id"] = next_lot_id[0]
+                next_lot_id[0] += 1
+            if conflict_cols:
+                idx = next(
+                    (i for i, r in enumerate(rows) if all(r.get(c) == record.get(c) for c in conflict_cols)),
+                    None,
+                )
+                if idx is not None:
+                    if prefer and "ignore-duplicates" in prefer:
+                        return None
+                    rows[idx] = {**rows[idx], **record}
+                    return None
+            rows.append(record)
+            return None
+
+        if method == "PATCH":
+            target_id = int(str(params.get("id", "eq.0"))[3:])
+            for r in rows:
+                if int(r.get("id", 0)) == target_id:
+                    r.update(json_body)
+            return None
+
+        raise AssertionError(f"Unexpected method {method}")
+
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+    monkeypatch.setattr(_SupabaseRestRepo, "_request", fake_request)
+
+    day = datetime(2026, 12, 11, 13, 0, tzinfo=KST)
+    uid = "uuid-user-1"
+
+    store1 = HubEconomyStore()
+    res = store1.complete_mission(uid, "attendance", now_dt=day)
+    assert res["newly_completed"] is True
+    assert res["shells_awarded"] == 1
+    assert res["economy"]["mission_shells"] == 1
+
+    # 컨테이너/인스턴스 재시작 시뮬레이션 (완전히 새로운 HubEconomyStore 생성)
+    store2 = HubEconomyStore()
+    status_after_restart = store2.get_status(uid, now_dt=day)
+    assert status_after_restart["mission_shells"] == 1
+    assert status_after_restart["streak"]["current"] == 1
+    assert any(m["key"] == "attendance" and m["completed"] for m in status_after_restart["missions"])
+
+    # 재시작 후 같은 날 중복 출석 시 멱등 유지 (초기화/중복지급 없음)
+    dup = store2.complete_mission(uid, "attendance", now_dt=day)
+    assert dup["newly_completed"] is False
+    assert dup["economy"]["mission_shells"] == 1

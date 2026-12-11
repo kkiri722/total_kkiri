@@ -4,9 +4,10 @@
 -- 모든 신규 user_id FK는 탈퇴 시 자동 파기(ON DELETE CASCADE)됩니다.
 -- =====================================================================
 
--- 1) 기존 hub_daily_passes 확장 (1곡 분석 10회 · 마스터링 미션 보너스 · 타이틀/커버 일일 상한)
+-- 1) 기존 hub_daily_passes 확장 (1곡 분석 10회 · 마스터링 사용/보너스 · 타이틀/커버 일일 상한)
 ALTER TABLE public.hub_daily_passes
   ADD COLUMN IF NOT EXISTS single_used INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS master_used INTEGER NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS master_bonus INTEGER NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS title_used INTEGER NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS cover_used INTEGER NOT NULL DEFAULT 0;

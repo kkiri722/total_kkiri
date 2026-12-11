@@ -1,16 +1,25 @@
-"""Server-authoritative daily pass, mission shell wallet (cap 20, FIFO 30d lot expiry), and streak ledger."""
+"""Server-authoritative daily pass, mission shell wallet (cap 20, FIFO 30d lot expiry), and streak ledger.
+
+Persists to Supabase PostgreSQL via PostgREST when `SUPABASE_SERVICE_ROLE_KEY` is configured,
+with automatic SQLite fallback for local development and unit tests.
+"""
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
+
+import httpx
 
 from app.config import DATA_DIR
-from app.core.security import KST
+from app.core.security import KST, get_supabase_config
+
+logger = logging.getLogger(__name__)
 
 MAX_MISSION_SHELLS = 20
 SHELL_EXPIRE_DAYS = 30
@@ -29,6 +38,7 @@ def is_admin_email(email: str | None) -> bool:
     if not email:
         return False
     return email.strip().lower() in _get_admin_emails()
+
 
 DAILY_SINGLE_LIMIT = 10
 DAILY_MASTER_BASE = 1
@@ -131,21 +141,56 @@ def _parse_iso(raw: str | None, fallback: datetime) -> datetime:
     if not raw:
         return fallback
     try:
-        dt = datetime.fromisoformat(raw)
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         return _to_kst_dt(dt)
     except ValueError:
         return fallback
 
 
-class HubEconomyStore:
-    """Thread-safe SQLite ledger for KKIRI the plug hub daily passes & mission shells."""
+class _EconomyRepo(Protocol):
+    def get_wallet(self, user_id: str) -> dict[str, Any] | None: ...
+    def upsert_wallet(
+        self, user_id: str, tokens: int, last_activity_at: str, updated_at: str
+    ) -> None: ...
+    def list_lots(self, user_id: str) -> list[dict[str, Any]]: ...
+    def insert_lot(
+        self,
+        user_id: str,
+        amount: int,
+        remaining: int,
+        source: str,
+        earned_at: str,
+        expires_at: str,
+    ) -> None: ...
+    def update_lot_remaining(self, lot_id: int, remaining: int) -> None: ...
+    def get_daily_pass(self, user_id: str, pass_date: str) -> dict[str, Any] | None: ...
+    def upsert_daily_pass(self, row: dict[str, Any]) -> None: ...
+    def list_daily_missions(self, user_id: str, mission_date: str) -> list[dict[str, Any]]: ...
+    def insert_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
+        reward_shells: int,
+        reward_master_bonus: int,
+        completed_at: str,
+    ) -> None: ...
+    def get_streak(self, user_id: str) -> dict[str, Any] | None: ...
+    def upsert_streak(
+        self,
+        user_id: str,
+        current_streak: int,
+        longest_streak: int,
+        last_attend_date: str,
+        updated_at: str,
+    ) -> None: ...
 
-    def __init__(self, db_path: Path | None = None) -> None:
-        default_path = os.getenv("KKIRI_HUB_ECONOMY_DB", "").strip()
-        self.db_path = db_path or (
-            Path(default_path) if default_path else DATA_DIR / "hub_economy.sqlite3"
-        )
-        self._lock = threading.Lock()
+
+class _SqliteRepo:
+    """Local SQLite persistence used for unit tests and dev without service role key."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = db_path
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -155,132 +200,579 @@ class HubEconomyStore:
         return conn
 
     def _init_db(self) -> None:
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.executescript(
-                    """
-                    CREATE TABLE IF NOT EXISTS hub_mission_wallets (
-                        user_id TEXT PRIMARY KEY,
-                        tokens INTEGER NOT NULL DEFAULT 0,
-                        last_activity_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
-                    );
-                    CREATE TABLE IF NOT EXISTS hub_mission_shell_lots (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        user_id TEXT NOT NULL,
-                        amount INTEGER NOT NULL,
-                        remaining INTEGER NOT NULL,
-                        source TEXT NOT NULL,
-                        earned_at TEXT NOT NULL,
-                        expires_at TEXT NOT NULL
-                    );
-                    CREATE INDEX IF NOT EXISTS idx_hub_shell_lots_user_exp
-                        ON hub_mission_shell_lots (user_id, expires_at);
-                    CREATE TABLE IF NOT EXISTS hub_daily_passes (
-                        user_id TEXT NOT NULL,
-                        pass_date TEXT NOT NULL,
-                        single_used INTEGER NOT NULL DEFAULT 0,
-                        master_used INTEGER NOT NULL DEFAULT 0,
-                        master_bonus INTEGER NOT NULL DEFAULT 0,
-                        deep_coach_used INTEGER NOT NULL DEFAULT 0,
-                        title_used INTEGER NOT NULL DEFAULT 0,
-                        cover_used INTEGER NOT NULL DEFAULT 0,
-                        updated_at TEXT NOT NULL,
-                        PRIMARY KEY (user_id, pass_date)
-                    );
-                    CREATE TABLE IF NOT EXISTS hub_daily_missions (
-                        user_id TEXT NOT NULL,
-                        mission_date TEXT NOT NULL,
-                        mission_key TEXT NOT NULL,
-                        reward_shells INTEGER NOT NULL DEFAULT 0,
-                        reward_master_bonus INTEGER NOT NULL DEFAULT 0,
-                        completed_at TEXT NOT NULL,
-                        PRIMARY KEY (user_id, mission_date, mission_key)
-                    );
-                    CREATE TABLE IF NOT EXISTS hub_attendance_streaks (
-                        user_id TEXT PRIMARY KEY,
-                        current_streak INTEGER NOT NULL DEFAULT 0,
-                        longest_streak INTEGER NOT NULL DEFAULT 0,
-                        last_attend_date TEXT,
-                        updated_at TEXT NOT NULL
-                    );
-                    """
+        conn = self._connect()
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS hub_mission_wallets (
+                    user_id TEXT PRIMARY KEY,
+                    tokens INTEGER NOT NULL DEFAULT 0,
+                    last_activity_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS hub_mission_shell_lots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    remaining INTEGER NOT NULL,
+                    source TEXT NOT NULL,
+                    earned_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_shell_lots_user_exp
+                    ON hub_mission_shell_lots (user_id, expires_at);
+                CREATE TABLE IF NOT EXISTS hub_daily_passes (
+                    user_id TEXT NOT NULL,
+                    pass_date TEXT NOT NULL,
+                    single_used INTEGER NOT NULL DEFAULT 0,
+                    master_used INTEGER NOT NULL DEFAULT 0,
+                    master_bonus INTEGER NOT NULL DEFAULT 0,
+                    deep_coach_used INTEGER NOT NULL DEFAULT 0,
+                    title_used INTEGER NOT NULL DEFAULT 0,
+                    cover_used INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (user_id, pass_date)
+                );
+                CREATE TABLE IF NOT EXISTS hub_daily_missions (
+                    user_id TEXT NOT NULL,
+                    mission_date TEXT NOT NULL,
+                    mission_key TEXT NOT NULL,
+                    reward_shells INTEGER NOT NULL DEFAULT 0,
+                    reward_master_bonus INTEGER NOT NULL DEFAULT 0,
+                    completed_at TEXT NOT NULL,
+                    PRIMARY KEY (user_id, mission_date, mission_key)
+                );
+                CREATE TABLE IF NOT EXISTS hub_attendance_streaks (
+                    user_id TEXT PRIMARY KEY,
+                    current_streak INTEGER NOT NULL DEFAULT 0,
+                    longest_streak INTEGER NOT NULL DEFAULT 0,
+                    last_attend_date TEXT,
+                    updated_at TEXT NOT NULL
+                );
+                """
+            )
+        finally:
+            conn.close()
+
+    def get_wallet(self, user_id: str) -> dict[str, Any] | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT tokens, last_activity_at FROM hub_mission_wallets WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def upsert_wallet(
+        self, user_id: str, tokens: int, last_activity_at: str, updated_at: str
+    ) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                """
+                INSERT INTO hub_mission_wallets (user_id, tokens, last_activity_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    tokens = excluded.tokens,
+                    last_activity_at = excluded.last_activity_at,
+                    updated_at = excluded.updated_at
+                """,
+                (user_id, tokens, last_activity_at, updated_at),
+            )
+        finally:
+            conn.close()
+
+    def list_lots(self, user_id: str) -> list[dict[str, Any]]:
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT id, amount, remaining, source, earned_at, expires_at
+                FROM hub_mission_shell_lots
+                WHERE user_id = ?
+                ORDER BY expires_at ASC, id ASC
+                """,
+                (user_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def insert_lot(
+        self,
+        user_id: str,
+        amount: int,
+        remaining: int,
+        source: str,
+        earned_at: str,
+        expires_at: str,
+    ) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                """
+                INSERT INTO hub_mission_shell_lots (
+                    user_id, amount, remaining, source, earned_at, expires_at
                 )
-            finally:
-                conn.close()
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, amount, remaining, source, earned_at, expires_at),
+            )
+        finally:
+            conn.close()
+
+    def update_lot_remaining(self, lot_id: int, remaining: int) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                "UPDATE hub_mission_shell_lots SET remaining = ? WHERE id = ?",
+                (remaining, lot_id),
+            )
+        finally:
+            conn.close()
+
+    def get_daily_pass(self, user_id: str, pass_date: str) -> dict[str, Any] | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM hub_daily_passes WHERE user_id = ? AND pass_date = ?",
+                (user_id, pass_date),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def upsert_daily_pass(self, row: dict[str, Any]) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                """
+                INSERT INTO hub_daily_passes (
+                    user_id, pass_date, single_used, master_used, master_bonus,
+                    deep_coach_used, title_used, cover_used, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, pass_date) DO UPDATE SET
+                    single_used = excluded.single_used,
+                    master_used = excluded.master_used,
+                    master_bonus = excluded.master_bonus,
+                    deep_coach_used = excluded.deep_coach_used,
+                    title_used = excluded.title_used,
+                    cover_used = excluded.cover_used,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    row["user_id"],
+                    row["pass_date"],
+                    row["single_used"],
+                    row["master_used"],
+                    row["master_bonus"],
+                    row["deep_coach_used"],
+                    row["title_used"],
+                    row["cover_used"],
+                    row["updated_at"],
+                ),
+            )
+        finally:
+            conn.close()
+
+    def list_daily_missions(self, user_id: str, mission_date: str) -> list[dict[str, Any]]:
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT mission_key, completed_at
+                FROM hub_daily_missions
+                WHERE user_id = ? AND mission_date = ?
+                """,
+                (user_id, mission_date),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def insert_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
+        reward_shells: int,
+        reward_master_bonus: int,
+        completed_at: str,
+    ) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO hub_daily_missions (
+                    user_id, mission_date, mission_key, reward_shells,
+                    reward_master_bonus, completed_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    mission_date,
+                    mission_key,
+                    reward_shells,
+                    reward_master_bonus,
+                    completed_at,
+                ),
+            )
+        finally:
+            conn.close()
+
+    def get_streak(self, user_id: str) -> dict[str, Any] | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                """
+                SELECT current_streak, longest_streak, last_attend_date
+                FROM hub_attendance_streaks
+                WHERE user_id = ?
+                """,
+                (user_id,),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def upsert_streak(
+        self,
+        user_id: str,
+        current_streak: int,
+        longest_streak: int,
+        last_attend_date: str,
+        updated_at: str,
+    ) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                """
+                INSERT INTO hub_attendance_streaks (
+                    user_id, current_streak, longest_streak, last_attend_date, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    current_streak = excluded.current_streak,
+                    longest_streak = excluded.longest_streak,
+                    last_attend_date = excluded.last_attend_date,
+                    updated_at = excluded.updated_at
+                """,
+                (user_id, current_streak, longest_streak, last_attend_date, updated_at),
+            )
+        finally:
+            conn.close()
+
+
+class _SupabaseRestRepo:
+    """Persistent Supabase PostgreSQL storage via PostgREST + service role key."""
+
+    def __init__(self, supabase_url: str, service_role_key: str) -> None:
+        self.base_url = f"{supabase_url.rstrip('/')}/rest/v1"
+        self.headers = {
+            "apikey": service_role_key,
+            "Content-Type": "application/json",
+        }
+        # Legacy JWT service_role keys (eyJ...) require Authorization: Bearer,
+        # whereas new Supabase `sb_secret_...` keys must only be sent via `apikey`.
+        if not service_role_key.startswith("sb_secret_"):
+            self.headers["Authorization"] = f"Bearer {service_role_key}"
+        self._client = httpx.Client(timeout=10.0)
+
+    def _request(
+        self,
+        method: str,
+        table: str,
+        *,
+        params: dict[str, str] | None = None,
+        json_body: Any = None,
+        prefer: str | None = None,
+    ) -> Any:
+        headers = dict(self.headers)
+        if prefer:
+            headers["Prefer"] = prefer
+        resp = self._client.request(
+            method,
+            f"{self.base_url}/{table}",
+            params=params,
+            json=json_body,
+            headers=headers,
+        )
+        if resp.status_code >= 400:
+            raise EconomyError(
+                "economy_storage_error",
+                f"조개/미션 DB 동기화에 실패했습니다. ({resp.status_code})",
+                503,
+            )
+        if not resp.content:
+            return None
+        return resp.json()
+
+    def get_wallet(self, user_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "hub_mission_wallets",
+            params={
+                "user_id": f"eq.{user_id}",
+                "select": "tokens,last_activity_at",
+                "limit": "1",
+            },
+        )
+        return rows[0] if isinstance(rows, list) and rows else None
+
+    def upsert_wallet(
+        self, user_id: str, tokens: int, last_activity_at: str, updated_at: str
+    ) -> None:
+        self._request(
+            "POST",
+            "hub_mission_wallets",
+            params={"on_conflict": "user_id"},
+            json_body={
+                "user_id": user_id,
+                "tokens": tokens,
+                "last_activity_at": last_activity_at,
+                "updated_at": updated_at,
+            },
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+
+    def list_lots(self, user_id: str) -> list[dict[str, Any]]:
+        rows = self._request(
+            "GET",
+            "hub_mission_shell_lots",
+            params={
+                "user_id": f"eq.{user_id}",
+                "select": "id,amount,remaining,source,earned_at,expires_at",
+                "order": "expires_at.asc,id.asc",
+            },
+        )
+        return list(rows) if isinstance(rows, list) else []
+
+    def insert_lot(
+        self,
+        user_id: str,
+        amount: int,
+        remaining: int,
+        source: str,
+        earned_at: str,
+        expires_at: str,
+    ) -> None:
+        self._request(
+            "POST",
+            "hub_mission_shell_lots",
+            json_body={
+                "user_id": user_id,
+                "amount": amount,
+                "remaining": remaining,
+                "source": source,
+                "earned_at": earned_at,
+                "expires_at": expires_at,
+            },
+            prefer="return=minimal",
+        )
+
+    def update_lot_remaining(self, lot_id: int, remaining: int) -> None:
+        self._request(
+            "PATCH",
+            "hub_mission_shell_lots",
+            params={"id": f"eq.{lot_id}"},
+            json_body={"remaining": remaining},
+            prefer="return=minimal",
+        )
+
+    def get_daily_pass(self, user_id: str, pass_date: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "hub_daily_passes",
+            params={
+                "user_id": f"eq.{user_id}",
+                "pass_date": f"eq.{pass_date}",
+                "select": "user_id,pass_date,single_used,master_used,master_bonus,deep_coach_used,title_used,cover_used,updated_at",
+                "limit": "1",
+            },
+        )
+        return rows[0] if isinstance(rows, list) and rows else None
+
+    def upsert_daily_pass(self, row: dict[str, Any]) -> None:
+        self._request(
+            "POST",
+            "hub_daily_passes",
+            params={"on_conflict": "user_id,pass_date"},
+            json_body={
+                "user_id": row["user_id"],
+                "pass_date": row["pass_date"],
+                "single_used": row["single_used"],
+                "master_used": row["master_used"],
+                "master_bonus": row["master_bonus"],
+                "deep_coach_used": row["deep_coach_used"],
+                "title_used": row["title_used"],
+                "cover_used": row["cover_used"],
+                "updated_at": row["updated_at"],
+            },
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+
+    def list_daily_missions(self, user_id: str, mission_date: str) -> list[dict[str, Any]]:
+        rows = self._request(
+            "GET",
+            "hub_daily_missions",
+            params={
+                "user_id": f"eq.{user_id}",
+                "mission_date": f"eq.{mission_date}",
+                "select": "mission_key,completed_at",
+            },
+        )
+        return list(rows) if isinstance(rows, list) else []
+
+    def insert_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
+        reward_shells: int,
+        reward_master_bonus: int,
+        completed_at: str,
+    ) -> None:
+        self._request(
+            "POST",
+            "hub_daily_missions",
+            params={"on_conflict": "user_id,mission_date,mission_key"},
+            json_body={
+                "user_id": user_id,
+                "mission_date": mission_date,
+                "mission_key": mission_key,
+                "reward_shells": reward_shells,
+                "reward_master_bonus": reward_master_bonus,
+                "completed_at": completed_at,
+            },
+            prefer="resolution=ignore-duplicates,return=minimal",
+        )
+
+    def get_streak(self, user_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "hub_attendance_streaks",
+            params={
+                "user_id": f"eq.{user_id}",
+                "select": "current_streak,longest_streak,last_attend_date",
+                "limit": "1",
+            },
+        )
+        return rows[0] if isinstance(rows, list) and rows else None
+
+    def upsert_streak(
+        self,
+        user_id: str,
+        current_streak: int,
+        longest_streak: int,
+        last_attend_date: str,
+        updated_at: str,
+    ) -> None:
+        self._request(
+            "POST",
+            "hub_attendance_streaks",
+            params={"on_conflict": "user_id"},
+            json_body={
+                "user_id": user_id,
+                "current_streak": current_streak,
+                "longest_streak": longest_streak,
+                "last_attend_date": last_attend_date,
+                "updated_at": updated_at,
+            },
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+
+
+class HubEconomyStore:
+    """Thread-safe ledger for KKIRI the plug hub daily passes, missions & shell lots."""
+
+    def __init__(self, db_path: Path | None = None) -> None:
+        default_path = os.getenv("KKIRI_HUB_ECONOMY_DB", "").strip()
+        self.db_path = db_path or (
+            Path(default_path) if default_path else DATA_DIR / "hub_economy.sqlite3"
+        )
+        self._explicit_db_path = db_path is not None
+        self._lock = threading.Lock()
+        self._sqlite_repo = _SqliteRepo(self.db_path) if self._explicit_db_path else None
+        self._supabase_repo: _SupabaseRestRepo | None = None
+        self._warned_ephemeral = False
+
+    def _repo(self) -> _EconomyRepo:
+        if self._explicit_db_path:
+            assert self._sqlite_repo is not None
+            return self._sqlite_repo
+
+        service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+        if service_role_key:
+            if self._supabase_repo is None:
+                supabase_url, _ = get_supabase_config()
+                self._supabase_repo = _SupabaseRestRepo(supabase_url, service_role_key)
+            return self._supabase_repo
+
+        if not self._warned_ephemeral:
+            logger.warning(
+                "SUPABASE_SERVICE_ROLE_KEY is unset; hub economy is using ephemeral local SQLite (%s).",
+                self.db_path,
+            )
+            self._warned_ephemeral = True
+        if self._sqlite_repo is None:
+            self._sqlite_repo = _SqliteRepo(self.db_path)
+        return self._sqlite_repo
 
     def _expiry_iso_for_earned(self, earned_kst: datetime) -> str:
-        expire_date = (earned_kst.date() + timedelta(days=SHELL_EXPIRE_DAYS))
+        expire_date = earned_kst.date() + timedelta(days=SHELL_EXPIRE_DAYS)
         expire_dt = datetime(expire_date.year, expire_date.month, expire_date.day, 0, 0, 0, tzinfo=KST)
         return expire_dt.isoformat()
 
     def _ensure_wallet_and_expire(
-        self, conn: sqlite3.Connection, user_id: str, now_kst: datetime
-    ) -> tuple[int, int, int, str | None, int]:
+        self, repo: _EconomyRepo, user_id: str, now_kst: datetime
+    ) -> tuple[int, int, int, str | None, int, str]:
         """Ensure wallet exists, seed legacy tokens if needed, and expire lots >= 30d old.
 
-        Returns (tokens, days_until_expiry, expired_shells_now, next_expiry_date, next_expiry_amount).
+        Returns (tokens, days_until_expiry, expired_shells_now, next_expiry_date, next_expiry_amount, last_activity_at).
         """
         iso_now = now_kst.isoformat()
-        row = conn.execute(
-            "SELECT tokens, last_activity_at FROM hub_mission_wallets WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()
+        row = repo.get_wallet(user_id)
         if row is None:
-            conn.execute(
-                """
-                INSERT INTO hub_mission_wallets (user_id, tokens, last_activity_at, updated_at)
-                VALUES (?, 0, ?, ?)
-                """,
-                (user_id, iso_now, iso_now),
-            )
-            return 0, SHELL_EXPIRE_DAYS, 0, None, 0
+            repo.upsert_wallet(user_id, 0, iso_now, iso_now)
+            return 0, SHELL_EXPIRE_DAYS, 0, None, 0, iso_now
 
-        existing_lots = conn.execute(
-            "SELECT COUNT(*) AS cnt FROM hub_mission_shell_lots WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()
-        legacy_tokens = max(0, min(MAX_MISSION_SHELLS, int(row["tokens"] or 0)))
-        if (existing_lots["cnt"] if existing_lots else 0) == 0 and legacy_tokens > 0:
-            legacy_earned = _parse_iso(row["last_activity_at"], now_kst)
+        last_activity_at = str(row.get("last_activity_at") or iso_now)
+        lots = repo.list_lots(user_id)
+        legacy_tokens = max(0, min(MAX_MISSION_SHELLS, int(row.get("tokens") or 0)))
+        if len(lots) == 0 and legacy_tokens > 0:
+            legacy_earned = _parse_iso(last_activity_at, now_kst)
             legacy_exp_iso = self._expiry_iso_for_earned(legacy_earned)
-            conn.execute(
-                """
-                INSERT INTO hub_mission_shell_lots (user_id, amount, remaining, source, earned_at, expires_at)
-                VALUES (?, ?, ?, 'legacy_migration', ?, ?)
-                """,
-                (user_id, legacy_tokens, legacy_tokens, legacy_earned.isoformat(), legacy_exp_iso),
+            repo.insert_lot(
+                user_id,
+                legacy_tokens,
+                legacy_tokens,
+                "legacy_migration",
+                legacy_earned.isoformat(),
+                legacy_exp_iso,
             )
-
-        active_lots = conn.execute(
-            """
-            SELECT id, remaining, expires_at
-            FROM hub_mission_shell_lots
-            WHERE user_id = ? AND remaining > 0
-            ORDER BY expires_at ASC, id ASC
-            """,
-            (user_id,),
-        ).fetchall()
+            lots = repo.list_lots(user_id)
 
         expired_shells_now = 0
         surviving: list[tuple[int, datetime]] = []
-        for lot in active_lots:
-            rem = int(lot["remaining"] or 0)
-            exp_dt = _parse_iso(lot["expires_at"], now_kst)
+        for lot in lots:
+            rem = int(lot.get("remaining") or 0)
+            if rem <= 0:
+                continue
+            exp_dt = _parse_iso(str(lot.get("expires_at") or ""), now_kst)
             if now_kst >= exp_dt:
                 expired_shells_now += rem
-                conn.execute(
-                    "UPDATE hub_mission_shell_lots SET remaining = 0 WHERE id = ?",
-                    (int(lot["id"]),),
-                )
+                repo.update_lot_remaining(int(lot["id"]), 0)
             else:
                 surviving.append((rem, exp_dt))
 
         total_tokens = max(0, min(MAX_MISSION_SHELLS, sum(rem for rem, _ in surviving)))
         if surviving:
             earliest_date = surviving[0][1].date()
-            next_expiry_date = earliest_date.isoformat()
+            next_expiry_date: str | None = earliest_date.isoformat()
             next_expiry_amount = sum(rem for rem, dt in surviving if dt.date() == earliest_date)
             days_left = max(0, (earliest_date - now_kst.date()).days)
         else:
@@ -288,65 +780,67 @@ class HubEconomyStore:
             next_expiry_amount = 0
             days_left = SHELL_EXPIRE_DAYS
 
-        if expired_shells_now > 0 or int(row["tokens"] or 0) != total_tokens:
-            conn.execute(
-                """
-                UPDATE hub_mission_wallets
-                SET tokens = ?, updated_at = ?
-                WHERE user_id = ?
-                """,
-                (total_tokens, iso_now, user_id),
-            )
+        if expired_shells_now > 0 or int(row.get("tokens") or 0) != total_tokens:
+            repo.upsert_wallet(user_id, total_tokens, last_activity_at, iso_now)
 
-        return total_tokens, days_left, expired_shells_now, next_expiry_date, next_expiry_amount
+        return (
+            total_tokens,
+            days_left,
+            expired_shells_now,
+            next_expiry_date,
+            next_expiry_amount,
+            last_activity_at,
+        )
 
     def _deduct_lots_fifo(
-        self, conn: sqlite3.Connection, user_id: str, shells_to_spend: int
+        self, repo: _EconomyRepo, user_id: str, shells_to_spend: int
     ) -> None:
         if shells_to_spend <= 0:
             return
-        rows = conn.execute(
-            """
-            SELECT id, remaining
-            FROM hub_mission_shell_lots
-            WHERE user_id = ? AND remaining > 0
-            ORDER BY expires_at ASC, id ASC
-            """,
-            (user_id,),
-        ).fetchall()
         needed = shells_to_spend
-        for row in rows:
+        for lot in repo.list_lots(user_id):
             if needed <= 0:
                 break
-            rem = int(row["remaining"] or 0)
+            rem = int(lot.get("remaining") or 0)
+            if rem <= 0:
+                continue
             take = min(rem, needed)
-            conn.execute(
-                "UPDATE hub_mission_shell_lots SET remaining = ? WHERE id = ?",
-                (rem - take, int(row["id"])),
-            )
+            repo.update_lot_remaining(int(lot["id"]), rem - take)
             needed -= take
 
     def _ensure_daily_pass(
-        self, conn: sqlite3.Connection, user_id: str, date_str: str, iso_now: str
-    ) -> sqlite3.Row:
-        conn.execute(
-            """
-            INSERT OR IGNORE INTO hub_daily_passes (
-                user_id, pass_date, single_used, master_used, master_bonus,
-                deep_coach_used, title_used, cover_used, updated_at
-            )
-            VALUES (?, ?, 0, 0, 0, 0, 0, 0, ?)
-            """,
-            (user_id, date_str, iso_now),
-        )
-        return conn.execute(
-            "SELECT * FROM hub_daily_passes WHERE user_id = ? AND pass_date = ?",
-            (user_id, date_str),
-        ).fetchone()
+        self, repo: _EconomyRepo, user_id: str, date_str: str, iso_now: str
+    ) -> dict[str, Any]:
+        existing = repo.get_daily_pass(user_id, date_str)
+        if existing is not None:
+            return {
+                "user_id": user_id,
+                "pass_date": date_str,
+                "single_used": int(existing.get("single_used") or 0),
+                "master_used": int(existing.get("master_used") or 0),
+                "master_bonus": int(existing.get("master_bonus") or 0),
+                "deep_coach_used": int(existing.get("deep_coach_used") or 0),
+                "title_used": int(existing.get("title_used") or 0),
+                "cover_used": int(existing.get("cover_used") or 0),
+                "updated_at": str(existing.get("updated_at") or iso_now),
+            }
+        fresh = {
+            "user_id": user_id,
+            "pass_date": date_str,
+            "single_used": 0,
+            "master_used": 0,
+            "master_bonus": 0,
+            "deep_coach_used": 0,
+            "title_used": 0,
+            "cover_used": 0,
+            "updated_at": iso_now,
+        }
+        repo.upsert_daily_pass(fresh)
+        return fresh
 
     def _build_status_payload(
         self,
-        conn: sqlite3.Connection,
+        repo: _EconomyRepo,
         user_id: str,
         now_kst: datetime,
         *,
@@ -356,25 +850,24 @@ class HubEconomyStore:
         date_str = now_kst.strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
 
-        tokens, days_left, expired_check_shells, next_expiry_date, next_expiry_amount = (
-            self._ensure_wallet_and_expire(conn, user_id, now_kst)
-        )
+        (
+            tokens,
+            days_left,
+            expired_check_shells,
+            next_expiry_date,
+            next_expiry_amount,
+            _,
+        ) = self._ensure_wallet_and_expire(repo, user_id, now_kst)
         total_expired_shells = expired_shells_recently + expired_check_shells
-        pass_row = self._ensure_daily_pass(conn, user_id, date_str, iso_now)
+        pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
 
-        completed_rows = conn.execute(
-            "SELECT mission_key, completed_at FROM hub_daily_missions WHERE user_id = ? AND mission_date = ?",
-            (user_id, date_str),
-        ).fetchall()
+        completed_rows = repo.list_daily_missions(user_id, date_str)
         completed_map = {str(r["mission_key"]): str(r["completed_at"]) for r in completed_rows}
 
-        streak_row = conn.execute(
-            "SELECT current_streak, longest_streak, last_attend_date FROM hub_attendance_streaks WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()
+        streak_row = repo.get_streak(user_id)
         raw_streak = int(streak_row["current_streak"]) if streak_row else 0
         longest_streak = int(streak_row["longest_streak"]) if streak_row else 0
-        last_attend = str(streak_row["last_attend_date"] or "") if streak_row else ""
+        last_attend = str(streak_row.get("last_attend_date") or "") if streak_row else ""
         yesterday_str = (now_kst - timedelta(days=1)).strftime("%Y-%m-%d")
         if last_attend not in (date_str, yesterday_str):
             effective_streak = 0
@@ -458,17 +951,8 @@ class HubEconomyStore:
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute("BEGIN IMMEDIATE")
-                payload = self._build_status_payload(conn, user_id, now_kst, is_admin=is_admin)
-                conn.commit()
-                return payload
-            except Exception:
-                conn.rollback()
-                raise
-            finally:
-                conn.close()
+            repo = self._repo()
+            return self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
 
     def complete_mission(
         self,
@@ -488,150 +972,105 @@ class HubEconomyStore:
         iso_now = now_kst.isoformat()
 
         with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute("BEGIN IMMEDIATE")
-                tokens, _, expired_shells_now, _, _ = self._ensure_wallet_and_expire(
-                    conn, user_id, now_kst
-                )
-                self._ensure_daily_pass(conn, user_id, date_str, iso_now)
+            repo = self._repo()
+            tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
+                repo, user_id, now_kst
+            )
+            pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
 
-                already = conn.execute(
-                    "SELECT 1 FROM hub_daily_missions WHERE user_id = ? AND mission_date = ? AND mission_key = ?",
-                    (user_id, date_str, mission_key),
-                ).fetchone()
-                if already is not None:
-                    economy = self._build_status_payload(
-                        conn,
-                        user_id,
-                        now_kst,
-                        expired_shells_recently=expired_shells_now,
-                        is_admin=is_admin,
-                    )
-                    conn.commit()
-                    return {
-                        "newly_completed": False,
-                        "mission_key": mission_key,
-                        "shells_awarded": 0,
-                        "streak_bonus_shells": 0,
-                        "master_bonus_awarded": 0,
-                        "capped_at_max": False,
-                        "economy": economy,
-                    }
-
-                base_shells = int(defn["reward_shells"])
-                master_bonus_awarded = int(defn["reward_master_bonus"])
-                streak_bonus_shells = 0
-
-                if mission_key == "attendance":
-                    s_row = conn.execute(
-                        "SELECT current_streak, longest_streak, last_attend_date FROM hub_attendance_streaks WHERE user_id = ?",
-                        (user_id,),
-                    ).fetchone()
-                    prev_streak = int(s_row["current_streak"]) if s_row else 0
-                    prev_longest = int(s_row["longest_streak"]) if s_row else 0
-                    last_attend = str(s_row["last_attend_date"] or "") if s_row else ""
-
-                    if last_attend == date_str:
-                        new_streak = prev_streak
-                    elif last_attend == yesterday_str:
-                        new_streak = (prev_streak % 7) + 1 if prev_streak >= 7 else prev_streak + 1
-                    else:
-                        new_streak = 1
-
-                    if new_streak == 3:
-                        streak_bonus_shells = 2
-                    elif new_streak == 7:
-                        streak_bonus_shells = 4
-
-                    new_longest = max(prev_longest, new_streak)
-                    conn.execute(
-                        """
-                        INSERT INTO hub_attendance_streaks (user_id, current_streak, longest_streak, last_attend_date, updated_at)
-                        VALUES (?, ?, ?, ?, ?)
-                        ON CONFLICT(user_id) DO UPDATE SET
-                            current_streak = excluded.current_streak,
-                            longest_streak = excluded.longest_streak,
-                            last_attend_date = excluded.last_attend_date,
-                            updated_at = excluded.updated_at
-                        """,
-                        (user_id, new_streak, new_longest, date_str, iso_now),
-                    )
-
-                intended_shells = base_shells + streak_bonus_shells
-                next_tokens = min(MAX_MISSION_SHELLS, tokens + intended_shells)
-                actual_shells_added = next_tokens - tokens
-                capped_at_max = tokens + intended_shells > MAX_MISSION_SHELLS
-
-                if actual_shells_added > 0:
-                    conn.execute(
-                        """
-                        INSERT INTO hub_mission_shell_lots (
-                            user_id, amount, remaining, source, earned_at, expires_at
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            user_id,
-                            actual_shells_added,
-                            actual_shells_added,
-                            f"mission:{mission_key}",
-                            iso_now,
-                            self._expiry_iso_for_earned(now_kst),
-                        ),
-                    )
-
-                conn.execute(
-                    """
-                    UPDATE hub_mission_wallets
-                    SET tokens = ?, last_activity_at = ?, updated_at = ?
-                    WHERE user_id = ?
-                    """,
-                    (next_tokens, iso_now, iso_now, user_id),
-                )
-
-                if master_bonus_awarded > 0:
-                    conn.execute(
-                        """
-                        UPDATE hub_daily_passes
-                        SET master_bonus = master_bonus + ?, updated_at = ?
-                        WHERE user_id = ? AND pass_date = ?
-                        """,
-                        (master_bonus_awarded, iso_now, user_id, date_str),
-                    )
-
-                conn.execute(
-                    """
-                    INSERT INTO hub_daily_missions (
-                        user_id, mission_date, mission_key, reward_shells, reward_master_bonus, completed_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (user_id, date_str, mission_key, actual_shells_added, master_bonus_awarded, iso_now),
-                )
-
+            completed_today = {
+                str(r["mission_key"]) for r in repo.list_daily_missions(user_id, date_str)
+            }
+            if mission_key in completed_today:
                 economy = self._build_status_payload(
-                    conn,
+                    repo,
                     user_id,
                     now_kst,
                     expired_shells_recently=expired_shells_now,
                     is_admin=is_admin,
                 )
-                conn.commit()
                 return {
-                    "newly_completed": True,
+                    "newly_completed": False,
                     "mission_key": mission_key,
-                    "shells_awarded": actual_shells_added,
-                    "streak_bonus_shells": streak_bonus_shells,
-                    "master_bonus_awarded": master_bonus_awarded,
-                    "capped_at_max": capped_at_max,
+                    "shells_awarded": 0,
+                    "streak_bonus_shells": 0,
+                    "master_bonus_awarded": 0,
+                    "capped_at_max": False,
                     "economy": economy,
                 }
-            except Exception:
-                conn.rollback()
-                raise
-            finally:
-                conn.close()
+
+            base_shells = int(defn["reward_shells"])
+            master_bonus_awarded = int(defn["reward_master_bonus"])
+            streak_bonus_shells = 0
+
+            if mission_key == "attendance":
+                s_row = repo.get_streak(user_id)
+                prev_streak = int(s_row["current_streak"]) if s_row else 0
+                prev_longest = int(s_row["longest_streak"]) if s_row else 0
+                last_attend = str(s_row.get("last_attend_date") or "") if s_row else ""
+
+                if last_attend == date_str:
+                    new_streak = prev_streak
+                elif last_attend == yesterday_str:
+                    new_streak = (prev_streak % 7) + 1 if prev_streak >= 7 else prev_streak + 1
+                else:
+                    new_streak = 1
+
+                if new_streak == 3:
+                    streak_bonus_shells = 2
+                elif new_streak == 7:
+                    streak_bonus_shells = 4
+
+                new_longest = max(prev_longest, new_streak)
+                repo.upsert_streak(user_id, new_streak, new_longest, date_str, iso_now)
+
+            intended_shells = base_shells + streak_bonus_shells
+            next_tokens = min(MAX_MISSION_SHELLS, tokens + intended_shells)
+            actual_shells_added = next_tokens - tokens
+            capped_at_max = tokens + intended_shells > MAX_MISSION_SHELLS
+
+            if actual_shells_added > 0:
+                repo.insert_lot(
+                    user_id,
+                    actual_shells_added,
+                    actual_shells_added,
+                    f"mission:{mission_key}",
+                    iso_now,
+                    self._expiry_iso_for_earned(now_kst),
+                )
+
+            repo.upsert_wallet(user_id, next_tokens, iso_now, iso_now)
+
+            if master_bonus_awarded > 0:
+                pass_row["master_bonus"] += master_bonus_awarded
+                pass_row["updated_at"] = iso_now
+                repo.upsert_daily_pass(pass_row)
+
+            repo.insert_daily_mission(
+                user_id,
+                date_str,
+                mission_key,
+                actual_shells_added,
+                master_bonus_awarded,
+                iso_now,
+            )
+
+            economy = self._build_status_payload(
+                repo,
+                user_id,
+                now_kst,
+                expired_shells_recently=expired_shells_now,
+                is_admin=is_admin,
+            )
+            return {
+                "newly_completed": True,
+                "mission_key": mission_key,
+                "shells_awarded": actual_shells_added,
+                "streak_bonus_shells": streak_bonus_shells,
+                "master_bonus_awarded": master_bonus_awarded,
+                "capped_at_max": capped_at_max,
+                "economy": economy,
+            }
 
     def consume_feature(
         self,
@@ -646,163 +1085,141 @@ class HubEconomyStore:
         iso_now = now_kst.isoformat()
 
         with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute("BEGIN IMMEDIATE")
-                tokens, _, expired_shells_now, _, _ = self._ensure_wallet_and_expire(
-                    conn, user_id, now_kst
-                )
-                pass_row = self._ensure_daily_pass(conn, user_id, date_str, iso_now)
+            repo = self._repo()
+            tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
+                repo, user_id, now_kst
+            )
+            pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
 
-                if is_admin:
-                    if feature not in (
-                        "single_analysis",
-                        "mastering",
-                        "deep_coach",
-                        "title_picker",
-                        "album_cover",
-                    ):
-                        raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
-                    economy = self._build_status_payload(
-                        conn,
-                        user_id,
-                        now_kst,
-                        expired_shells_recently=expired_shells_now,
-                        is_admin=True,
-                    )
-                    conn.commit()
-                    return {
-                        "allowed": True,
-                        "feature": feature,
-                        "used_source": "admin",
-                        "shells_spent": 0,
-                        "economy": economy,
-                    }
-
-                single_used = int(pass_row["single_used"])
-                master_used = int(pass_row["master_used"])
-                master_bonus = int(pass_row["master_bonus"])
-                deep_used = int(pass_row["deep_coach_used"])
-                cover_used = int(pass_row["cover_used"])
-
-                shells_spent = 0
-                used_source: Literal["daily_pass", "mission_shells"] = "daily_pass"
-                col_update = ""
-
-                if feature == "single_analysis":
-                    if single_used >= DAILY_SINGLE_LIMIT:
-                        raise EconomyError(
-                            "daily_limit_reached",
-                            f"오늘 1곡 기본 분석 한도({DAILY_SINGLE_LIMIT}회)를 모두 사용했습니다. 내일 0시(KST)에 리셋됩니다.",
-                            429,
-                        )
-                    col_update = "single_used = single_used + 1"
-
-                elif feature == "mastering":
-                    free_total = DAILY_MASTER_BASE + master_bonus
-                    if master_used < free_total:
-                        col_update = "master_used = master_used + 1"
-                    else:
-                        if tokens < MASTER_EXTRA_SHELL_COST:
-                            raise EconomyError(
-                                "insufficient_shells",
-                                f"오늘 마스터링 무료 횟수를 모두 사용했습니다. 추가 이용에는 미션 조개 {MASTER_EXTRA_SHELL_COST}개가 필요합니다.",
-                                402,
-                            )
-                        shells_spent = MASTER_EXTRA_SHELL_COST
-                        used_source = "mission_shells"
-                        col_update = "master_used = master_used + 1"
-
-                elif feature == "deep_coach":
-                    if deep_used >= DAILY_DEEP_COACH_MAX:
-                        raise EconomyError(
-                            "daily_limit_reached",
-                            f"Deep Coach는 하루 최대 {DAILY_DEEP_COACH_MAX}회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.",
-                            429,
-                        )
-                    if deep_used < DAILY_DEEP_COACH_FREE:
-                        col_update = "deep_coach_used = deep_coach_used + 1"
-                    else:
-                        if tokens < DEEP_COACH_SHELL_COST:
-                            raise EconomyError(
-                                "insufficient_shells",
-                                f"Deep Coach 추가 이용에는 미션 조개 {DEEP_COACH_SHELL_COST}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
-                                402,
-                            )
-                        shells_spent = DEEP_COACH_SHELL_COST
-                        used_source = "mission_shells"
-                        col_update = "deep_coach_used = deep_coach_used + 1"
-
-                elif feature == "title_picker":
-                    if tokens < TITLE_SHELL_COST:
-                        raise EconomyError(
-                            "insufficient_shells",
-                            f"타이틀 선정에는 미션 조개 {TITLE_SHELL_COST}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
-                            402,
-                        )
-                    shells_spent = TITLE_SHELL_COST
-                    used_source = "mission_shells"
-                    col_update = "title_used = title_used + 1"
-
-                elif feature == "album_cover":
-                    if cover_used >= DAILY_COVER_MAX:
-                        raise EconomyError(
-                            "daily_limit_reached",
-                            "AI 앨범 커버는 조개를 보유해도 하루 최대 1회만 생성할 수 있습니다. 내일 0시(KST)에 리셋됩니다.",
-                            429,
-                        )
-                    if tokens < COVER_SHELL_COST:
-                        raise EconomyError(
-                            "insufficient_shells",
-                            f"AI 앨범 커버(1장 정밀 생성)에는 미션 조개 {COVER_SHELL_COST}개가 필요합니다.",
-                            402,
-                        )
-                    shells_spent = COVER_SHELL_COST
-                    used_source = "mission_shells"
-                    col_update = "cover_used = cover_used + 1"
-
-                else:
+            if is_admin:
+                if feature not in (
+                    "single_analysis",
+                    "mastering",
+                    "deep_coach",
+                    "title_picker",
+                    "album_cover",
+                ):
                     raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
-
-                if shells_spent > 0:
-                    self._deduct_lots_fifo(conn, user_id, shells_spent)
-                    conn.execute(
-                        """
-                        UPDATE hub_mission_wallets
-                        SET tokens = tokens - ?, last_activity_at = ?, updated_at = ?
-                        WHERE user_id = ?
-                        """,
-                        (shells_spent, iso_now, iso_now, user_id),
-                    )
-                conn.execute(
-                    f"""
-                    UPDATE hub_daily_passes
-                    SET {col_update}, updated_at = ?
-                    WHERE user_id = ? AND pass_date = ?
-                    """,
-                    (iso_now, user_id, date_str),
-                )
-
                 economy = self._build_status_payload(
-                    conn,
+                    repo,
                     user_id,
                     now_kst,
                     expired_shells_recently=expired_shells_now,
-                    is_admin=is_admin,
+                    is_admin=True,
                 )
-                conn.commit()
                 return {
                     "allowed": True,
                     "feature": feature,
-                    "used_source": used_source,
-                    "shells_spent": shells_spent,
+                    "used_source": "admin",
+                    "shells_spent": 0,
                     "economy": economy,
                 }
-            except Exception:
-                conn.rollback()
-                raise
-            finally:
-                conn.close()
+
+            single_used = int(pass_row["single_used"])
+            master_used = int(pass_row["master_used"])
+            master_bonus = int(pass_row["master_bonus"])
+            deep_used = int(pass_row["deep_coach_used"])
+            cover_used = int(pass_row["cover_used"])
+
+            shells_spent = 0
+            used_source: Literal["daily_pass", "mission_shells"] = "daily_pass"
+
+            if feature == "single_analysis":
+                if single_used >= DAILY_SINGLE_LIMIT:
+                    raise EconomyError(
+                        "daily_limit_reached",
+                        f"오늘 1곡 기본 분석 한도({DAILY_SINGLE_LIMIT}회)를 모두 사용했습니다. 내일 0시(KST)에 리셋됩니다.",
+                        429,
+                    )
+                pass_row["single_used"] = single_used + 1
+
+            elif feature == "mastering":
+                free_total = DAILY_MASTER_BASE + master_bonus
+                if master_used < free_total:
+                    pass_row["master_used"] = master_used + 1
+                else:
+                    if tokens < MASTER_EXTRA_SHELL_COST:
+                        raise EconomyError(
+                            "insufficient_shells",
+                            f"오늘 마스터링 무료 횟수를 모두 사용했습니다. 추가 이용에는 미션 조개 {MASTER_EXTRA_SHELL_COST}개가 필요합니다.",
+                            402,
+                        )
+                    shells_spent = MASTER_EXTRA_SHELL_COST
+                    used_source = "mission_shells"
+                    pass_row["master_used"] = master_used + 1
+
+            elif feature == "deep_coach":
+                if deep_used >= DAILY_DEEP_COACH_MAX:
+                    raise EconomyError(
+                        "daily_limit_reached",
+                        f"Deep Coach는 하루 최대 {DAILY_DEEP_COACH_MAX}회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.",
+                        429,
+                    )
+                if deep_used < DAILY_DEEP_COACH_FREE:
+                    pass_row["deep_coach_used"] = deep_used + 1
+                else:
+                    if tokens < DEEP_COACH_SHELL_COST:
+                        raise EconomyError(
+                            "insufficient_shells",
+                            f"Deep Coach 추가 이용에는 미션 조개 {DEEP_COACH_SHELL_COST}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
+                            402,
+                        )
+                    shells_spent = DEEP_COACH_SHELL_COST
+                    used_source = "mission_shells"
+                    pass_row["deep_coach_used"] = deep_used + 1
+
+            elif feature == "title_picker":
+                if tokens < TITLE_SHELL_COST:
+                    raise EconomyError(
+                        "insufficient_shells",
+                        f"타이틀 선정에는 미션 조개 {TITLE_SHELL_COST}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
+                        402,
+                    )
+                shells_spent = TITLE_SHELL_COST
+                used_source = "mission_shells"
+                pass_row["title_used"] = int(pass_row["title_used"]) + 1
+
+            elif feature == "album_cover":
+                if cover_used >= DAILY_COVER_MAX:
+                    raise EconomyError(
+                        "daily_limit_reached",
+                        "AI 앨범 커버는 조개를 보유해도 하루 최대 1회만 생성할 수 있습니다. 내일 0시(KST)에 리셋됩니다.",
+                        429,
+                    )
+                if tokens < COVER_SHELL_COST:
+                    raise EconomyError(
+                        "insufficient_shells",
+                        f"AI 앨범 커버(1장 정밀 생성)에는 미션 조개 {COVER_SHELL_COST}개가 필요합니다.",
+                        402,
+                    )
+                shells_spent = COVER_SHELL_COST
+                used_source = "mission_shells"
+                pass_row["cover_used"] = cover_used + 1
+
+            else:
+                raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
+
+            if shells_spent > 0:
+                self._deduct_lots_fifo(repo, user_id, shells_spent)
+                repo.upsert_wallet(user_id, max(0, tokens - shells_spent), iso_now, iso_now)
+
+            pass_row["updated_at"] = iso_now
+            repo.upsert_daily_pass(pass_row)
+
+            economy = self._build_status_payload(
+                repo,
+                user_id,
+                now_kst,
+                expired_shells_recently=expired_shells_now,
+                is_admin=is_admin,
+            )
+            return {
+                "allowed": True,
+                "feature": feature,
+                "used_source": used_source,
+                "shells_spent": shells_spent,
+                "economy": economy,
+            }
 
     def refund_feature(
         self,
@@ -829,62 +1246,36 @@ class HubEconomyStore:
 
         safe_refund = max(0, min(MAX_MISSION_SHELLS, int(shells_spent)))
         with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute("BEGIN IMMEDIATE")
-                tokens, _, _, _, _ = self._ensure_wallet_and_expire(conn, user_id, now_kst)
-                self._ensure_daily_pass(conn, user_id, date_str, iso_now)
+            repo = self._repo()
+            tokens, _, _, _, _, last_activity_at = self._ensure_wallet_and_expire(
+                repo, user_id, now_kst
+            )
+            pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
 
-                if is_admin:
-                    economy = self._build_status_payload(conn, user_id, now_kst, is_admin=True)
-                    conn.commit()
-                    return {"refunded": False, "economy": economy}
+            if is_admin:
+                economy = self._build_status_payload(repo, user_id, now_kst, is_admin=True)
+                return {"refunded": False, "economy": economy}
 
-                conn.execute(
-                    f"""
-                    UPDATE hub_daily_passes
-                    SET {col} = CASE WHEN {col} > 0 THEN {col} - 1 ELSE 0 END,
-                        updated_at = ?
-                    WHERE user_id = ? AND pass_date = ?
-                    """,
-                    (iso_now, user_id, date_str),
-                )
-                if safe_refund > 0:
-                    next_tokens = min(MAX_MISSION_SHELLS, tokens + safe_refund)
-                    actual_refund_shells = next_tokens - tokens
-                    if actual_refund_shells > 0:
-                        conn.execute(
-                            """
-                            INSERT INTO hub_mission_shell_lots (
-                                user_id, amount, remaining, source, earned_at, expires_at
-                            )
-                            VALUES (?, ?, ?, ?, ?, ?)
-                            """,
-                            (
-                                user_id,
-                                actual_refund_shells,
-                                actual_refund_shells,
-                                f"refund:{feature}",
-                                iso_now,
-                                self._expiry_iso_for_earned(now_kst),
-                            ),
-                        )
-                    conn.execute(
-                        """
-                        UPDATE hub_mission_wallets
-                        SET tokens = ?, updated_at = ?
-                        WHERE user_id = ?
-                        """,
-                        (next_tokens, iso_now, user_id),
+            pass_row[col] = max(0, int(pass_row.get(col) or 0) - 1)
+            pass_row["updated_at"] = iso_now
+            repo.upsert_daily_pass(pass_row)
+
+            if safe_refund > 0:
+                next_tokens = min(MAX_MISSION_SHELLS, tokens + safe_refund)
+                actual_refund_shells = next_tokens - tokens
+                if actual_refund_shells > 0:
+                    repo.insert_lot(
+                        user_id,
+                        actual_refund_shells,
+                        actual_refund_shells,
+                        f"refund:{feature}",
+                        iso_now,
+                        self._expiry_iso_for_earned(now_kst),
                     )
-                economy = self._build_status_payload(conn, user_id, now_kst, is_admin=is_admin)
-                conn.commit()
-                return {"refunded": True, "economy": economy}
-            except Exception:
-                conn.rollback()
-                raise
-            finally:
-                conn.close()
+                repo.upsert_wallet(user_id, next_tokens, last_activity_at, iso_now)
+
+            economy = self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
+            return {"refunded": True, "economy": economy}
 
 
 HUB_ECONOMY = HubEconomyStore()
