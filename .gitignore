@@ -22,3 +22,16 @@ dist-ssr/
 Thumbs.db
 .vscode/
 .idea/
+
+# Build caches & local runtime DB
+*.tsbuildinfo
+backend/data/
+*.sqlite3
+
+# Internal strategy docs & raw third-party assets (keep local only)
+assets/
+KKIRI_PORTFOLIO_ROADMAP.md
+KKIRI_UNIFIED_ARCHITECTURE_GUIDE.md
+비사업자*.md
+비사업자*.docx
+비사업자*.txt
