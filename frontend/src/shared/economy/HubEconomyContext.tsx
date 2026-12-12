@@ -192,54 +192,11 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [missionsOpen, setMissionsOpen] = useState(false);
   const expiryNotifiedRef = useRef<string | null>(null);
+  const autoAttendKeyRef = useRef<string | null>(null);
 
   const applyEconomyPayload = useCallback((next: HubEconomyStatus) => {
     setEconomy(next);
   }, []);
-
-  const refreshEconomy = useCallback(async (): Promise<HubEconomyStatus | null> => {
-    if (!user?.id) {
-      setEconomy(null);
-      return null;
-    }
-    const token = await getFreshAccessToken();
-    if (!token) {
-      setEconomy(null);
-      return null;
-    }
-    setLoading(true);
-    try {
-      const res = await fetch(resolveApiUrl('/api/hub/economy'), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) return null;
-      const data = (await res.json()) as HubEconomyStatus;
-      setEconomy(data);
-      if (data.expired_recently && expiryNotifiedRef.current !== data.kst_date) {
-        expiryNotifiedRef.current = data.kst_date;
-        const expiredCnt = data.expired_shells_recently ?? 0;
-        toast.info(
-          expiredCnt > 0
-            ? `획득 후 30일이 지난 미션 조개 ${expiredCnt}개가 순차 자동 소멸되었습니다.`
-            : '획득 후 30일이 지난 미션 조개가 순차 자동 소멸되었습니다.',
-        );
-      }
-      return data;
-    } catch {
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!user?.id) {
-      setEconomy(null);
-      expiryNotifiedRef.current = null;
-      return;
-    }
-    void refreshEconomy();
-  }, [user?.id, refreshEconomy]);
 
   const completeMission = useCallback(
     async (missionKey: HubMissionKey, opts?: { silent?: boolean }): Promise<boolean> => {
@@ -276,9 +233,20 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
           if (data.capped_at_max) {
             parts.push(`최대 보유 한도(${data.economy?.max_shells ?? 20}개) 도달`);
           }
-          toast.success(
-            parts.length > 0 ? `미션 완료 · ${parts.join(' · ')}` : '오늘의 미션이 완료되었습니다.',
-          );
+          if (missionKey === 'attendance') {
+            const day = data.economy?.streak?.current ?? 1;
+            toast.success(
+              parts.length > 0
+                ? `출석 체크 완료 (${day}일차) · ${parts.join(' · ')}`
+                : `오늘 출석 체크가 완료되었습니다. (${day}일차)`,
+            );
+          } else {
+            toast.success(
+              parts.length > 0
+                ? `미션 완료 · ${parts.join(' · ')}`
+                : '오늘의 미션이 완료되었습니다.',
+            );
+          }
         }
         return data.newly_completed;
       } catch {
@@ -287,6 +255,58 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
     },
     [user?.id],
   );
+
+  const refreshEconomy = useCallback(async (): Promise<HubEconomyStatus | null> => {
+    if (!user?.id) {
+      setEconomy(null);
+      return null;
+    }
+    const token = await getFreshAccessToken();
+    if (!token) {
+      setEconomy(null);
+      return null;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(resolveApiUrl('/api/hub/economy'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as HubEconomyStatus;
+      setEconomy(data);
+      if (data.expired_recently && expiryNotifiedRef.current !== data.kst_date) {
+        expiryNotifiedRef.current = data.kst_date;
+        const expiredCnt = data.expired_shells_recently ?? 0;
+        toast.info(
+          expiredCnt > 0
+            ? `획득 후 30일이 지난 미션 조개 ${expiredCnt}개가 순차 자동 소멸되었습니다.`
+            : '획득 후 30일이 지난 미션 조개가 순차 자동 소멸되었습니다.',
+        );
+      }
+      if (data.kst_date && data.streak && !data.streak.attended_today) {
+        const attendGuardKey = `${user.id}:${data.kst_date}`;
+        if (autoAttendKeyRef.current !== attendGuardKey) {
+          autoAttendKeyRef.current = attendGuardKey;
+          void completeMission('attendance');
+        }
+      }
+      return data;
+    } catch {
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, completeMission]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setEconomy(null);
+      expiryNotifiedRef.current = null;
+      autoAttendKeyRef.current = null;
+      return;
+    }
+    void refreshEconomy();
+  }, [user?.id, refreshEconomy]);
 
   const consumeFeature = useCallback(
     async (feature: HubFeatureKey): Promise<ConsumeResult> => {
