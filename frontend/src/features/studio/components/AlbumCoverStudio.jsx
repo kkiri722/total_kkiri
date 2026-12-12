@@ -1745,13 +1745,13 @@ export default function AlbumCoverStudio({
                 <>
                   <span>
                     {hubEmbedded
-                      ? `미션 조개 부족 · 보유 ${shellTokens}/${effectiveCost}`
+                      ? `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 부족 (보유 ${shellTokens}/${effectiveCost})`
                       : isEn
                         ? `Low Shells · ${shellTokens} left`
                         : `조개 충전 필요 · 보유 ${shellTokens}`}
                   </span>
                   <span className="btn-shell-badge muted">
-                    {hubEmbedded ? `미션 조개 ${effectiveCost}개` : `🐚 ${effectiveCost}`}
+                    {hubEmbedded ? '미션으로 모으기' : `🐚 ${effectiveCost}`}
                   </span>
                 </>
               ) : (

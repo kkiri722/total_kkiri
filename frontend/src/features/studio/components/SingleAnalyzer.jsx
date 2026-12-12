@@ -3436,6 +3436,18 @@ export default function SingleAnalyzer({
                                   <span>{isEn ? 'Sign In & Open Deep Coach' : '로그인하고 Deep Coach 열기'}</span>
                                   <span className="btn-shell-badge">{hubEmbedded ? '일 1회 무료' : `🐚 ${DEEP_COACH_SHELL_COST}`}</span>
                                 </>
+                              ) : hubEmbedded && !isHubAdmin && deepCoachDailyRemaining <= 0 ? (
+                                <>
+                                  <span>오늘 Deep Coach 이용 완료</span>
+                                  <span className="btn-shell-badge muted">내일 0시 리셋</span>
+                                </>
+                              ) : hubEmbedded && !isHubAdmin && hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost ? (
+                                <>
+                                  <span>
+                                    {`조개 ${Math.max(1, hubDeepCoachCost - Number(shellTokens))}개 더 모으면 열 수 있어요`}
+                                  </span>
+                                  <span className="btn-shell-badge muted">오늘의 미션 보기</span>
+                                </>
                               ) : (
                                 <>
                                   <span>{isEn ? 'Open Deep Coach' : 'Deep Coach 열기'}</span>
@@ -3443,16 +3455,19 @@ export default function SingleAnalyzer({
                                     {hubEmbedded
                                       ? isHubAdmin
                                         ? 'ADMIN 무제한'
-                                        : deepCoachDailyRemaining <= 0
-                                          ? '오늘 한도 마감 (3/3)'
-                                          : deepCoachFreeRemaining > 0
-                                            ? '오늘 무료 1회'
-                                            : `미션 조개 ${hubDeepCoachCost}개 (잔여 ${deepCoachDailyRemaining}회)`
+                                        : deepCoachFreeRemaining > 0
+                                          ? '오늘 무료 1회'
+                                          : `🐚 ${hubDeepCoachCost}개 사용`
                                       : `🐚 ${DEEP_COACH_SHELL_COST}`}
                                   </span>
                                 </>
                               )}
                             </button>
+                            {hubEmbedded && user && !isHubAdmin && deepCoachFreeRemaining <= 0 && deepCoachDailyRemaining > 0 && (
+                              <div className="deep-coach-relink-hint" style={{ marginTop: '6px' }}>
+                                {`오늘 유료 추가 이용 가능 ${deepCoachDailyRemaining}회 · 무료 1회는 내일 0시(KST) 리셋`}
+                              </div>
+                            )}
                             {!(file instanceof File) && user && (
                               <div className="deep-coach-relink-hint" style={{ marginTop: '6px' }}>
                                 {isEn
