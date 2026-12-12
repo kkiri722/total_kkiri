@@ -5,6 +5,7 @@ import { getFreshAccessToken } from '../supabaseClient';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
+import { trackEvent } from '../../../shared/analytics/ga4';
 import ShellConfirmModal from './ShellConfirmModal';
 
 const API_BASE_URL =
@@ -398,6 +399,7 @@ export default function MasteringStudio({
         setPreviewData(merged);
         setAbMode('after');
         setPlayDur(Number(merged.clip_duration || 30));
+        trackEvent('mastering_preview', { style, intensity, genre });
       } catch (err) {
         if (err?.name === 'AbortError') return;
         setPreviewError(err?.message || (isEn ? 'Failed to generate preview.' : '미리듣기 처리 중 오류가 발생했습니다.'));
@@ -818,6 +820,12 @@ export default function MasteringStudio({
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      trackEvent('mastering_download', {
+        format: effectiveFormat,
+        style,
+        intensity,
+        is_free_pass: activeMasterCost === 0,
+      });
     } catch (err) {
       if (hubEmbedded && hubConsumed) {
         await refundFeature('mastering', hubConsumed.shells_spent);

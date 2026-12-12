@@ -23,6 +23,7 @@ import { useHubEconomy } from '../economy/HubEconomyContext';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
 import { useGlobalPlayer } from '../player/GlobalPlayerContext';
+import { trackEvent, trackPageView } from '../analytics/ga4';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 const AiStudioRoot = lazyWithRetry(() => import('../../features/studio/AiStudioRoot'));
@@ -135,6 +136,11 @@ export function HubShell() {
       setMountedHeavy((prev) => ({ ...prev, release: true }));
     }
   }, [activeTab, mountedHeavy.studio, mountedHeavy.release]);
+
+  useEffect(() => {
+    trackPageView(`${location.pathname}${location.search}`, `KKIRI · ${currentMeta.label}`);
+    trackEvent('tab_view', { tab: activeTab });
+  }, [location.pathname, location.search, activeTab, currentMeta.label]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

@@ -23,6 +23,7 @@ import { validateAudioFileClient } from '../utils/audioValidation';
 import { toast } from 'sonner';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
+import { trackEvent } from '../../../shared/analytics/ga4';
 
 export const API_BASE_URL =
   import.meta.env.VITE_AI_API_BASE_URL ||
@@ -918,6 +919,9 @@ export default function SingleAnalyzer({
         },
       };
       setResult(nextResult);
+      trackEvent('deep_coach_open', {
+        is_free_pass: Boolean(hubEmbedded && hubConsumed?.used_source === 'daily_pass'),
+      });
       if (onUpdateHistory) onUpdateHistory(currentEntryId, nextResult);
       else localUpdateHistory(currentEntryId, nextResult);
 
@@ -980,6 +984,13 @@ export default function SingleAnalyzer({
             }
           : data;
         setResult(normalizedData);
+        trackEvent('single_analysis_complete', {
+          genre: normalizedData.detected_genre || genre,
+          is_guest: !user,
+          hit_score: Math.round(
+            Number(normalizedData?.dual_scores?.genre_score ?? normalizedData?.dual_brain?.final_hit_score ?? 0)
+          ),
+        });
         setReportTab('doctor');
         const savedId = onSaveHistory ? onSaveHistory(normalizedData) : localSaveToHistory(normalizedData);
         setCurrentEntryId(savedId);
@@ -1042,6 +1053,7 @@ export default function SingleAnalyzer({
       return;
     }
     const predictAbortCtrl = new AbortController();
+    trackEvent('single_analysis_start', { genre, is_guest: !user });
     let hubConsumePromise = null;
     if (hubEmbedded) {
       if (!user) {

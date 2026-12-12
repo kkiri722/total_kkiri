@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { resolveApiUrl } from '../../features/release/api/client';
 import { useAuth } from '../auth/AuthContext';
 import { getFreshAccessToken } from '../auth/supabaseClient';
+import { trackEvent } from '../analytics/ga4';
 import { DailyMissionsModal } from './DailyMissionsModal';
 
 export type HubFeatureKey =
@@ -221,6 +222,12 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
           economy: HubEconomyStatus;
         };
         setEconomy(data.economy);
+        if (data.newly_completed) {
+          trackEvent('mission_complete', {
+            mission_key: missionKey,
+            shells_awarded: data.shells_awarded ?? 0,
+          });
+        }
         if (data.newly_completed && !opts?.silent) {
           const parts: string[] = [];
           if (data.shells_awarded > 0) parts.push(`미션 조개 +${data.shells_awarded}`);
