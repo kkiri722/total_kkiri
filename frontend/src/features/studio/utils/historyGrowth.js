@@ -93,13 +93,6 @@ export function extractMetrics(reportData) {
   const key = feat.key;
   const mode = feat.mode;
   const durationSec = Number(feat.duration_ms ?? 0) / 1000;
-  const loudness = round1(feat.loudness ?? -9);
-  const energy = Math.round(Number(feat.energy ?? 0.5) * 100);
-  const groove = Math.round(Number(feat.danceability ?? 0.5) * 100);
-  const lowMudRaw = feat?.spectral_profile?.low_mud_pct;
-  const lowMud =
-    lowMudRaw !== undefined && lowMudRaw !== null ? round1(lowMudRaw) : null;
-
   const numOrNull = (v) => {
     if (v === undefined || v === null || v === '') return null;
     const n = Number(v);
@@ -107,8 +100,16 @@ export function extractMetrics(reportData) {
   };
   const meter = reportData?.studio_metering || feat?.studio_metering || {};
   const truePeakDb = numOrNull(meter?.true_peak?.true_peak_dbtp);
-  const integratedLufs =
-    numOrNull(meter?.loudness_standard?.integrated_lufs) ?? numOrNull(feat.loudness);
+  const rawIntegratedLufs = numOrNull(meter?.loudness_standard?.integrated_lufs);
+  const integratedLufs = rawIntegratedLufs ?? numOrNull(feat.loudness);
+  const loudness = round1(integratedLufs ?? -9);
+  const loudnessUnit = rawIntegratedLufs !== null ? 'LUFS' : 'dB';
+  const energy = Math.round(Number(feat.energy ?? 0.5) * 100);
+  const groove = Math.round(Number(feat.danceability ?? 0.5) * 100);
+  const lowMudRaw = feat?.spectral_profile?.low_mud_pct;
+  const lowMud =
+    lowMudRaw !== undefined && lowMudRaw !== null ? round1(lowMudRaw) : null;
+
   const low120Phase = numOrNull(meter?.stereo_phase?.low_120hz_phase_corr);
   const monoStatus = meter?.stereo_phase?.mono_status || null;
   const vocalToMudDb = numOrNull(meter?.vocal_pocket?.vocal_to_mud_db);
@@ -125,6 +126,7 @@ export function extractMetrics(reportData) {
     mode,
     durationSec,
     loudness,
+    loudnessUnit,
     energy,
     groove,
     lowMud,

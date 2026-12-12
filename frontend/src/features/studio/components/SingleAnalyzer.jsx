@@ -295,6 +295,9 @@ export default function SingleAnalyzer({
       ? 0
       : 3
     : 3;
+  const singleMissionCompleted = Boolean(
+    hubEconomy?.missions?.find((m) => m.key === 'single_analysis')?.completed
+  );
   const {
     current: gpCurrent,
     isPlaying: gpIsPlaying,
@@ -314,6 +317,7 @@ export default function SingleAnalyzer({
   const [compareTargetId, setCompareTargetId] = useState('auto');
 
   const [genre, setGenre] = useState('auto');
+  const [songTitle, setSongTitle] = useState('');
   const explicit = 0;
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
@@ -645,7 +649,7 @@ export default function SingleAnalyzer({
       alert(check.message);
       return;
     }
-    const targetName = result?.file_name;
+    const targetName = result?.original_file_name || result?.file_name;
     if (targetName && selectedFile.name !== targetName) {
       const ok = window.confirm(
         isEn
@@ -662,6 +666,21 @@ export default function SingleAnalyzer({
     replaceAudioUrl(URL.createObjectURL(selectedFile));
 
     if (intent === 'deep_coach') {
+      if (hubEmbedded) {
+        if (deepCoachDailyRemaining <= 0) {
+          setDeepCoachError('Deep Coach는 하루 최대 3회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.');
+          return;
+        }
+        if (hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost) {
+          setDeepCoachError(
+            `미션 조개가 부족합니다. (현재 🐚 ${shellTokens}개 / 필요 🐚 ${hubDeepCoachCost}개 · 오늘의 미션으로 조개를 모아보세요)`
+          );
+          openMissionsModal();
+          return;
+        }
+        setDeepCoachConfirmOpen(true);
+        return;
+      }
       if (Number(shellTokens) < DEEP_COACH_SHELL_COST) {
         setDeepCoachError(
           isEn
@@ -951,17 +970,26 @@ export default function SingleAnalyzer({
           }
           pendingSingleConsumeRef.current = null;
         }
-        setResult(data);
+        const trimmedTitle = songTitle.trim();
+        const normalizedData = trimmedTitle
+          ? {
+              ...data,
+              song_title: trimmedTitle,
+              original_file_name: data.original_file_name || data.file_name || file?.name || '',
+              file_name: trimmedTitle,
+            }
+          : data;
+        setResult(normalizedData);
         setReportTab('doctor');
-        const savedId = onSaveHistory ? onSaveHistory(data) : localSaveToHistory(data);
+        const savedId = onSaveHistory ? onSaveHistory(normalizedData) : localSaveToHistory(normalizedData);
         setCurrentEntryId(savedId);
         if (file instanceof File) {
-          rememberSessionAudioFile(savedId, data.file_name || file.name, file);
+          rememberSessionAudioFile(savedId, normalizedData.file_name || file.name, file);
           onTrackAnalyzed?.({
             file,
-            highlightOffset: data.highlight_offset ?? null,
-            fileName: data.file_name || file.name,
-            masterPreviewId: data.master_preview_id || '',
+            highlightOffset: normalizedData.highlight_offset ?? null,
+            fileName: normalizedData.file_name || file.name,
+            masterPreviewId: normalizedData.master_preview_id || '',
           });
         }
         const pinnedId = pinnedCompareIdRef.current;
@@ -2397,6 +2425,26 @@ export default function SingleAnalyzer({
             )}
           </div>
 
+          {/* 곡 제목 (선택 입력 · 미입력 시 파일명 사용) */}
+          <div style={{ marginBottom: '10px' }}>
+            <label className="control-label">
+              {isEn ? 'Track Title (Optional)' : '곡 제목 (선택)'}
+            </label>
+            <input
+              type="text"
+              className="custom-select"
+              style={{ cursor: 'text' }}
+              maxLength={80}
+              value={songTitle}
+              onChange={(e) => setSongTitle(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'Leave blank to use the uploaded filename'
+                  : '비워두면 업로드한 파일명이 리포트 제목이 됩니다'
+              }
+            />
+          </div>
+
           {/* 타겟 발매 장르 (AI 자동 감지 기본) */}
           <div style={{ marginBottom: '12px' }}>
             <label className="control-label">
@@ -2432,7 +2480,9 @@ export default function SingleAnalyzer({
                     <strong style={{ color: '#1ed760' }}>
                       {hubEconomy?.daily_pass?.single_remaining ?? 10} / {hubEconomy?.daily_pass?.single_limit ?? 10}회
                     </strong>
-                    {' · 완료 시 AI 마스터링 +1회 & 조개 +1 적립'}
+                    {singleMissionCompleted
+                      ? ' · 오늘 분석 조개 +1 적립 완료 (내일 0시 리셋)'
+                      : ' · 완료 시 AI 마스터링 +1회 & 조개 +1 적립'}
                   </>
                 )
               ) : (
@@ -2687,7 +2737,8 @@ export default function SingleAnalyzer({
 
         const structD = renderDeltaText(growth.structureDelta, isEn ? '' : '점');
         const soundD = renderDeltaText(growth.soundDelta, isEn ? '' : '점');
-        const loudD = renderDeltaText(growth.loudnessDelta, 'dB');
+        const loudUnit = growth.cur.loudnessUnit || 'LUFS';
+        const loudD = renderDeltaText(growth.loudnessDelta, loudUnit === 'LUFS' ? ' LU' : 'dB');
         const energyD = renderDeltaText(growth.energyDelta, '%p');
 
         return (
@@ -2738,7 +2789,7 @@ export default function SingleAnalyzer({
                   <span style={{ opacity: 0.45 }}>·</span>
                   <span>
                     {isEn ? 'Loudness' : '음압'}{' '}
-                    <strong>{growth.prev.loudness} → {growth.cur.loudness}dB</strong>
+                    <strong>{growth.prev.loudness} → {growth.cur.loudness} {loudUnit}</strong>
                   </span>
                 </div>
 
@@ -2798,8 +2849,8 @@ export default function SingleAnalyzer({
                     }}
                   >
                     {isEn
-                      ? `🎛️ Fix remaining ${checklist.remainingCount} in your DAW · Deep Coach (🐚 ${DEEP_COACH_SHELL_COST}) →`
-                      : `🎛️ 남은 ${checklist.remainingCount}건 DAW 노브 처방 받기 · Deep Coach (🐚 ${DEEP_COACH_SHELL_COST}) →`}
+                      ? `🎛️ Fix remaining ${checklist.remainingCount} in your DAW · Deep Coach (${hubEmbedded ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? 'Free Today' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`
+                      : `🎛️ 남은 ${checklist.remainingCount}건 DAW 노브 처방 받기 · Deep Coach (${hubEmbedded ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? '오늘 무료' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`}
                   </button>
                 ) : (
                   <div className="growth-revision-clear-note">
@@ -2823,8 +2874,8 @@ export default function SingleAnalyzer({
                     <span className="growth-metric-delta" style={{ color: soundD.color }}>{soundD.text}</span>
                   </div>
                   <div className="growth-metric-box">
-                    <span className="growth-metric-label">{isEn ? 'Loudness' : '평균 음압'}</span>
-                    <span className="growth-metric-vals">{growth.prev.loudness} → {growth.cur.loudness}dB</span>
+                    <span className="growth-metric-label">{isEn ? 'Loudness' : '통합 음압'}</span>
+                    <span className="growth-metric-vals">{growth.prev.loudness} → {growth.cur.loudness} {loudUnit}</span>
                     <span className="growth-metric-delta" style={{ color: loudD.color }}>{loudD.text}</span>
                   </div>
                   <div className="growth-metric-box">
@@ -3322,11 +3373,19 @@ export default function SingleAnalyzer({
                     <div className="deep-coach-loading-note">
                       {deepCoachElapsedSec >= 18
                         ? (isEn
-                            ? `Still listening carefully — not frozen, hang tight a few more seconds! · ${DEEP_COACH_SHELL_COST} Shells are only deducted on completion`
-                            : `정밀 청음 중이에요 · 멈춘 것이 아니니 잠시만 기다려 주세요! · 완료될 때만 조개 ${DEEP_COACH_SHELL_COST}개가 차감됩니다`)
+                            ? (hubEmbedded && hubDeepCoachCost === 0
+                                ? 'Still listening carefully — not frozen, hang tight a few more seconds! · Free daily pass applied'
+                                : `Still listening carefully — not frozen, hang tight a few more seconds! · ${hubDeepCoachCost} Shells are only deducted on completion`)
+                            : (hubEmbedded && hubDeepCoachCost === 0
+                                ? '정밀 청음 중이에요 · 멈춘 것이 아니니 잠시만 기다려 주세요! · 오늘 무료 패스가 적용됩니다'
+                                : `정밀 청음 중이에요 · 멈춘 것이 아니니 잠시만 기다려 주세요! · 완료될 때만 조개 ${hubDeepCoachCost}개가 차감됩니다`))
                         : (isEn
-                            ? `Usually takes 10–25s · ${DEEP_COACH_SHELL_COST} Shells are only deducted on completion`
-                            : `보통 10~25초 정도 걸려요 · 완료될 때만 조개 ${DEEP_COACH_SHELL_COST}개가 차감됩니다`)}
+                            ? (hubEmbedded && hubDeepCoachCost === 0
+                                ? 'Usually takes 10–25s · Free daily pass applied'
+                                : `Usually takes 10–25s · ${hubDeepCoachCost} Shells are only deducted on completion`)
+                            : (hubEmbedded && hubDeepCoachCost === 0
+                                ? '보통 10~25초 정도 걸려요 · 오늘 무료 패스가 적용됩니다'
+                                : `보통 10~25초 정도 걸려요 · 완료될 때만 조개 ${hubDeepCoachCost}개가 차감됩니다`))}
                     </div>
                   </div>
                 );

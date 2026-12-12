@@ -1124,7 +1124,7 @@ export default function MasteringStudio({
           {b && a && (
             <div className="master-metrics-grid">
               <div className="master-metric-item">
-                <span>{isEn ? 'Integrated Loudness' : '통합 음압 (LUFS)'}</span>
+                <span>{isEn ? '30s Highlight Loudness (LUFS)' : '하이라이트 30초 음압 (LUFS)'}</span>
                 <strong>{b.lufs} → <em style={{ color: '#4ade80', fontStyle: 'normal' }}>{a.lufs} LUFS</em></strong>
               </div>
               <div className="master-metric-item">
