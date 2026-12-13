@@ -1,7 +1,7 @@
 # KKIRI the plug
 
 KKIRI AI 스튜디오 + 릴리즈·발매 + 커뮤니티를 한 곳에 모은 통합 웹 허브.  
-곡을 만들고, 숫자로 진단하고, 유통 규격에 맞게 다듬고, 발매 서류까지 한 곳에서 끝내는 게 목표다.
+미발매 데모를 숫자로 진단하고, 유통 규격에 맞게 다듬고, 발매 서류까지 한 곳에서 끝내는 게 목표다.
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)
