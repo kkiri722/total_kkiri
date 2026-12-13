@@ -77,6 +77,19 @@ export default function AiMixingComingSoon({
           0%, 100% { transform: translateY(0px); }
           50% { transform: translateY(-5px); }
         }
+        .kkiri-coming-hero {
+          display: grid;
+          grid-template-columns: 230px minmax(0, 1fr);
+          align-items: center;
+          gap: 24px;
+          margin-bottom: 26px;
+        }
+        @media (max-width: 720px) {
+          .kkiri-coming-hero {
+            grid-template-columns: 1fr;
+            gap: 18px;
+          }
+        }
       `}</style>
 
       <div
@@ -109,15 +122,7 @@ export default function AiMixingComingSoon({
 
         <div style={{ padding: '28px 26px 24px' }}>
           {/* Hero Construction Spotlight */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              alignItems: 'center',
-              gap: '24px',
-              marginBottom: '26px',
-            }}
-          >
+          <div className="kkiri-coming-hero">
             {/* Left Mascot Stage */}
             <div
               style={{
@@ -125,7 +130,7 @@ export default function AiMixingComingSoon({
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '14px 12px',
+                padding: '16px 12px',
                 borderRadius: '18px',
                 border: '1px dashed rgba(251, 191, 36, 0.28)',
                 background:
@@ -140,7 +145,6 @@ export default function AiMixingComingSoon({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  marginBottom: '8px',
                 }}
               >
                 <div
@@ -180,25 +184,6 @@ export default function AiMixingComingSoon({
                   }}
                 />
               </div>
-
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  padding: '5px 12px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(251, 191, 36, 0.35)',
-                  background: 'rgba(20, 20, 24, 0.92)',
-                  color: '#fde68a',
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  letterSpacing: '0.6px',
-                }}
-              >
-                <span>KKIRI MIXING LAB · ZONE 02</span>
-              </div>
             </div>
 
             {/* Right Headline & Progress Board */}
@@ -229,7 +214,7 @@ export default function AiMixingComingSoon({
                     animation: 'kkiriBuildPulse 1.8s ease-in-out infinite',
                   }}
                 />
-                <span>{isEn ? 'UNDER CONSTRUCTION · MIXING LAB' : 'UNDER CONSTRUCTION · 끼리 믹싱실 공사 중'}</span>
+                <span>{isEn ? 'Mixing Room in Progress' : '끼리 믹싱실 공사 중'}</span>
               </div>
 
               <h2
@@ -372,7 +357,7 @@ export default function AiMixingComingSoon({
                 whiteSpace: 'nowrap',
               }}
             >
-              {isEn ? "OPENING SOON · WHAT'S COMING" : 'OPENING SOON · 미리 보기'}
+              {isEn ? 'Coming Soon Preview' : '오픈 예정 기능 미리 보기'}
             </span>
             <div style={{ flex: 1, height: '1px', background: 'rgba(255, 255, 255, 0.08)' }} />
           </div>
@@ -427,7 +412,7 @@ export default function AiMixingComingSoon({
                       letterSpacing: '0.4px',
                     }}
                   >
-                    STEP {item.num}
+                    {item.num}
                   </span>
                   <span
                     style={{
