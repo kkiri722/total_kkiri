@@ -1376,7 +1376,7 @@ export function CommunityView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => navigate('/studio?tab=rhyme')}
+                      onClick={() => navigate('/creative?tab=rhyme')}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
                     >
                       <span>라임 체커로 쓰기</span>
@@ -1384,7 +1384,7 @@ export function CommunityView() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate('/studio?tab=cover')}
+                      onClick={() => navigate('/creative?tab=cover')}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
                     >
                       <span>앨범 커버 뽑기</span>

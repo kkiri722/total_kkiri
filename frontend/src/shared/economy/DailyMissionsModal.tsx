@@ -44,8 +44,12 @@ export function DailyMissionsModal() {
     }
   };
 
-  const handleGoAction = (path: string | null) => {
+  const handleGoAction = (path: string | null, missionKey?: HubMissionKey) => {
     closeMissionsModal();
+    if (missionKey === 'rhyme_checker' && (!path || path === '/studio')) {
+      navigate('/creative?tab=rhyme');
+      return;
+    }
     if (path) navigate(path);
   };
 
@@ -111,7 +115,7 @@ export function DailyMissionsModal() {
                   <strong className="text-[#4ade80]">ADMIN 관리자 계정</strong>으로 로그인되어 일일 패스·미션 조개 차감 없이 스튜디오 전체 기능을 무제한으로 사용할 수 있습니다.
                 </span>
               ) : (
-                '오늘의 미션을 달성해 미션 조개를 모으고, 스튜디오(Deep Coach · 앨범 커버 · 마스터링)와 릴리즈 기능을 무료로 활용해 보세요.'
+                '오늘의 미션을 달성해 미션 조개를 모으고, 스튜디오·크리에이티브(Deep Coach · 타이틀 선정 · 앨범 커버 · 마스터링)와 릴리즈 기능을 무료로 활용해 보세요.'
               )}
             </div>
             {/* Wallet & Expiry Card */}
@@ -284,7 +288,7 @@ export function DailyMissionsModal() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => handleGoAction(m.action_path)}
+                          onClick={() => handleGoAction(m.action_path, m.key)}
                           className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#18181b] px-2.5 py-1 text-[11.5px] font-medium text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
                         >
                           <span>{m.cta_label}</span>
@@ -300,7 +304,7 @@ export function DailyMissionsModal() {
             {/* Footer Policy Notice */}
             <div className="rounded-lg border border-white/[0.06] bg-[#141418] px-3.5 py-2.5 text-[11px] leading-relaxed text-zinc-400">
               • <strong className="text-zinc-200">일일 패스</strong>(1곡 분석 10회 · 마스터링 1회 · Deep Coach 1회)는 매일 00:00(KST) 초기화됩니다.
-              <br />• <strong className="text-zinc-200">미션 조개</strong>는 최대 {maxShells}개까지 적립되며, <strong className="text-zinc-200">지급일로부터 30일이 지난 지급분부터 순차 자동 소멸</strong>됩니다(사용 시 만료 임박분 우선 차감). Deep Coach 추가 3조개(일 최대 3회), 타이틀 선정 3조개, 앨범 커버 1장 생성 5조개(일 최대 1회)가 차감됩니다.
+              <br />• <strong className="text-zinc-200">미션 조개</strong>는 최대 {maxShells}개까지 적립되며, <strong className="text-zinc-200">지급일로부터 30일이 지난 지급분부터 순차 자동 소멸</strong>됩니다(사용 시 만료 임박분 우선 차감). Deep Coach 추가 3조개(일 최대 3회), 타이틀 선정 5조개, 앨범 커버 1장 생성 5조개(일 최대 1회)가 차감됩니다.
             </div>
           </div>
         )}

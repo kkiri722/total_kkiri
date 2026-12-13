@@ -61,6 +61,7 @@ export default function App() {
                 <Routes>
                   <Route path="/" element={<HubShell />} />
                   <Route path="/studio/*" element={<HubShell />} />
+                  <Route path="/creative/*" element={<HubShell />} />
                   <Route path="/release/*" element={<HubShell />} />
                   <Route path="/community/*" element={<HubShell />} />
                   <Route path="/mypage/*" element={<HubShell />} />

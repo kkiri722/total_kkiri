@@ -1175,6 +1175,13 @@ export default function MasteringStudio({
                       ? `Release-safe (-1.0 dBTP) finishing · Deducted only after export succeeds (MP3 🐚 ${MASTER_MP3_SHELL_COST} / WAV 🐚 ${MASTER_WAV_SHELL_COST})`
                       : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 완성 후 MP3 ${MASTER_MP3_SHELL_COST}개 / WAV ${MASTER_WAV_SHELL_COST}개 차감`}
                 </div>
+                {effectiveFormat === 'wav' && /\.(mp3|m4a|aac|ogg)$/i.test(file?.name || '') && (
+                  <div style={{ marginTop: '5px', fontSize: '11px', color: '#a1a1aa', lineHeight: 1.45 }}>
+                    {isEn
+                      ? 'Note: Lossy uploads are exported as 24-bit WAV to avoid double compression and meet distributor specs. For peak fidelity, upload a DAW-bounced WAV.'
+                      : '참고: MP3 원본도 이중 압축 손실 방지 및 유통사 제출 규격을 위해 24-bit WAV로 저장됩니다. (최고 음질을 원하시면 DAW 무손실 WAV 원본 업로드를 권장드려요)'}
+                  </div>
+                )}
               </div>
               {hubEmbedded ? (
                 <div

@@ -109,8 +109,8 @@ const FAQ_ITEMS_KO = [
 
 const GUIDE_STEPS: Array<{
   id: string;
-  badge: '릴리즈' | '스튜디오' | '홈 허브' | '커뮤니티';
-  target: '/' | '/studio' | '/release' | '/community';
+  badge: '릴리즈' | '스튜디오' | '크리에이티브' | '홈 허브' | '커뮤니티';
+  target: string;
   title: string;
   desc: string;
 }> = [
@@ -131,7 +131,7 @@ const GUIDE_STEPS: Array<{
   {
     id: 'master',
     badge: '스튜디오',
-    target: '/studio',
+    target: '/studio?tab=master',
     title: 'AI 마스터링 (KKIRI MASTER)',
     desc: '밸런스·펀치·선명 3가지 질감과 강도를 선택해 30초 Before/After A/B 비교 청취 후 무손실 WAV 24-bit로 저장합니다.',
   },
@@ -143,25 +143,25 @@ const GUIDE_STEPS: Array<{
     desc: '한국·글로벌 Apple Music TOP 30을 하단 통합 플레이어로 바로 미리듣기하며 최신 사운드 트렌드를 확인하세요.',
   },
   {
-    id: 'cover',
-    badge: '스튜디오',
-    target: '/studio',
-    title: 'AI 앨범 커버 스튜디오 (일 1회 · 조개 5개)',
-    desc: '미션 조개 5개로 AI 커버 1장을 정밀 생성(일 1회)한 뒤 3000×3000 유통사 규격 아트워크와 9:16 숏폼 커버로 내보냅니다.',
-  },
-  {
     id: 'title',
-    badge: '스튜디오',
-    target: '/studio',
-    title: '다중 비교 타이틀곡 선정 (조개 3개)',
-    desc: '여러 데모나 수록곡(2~10곡)을 올려 대중성·사운드 완성도·숏폼 후킹력을 비교해 최적의 타이틀곡을 추천받으세요.',
+    badge: '크리에이티브',
+    target: '/creative?tab=title',
+    title: '다중 비교 타이틀곡 선정 · 추천 트랙순서 (조개 5개)',
+    desc: '여러 데모나 수록곡(2~10곡)을 비교해 1위 타이틀, 다른 곡 대비 강점, 추천 트랙순서를 한 번에 확인하세요.',
   },
   {
     id: 'rhyme',
-    badge: '스튜디오',
-    target: '/studio',
+    badge: '크리에이티브',
+    target: '/creative?tab=rhyme',
     title: '한·영 라임 체커 (무제한)',
     desc: '가사를 붙여넣으면 실시간 음운 라임 맵과 자연스러운 라임 단어 추천을 무제한 무료로 받아볼 수 있습니다.',
+  },
+  {
+    id: 'cover',
+    badge: '크리에이티브',
+    target: '/creative?tab=cover',
+    title: 'AI 앨범 커버 스튜디오 (일 1회 · 조개 5개)',
+    desc: '미션 조개 5개로 AI 커버 1장을 정밀 생성(일 1회)한 뒤 3000×3000 유통사 규격 아트워크와 9:16 숏폼 커버로 내보냅니다.',
   },
   {
     id: 'community',

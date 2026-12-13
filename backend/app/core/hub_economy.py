@@ -49,7 +49,7 @@ DAILY_COVER_MAX = 1
 
 MASTER_EXTRA_SHELL_COST = 2
 DEEP_COACH_SHELL_COST = 3
-TITLE_SHELL_COST = 3
+TITLE_SHELL_COST = 5
 COVER_SHELL_COST = 5
 
 FeatureKey = Literal[
@@ -82,10 +82,10 @@ MISSION_DEFS: list[dict[str, Any]] = [
     {
         "key": "rhyme_checker",
         "title": "라임 체커 1회 실행",
-        "description": "가사 라임 분석(무제한)을 1회 이상 실행",
+        "description": "크리에이티브 탭에서 가사 라임 분석(무제한)을 1회 이상 실행",
         "reward_shells": 1,
         "reward_master_bonus": 0,
-        "action_path": "/studio",
+        "action_path": "/creative?tab=rhyme",
         "cta_label": "라임 체커 열기",
     },
     {

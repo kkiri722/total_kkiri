@@ -594,7 +594,7 @@ def export_zip(req: ExportRequest) -> Response:
 
 
 @router.post("/api/export/batch-zip")
-def export_batch_zip(req: BatchExportRequest) -> Response:
+def export_batch_zip(req: BatchExportRequest, request: Request) -> Response:
     if not req.templates:
         raise HTTPException(status_code=400, detail="컴파일할 양식이 1개 이상 필요합니다.")
 
@@ -628,9 +628,9 @@ def export_batch_zip(req: BatchExportRequest) -> Response:
 
         if wb.file_format == "xlsx":
             plans = analyze_workbook(
-        wb,
-        allow_llm=_can_use_tier_c_llm(request, is_custom_upload=(file is not None)),
-    )
+                wb,
+                allow_llm=_can_use_tier_c_llm(request, is_custom_upload=True),
+            )
             patched_bytes, _, _ = patch_xlsx_bytes(wb, plans, req.release, req.target_market)
             bundle[out_name] = patched_bytes
             used_names.add(out_name)

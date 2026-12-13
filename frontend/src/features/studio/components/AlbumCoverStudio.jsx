@@ -754,29 +754,59 @@ export default function AlbumCoverStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackKey]);
 
-  // 같은 탭에서 1곡 분석 → 앨범 커버 전환 시 최신 분석 곡 자동 동기화
+  // 같은 탭에서 1곡 분석 · 타이틀 선정 → 앨범 커버 전환 시 최신 분석 곡 자동 동기화
   useEffect(() => {
     if (!isActive && !incomingTrack) return;
     const freshTracks = loadTracks();
     setTracks(freshTracks);
+
+    const incomingTitle = String(incomingTrack?.title || '').trim();
+    const incomingGenre = incomingTrack?.genre ? normGenre(incomingTrack.genre) : '';
+    const incomingMoodPrompt = String(incomingTrack?.moodPrompt || '').trim();
+
     if (freshTracks.length === 0) {
-      if (incomingTrack) onConsumeIncomingTrack?.();
+      if (incomingTrack) {
+        if (incomingGenre) setSelectedGenre(incomingGenre);
+        const fallbackTitle =
+          incomingTitle ||
+          String(incomingTrack?.fileName || '')
+            .replace(/\.[^.]+$/, '')
+            .replace(/[_]+/g, ' ')
+            .trim();
+        if (fallbackTitle && (!title || title === lastAutoTitleRef.current)) {
+          lastAutoTitleRef.current = fallbackTitle;
+          setTitle(fallbackTitle);
+        }
+        if (incomingMoodPrompt && !userPrompt.trim()) {
+          setUserPrompt(incomingMoodPrompt);
+        }
+        onConsumeIncomingTrack?.();
+      }
       return;
     }
 
     const cleanStem = (v) => String(v || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().toLowerCase();
-    const targetName = cleanStem(incomingTrack?.fileName);
+    const targetName = cleanStem(incomingTrack?.fileName || incomingTitle);
     const matched = targetName
       ? freshTracks.find((t) => cleanStem(t.name) === targetName || t.name.toLowerCase() === String(incomingTrack?.fileName || '').toLowerCase()) || freshTracks[0]
       : freshTracks[0];
 
     if (incomingTrack || !trackKey || !freshTracks.some((x) => x.key === trackKey)) {
       setTrackKey(matched.key);
-      if (matched.genre) setSelectedGenre(matched.genre);
-      const nextAutoTitle = matched.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+      if (incomingGenre) {
+        setSelectedGenre(incomingGenre);
+      } else if (matched.genre) {
+        setSelectedGenre(matched.genre);
+      }
+      const nextAutoTitle =
+        incomingTitle ||
+        matched.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
       if (nextAutoTitle && (!title || title === lastAutoTitleRef.current)) {
         lastAutoTitleRef.current = nextAutoTitle;
         setTitle(nextAutoTitle);
+      }
+      if (incomingMoodPrompt && !userPrompt.trim()) {
+        setUserPrompt(incomingMoodPrompt);
       }
     }
     if (incomingTrack) {

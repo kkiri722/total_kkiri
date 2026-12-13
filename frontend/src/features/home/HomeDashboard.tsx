@@ -66,7 +66,7 @@ const FREE_BENEFIT_CHIPS = [
     title: '라임 체커',
     badge: '한·영 무제한',
     desc: '실시간 가사 라임 맵 · 다음절 단어 추천',
-    path: '/studio?tab=rhyme',
+    path: '/creative?tab=rhyme',
   },
   {
     id: 'release',
@@ -161,6 +161,23 @@ export function HomeDashboard() {
                   <br className="hidden sm:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
                   확인하세요.
                 </p>
+
+                <div className="grid max-w-md grid-cols-1 gap-1.5 pt-1 text-[12px] text-zinc-200 sm:grid-cols-2">
+                  {[
+                    '음압(LUFS)·밸런스 측정',
+                    '보컬 선명도·먹먹함 진단',
+                    '15초 킬링파트 탐색',
+                    '초 단위 EQ·컴프 처방',
+                  ].map((item) => (
+                    <div
+                      key={item}
+                      className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={2.2} />
+                      <span className="truncate font-medium">{item}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -174,7 +191,7 @@ export function HomeDashboard() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigate('/studio?tab=rhyme')}
+                  onClick={() => navigate('/creative?tab=rhyme')}
                   className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.14] bg-[#18181b]/90 px-4 py-3 text-[13px] font-semibold text-zinc-200 transition hover:border-white/[0.26] hover:text-white"
                 >
                   <span>가사만 먼저 체크</span>
@@ -196,7 +213,7 @@ export function HomeDashboard() {
               <img
                 src="/assets/kkiri-doctor.webp"
                 alt="사운드 정밀 검진 끼리"
-                className="relative h-[150px] w-[150px] object-contain drop-shadow-[0_12px_24px_rgba(30,215,96,0.22)] sm:h-[185px] sm:w-[185px] xl:h-[210px] xl:w-[210px]"
+                className="relative h-[180px] w-[180px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] sm:h-[228px] sm:w-[228px] lg:h-[252px] lg:w-[252px] xl:h-[280px] xl:w-[280px]"
               />
             </div>
           </div>
@@ -214,11 +231,11 @@ export function HomeDashboard() {
                     <div className="truncate font-mono-code text-[13px] font-bold text-zinc-100">
                       FINAL_v12.wav
                     </div>
-                    <div className="text-[11px] text-zinc-400">내 데모 · 2:47 · 정밀 검진 완료</div>
+                    <div className="text-[11px] text-zinc-400">곡을 올리면 이런 리포트가 나와요 · 2:47</div>
                   </div>
                 </div>
                 <span className="shrink-0 rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">
-                  분석 샘플
+                  1곡 진단 예시
                 </span>
               </div>
 

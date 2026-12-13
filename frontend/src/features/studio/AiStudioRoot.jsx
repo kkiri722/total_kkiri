@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import SingleAnalyzer, { API_BASE_URL } from './components/SingleAnalyzer';
+const AiMixingComingSoon = lazy(() => import('./components/AiMixingComingSoon'));
 const RhymeChecker = lazy(() => import('./components/RhymeChecker'));
 const TitleSelector = lazy(() => import('./components/TitleSelector'));
 const MasteringStudio = lazy(() => import('./components/MasteringStudio'));
@@ -179,10 +180,16 @@ const GUIDE_STEPS_EN = [
   },
 ];
 
+const STUDIO_WORKSPACE_TABS = ['single', 'mixing', 'master'];
+const CREATIVE_WORKSPACE_TABS = ['title', 'rhyme', 'cover'];
+
 /**
  * @param {{
  *   enableExitGuard?: boolean,
  *   hubEmbedded?: boolean,
+ *   hubWorkspace?: 'studio' | 'creative',
+ *   hubRequestedTab?: string | null,
+ *   hubLocationKey?: string,
  *   onRequestHubAuth?: (() => void) | null,
  *   onNavigateHub?: ((path: string) => void) | null,
  *   pipelinePendingCount?: number,
@@ -191,6 +198,9 @@ const GUIDE_STEPS_EN = [
 export default function AiStudioRoot({
   enableExitGuard = false,
   hubEmbedded = false,
+  hubWorkspace = 'studio',
+  hubRequestedTab = null,
+  hubLocationKey = '',
   onRequestHubAuth = null,
   onNavigateHub = null,
   pipelinePendingCount = 0,
@@ -211,7 +221,27 @@ export default function AiStudioRoot({
   const { economy: hubEconomy, openMissionsModal, refreshEconomy } = useHubEconomy();
   const [shellShopOpen, setShellShopOpen] = useState(false);
   const [shellShopHint, setShellShopHint] = useState(null);
-  const [activeStudioTab, _setActiveStudioTab] = useState(() => {
+  const [studioSubTab, setStudioSubTab] = useState(() => {
+    if (hubEmbedded && STUDIO_WORKSPACE_TABS.includes(hubRequestedTab)) {
+      return hubRequestedTab;
+    }
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (STUDIO_WORKSPACE_TABS.includes(tab)) return tab;
+    } catch { /* ignore */ }
+    return 'single';
+  });
+  const [creativeSubTab, setCreativeSubTab] = useState(() => {
+    if (hubEmbedded && CREATIVE_WORKSPACE_TABS.includes(hubRequestedTab)) {
+      return hubRequestedTab;
+    }
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (CREATIVE_WORKSPACE_TABS.includes(tab)) return tab;
+    } catch { /* ignore */ }
+    return 'title';
+  });
+  const [standaloneTab, setStandaloneTab] = useState(() => {
     try {
       const tab = new URLSearchParams(window.location.search).get('tab');
       if (['single', 'master', 'title', 'cover', 'rhyme'].includes(tab)) {
@@ -222,10 +252,49 @@ export default function AiStudioRoot({
     }
     return 'single';
   });
-  const [visitedTabs, setVisitedTabs] = useState({ single: true });
+  const activeStudioTab = hubEmbedded
+    ? (hubWorkspace === 'creative' ? creativeSubTab : studioSubTab)
+    : standaloneTab;
+  const [visitedTabs, setVisitedTabs] = useState(() => ({
+    single: true,
+    title: true,
+    ...(hubRequestedTab ? { [hubRequestedTab]: true } : {}),
+  }));
+
+  useEffect(() => {
+    if (!hubEmbedded) return;
+    if (hubWorkspace === 'studio' && STUDIO_WORKSPACE_TABS.includes(hubRequestedTab)) {
+      setStudioSubTab(hubRequestedTab);
+      setVisitedTabs((prev) => (prev[hubRequestedTab] ? prev : { ...prev, [hubRequestedTab]: true }));
+    } else if (hubWorkspace === 'creative' && CREATIVE_WORKSPACE_TABS.includes(hubRequestedTab)) {
+      setCreativeSubTab(hubRequestedTab);
+      setVisitedTabs((prev) => (prev[hubRequestedTab] ? prev : { ...prev, [hubRequestedTab]: true }));
+    }
+  }, [hubEmbedded, hubWorkspace, hubRequestedTab, hubLocationKey]);
+
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev[activeStudioTab] ? prev : { ...prev, [activeStudioTab]: true }));
+  }, [activeStudioTab]);
+
   const setActiveStudioTab = (nextTab) => {
-    _setActiveStudioTab(nextTab);
     setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+    if (!hubEmbedded) {
+      setStandaloneTab(nextTab);
+      return;
+    }
+    if (CREATIVE_WORKSPACE_TABS.includes(nextTab)) {
+      setCreativeSubTab(nextTab);
+      if (hubWorkspace !== 'creative') {
+        onNavigateHub?.(`/creative?tab=${nextTab}`);
+      }
+      return;
+    }
+    if (STUDIO_WORKSPACE_TABS.includes(nextTab)) {
+      setStudioSubTab(nextTab);
+      if (hubWorkspace !== 'studio') {
+        onNavigateHub?.(`/studio${nextTab === 'single' ? '' : `?tab=${nextTab}`}`);
+      }
+    }
   };
   const [singleViewStep, setSingleViewStep] = useState('input');
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
@@ -1233,74 +1302,100 @@ export default function AiStudioRoot({
         </div>
       )}
 
-      {/* 스튜디오 메인 기능 5탭 스위처 (1곡 분석 → AI 마스터링 → 타이틀 선정 → 앨범 커버 → 라임 체커) */}
+      {/* 허브 임베드 시 워크스페이스별 3탭 (스튜디오 vs 크리에이티브) / 단독 앱은 기존 5탭 */}
       {hubEmbedded ? (
-        <nav className="studio-folder-tabs" role="tablist" aria-label="스튜디오 기능">
-          {[
-            {
-              id: 'single',
-              label: '1곡 분석',
-              icon: (
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3" />
-                </svg>
-              ),
-            },
-            {
-              id: 'master',
-              label: 'AI 마스터링',
-              icon: (
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="4" y1="21" x2="4" y2="14" />
-                  <line x1="4" y1="10" x2="4" y2="3" />
-                  <line x1="12" y1="21" x2="12" y2="12" />
-                  <line x1="12" y1="8" x2="12" y2="3" />
-                  <line x1="20" y1="21" x2="20" y2="16" />
-                  <line x1="20" y1="12" x2="20" y2="3" />
-                  <line x1="2" y1="14" x2="6" y2="14" />
-                  <line x1="10" y1="8" x2="14" y2="8" />
-                  <line x1="18" y1="16" x2="22" y2="16" />
-                </svg>
-              ),
-            },
-            {
-              id: 'title',
-              label: '타이틀 선정',
-              icon: (
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-                  <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-                  <path d="M4 22h16" />
-                  <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-                  <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-                  <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-                </svg>
-              ),
-            },
-            {
-              id: 'cover',
-              label: '앨범 커버',
-              icon: (
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <circle cx="12" cy="12" r="2.5" />
-                  <path d="M12 7a5 5 0 0 1 5 5" />
-                </svg>
-              ),
-            },
-            {
-              id: 'rhyme',
-              label: '라임 체커',
-              icon: (
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 7h12" />
-                  <path d="M4 12h16" />
-                  <path d="M4 17h9" />
-                  <circle cx="18.5" cy="17" r="2.5" />
-                </svg>
-              ),
-            },
-          ].map((item) => {
+        <nav
+          className="studio-folder-tabs"
+          role="tablist"
+          aria-label={hubWorkspace === 'creative' ? '크리에이티브 기능' : '스튜디오 기능'}
+        >
+          {(hubWorkspace === 'creative'
+            ? [
+                {
+                  id: 'title',
+                  label: '타이틀 선정',
+                  icon: (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                      <path d="M4 22h16" />
+                      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'rhyme',
+                  label: '라임 체커',
+                  icon: (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 7h12" />
+                      <path d="M4 12h16" />
+                      <path d="M4 17h9" />
+                      <circle cx="18.5" cy="17" r="2.5" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'cover',
+                  label: '앨범 커버',
+                  icon: (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="2.5" />
+                      <path d="M12 7a5 5 0 0 1 5 5" />
+                    </svg>
+                  ),
+                },
+              ]
+            : [
+                {
+                  id: 'single',
+                  label: '1곡 분석',
+                  icon: (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'mixing',
+                  label: 'AI 믹싱',
+                  badge: '준비중',
+                  icon: (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 21v-7" />
+                      <path d="M4 10V3" />
+                      <path d="M12 21v-9" />
+                      <path d="M12 8V3" />
+                      <path d="M20 21v-5" />
+                      <path d="M20 12V3" />
+                      <circle cx="4" cy="12" r="2" />
+                      <circle cx="12" cy="10" r="2" />
+                      <circle cx="20" cy="14" r="2" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'master',
+                  label: 'AI 마스터링',
+                  icon: (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <line x1="4" y1="21" x2="4" y2="14" />
+                      <line x1="4" y1="10" x2="4" y2="3" />
+                      <line x1="12" y1="21" x2="12" y2="12" />
+                      <line x1="12" y1="8" x2="12" y2="3" />
+                      <line x1="20" y1="21" x2="20" y2="16" />
+                      <line x1="20" y1="12" x2="20" y2="3" />
+                      <line x1="2" y1="14" x2="6" y2="14" />
+                      <line x1="10" y1="8" x2="14" y2="8" />
+                      <line x1="18" y1="16" x2="22" y2="16" />
+                    </svg>
+                  ),
+                },
+              ]
+          ).map((item) => {
             const active = activeStudioTab === item.id;
             return (
               <button
@@ -1313,6 +1408,9 @@ export default function AiStudioRoot({
               >
                 <span className="studio-folder-tab-icon">{item.icon}</span>
                 <span>{item.label}</span>
+                {item.badge && (
+                  <span className="studio-folder-tab-soon">{item.badge}</span>
+                )}
               </button>
             );
           })}
@@ -1440,8 +1538,8 @@ export default function AiStudioRoot({
           </div>
         </div>
       )}
-      {/* 3단계 핵심 발매 워크플로우 스트립 (1곡 분석 → AI 마스터링 → 앨범 커버 전용) */}
-      {(activeStudioTab === 'single' || activeStudioTab === 'master' || activeStudioTab === 'cover') && (() => {
+      {/* 3단계 핵심 발매 워크플로우 스트립 */}
+      {(!hubEmbedded || hubWorkspace === 'studio') && (activeStudioTab === 'single' || activeStudioTab === 'master' || activeStudioTab === 'cover') && (() => {
         const isSingleDone = singleStepDone || singleViewStep === 'result';
         return (
           <div
@@ -1532,6 +1630,18 @@ export default function AiStudioRoot({
         />
       </div>
 
+      <div style={{ display: activeStudioTab === 'mixing' ? 'block' : 'none' }}>
+        {visitedTabs.mixing && (
+          <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>AI 믹싱 스튜디오 불러오는 중...</div>}>
+            <AiMixingComingSoon
+              lang={lang}
+              onGoSingle={() => setActiveStudioTab('single')}
+              onGoMaster={() => setActiveStudioTab('master')}
+            />
+          </Suspense>
+        )}
+      </div>
+
       <div style={{ display: activeStudioTab === 'master' ? 'block' : 'none' }}>
         {visitedTabs.master && (
           <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading AI Mastering Studio...' : 'AI 마스터링 스튜디오 불러오는 중...'}</div>}>
@@ -1574,6 +1684,8 @@ export default function AiStudioRoot({
               onConsumeShells={handleConsumeShells}
               onSyncShellTokens={activeSyncTokens}
               onOpenShop={activeOpenShop}
+              onOpenCoverWithTrack={handleOpenCoverWithTrack}
+              onOpenRhyme={() => setActiveStudioTab('rhyme')}
             />
           </Suspense>
         )}

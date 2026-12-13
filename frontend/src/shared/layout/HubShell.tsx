@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
 import {
+  Bell,
   ChevronLeft,
   ChevronRight,
   Disc3,
@@ -13,6 +14,7 @@ import {
   MessageSquare,
   Search,
   Sliders,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { HomeDashboard } from '../../features/home/HomeDashboard';
@@ -24,6 +26,11 @@ import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
 import { useGlobalPlayer } from '../player/GlobalPlayerContext';
 import { trackEvent, trackPageView } from '../analytics/ga4';
+import { WhatsNewHubModal } from '../updates/WhatsNewHubModal';
+import {
+  hasUnreadHubUpdate,
+  shouldAutoOpenHubUpdates,
+} from '../updates/hubUpdatesData';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 const AiStudioRoot = lazyWithRetry(() => import('../../features/studio/AiStudioRoot'));
@@ -42,7 +49,7 @@ const MyPageView = lazyWithRetry(() =>
 );
 
 interface NavItem {
-  id: 'home' | 'studio' | 'release' | 'community' | 'mypage';
+  id: 'home' | 'studio' | 'creative' | 'release' | 'community' | 'mypage';
   path: string;
   label: string;
   shortLabel: string;
@@ -64,8 +71,16 @@ const NAV_ITEMS: NavItem[] = [
     path: '/studio',
     label: '스튜디오',
     shortLabel: '스튜디오',
-    subtitle: '사운드 분석 · 마스터링 · 커버 · 라임',
+    subtitle: '1곡 분석 · AI 믹싱 · AI 마스터링',
     icon: Sliders,
+  },
+  {
+    id: 'creative',
+    path: '/creative',
+    label: '크리에이티브',
+    shortLabel: '크리에이티브',
+    subtitle: '타이틀 선정 · 라임 체커 · 앨범 커버',
+    icon: Sparkles,
   },
   {
     id: 'release',
@@ -95,6 +110,7 @@ const NAV_ITEMS: NavItem[] = [
 
 function resolveActiveTab(pathname: string): NavItem['id'] {
   if (pathname.startsWith('/studio')) return 'studio';
+  if (pathname.startsWith('/creative')) return 'creative';
   if (pathname.startsWith('/release')) return 'release';
   if (pathname.startsWith('/community')) return 'community';
   if (pathname.startsWith('/mypage')) return 'mypage';
@@ -124,18 +140,36 @@ export function HubShell() {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [hasUnreadNews, setHasUnreadNews] = useState(() => hasUnreadHubUpdate());
   const [mountedHeavy, setMountedHeavy] = useState<{ studio: boolean; release: boolean }>({
-    studio: activeTab === 'studio',
+    studio: activeTab === 'studio' || activeTab === 'creative',
     release: activeTab === 'release',
   });
 
   useEffect(() => {
-    if (activeTab === 'studio' && !mountedHeavy.studio) {
+    if (!shouldAutoOpenHubUpdates()) return;
+    const timer = window.setTimeout(() => {
+      setWhatsNewOpen(true);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if ((activeTab === 'studio' || activeTab === 'creative') && !mountedHeavy.studio) {
       setMountedHeavy((prev) => ({ ...prev, studio: true }));
     } else if (activeTab === 'release' && !mountedHeavy.release) {
       setMountedHeavy((prev) => ({ ...prev, release: true }));
     }
   }, [activeTab, mountedHeavy.studio, mountedHeavy.release]);
+
+  useEffect(() => {
+    if (!location.pathname.startsWith('/studio')) return;
+    const requested = new URLSearchParams(location.search).get('tab');
+    if (requested === 'title' || requested === 'rhyme' || requested === 'cover') {
+      navigate(`/creative?tab=${requested}`, { replace: true });
+    }
+  }, [location.pathname, location.search, navigate]);
 
   useEffect(() => {
     trackPageView(`${location.pathname}${location.search}`, `KKIRI · ${currentMeta.label}`);
@@ -275,15 +309,6 @@ export function HubShell() {
                 </span>
               </span>
             </button>
-            {activeTab === 'studio' && (
-              <button
-                type="button"
-                onClick={() => go('/')}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-white/[0.12] bg-[#18181b] px-2 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760] md:hidden"
-              >
-                <span>← 메인</span>
-              </button>
-            )}
             <div className="hidden items-center gap-2.5 md:flex">
               <h1 className="text-[13.5px] font-semibold text-zinc-100">{currentMeta.label}</h1>
               {activeTab === 'studio' && (
@@ -303,9 +328,22 @@ export function HubShell() {
           <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
+              onClick={() => setWhatsNewOpen(true)}
+              title="KKIRI 새소식 및 업데이트 안내"
+              className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:px-2.5"
+            >
+              <Bell className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
+              <span>새소식</span>
+              {hasUnreadNews && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={openMissionsModal}
               title="오늘의 미션 & 일일 패스"
-              className="relative flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white"
+              className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:px-2.5"
             >
               <Gift className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
               <span>오늘의 미션</span>
@@ -409,14 +447,26 @@ export function HubShell() {
             </ErrorBoundary>
           )}
 
-          {/* Non-destructive Mounts for Studio and Release */}
+          {/* Non-destructive Mounts for Studio/Creative and Release */}
           {mountedHeavy.studio && (
-            <div className={activeTab === 'studio' ? 'block' : 'hidden'}>
-              <ErrorBoundary sectionName="스튜디오" onGoHome={() => go('/')}>
-                <Suspense fallback={<StudioFallback label="스튜디오" />}>
+            <div className={activeTab === 'studio' || activeTab === 'creative' ? 'block' : 'hidden'}>
+              <ErrorBoundary
+                sectionName={activeTab === 'creative' ? '크리에이티브' : '스튜디오'}
+                onGoHome={() => go('/')}
+              >
+                <Suspense
+                  fallback={
+                    <StudioFallback
+                      label={activeTab === 'creative' ? '크리에이티브' : '스튜디오'}
+                    />
+                  }
+                >
                   <AiStudioRoot
                     enableExitGuard={false}
                     hubEmbedded={true}
+                    hubWorkspace={activeTab === 'creative' ? 'creative' : 'studio'}
+                    hubRequestedTab={new URLSearchParams(location.search).get('tab')}
+                    hubLocationKey={`${location.pathname}${location.search}`}
                     onRequestHubAuth={openAuthModal}
                     onNavigateHub={go}
                     pipelinePendingCount={pendingCount}
@@ -443,7 +493,7 @@ export function HubShell() {
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/[0.08] bg-[#111114]/95 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/[0.08] bg-[#111114]/95 backdrop-blur-md md:hidden"
         aria-label="모바일 하단 메뉴"
       >
         {NAV_ITEMS.map((item) => {
@@ -454,7 +504,7 @@ export function HubShell() {
               key={item.id}
               type="button"
               onClick={() => go(item.path)}
-              className={`flex flex-col items-center justify-center gap-1 py-2 text-[10.5px] font-medium transition ${
+              className={`flex flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium tracking-tight whitespace-nowrap transition ${
                 isActive ? 'text-[#1ed760]' : 'text-zinc-400'
               }`}
             >
@@ -517,6 +567,13 @@ export function HubShell() {
           </div>
         </div>
       )}
+      <WhatsNewHubModal
+        isOpen={whatsNewOpen}
+        onClose={() => {
+          setWhatsNewOpen(false);
+          setHasUnreadNews(hasUnreadHubUpdate());
+        }}
+      />
     </div>
   );
 }

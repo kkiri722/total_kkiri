@@ -322,10 +322,11 @@ export default function SingleAnalyzer({
   const explicit = 0;
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
+  const [loadingElapsedSec, setLoadingElapsedSec] = useState(0);
   const [showSlowNotice, setShowSlowNotice] = useState(false);
   const [nonMusicNotice, setNonMusicNotice] = useState(null);
 
-  // 앱 첫 진입 시 백엔드 슬립(Cold Start) 조용히 깨우기 + 4초 이상 지연 시 안내 멘트 노출
+  // 앱 첫 진입 시 백엔드 조용히 깨우기 + 실시간 경과 시간 기반 진행률/단계 업데이트
   useEffect(() => {
     fetch(`${API_BASE_URL}/`).catch(() => {});
   }, []);
@@ -333,10 +334,21 @@ export default function SingleAnalyzer({
   useEffect(() => {
     if (!loading) {
       setShowSlowNotice(false);
-      return;
+      setLoadingElapsedSec(0);
+      setLoadingStep(0);
+      return undefined;
     }
-    const timer = setTimeout(() => setShowSlowNotice(true), 4000);
-    return () => clearTimeout(timer);
+    const startedAt = Date.now();
+    setLoadingElapsedSec(0);
+    setLoadingStep(0);
+    setShowSlowNotice(false);
+    const timer = setInterval(() => {
+      const elapsed = (Date.now() - startedAt) / 1000;
+      setLoadingElapsedSec(elapsed);
+      setLoadingStep(elapsed >= 14 ? 3 : elapsed >= 8 ? 2 : elapsed >= 3 ? 1 : 0);
+      setShowSlowNotice(elapsed >= 8);
+    }, 250);
+    return () => clearInterval(timer);
   }, [loading]);
 
   const [reportTab, setReportTab] = useState('doctor');
@@ -951,14 +963,12 @@ export default function SingleAnalyzer({
     }
   };
 
-  // 4단계 순환 스테퍼 실행기 (대기 중 멈춰 보이지 않도록 천천히 반복 순환)
+  // 4단계 순차 스테퍼 실행기 (실시간 경과 시간 기반 단조 진행)
   const runWithStepperPacing = async (apiPromise) => {
     setLoading(true);
     setLoadingStep(0);
+    setLoadingElapsedSec(0);
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const cycleTimer = setInterval(() => {
-      setLoadingStep((prev) => (prev + 1) % STEPPER_STEPS.length);
-    }, 2200);
 
     try {
       const [data] = await Promise.all([apiPromise, sleep(550)]);
@@ -1042,7 +1052,6 @@ export default function SingleAnalyzer({
           : `백엔드 서버(${API_BASE_URL}) 연결 중 오류가 발생했습니다.`
       );
     } finally {
-      clearInterval(cycleTimer);
       setLoading(false);
     }
   };
@@ -2054,11 +2063,17 @@ export default function SingleAnalyzer({
   // [로딩 화면] 4단계 라이브 파이프라인 스테퍼
   // =====================================================================
   if (loading) {
+    const loadingPct = Math.min(
+      95,
+      Math.round(6 + 89 * (1 - Math.exp(-loadingElapsedSec / 11)))
+    );
+    const elapsedWholeSec = Math.floor(loadingElapsedSec);
+    const isExtendedWait = loadingElapsedSec >= 25;
+
     if (hubEmbedded) {
-      const pct = Math.round(((loadingStep + 1) / activeSteps.length) * 100);
       return (
-        <div className="w-full py-2">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.45)] sm:p-7">
+        <div className="flex min-h-[calc(100vh-220px)] w-full items-center justify-center py-6">
+          <div className="w-full max-w-4xl rounded-2xl border border-white/[0.08] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.45)] sm:p-7">
             <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#1ed760]/30 bg-[#16161b]">
@@ -2087,15 +2102,20 @@ export default function SingleAnalyzer({
                   </p>
                 </div>
               </div>
-              <div className="font-mono-code shrink-0 text-right text-[13px] font-semibold text-[#1ed760]">
-                {pct}%
+              <div className="font-mono-code shrink-0 text-right">
+                <div className="text-[14px] font-semibold text-[#1ed760]">
+                  {loadingPct}%
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-400">
+                  경과 {elapsedWholeSec}초
+                </div>
               </div>
             </div>
 
             <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-zinc-800/90">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#1ed760] to-[#38bdf8] transition-[width] duration-500"
-                style={{ width: `${pct}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-[#1ed760] to-[#38bdf8] transition-[width] duration-300 ease-out"
+                style={{ width: `${loadingPct}%` }}
               />
             </div>
 
@@ -2127,9 +2147,16 @@ export default function SingleAnalyzer({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono-code text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                          {isDone ? 'DONE' : isActive ? 'RUNNING' : 'QUEUED'}
-                        </span>
+                        {isActive ? (
+                          <span className="font-mono-code inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#4ade80]">
+                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#1ed760]" />
+                            RUNNING
+                          </span>
+                        ) : (
+                          <span className="font-mono-code text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                            {isDone ? 'DONE' : 'QUEUED'}
+                          </span>
+                        )}
                       </div>
                       <p
                         className={`mt-1 text-[12.5px] font-medium leading-snug ${
@@ -2147,10 +2174,14 @@ export default function SingleAnalyzer({
             {showSlowNotice && (
               <div className="mt-4 rounded-xl border border-sky-400/25 bg-sky-500/[0.08] px-4 py-3 text-[12.5px] leading-relaxed text-sky-200">
                 <strong className="font-semibold text-sky-100">
-                  첫 분석 시 AI 엔진 예열로 수 초가 더 소요될 수 있습니다.
+                  {isExtendedWait
+                    ? '서버가 예열 중이거나 대용량 음원을 정밀 스캔하고 있습니다.'
+                    : '48kHz 정밀 음향 계측과 딥러닝 청취 분석을 진행 중입니다.'}
                 </strong>
                 <span className="ml-1.5 text-sky-200/80">
-                  KKIRI가 하이라이트 구간을 정밀 스캔 중이며, 두 번째 곡부터는 훨씬 빠르게 처리됩니다.
+                  {isExtendedWait
+                    ? '최대 1분 정도 걸릴 수 있으니 창을 닫지 말고 잠시만 기다려 주세요.'
+                    : '보통 15~25초 정도 소요되며, 완료되면 리포트가 자동으로 열립니다.'}
                 </span>
               </div>
             )}
@@ -2168,13 +2199,13 @@ export default function SingleAnalyzer({
           <h3 className="loading-dynamic-title">{activeSteps[loadingStep]}</h3>
           <p className="loading-sub-desc">
             {isEn
-              ? 'Dual-Brain Engines (Chart Structure AI & Deep Audio AI) are scanning your highlight.'
-              : '좌뇌(차트 스펙 분석 엔진)와 우뇌(청각 딥러닝 엔진)가 하이라이트 구간을 정밀 분석 중입니다'}
+              ? `Dual-Brain Engines (Chart Structure AI & Deep Audio AI) are scanning your highlight (${loadingPct}% · ${elapsedWholeSec}s).`
+              : `좌뇌(차트 스펙 분석 엔진)와 우뇌(청각 딥러닝 엔진)가 하이라이트 구간을 정밀 분석 중입니다 (${loadingPct}% · ${elapsedWholeSec}초)`}
           </p>
           <div className="loading-step-bar">
             <div
               className="loading-step-fill"
-              style={{ width: `${((loadingStep + 1) / activeSteps.length) * 100}%` }}
+              style={{ width: `${loadingPct}%` }}
             />
           </div>
 
@@ -2205,17 +2236,22 @@ export default function SingleAnalyzer({
             >
               <strong>
                 {isEn
-                  ? 'First-run analysis can take a few extra seconds.'
-                  : '처음 분석할 땐 조금 오래 기다려도 걱정 마세요!'}
+                  ? isExtendedWait
+                    ? 'The AI server is warming up or scanning a large audio file.'
+                    : 'Running 48kHz audio metering and deep-learning listening analysis.'
+                  : isExtendedWait
+                    ? '서버가 예열 중이거나 대용량 음원을 정밀 스캔하고 있습니다.'
+                    : '48kHz 정밀 음향 계측과 딥러닝 청취 분석을 진행 중입니다.'}
               </strong>
               <br />
-              {isEn
-                ? 'KKIRI is waking up the AI audio engine — '
-                : 'KKIRI가 음악을 정밀하게 분석하는 중이니까요 '}
               <span style={{ color: '#94a3b8' }}>
                 {isEn
-                  ? '(Subsequent tracks run much faster!)'
-                  : '(두 번째 곡부터는 훨씬 빨라집니다!)'}
+                  ? isExtendedWait
+                    ? 'This can take up to 1 minute — please keep this tab open.'
+                    : 'Usually takes 15–25 seconds; your report will open automatically.'
+                  : isExtendedWait
+                    ? '최대 1분 정도 걸릴 수 있으니 창을 닫지 말고 잠시만 기다려 주세요.'
+                    : '보통 15~25초 정도 소요되며, 완료되면 리포트가 자동으로 열립니다.'}
               </span>
             </div>
           )}
