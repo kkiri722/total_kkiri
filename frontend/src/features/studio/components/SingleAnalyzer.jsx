@@ -271,6 +271,8 @@ export default function SingleAnalyzer({
   onSaveHistory = null,
   onUpdateHistory = null,
   onOpenMyPageTracks = null,
+  onOpenMixingWithTrack = null,
+  showAiMixingBeta = false,
   onOpenMasterWithTrack = null,
   onTrackAnalyzed = null,
   pendingTrackAction = null,
@@ -1011,6 +1013,7 @@ export default function SingleAnalyzer({
             highlightOffset: normalizedData.highlight_offset ?? null,
             fileName: normalizedData.file_name || file.name,
             masterPreviewId: normalizedData.master_preview_id || '',
+            analysisResult: normalizedData,
           });
         }
         const pinnedId = pinnedCompareIdRef.current;
@@ -3542,7 +3545,25 @@ export default function SingleAnalyzer({
                             ? 'Skip the manual knobs—audition a pro 30s Before / After master right away.'
                             : '직접 만지기 번거롭다면 지금 곡을 바로 마스터링해 비교합니다.'}
                         </p>
-                        <div className="doctor-next-footer">
+                        <div className="doctor-next-footer" style={{ gap: '8px', flexWrap: 'wrap' }}>
+                          {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
+                            <button
+                              type="button"
+                              className="doctor-next-master-btn"
+                              style={{ background: 'rgba(56, 189, 248, 0.16)', borderColor: 'rgba(56, 189, 248, 0.45)', color: '#7dd3fc' }}
+                              onClick={() =>
+                                onOpenMixingWithTrack({
+                                  file,
+                                  highlightOffset: result?.highlight_offset ?? null,
+                                  fileName: result?.file_name || file.name,
+                                  masterPreviewId: result?.master_preview_id || '',
+                                  analysisResult: result,
+                                })
+                              }
+                            >
+                              {isEn ? 'AI Mixing (Beta) →' : '처방대로 AI 믹싱 (Beta) →'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="doctor-next-master-btn"
@@ -3743,23 +3764,42 @@ export default function SingleAnalyzer({
                         <span>
                           {isEn ? 'Want KKIRI to apply mastering automatically?' : '직접 수정 대신 바로 마스터링해 볼까요?'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenMasterWithTrack(
-                              file instanceof File
-                                ? {
-                                    file,
-                                    highlightOffset: result?.highlight_offset ?? null,
-                                    fileName: result?.file_name || file.name,
-                                    masterPreviewId: result?.master_preview_id || '',
-                                  }
-                                : null
-                            )
-                          }
-                        >
-                          {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
+                            <button
+                              type="button"
+                              style={{ background: 'rgba(56, 189, 248, 0.16)', borderColor: 'rgba(56, 189, 248, 0.45)', color: '#7dd3fc' }}
+                              onClick={() =>
+                                onOpenMixingWithTrack({
+                                  file,
+                                  highlightOffset: result?.highlight_offset ?? null,
+                                  fileName: result?.file_name || file.name,
+                                  masterPreviewId: result?.master_preview_id || '',
+                                  analysisResult: result,
+                                })
+                              }
+                            >
+                              {isEn ? 'AI Mixing (Beta) →' : '처방대로 AI 믹싱 (Beta) →'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenMasterWithTrack(
+                                file instanceof File
+                                  ? {
+                                      file,
+                                      highlightOffset: result?.highlight_offset ?? null,
+                                      fileName: result?.file_name || file.name,
+                                      masterPreviewId: result?.master_preview_id || '',
+                                    }
+                                  : null
+                              )
+                            }
+                          >
+                            {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

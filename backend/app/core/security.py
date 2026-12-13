@@ -111,7 +111,7 @@ class DailySpendCircuitBreaker:
 
     def __init__(
         self,
-        daily_hard_cap_usd: float = 1.00,
+        daily_hard_cap_usd: float = 2.00,
         soft_ratio: float = 0.80,
     ) -> None:
         self.daily_hard_cap_usd = max(0.01, float(daily_hard_cap_usd))
@@ -295,7 +295,7 @@ async def verify_supabase_access_token(token: str | None) -> dict[str, Any] | No
 HUB_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=30, window_seconds=60)
 HUB_INFLIGHT_LOCK = UserInFlightLock()
 HUB_CIRCUIT_BREAKER = DailySpendCircuitBreaker(
-    daily_hard_cap_usd=float(os.getenv("DAILY_AI_CAP_USD", "1.00")),
+    daily_hard_cap_usd=float(os.getenv("DAILY_AI_CAP_USD", "2.00")),
 )
 AUTH_LOGIN_LOCKOUT = LoginLockoutTracker(max_attempts=5, lockout_seconds=600)
 AUTH_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=20, window_seconds=60)

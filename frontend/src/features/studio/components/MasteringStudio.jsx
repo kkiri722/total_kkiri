@@ -170,6 +170,8 @@ export default function MasteringStudio({
   const [fullElapsedSec, setFullElapsedSec] = useState(0);
   const [fullError, setFullError] = useState('');
   const [lastDownload, setLastDownload] = useState(null); // { url, name, metrics }
+  const [incomingMixHandoff, setIncomingMixHandoff] = useState(null);
+  const mixHandoffRef = useRef(null);
 
   useEffect(() => {
     if (previewData) {
@@ -360,6 +362,9 @@ export default function MasteringStudio({
         fd.append('style', targetStyle);
         fd.append('intensity', targetIntensity);
         fd.append('genre', genreKey);
+        if (mixHandoffRef.current) {
+          fd.append('mix_handoff_json', JSON.stringify(mixHandoffRef.current));
+        }
         if (useCachedId && previewClipCacheRef.current.previewId) {
           fd.append('preview_id', previewClipCacheRef.current.previewId);
           if (previewClipCacheRef.current.beforeAudioUrl) {
@@ -429,6 +434,9 @@ export default function MasteringStudio({
       };
     }
     manualOverrideRef.current = false;
+    const handoffObj = incomingTrack.mixHandoff || null;
+    mixHandoffRef.current = handoffObj;
+    setIncomingMixHandoff(handoffObj);
     setFile(f);
     setHighlightOffset(hl);
     setGenre('auto');
@@ -518,6 +526,8 @@ export default function MasteringStudio({
     if (!picked) return;
     e.target.value = '';
     manualOverrideRef.current = true;
+    mixHandoffRef.current = null;
+    setIncomingMixHandoff(null);
     if (onCancelPrewarm) onCancelPrewarm();
     stopAllAudio();
     setFile(picked);
@@ -534,6 +544,8 @@ export default function MasteringStudio({
     const picked = e.dataTransfer?.files?.[0];
     if (!picked) return;
     manualOverrideRef.current = true;
+    mixHandoffRef.current = null;
+    setIncomingMixHandoff(null);
     if (onCancelPrewarm) onCancelPrewarm();
     stopAllAudio();
     setFile(picked);
@@ -762,6 +774,9 @@ export default function MasteringStudio({
       fd.append('intensity', intensity);
       fd.append('genre', genre);
       fd.append('output_format', effectiveFormat);
+      if (mixHandoffRef.current) {
+        fd.append('mix_handoff_json', JSON.stringify(mixHandoffRef.current));
+      }
 
       const res = await fetch(`${API_BASE_URL}/api/master-full`, {
         method: 'POST',
@@ -906,7 +921,14 @@ export default function MasteringStudio({
       ) : (
         <div className="master-file-bar">
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div className="master-file-label">{isEn ? 'Selected Track' : '선택된 음원'}</div>
+            <div className="master-file-label">
+              {isEn ? 'Selected Track' : '선택된 음원'}
+              {incomingMixHandoff?.already_mixed && (
+                <span style={{ marginLeft: '8px', padding: '2px 7px', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#7dd3fc', fontSize: '10.5px', fontWeight: 700 }}>
+                  AI 믹싱 직렬 보호 모드 활성
+                </span>
+              )}
+            </div>
             <div className="master-file-name">{file.name}</div>
           </div>
           <button
