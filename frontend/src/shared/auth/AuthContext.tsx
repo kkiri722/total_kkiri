@@ -341,6 +341,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    try {
+      localStorage.removeItem('anr_studio_history');
+      localStorage.removeItem('anr_last_active_result');
+    } catch {
+      // ignore storage errors
+    }
     setUser(null);
     setWalletTokens(null);
     setSignOutConfirmOpen(false);

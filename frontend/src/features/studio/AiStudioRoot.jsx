@@ -492,6 +492,7 @@ export default function AiStudioRoot({
     }
   });
   const historyRef = useRef(history);
+  const [historyCloudLoaded, setHistoryCloudLoaded] = useState(false);
 
   useEffect(() => {
     historyRef.current = history;
@@ -555,35 +556,50 @@ export default function AiStudioRoot({
 
   // 로그인 유저의 클라우드 분석 기록(analysis_history, 최대 20개) 동기화
   useEffect(() => {
-    if (!supabase || !user?.id) return;
+    if (!supabase || !user?.id) {
+      setHistoryCloudLoaded(true);
+      return;
+    }
     let cancelled = false;
+    setHistoryCloudLoaded(false);
     supabase
       .from('analysis_history')
       .select('*')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(MAX_HISTORY_ITEMS)
-      .then(({ data: rows }) => {
-        if (cancelled || !rows || rows.length === 0) return;
-        const cloudItems = rows
-          .filter((r) => r.report_json)
-          .map((r) => ({
-            id: r.id,
-            cloudId: r.id,
-            createdAt: r.created_at,
-            dateLabel: formatHistoryDateLabel(r.created_at),
-            timestamp: new Date(r.created_at).toLocaleTimeString('ko-KR', {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-            data: r.report_json,
-          }));
-        if (cloudItems.length > 0) {
-          historyRef.current = cloudItems;
-          setHistory(cloudItems);
-          persistHistoryLocal(cloudItems);
+      .then(
+        ({ data: rows, error }) => {
+          if (cancelled) return;
+          if (!error && Array.isArray(rows)) {
+            const cloudItems = rows
+              .filter((r) => r.report_json)
+              .map((r) => ({
+                id: r.id,
+                cloudId: r.id,
+                createdAt: r.created_at,
+                dateLabel: formatHistoryDateLabel(r.created_at),
+                timestamp: new Date(r.created_at).toLocaleTimeString('ko-KR', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+                data: r.report_json,
+              }));
+            historyRef.current = cloudItems;
+            setHistory(cloudItems);
+            persistHistoryLocal(cloudItems, cloudItems[0]?.data || null);
+            if (cloudItems.length === 0) {
+              try {
+                localStorage.removeItem('anr_last_active_result');
+              } catch { /* ignore */ }
+            }
+          }
+          setHistoryCloudLoaded(true);
+        },
+        () => {
+          if (!cancelled) setHistoryCloudLoaded(true);
         }
-      });
+      );
     return () => {
       cancelled = true;
     };
@@ -1753,6 +1769,9 @@ export default function AiStudioRoot({
               shellTokens={activeShellTokens}
               lang={lang}
               isActive={activeStudioTab === 'cover'}
+              analysisHistory={history}
+              historyLoading={Boolean(user?.id && !historyCloudLoaded)}
+              onGoSingle={() => setActiveStudioTab('single')}
               incomingTrack={coverIncomingTrack}
               onConsumeIncomingTrack={() => setCoverIncomingTrack(null)}
               onOpenAuth={requestStudioLogin}

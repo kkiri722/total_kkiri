@@ -127,15 +127,15 @@ export function HomeDashboard() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-5 px-3 pb-8 pt-4 sm:px-5">
+    <div className="@container/home mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-3 pb-8 pt-4 sm:px-5">
       {/* 1. Hero Section: Clear Studio & Release Identity + Dr. KKIRI + Sample Card */}
-      <section className="relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-[#101c15] via-[#101014] to-[#121218] p-5 shadow-[0_16px_48px_rgba(0,0,0,0.45)] sm:p-7 lg:p-8">
+      <section className="@container/hero relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-[#101c15] via-[#101014] to-[#121218] p-5 shadow-[0_16px_48px_rgba(0,0,0,0.45)] sm:p-7 @[1040px]/home:p-8">
         <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#1ed760]/12 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 right-10 h-64 w-64 rounded-full bg-[#8b5cf6]/10 blur-3xl" />
 
-        <div className="relative grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-8">
+        <div className="relative grid grid-cols-1 items-center gap-6 @[980px]/hero:grid-cols-12 @[980px]/hero:gap-7">
           {/* Left 7 Cols: Pitch Copy + Unclipped Dr. KKIRI */}
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between lg:col-span-7">
+          <div className="flex flex-col gap-5 @[560px]/hero:flex-row @[560px]/hero:items-center @[560px]/hero:justify-between @[980px]/hero:col-span-7">
             <div className="min-w-0 flex-1 space-y-5">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#1ed760]/30 bg-[#1ed760]/10 px-3 py-1 text-[11.5px] font-semibold text-[#4ade80]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
@@ -143,15 +143,15 @@ export function HomeDashboard() {
               </div>
 
               <div className="space-y-3">
-                <h1 className="text-[28px] font-extrabold leading-[1.2] tracking-tight text-zinc-50 sm:text-[36px] xl:text-[40px]">
+                <h1 className="break-keep text-[clamp(24px,2.1vw,36px)] font-extrabold leading-[1.22] tracking-tight text-zinc-50">
                   미발매 데모, 차트 기준으로
                   <br />
                   정밀 <span className="text-[#1ed760]">분석·처방해 드립니다</span>
                 </h1>
-                <p className="max-w-lg text-[13.5px] leading-relaxed text-zinc-300 sm:text-[14.5px]">
+                <p className="max-w-lg break-keep text-[13.5px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
                   <strong className="font-semibold text-white">오늘 무료 10곡 분석</strong> ·
                   업로드하면 분석 끝나자마자 삭제.
-                  <br className="hidden sm:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
+                  <br className="hidden @[640px]/hero:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
                   확인하세요.
                 </p>
               </div>
@@ -160,15 +160,15 @@ export function HomeDashboard() {
                 <button
                   type="button"
                   onClick={() => navigate('/studio')}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1ed760] px-5 py-3 text-[13.5px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.28)] transition hover:brightness-105"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl bg-[#1ed760] px-5 py-3 text-[13.5px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.28)] transition hover:brightness-105"
                 >
                   <span>무료로 분석하기</span>
-                  <ArrowRight className="h-4 w-4" strokeWidth={2.4} />
+                  <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2.4} />
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('/creative?tab=rhyme')}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.14] bg-[#18181b]/90 px-4 py-3 text-[13px] font-semibold text-zinc-200 transition hover:border-white/[0.26] hover:text-white"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-white/[0.14] bg-[#18181b]/90 px-4 py-3 text-[13px] font-semibold text-zinc-200 transition hover:border-white/[0.26] hover:text-white"
                 >
                   <span>가사만 먼저 체크</span>
                 </button>
@@ -176,7 +176,7 @@ export function HomeDashboard() {
 
               <div className="flex items-center gap-2 text-[12px] text-zinc-400">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={2} />
-                <span>
+                <span className="break-keep">
                   <strong className="font-semibold text-zinc-200">Zero-Retention</strong> · 분석 후
                   즉시 영구 삭제 — 곡이 서버에 남지 않아요
                 </span>
@@ -184,18 +184,18 @@ export function HomeDashboard() {
             </div>
 
             {/* Dr. KKIRI Mascot (Transparent, Unclipped) */}
-            <div className="relative mx-auto shrink-0 select-none sm:mx-0">
+            <div className="relative mx-auto shrink-0 select-none @[560px]/hero:mx-0">
               <div className="pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-[#1ed760]/25 to-[#8b5cf6]/25 blur-2xl" />
               <img
                 src="/assets/kkiri-doctor.webp"
                 alt="사운드 정밀 검진 끼리"
-                className="relative h-[180px] w-[180px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] sm:h-[228px] sm:w-[228px] lg:h-[252px] lg:w-[252px] xl:h-[280px] xl:w-[280px]"
+                className="relative h-[160px] w-[160px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[190px] @[640px]/hero:w-[190px] @[1140px]/hero:h-[228px] @[1140px]/hero:w-[228px] @[1320px]/hero:h-[256px] @[1320px]/hero:w-[256px]"
               />
             </div>
           </div>
 
           {/* Right 5 Cols: Realistic Analysis & Prescription Sample Card */}
-          <div className="lg:col-span-5">
+          <div className="@[980px]/hero:col-span-5">
             <div className="rounded-2xl border border-white/[0.11] bg-[#121216]/95 p-4 shadow-2xl sm:p-5">
               {/* Sample Track Header */}
               <div className="flex items-center justify-between gap-2">
@@ -302,7 +302,7 @@ export function HomeDashboard() {
       </section>
 
       {/* 2. Slim 3-Card Studio Quick Row */}
-      <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <section className="grid grid-cols-1 gap-2.5 @[680px]/home:grid-cols-3">
         {STUDIO_QUICK_TOOLS.map((tool) => (
           <button
             key={tool.id}
@@ -327,9 +327,9 @@ export function HomeDashboard() {
       </section>
 
       {/* 3. Clean 2-Column Finish: Release 4-Step Preview (Left) + Live Chart TOP 10 (Right) */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <section className="grid grid-cols-1 gap-4 @[980px]/home:grid-cols-12">
         {/* Left 5 Cols: Release 4-Step Preview */}
-        <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 lg:col-span-5">
+        <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 @[980px]/home:col-span-5">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
               <div className="min-w-0 flex-1">
@@ -386,7 +386,7 @@ export function HomeDashboard() {
         </div>
 
         {/* Right 7 Cols: Live Chart TOP 10 */}
-        <div className="flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#111114] lg:col-span-7">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#111114] @[980px]/home:col-span-7">
           <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-gradient-to-r from-[#1ed760]/[0.09] via-[#121218] to-[#8b5cf6]/[0.11] px-4 py-3 sm:px-5">
             <div>
               <h2 className="text-[14.5px] font-bold tracking-tight text-zinc-100">

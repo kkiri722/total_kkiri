@@ -4844,6 +4844,12 @@
   color: #86efac;
 }
 
+.cover-wizard-pill.locked,
+.cover-wizard-pill:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .cover-wizard-num {
   width: 15px;
   height: 15px;

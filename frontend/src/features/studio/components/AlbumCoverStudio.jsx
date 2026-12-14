@@ -91,7 +91,7 @@ function recommendStyle(genre, valence, energy) {
   return valence >= 0.55 ? 'y2k_chrome' : 'emotional_anime';
 }
 
-function loadTracks() {
+function buildTracksFromSources(analysisHistory = null) {
   const tracks = [];
   const seen = new Set();
   const push = (data, key) => {
@@ -110,6 +110,10 @@ function loadTracks() {
       acousticness: Number(f.acousticness ?? 0.3),
     });
   };
+  if (Array.isArray(analysisHistory)) {
+    analysisHistory.forEach((h, i) => push(h?.data || h, h?.id ?? i));
+    return tracks;
+  }
   try {
     const last = JSON.parse(localStorage.getItem('anr_last_active_result') || 'null');
     if (last) push(last.data || last, 'last');
@@ -681,6 +685,9 @@ export default function AlbumCoverStudio({
   shellTokens = 0,
   lang = 'ko',
   isActive = false,
+  analysisHistory = null,
+  historyLoading = false,
+  onGoSingle = null,
   incomingTrack = null,
   onConsumeIncomingTrack = null,
   onConsumeShells,
@@ -703,9 +710,9 @@ export default function AlbumCoverStudio({
   const activeMoodChips = isEn ? MOOD_CHIPS_EN : MOOD_CHIPS;
   const activeCoverSteps = isEn ? COVER_LOADING_STEPS_EN : COVER_LOADING_STEPS;
 
-  const [tracks, setTracks] = useState(() => loadTracks());
-  const [trackKey, setTrackKey] = useState(() => loadTracks()[0]?.key || '');
-  const [selectedGenre, setSelectedGenre] = useState(() => loadTracks()[0]?.genre || 'k-pop');
+  const [tracks, setTracks] = useState(() => buildTracksFromSources(analysisHistory));
+  const [trackKey, setTrackKey] = useState(() => buildTracksFromSources(analysisHistory)[0]?.key || '');
+  const [selectedGenre, setSelectedGenre] = useState(() => buildTracksFromSources(analysisHistory)[0]?.genre || 'k-pop');
 
   const [market, setMarket] = useState('kr'); // 'kr' (국내 K-Chart 가중) | 'global' (글로벌 21개국)
   const [trendStats, setTrendStats] = useState(null);
@@ -717,7 +724,13 @@ export default function AlbumCoverStudio({
   const [artStyle, setArtStyle] = useState('y2k_chrome');
   const [styleTouched, setStyleTouched] = useState(false);
   const [wizardStep, setWizardStep] = useState(1); // 1: 마켓 -> 2: 장르·스타일 -> 3: 타이틀·장면 -> 4: 최종확인·생성
+  const [maxUnlockedStep, setMaxUnlockedStep] = useState(1);
   const lastAutoTitleRef = useRef('');
+
+  const advanceToStep = (nextStep) => {
+    setMaxUnlockedStep((prev) => Math.max(prev, nextStep));
+    setWizardStep(nextStep);
+  };
 
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
@@ -739,9 +752,13 @@ export default function AlbumCoverStudio({
   const locked = PAYWALL_ENABLED && !isPro;
 
   const refreshTracks = () => {
-    const t = loadTracks();
+    const t = buildTracksFromSources(analysisHistory);
     setTracks(t);
-    if (!t.find((x) => x.key === trackKey)) {
+    if (t.length === 0) {
+      setTrackKey('');
+      setWizardStep(1);
+      setMaxUnlockedStep(1);
+    } else if (!t.find((x) => x.key === trackKey)) {
       setTrackKey(t[0]?.key || '');
       if (t[0]?.genre) setSelectedGenre(t[0].genre);
     }
@@ -752,12 +769,11 @@ export default function AlbumCoverStudio({
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackKey]);
+  }, [trackKey, analysisHistory]);
 
-  // 같은 탭에서 1곡 분석 · 타이틀 선정 → 앨범 커버 전환 시 최신 분석 곡 자동 동기화
+  // 같은 탭에서 1곡 분석 · 타이틀 선정 · 로그인 동기화 → 앨범 커버 전환 시 분석 곡 자동 동기화
   useEffect(() => {
-    if (!isActive && !incomingTrack) return;
-    const freshTracks = loadTracks();
+    const freshTracks = buildTracksFromSources(analysisHistory);
     setTracks(freshTracks);
 
     const incomingTitle = String(incomingTrack?.title || '').trim();
@@ -765,6 +781,9 @@ export default function AlbumCoverStudio({
     const incomingMoodPrompt = String(incomingTrack?.moodPrompt || '').trim();
 
     if (freshTracks.length === 0) {
+      setTrackKey('');
+      setWizardStep(1);
+      setMaxUnlockedStep(1);
       if (incomingTrack) {
         if (incomingGenre) setSelectedGenre(incomingGenre);
         const fallbackTitle =
@@ -781,6 +800,14 @@ export default function AlbumCoverStudio({
           setUserPrompt(incomingMoodPrompt);
         }
         onConsumeIncomingTrack?.();
+      }
+      return;
+    }
+
+    if (!isActive && !incomingTrack && Array.isArray(analysisHistory)) {
+      if (!trackKey || !freshTracks.some((x) => x.key === trackKey)) {
+        setTrackKey(freshTracks[0].key);
+        if (freshTracks[0].genre) setSelectedGenre(freshTracks[0].genre);
       }
       return;
     }
@@ -813,7 +840,7 @@ export default function AlbumCoverStudio({
       onConsumeIncomingTrack?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, incomingTrack]);
+  }, [isActive, incomingTrack, analysisHistory]);
 
   // 백엔드 15,824곡 차트 커버 통계 로드 (실패 시 내장 실측치 사용)
   useEffect(() => {
@@ -837,6 +864,7 @@ export default function AlbumCoverStudio({
     return () => clearInterval(timer);
   }, [loading]);
 
+  const hasAnalyzedTrack = tracks.length > 0;
   const activeTrack = useMemo(() => tracks.find((t) => t.key === trackKey) || null, [tracks, trackKey]);
   const dna = useMemo(
     () => ({
@@ -893,6 +921,18 @@ export default function AlbumCoverStudio({
   };
 
   const handleRequestGenerate = () => {
+    if (!hasAnalyzedTrack) {
+      setError(
+        isEn
+          ? 'Please analyze at least 1 track in Single Analysis first.'
+          : '먼저 1곡 분석을 1회 이상 완료해야 앨범 커버를 생성할 수 있습니다.'
+      );
+      return;
+    }
+    if (maxUnlockedStep < 4) {
+      setWizardStep(maxUnlockedStep);
+      return;
+    }
     if (locked) {
       setShowUpgrade(true);
       return;
@@ -1277,19 +1317,124 @@ export default function AlbumCoverStudio({
           : '🤖 생성형 AI 사전 고지: 본 스튜디오는 생성형 AI를 활용해 앨범 커버를 제작합니다. 저장 파일에는 AI 생성 식별 메타데이터(IPTC/XMP)가 자동 포함되며, 순수 AI 생성물은 단독 저작권 등록이 제한될 수 있습니다.'}
       </div>
 
-      {/* 단계형 위자드 진행 바 (생성 중/결과 화면 제외) */}
-      {!loading && !result && (
+      {/* 기존 곡 분석 기록 확인 중 */}
+      {!loading && !result && historyLoading && !hasAnalyzedTrack && (
+        <div
+          className="glass-panel"
+          style={{
+            padding: '28px 20px',
+            textAlign: 'center',
+            fontSize: '13px',
+            color: '#a1a1aa',
+          }}
+        >
+          {isEn ? 'Checking your past track analysis history...' : '기존 곡 분석 기록을 확인하고 있어요...'}
+        </div>
+      )}
+
+      {/* 필수 곡 분석 게이트: 과거 분석 이력이 0건일 때 */}
+      {!loading && !result && !historyLoading && !hasAnalyzedTrack && (
+        <div
+          className="glass-panel cover-step-card"
+          style={{
+            padding: '28px 22px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: '14px',
+          }}
+        >
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 800,
+              padding: '4px 10px',
+              borderRadius: '999px',
+              color: '#4ade80',
+              background: 'rgba(30, 215, 96, 0.12)',
+              border: '1px solid rgba(30, 215, 96, 0.35)',
+            }}
+          >
+            {isEn ? 'STEP 0 · TRACK ANALYSIS REQUIRED' : '사전 안내 · 1곡 분석 필요'}
+          </span>
+          <div style={{ fontSize: '18px', fontWeight: 900, color: '#ffffff' }}>
+            {isEn ? 'Analyze a track first' : '먼저 1곡 분석을 진행해 주세요'}
+          </div>
+          <p style={{ maxWidth: '520px', margin: 0, fontSize: '13px', lineHeight: 1.65, color: '#a1a1aa' }}>
+            {isEn
+              ? 'Album covers are tailored from your track’s analyzed genre, mood, and tempo DNA. Past analyzed tracks sync automatically; if you have not analyzed a song yet, run a free 1-track analysis first.'
+              : '앨범 커버는 분석된 곡의 장르·분위기·템포 DNA를 기반으로 차트 맞춤 시그니처 컬러와 커버 시안을 제작합니다. 과거 분석 기록이 있으면 자동으로 연동되며, 아직 분석한 곡이 없다면 스튜디오에서 무료 1곡 분석을 먼저 진행해 주세요.'}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center', marginTop: '4px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (onGoSingle) {
+                  onGoSingle();
+                } else {
+                  navigate('/studio');
+                }
+              }}
+              style={{
+                padding: '11px 20px',
+                borderRadius: '11px',
+                border: 'none',
+                cursor: 'pointer',
+                background: 'linear-gradient(90deg,#1ed760,#16a34a)',
+                color: '#04130a',
+                fontWeight: 900,
+                fontSize: '13.5px',
+              }}
+            >
+              {isEn ? 'Go to 1-Track Analysis →' : '1곡 분석하러 가기 →'}
+            </button>
+            {!user && onOpenAuth && (
+              <button
+                type="button"
+                onClick={() => onOpenAuth()}
+                style={{
+                  padding: '11px 16px',
+                  borderRadius: '11px',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  background: 'rgba(255,255,255,0.05)',
+                  color: '#e4e4e7',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                {isEn ? 'Sign in to load analyzed tracks' : '로그인하고 기존 분석 기록 불러오기'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 단계형 위자드 진행 바 (분석 곡 존재 시에만 표시 · 순차 잠금) */}
+      {!loading && !result && hasAnalyzedTrack && (
         <div className="glass-panel cover-wizard-bar">
           <div className="cover-wizard-steps">
             {wizardSteps.map((st) => {
               const isCurrent = wizardStep === st.num;
               const isDone = wizardStep > st.num;
+              const isStepLocked = st.num > maxUnlockedStep;
               return (
                 <button
                   key={st.num}
                   type="button"
-                  className={`cover-wizard-pill ${isCurrent ? 'current' : ''} ${isDone ? 'done' : ''}`}
-                  onClick={() => setWizardStep(st.num)}
+                  disabled={isStepLocked}
+                  title={
+                    isStepLocked
+                      ? isEn
+                        ? 'Complete previous steps first'
+                        : '이전 단계를 먼저 완료해 주세요'
+                      : undefined
+                  }
+                  className={`cover-wizard-pill ${isCurrent ? 'current' : ''} ${isDone ? 'done' : ''} ${isStepLocked ? 'locked' : ''}`}
+                  onClick={() => {
+                    if (!isStepLocked) setWizardStep(st.num);
+                  }}
                 >
                   <span className="cover-wizard-num">{isDone ? '✓' : st.num}</span>
                   <span>{st.label}</span>
@@ -1310,7 +1455,7 @@ export default function AlbumCoverStudio({
       )}
 
       {/* STEP 1: 타겟 차트 감성 기준 선택 (카드 클릭 시 즉시 STEP 2 이동) */}
-      {!loading && !result && wizardStep === 1 && (
+      {!loading && !result && hasAnalyzedTrack && wizardStep === 1 && (
         <div className="glass-panel cover-step-card" style={{ padding: '14px' }}>
           <div style={{ marginBottom: '10px' }}>
             <div style={{ fontSize: '10.5px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '3px' }}>
@@ -1379,7 +1524,7 @@ export default function AlbumCoverStudio({
                   key={item.key}
                   onClick={() => {
                     setMarket(item.key);
-                    setWizardStep(2);
+                    advanceToStep(2);
                   }}
                   style={{
                     padding: '13px 14px',
@@ -1447,7 +1592,7 @@ export default function AlbumCoverStudio({
       )}
 
       {/* STEP 2: 커버 장르 & 아트 스타일 선택 (아트 스타일 클릭 시 즉시 STEP 3 이동) */}
-      {!loading && !result && wizardStep === 2 && (
+      {!loading && !result && hasAnalyzedTrack && wizardStep === 2 && (
         <div className="glass-panel cover-step-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '4px' }}>
@@ -1466,7 +1611,7 @@ export default function AlbumCoverStudio({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '11px', background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '12px', fontWeight: 800, color: '#1ed760' }}>
-                {isEn ? 'Cover Genre & Track Sync (Optional)' : '커버 장르 & 최근 분석곡 연동 (선택)'}
+                {isEn ? 'Synced Analyzed Track & Cover Genre' : '연동된 분석 곡 & 커버 장르'}
               </span>
               <button
                 type="button"
@@ -1523,7 +1668,7 @@ export default function AlbumCoverStudio({
                     onClick={() => {
                       setArtStyle(s.id);
                       setStyleTouched(true);
-                      setWizardStep(3);
+                      advanceToStep(3);
                     }}
                     style={{
                       padding: '12px 10px',
@@ -1551,7 +1696,14 @@ export default function AlbumCoverStudio({
             <button type="button" className="cover-wizard-sec-btn" onClick={() => setWizardStep(1)}>
               {isEn ? '← Market' : '← 차트 감성으로'}
             </button>
-            <button type="button" className="cover-wizard-next-btn" onClick={() => setWizardStep(3)}>
+            <button
+              type="button"
+              className="cover-wizard-next-btn"
+              onClick={() => {
+                setStyleTouched(true);
+                advanceToStep(3);
+              }}
+            >
               {isEn ? 'Next: Title & Scene →' : '다음: 타이틀·장면 →'}
             </button>
           </div>
@@ -1559,7 +1711,7 @@ export default function AlbumCoverStudio({
       )}
 
       {/* STEP 3: 타이틀 · 아티스트 · 장면/물건 입력 */}
-      {!loading && !result && wizardStep === 3 && (
+      {!loading && !result && hasAnalyzedTrack && wizardStep === 3 && (
         <div className="glass-panel cover-step-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '4px' }}>
@@ -1619,7 +1771,7 @@ export default function AlbumCoverStudio({
             <button type="button" className="cover-wizard-sec-btn" onClick={() => setWizardStep(2)}>
               {isEn ? '← Style' : '← 스타일 다시 고르기'}
             </button>
-            <button type="button" className="cover-wizard-next-btn" onClick={() => setWizardStep(4)}>
+            <button type="button" className="cover-wizard-next-btn" onClick={() => advanceToStep(4)}>
               {isEn ? 'Next: Review & Generate →' : '다음: 최종 확인 →'}
             </button>
           </div>
@@ -1627,7 +1779,7 @@ export default function AlbumCoverStudio({
       )}
 
       {/* STEP 4: 최종 요약 확인 · 시그니처 팔레트 프리뷰 · 생성 실행 */}
-      {!loading && !result && wizardStep === 4 && (
+      {!loading && !result && hasAnalyzedTrack && wizardStep === 4 && (
         <div className="glass-panel cover-step-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '4px' }}>
@@ -1878,6 +2030,7 @@ export default function AlbumCoverStudio({
                   onClick={() => {
                     setResult(null);
                     setWizardStep(1);
+                    setMaxUnlockedStep(1);
                   }}
                 >
                   {isEn ? '← New Cover Settings' : '← 설정 바꿔서 새로 만들기'}
