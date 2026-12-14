@@ -26,10 +26,12 @@ Thumbs.db
 # Build caches & local runtime DB
 *.tsbuildinfo
 backend/data/
+ai_backend/data/
 *.sqlite3
 
 # Internal strategy docs & raw third-party assets (keep local only)
 assets/
+aimix_research.md
 KKIRI_PORTFOLIO_ROADMAP.md
 KKIRI_UNIFIED_ARCHITECTURE_GUIDE.md
 비사업자*.md

@@ -244,3 +244,190 @@ def test_mix_endpoints_recipe_and_preview():
     finally:
         if tmp_wav and os.path.exists(tmp_wav):
             os.remove(tmp_wav)
+
+
+def test_phase1_three_mode_structural_separation():
+    payload = {
+        "detected_genre": "pop",
+        "studio_metering": {
+            "stereo_phase": {"phase_correlation": 0.90, "low_120hz_side_pct": 12.0, "low_120hz_phase_corr": 0.72},
+            "mix_separation_proxy": {"vocal_to_mud_db": -9.0, "center_vocal_focus_db": 2.0, "transient_punch_db": 8.5},
+            "spectral_bands_ms": {"mud_vs_body_db": 4.2},
+            "tonal_corridor": {"bands": {"hi_mid_2000_6000": {"delta_db": -3.0}, "low_mid_250_500": {"delta_db": 1.8}}},
+        },
+        "extracted_features": {"spectral_profile": {"crest_factor_db": 8.0, "stereo_width_pct": 18.0}},
+        "clap_diag": {"clean_master_pct": 18.0},
+    }
+    r_pol = build_mix_recipe(payload, intensity="gentle", file_name="demo.wav")
+    r_bal = build_mix_recipe(payload, intensity="standard", file_name="demo.wav")
+    r_res = build_mix_recipe(payload, intensity="strong", file_name="demo.wav")
+
+    assert r_pol["mode_name"] == "polish"
+    assert r_bal["mode_name"] == "balanced"
+    assert r_res["mode_name"] == "rescue"
+
+    # Polish disables additive mid lift, boxy cut, narrow stereo expansion, and transient shaping
+    assert r_pol["vp_mid_boost_db"] == 0.0
+    assert r_pol["boxy_max_cut_db"] == 0.0
+    assert r_pol["narrow_width_db"] == 0.0
+    assert r_pol["tr_attack_db"] == 0.0
+
+    assert r_bal["vp_mid_boost_db"] > 0.0
+    assert r_res["vp_mid_boost_db"] > r_bal["vp_mid_boost_db"]
+    assert abs(r_pol["mud_max_cut_db"]) < abs(r_bal["mud_max_cut_db"]) < abs(r_res["mud_max_cut_db"])
+
+
+def test_phase1_conflict_locks_and_intentional_warm():
+    # Harsh primary defect locks vp_mid_boost_db == 0, air <= 0, and maintains >=700Hz distance
+    harsh_payload = {
+        "detected_genre": "pop",
+        "studio_metering": {
+            "mix_separation_proxy": {"vocal_to_mud_db": -8.0, "center_vocal_focus_db": 2.0},
+            "spectral_bands_ms": {"mud_vs_body_db": 4.0, "sibilance_vs_vocal_db": -1.0},
+            "tonal_corridor": {"bands": {"hi_mid_2000_6000": {"delta_db": 1.6}, "air_6000_14000": {"delta_db": -2.0}}},
+        },
+        "extracted_features": {"spectral_profile": {"harsh_peak_hz": 3200, "harsh_prominence_db": 4.2, "harsh_hump_db": 3.1}},
+        "clap_diag": {"top_defect": "harsh_high", "top_defect_pct": 35.0, "clean_master_pct": 12.0},
+    }
+    r_h = build_mix_recipe(harsh_payload, intensity="strong", file_name="harsh.wav")
+    assert r_h["vp_mid_boost_db"] == 0.0
+    assert r_h["air_gain_db"] <= 0.0
+    assert r_h["silk_gain_db"] == 0.0
+    assert abs(r_h["vp_hz"] - 3200) >= 700
+    assert r_h["mud_max_cut_db"] >= -1.2
+
+    # Intentional dark warm aesthetic protects mud & air
+    warm_payload = {
+        "detected_genre": "r-n-b",
+        "studio_metering": {
+            "mix_separation_proxy": {"vocal_to_mud_db": -6.0, "center_vocal_focus_db": 14.0},
+            "spectral_bands_ms": {"mud_vs_body_db": 3.2},
+            "tonal_corridor": {"bands": {"air_6000_14000": {"delta_db": -3.0}}},
+        },
+        "extracted_features": {
+            "spectral_profile": {
+                "crest_factor_db": 12.5,
+                "psd_tilt_db_oct": -5.3,
+                "mud_hump_db": 1.3,
+                "vocal_mod_4hz": 0.11,
+            }
+        },
+    }
+    r_w = build_mix_recipe(warm_payload, intensity="standard", file_name="warm.wav")
+    assert r_w["intentional_warm"] >= 0.55
+    assert r_w["mud_max_cut_db"] == 0.0
+    assert r_w["air_gain_db"] <= 0.4
+
+
+def test_phase1_spectral_cliff_lossy_detector():
+    from mix_recipe import _extract_physical_diagnostics_48k
+    from scipy import signal as sp_signal
+
+    sr = 48000
+    rng = np.random.default_rng(42)
+    white = rng.standard_normal(sr * 3)
+    # Pink-like gentle slope (-3dB/oct + slight rolloff) up to 21 kHz
+    b_pink, a_pink = sp_signal.butter(1, 900.0, btype="low", fs=sr)
+    warm_lossless = sp_signal.lfilter(b_pink, a_pink, white)
+    diag_lossless = _extract_physical_diagnostics_48k(warm_lossless, sr=sr)
+    assert diag_lossless["spectral_lossy"] is False
+
+    # Brickwall ~16 kHz lowpass (LAME 128k profile) even saved with .wav extension
+    sos_16k = sp_signal.butter(16, 15800.0, btype="low", fs=sr, output="sos")
+    brick_16k = sp_signal.sosfilt(sos_16k, white)
+    diag_16k = _extract_physical_diagnostics_48k(brick_16k, sr=sr)
+    assert diag_16k["spectral_lossy"] is True
+    assert diag_16k["lossy_onset_hz"] <= 16500.0
+
+    r_wav_lossy = build_mix_recipe(
+        {
+            "studio_metering": {"tonal_corridor": {"bands": {"air_6000_14000": {"delta_db": -3.5}}}},
+            "extracted_features": {"spectral_profile": diag_16k},
+        },
+        intensity="strong",
+        file_name="ripped_128k.wav",
+    )
+    assert r_wav_lossy["source_is_lossy"] is True
+    assert r_wav_lossy["air_gain_db"] == 0.0
+    assert r_wav_lossy["silk_gain_db"] == 0.0
+
+
+def test_phase1_high_density_brickwall_hpf_demotion_and_chunked_limiter():
+    sr = 48000
+    sec = 6.5  # crosses 5s chunk boundary
+    t = np.linspace(0.0, sec, int(sr * sec), endpoint=False)
+    raw = (
+        0.55 * np.sin(2.0 * np.pi * 55.0 * t)
+        + 0.35 * np.sin(2.0 * np.pi * 220.0 * t)
+        + 0.25 * np.sin(2.0 * np.pi * 1800.0 * t)
+    )
+    # Brickwall clip at -1.0 dBFS (~0.891)
+    clipped = np.clip(raw, -0.89, 0.89).astype(np.float32)
+    y_hot = np.vstack([clipped, clipped * 0.96])
+
+    recipe = build_mix_recipe(
+        {
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": -6.8},
+                "true_peak": {"true_peak_dbtp": -0.9},
+            },
+            "extracted_features": {"spectral_profile": {"crest_factor_db": 5.5, "sub_25hz_rel_db": -15.0}},
+        },
+        intensity="standard",
+        file_name="hot_trap.wav",
+    )
+    assert recipe["mid_hpf_order"] == 1
+    assert recipe["h_scale"] < 0.5
+
+    y_out, metrics, _ = process_mix_48k(y_hot, recipe, bypass_output_limiter=False)
+    assert metrics["after"]["true_peak_dbtp"] <= -1.00
+    assert abs(metrics["after"]["lufs"] - recipe["target_lufs"]) <= 0.40
+    assert np.all(np.isfinite(y_out))
+
+
+def test_phase1_preview_clip_lufs_sync():
+    from mix_dsp_engine import _render_mix_preview_payload_from_clip
+
+    # Chorus clip ~ -10 LUFS while full-track recipe assumed -15.5 LUFS
+    y_chorus = _make_synthetic_muddy_vocal_track(sec=6.0) * 1.4
+    recipe = build_mix_recipe(
+        {"studio_metering": {"loudness_standard": {"integrated_lufs": -15.5}, "true_peak": {"true_peak_dbtp": -1.5}}},
+        intensity="standard",
+        file_name="song.wav",
+    )
+    assert recipe["target_lufs"] == -15.5
+
+    prev = _render_mix_preview_payload_from_clip(
+        y_chorus, offset_sec=30.0, total_sec=180.0, recipe=recipe, preview_id="sync-test"
+    )
+    b_lufs = prev["metrics"]["before"]["lufs"]
+    a_lufs = prev["metrics"]["after"]["lufs"]
+    assert abs(a_lufs - b_lufs) <= 0.35
+
+
+def test_phase1_mastering_2track_handoff_and_chunked_limiter():
+    sr = 48000
+    sec = 6.2  # crosses 5s mastering chunk boundary
+    t = np.linspace(0.0, sec, int(sr * sec), endpoint=False, dtype=np.float32)
+    l_ch = 0.14 * np.sin(2.0 * np.pi * 80.0 * t) + 0.08 * np.sin(2.0 * np.pi * 2400.0 * t)
+    r_ch = 0.13 * np.sin(2.0 * np.pi * 80.0 * t) + 0.06 * np.sin(2.0 * np.pi * 3200.0 * t)
+    y_pre = np.vstack([l_ch, r_ch]).astype(np.float32)
+
+    handoff_2track = {
+        "already_mixed": True,
+        "flow": "2track",
+        "source_is_lossy": True,
+        "applied_filters": {"mid_hpf_hz": 24.0, "side_hpf_hz": 90.0},
+        "realized_spectral_deltas_db": {"mud_200_360_mean_db": -0.5, "presence_mid_static_db": 0.4, "air_mid_db": 0.0},
+        "realized_dynamics": {"bus_glue_gr_db": -0.8, "transient_attack_boost_db": 0.0},
+    }
+    y_master, m = mastering_engine.process_master_dsp(
+        y_pre, style="bright", intensity="standard", genre="pop", mix_handoff=handoff_2track
+    )
+    assert m["handoff_protected"] is True
+    assert m["after"]["true_peak_dbtp"] <= -1.00
+    assert m["applied_eq"]["mid_vocal_2900hz_db"] <= 0.8
+    assert m["applied_eq"]["mud_cut_270hz_db"] >= -1.0
+    assert m["applied_eq"]["air_shelf_11500hz_db"] == 0.0
+    assert np.all(np.isfinite(y_master))
+

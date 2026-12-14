@@ -392,62 +392,84 @@ def _soft_clip_and_limit_4x(
     fast_rel_ms: float = 28.0,
     slow_rel_ms: float = 160.0,
 ) -> tuple[np.ndarray, float]:
-    """Single-pass 4x oversampled soft-clipper + lookahead True-Peak limiter."""
+    """5-second overlap-save chunked 4x oversampled soft-clipper + lookahead True-Peak limiter."""
     n = y.shape[-1]
+    if n == 0:
+        return y, 0.0
+
     ceiling = 10.0 ** (ceiling_dbtp / 20.0)
-    y4 = signal.resample_poly(y, up=4, down=1, axis=-1)
-    if clip_thresh is not None:
-        ay = np.abs(y4)
-        over = ay > clip_thresh
-        if np.any(over):
-            head = max(1e-5, 1.0 - clip_thresh)
-            shaped = clip_thresh + head * np.tanh((ay[over] - clip_thresh) / head)
-            y4[over] = np.sign(y4[over]) * shaped
-
+    chunk_frames = sr * 5
+    ov = max(256, int(round(0.025 * sr)))
     sr4 = sr * 4
-    n4 = y4.shape[-1]
-
-    pk4 = np.maximum(np.abs(y4[0]), np.abs(y4[1]))
-    win = max(3, int(round(lookahead_ms * 1e-3 * sr4)))
-    if win % 2 == 0:
-        win += 1
-    pk_ahead = ndimage.maximum_filter1d(pk4, size=win, mode="nearest")
-
+    win = max(3, int(round(lookahead_ms * 1e-3 * sr4))) | 1
     hop4 = max(1, sr4 // 2000)
-    n_blk = (n4 + hop4 - 1) // hop4
-    pad4 = n_blk * hop4 - n4
-    pk_pad = np.pad(pk_ahead, (0, pad4), mode="edge") if pad4 else pk_ahead
-    pk_blk = pk_pad.reshape(n_blk, hop4).max(axis=1)
-
-    req_gr_db = np.minimum(0.0, 20.0 * np.log10((ceiling + 1e-15) / (pk_blk + 1e-15)))
-    gr_mag = -req_gr_db
-    env_fast = _smooth_env_1pole(gr_mag, att_ms=1.2, rel_ms=fast_rel_ms, ctrl_sr=sr4 / hop4)
-    env_slow = _smooth_env_1pole(gr_mag, att_ms=12.0, rel_ms=slow_rel_ms, ctrl_sr=sr4 / hop4)
-    env_comb = np.maximum(gr_mag, np.maximum(env_fast * 0.85, env_slow * 0.65))
-    gain_blk = 10.0 ** (-env_comb / 20.0)
-
-    t_blk = (np.arange(n_blk, dtype=np.float64) + 0.5) * hop4
-    t_smp = np.arange(n4, dtype=np.float64)
-    gain4 = np.interp(t_smp, t_blk, gain_blk)
-
-    instant_safe = np.minimum(1.0, ceiling / (pk_ahead + 1e-15))
-    gain4 = np.minimum(gain4, instant_safe)
-
     sigma = max(1.0, 0.00035 * sr4)
-    # 3-pass O(N) boxcar filter matches Gaussian variance sigma^2 ~12x faster than gaussian_filter1d on 192kHz tracks
     box_w = max(3, int(round(math.sqrt(4.0 * sigma * sigma + 1.0))) | 1)
-    for _ in range(3):
-        gain4 = ndimage.uniform_filter1d(gain4, size=box_w, mode="nearest")
 
-    y4_lim = y4 * gain4[np.newaxis, :]
-    y_out = signal.resample_poly(y4_lim, up=1, down=4, axis=-1)[:, :n]
+    y_out = np.empty_like(y, dtype=np.float64)
+    max_gr_db = 0.0
+
+    for s in range(0, n, chunk_frames):
+        e = min(n, s + chunk_frames)
+        s_pad = max(0, s - ov)
+        e_pad = min(n, e + ov)
+        chunk = np.asarray(y[:, s_pad:e_pad], dtype=np.float64)
+        c_len = chunk.shape[-1]
+
+        y4 = signal.resample_poly(chunk, up=4, down=1, axis=-1)
+        if clip_thresh is not None:
+            ay = np.abs(y4)
+            over = ay > clip_thresh
+            if np.any(over):
+                head = max(1e-5, 1.0 - clip_thresh)
+                shaped = clip_thresh + head * np.tanh((ay[over] - clip_thresh) / head)
+                y4[over] = np.sign(y4[over]) * shaped
+
+        n4 = y4.shape[-1]
+        pk4 = np.maximum(np.abs(y4[0]), np.abs(y4[1]))
+        pk_ahead = ndimage.maximum_filter1d(pk4, size=win, mode="nearest")
+
+        n_blk = (n4 + hop4 - 1) // hop4
+        pad4 = n_blk * hop4 - n4
+        pk_pad = np.pad(pk_ahead, (0, pad4), mode="edge") if pad4 else pk_ahead
+        pk_blk = pk_pad.reshape(n_blk, hop4).max(axis=1)
+
+        req_gr_db = np.minimum(0.0, 20.0 * np.log10((ceiling + 1e-15) / (pk_blk + 1e-15)))
+        gr_mag = -req_gr_db
+        env_fast = _smooth_env_1pole(gr_mag, att_ms=1.2, rel_ms=fast_rel_ms, ctrl_sr=sr4 / hop4)
+        env_slow = _smooth_env_1pole(gr_mag, att_ms=12.0, rel_ms=slow_rel_ms, ctrl_sr=sr4 / hop4)
+        env_comb = np.maximum(gr_mag, np.maximum(env_fast * 0.85, env_slow * 0.65))
+        gain_blk = 10.0 ** (-env_comb / 20.0)
+
+        t_blk = (np.arange(n_blk, dtype=np.float64) + 0.5) * hop4
+        t_smp = np.arange(n4, dtype=np.float64)
+        gain4 = np.interp(t_smp, t_blk, gain_blk)
+
+        instant_safe = np.minimum(1.0, ceiling / (pk_ahead + 1e-15))
+        gain4 = np.minimum(gain4, instant_safe)
+        # 3-pass O(N) boxcar filter matches Gaussian variance sigma^2 ~12x faster than gaussian_filter1d
+        for _ in range(3):
+            gain4 = ndimage.uniform_filter1d(gain4, size=box_w, mode="nearest")
+        gain4 = np.minimum(gain4, instant_safe)
+
+        y4_lim = y4 * gain4[np.newaxis, :]
+        y_rec = signal.resample_poly(y4_lim, up=1, down=4, axis=-1)[:, :c_len]
+
+        keep_l = s - s_pad
+        keep_r = keep_l + (e - s)
+        y_out[:, s:e] = y_rec[:, keep_l:keep_r]
+
+        b_l = max(0, (keep_l * 4) // hop4)
+        b_r = min(len(env_comb), max(b_l + 1, (keep_r * 4) // hop4))
+        if b_r > b_l:
+            chunk_gr = round(float(-np.max(env_comb[b_l:b_r])), 2)
+            max_gr_db = min(max_gr_db, chunk_gr)
 
     tp_check = pro_dsp._compute_true_peak(y_out.astype(np.float32))["true_peak_dbtp"]
     if tp_check > -1.0:
         trim = 10.0 ** ((-1.02 - tp_check) / 20.0)
         y_out = y_out * trim
 
-    max_gr_db = round(float(-np.max(env_comb)), 2) if len(env_comb) else 0.0
     return y_out, max_gr_db
 
 
@@ -500,6 +522,7 @@ def process_master_dsp(
     in_cfg = _INTENSITY_CONFIG[inten_k]
     gn_cfg = _GENRE_CONFIG[genre_k]
     handoff = mix_handoff if isinstance(mix_handoff, dict) and mix_handoff.get("already_mixed") else None
+    is_2track_handoff = bool(handoff is not None and handoff.get("flow") == "2track")
 
     y = pro_dsp._normalize_channels_48k(y_in_48k, sr).astype(np.float64)
     if y.shape[0] == 1:
@@ -583,6 +606,9 @@ def process_master_dsp(
             air_gain = 0.0
         else:
             air_gain = float(np.clip(_attenuate_against_mix(air_gain, float(h_deltas.get("air_mid_db") or 0.0), st_cfg["air_bias_db"]), 0.0, 1.4))
+        if is_2track_handoff:
+            voc_lift = float(np.clip(voc_lift, 0.0, 0.8))
+            mud_cut = float(np.clip(mud_cut, -1.0, 0.0))
 
     # Mid-channel vocal pocket lift
     mid = signal.sosfilt(_rbj_peaking_sos(48000, 2900.0, voc_lift, q=0.95), mid)
@@ -625,8 +651,8 @@ def process_master_dsp(
 
     r_sc = float(in_cfg["mb_ratio_scale"])
     if handoff is not None:
-        thresh_bump = 1.2
-        slope_relax = 0.60
+        thresh_bump = 1.5 if is_2track_handoff else 1.2
+        slope_relax = 0.65 if is_2track_handoff else 0.60
         tr_att_done = max(0.0, float(h_dyn.get("transient_attack_boost_db") or 0.0))
         att_extra_ms = 10.0 + 2.0 * tr_att_done
     else:

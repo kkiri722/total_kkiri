@@ -1,12 +1,13 @@
 """KKIRI AI MIX — Lightweight 5-Second Chunk Streaming White-Box M/S Dynamic DSP Engine.
 
 Pure BSD/MIT NumPy/SciPy implementation (zero GPLv3 / zero external API cost):
-  - Continuous-state 5s chunk streaming (~70 MB Working RAM on 2-vCPU container)
+  - Continuous-state 5s chunk streaming + 5s overlap-save chunked 4x True-Peak limiter
   - Parallel Constant-0dB-Peak BPF Dynamic EQ (time-invariant SOS + subblock gain)
+  - Stage 3 M/S Harshness Guard (Mid + Side)
   - Mid-triggered Side Vocal Pocket Unmasking vs Instrumental branch
-  - Feedforward High-Speed Bell De-Esser & Lossy 9.2kHz Silk Guard
-  - Differential-Envelope Transient Shaper
-  - Fused ITU-R BS.1770-4 K-weighted LUFS meter + Sparse 4x True-Peak Limiter (-1.0 dBTP)
+  - Broadband-to-Sibilance Ratio De-Esser & Spectral Lossy Silk Guard
+  - Mono-compatibility guard on narrow stereo widening
+  - Fused ITU-R BS.1770-4 K-weighted LUFS meter + clip-synced 30s A/B preview
 """
 
 from __future__ import annotations
@@ -42,27 +43,6 @@ _K_STAGE2_SOS = np.array(
     dtype=np.float64,
 )
 _K_TOTAL_SOS = np.vstack([_K_STAGE1_SOS, _K_STAGE2_SOS])
-
-
-def _design_4x_polyphase_sinc_branches(num_taps: int = 48) -> np.ndarray:
-    """4-phase 12-tap Hamming-windowed Sinc interpolation kernel (exact upfirdn/convolve1d)."""
-    n_taps = int(num_taps)
-    half = (n_taps - 1) / 2.0
-    n_idx = np.arange(n_taps, dtype=np.float64) - half
-    x = n_idx / 4.0
-    h = np.sinc(x) * np.hamming(n_taps)
-    # Normalize each polyphase branch for unit DC gain
-    branches = np.zeros((4, n_taps // 4), dtype=np.float64)
-    for p in range(4):
-        b = h[p::4].copy()
-        s = float(np.sum(b))
-        if abs(s) > 1e-12:
-            b /= s
-        branches[p] = b
-    return branches
-
-
-_SINC_BRANCHES = _design_4x_polyphase_sinc_branches(48)
 
 
 # ---------------------------------------------------------------------------
@@ -181,7 +161,7 @@ def _interp_blocks_to_samples(
 
 
 # ---------------------------------------------------------------------------
-# Streaming Fused BS.1770-4 K-Weighted LUFS & Sparse 4x True-Peak Limiter
+# Streaming Fused BS.1770-4 K-Weighted LUFS & 5s Overlap-Save 4x True-Peak Limiter
 # ---------------------------------------------------------------------------
 def _integrate_100ms_powers_to_lufs(hop_powers: list[float]) -> float:
     if not hop_powers:
@@ -223,78 +203,119 @@ def _compute_lufs_streaming(y_2ch: np.ndarray) -> float:
     return _integrate_100ms_powers_to_lufs(powers)
 
 
-def _sparse_4x_true_peak_limit(
+def _chunked_4x_true_peak_limit(
     y_2ch: np.ndarray,
-    ceiling_dbtp: float = -1.02,
-    lookahead_ms: float = 1.5,
-    rel_ms: float = 30.0,
+    ceiling_dbtp: float = -1.04,
+    lookahead_ms: float = 2.0,
+    rel_ms: float = 40.0,
     sr: int = _SR,
 ) -> tuple[np.ndarray, float]:
-    """Sparse 4-phase 12-tap polyphase Sinc True-Peak safety limiter (skip quiet blocks)."""
+    """5-second overlap-save chunked 4x oversampled lookahead True-Peak safety limiter.
+
+    Caps peak 4x oversampling buffer to ~14.6 MB regardless of track length while
+    guaranteeing inter-sample peaks <= -1.00 dBTP without whole-track static trim.
+    """
     n = y_2ch.shape[-1]
     if n == 0:
         return y_2ch, 0.0
+
     ceiling = 10.0 ** (float(ceiling_dbtp) / 20.0)
-    # Practical band-limited music overshoot margin (+3.8 dB => -4.82 dBFS scan threshold)
-    scan_thresh = 10.0 ** ((float(ceiling_dbtp) - 3.80) / 20.0)
+    chunk_frames = sr * 5
+    ov = max(256, int(round(0.025 * sr)))  # 25 ms overlap on each boundary
+    sr4 = sr * 4
+    win = max(3, int(round(lookahead_ms * 1e-3 * sr4))) | 1
+    hop4 = max(1, sr4 // 2000)
+    sigma = max(1.0, 0.00035 * sr4)
+    box_w = max(3, int(round(math.sqrt(4.0 * sigma * sigma + 1.0))) | 1)
 
-    hop = _SUBBLOCK_H
-    n_blk = (n + hop - 1) // hop
-    pad = n_blk * hop - n
+    y_out = np.empty((2, n), dtype=np.float32)
+    max_gr_db = 0.0
 
-    raw_abs = np.maximum(np.abs(y_2ch[0]), np.abs(y_2ch[1]))
-    raw_pad = np.pad(raw_abs, (0, pad), mode="constant") if pad > 0 else raw_abs
-    blk_max = raw_pad.reshape(n_blk, hop).max(axis=1)
-    active_blks = blk_max > scan_thresh
+    for s in range(0, n, chunk_frames):
+        e = min(n, s + chunk_frames)
+        s_pad = max(0, s - ov)
+        e_pad = min(n, e + ov)
+        chunk = y_2ch[:, s_pad:e_pad].astype(np.float64)
+        c_len = chunk.shape[-1]
 
-    if not np.any(active_blks):
-        return y_2ch, 0.0
+        y4 = signal.resample_poly(chunk, up=4, down=1, axis=-1)
+        n4 = y4.shape[-1]
+        pk4 = np.maximum(np.abs(y4[0]), np.abs(y4[1]))
+        pk_ahead = ndimage.maximum_filter1d(pk4, size=win, mode="nearest")
 
-    # Dilate active blocks by +/-2 blocks (2.67 ms margin) for FIR convolution boundary safety
-    active_win = ndimage.maximum_filter1d(active_blks.astype(np.uint8), size=5) > 0
-    tp_blk = blk_max.astype(np.float64).copy()
+        n_blk = (n4 + hop4 - 1) // hop4
+        pad4 = n_blk * hop4 - n4
+        pk_pad = np.pad(pk_ahead, (0, pad4), mode="edge") if pad4 else pk_ahead
+        pk_blk = pk_pad.reshape(n_blk, hop4).max(axis=1)
 
-    # Label contiguous active spans and run 4-phase 12-tap convolve1d only inside active spans
-    labeled, n_spans = ndimage.label(active_win)
-    margin = 24
-    for sp_id in range(1, n_spans + 1):
-        idxs = np.where(labeled == sp_id)[0]
-        b_s, b_e = int(idxs[0]), int(idxs[-1]) + 1
-        s_s = max(0, b_s * hop - margin)
-        s_e = min(n, b_e * hop + margin)
-        seg = y_2ch[:, s_s:s_e]
-        seg_max = np.abs(seg)
-        # Keep true-peak max across original phase + 3 interpolated sub-sample phases
-        pk_seg = np.maximum(seg_max[0], seg_max[1])
-        for p in (1, 2, 3):
-            br = _SINC_BRANCHES[p]
-            c0 = np.abs(ndimage.convolve1d(seg[0], br, mode="nearest"))
-            c1 = np.abs(ndimage.convolve1d(seg[1], br, mode="nearest"))
-            pk_seg = np.maximum(pk_seg, np.maximum(c0, c1))
+        req_gr_db = np.minimum(0.0, 20.0 * np.log10((ceiling + 1e-15) / (pk_blk + 1e-15)))
+        gr_mag = -req_gr_db
+        env_gr, _ = _smooth_env_blocks(gr_mag, att_ms=0.8, rel_ms=rel_ms, env_init=0.0, hop=hop4, sr=sr4)
+        env_gr = np.maximum(gr_mag, env_gr)
+        gain_blk = 10.0 ** (-env_gr / 20.0)
 
-        # Map span samples back onto active blocks
-        rel_off = b_s * hop - s_s
-        span_len = (b_e - b_s) * hop
-        sub_pk = pk_seg[rel_off : rel_off + span_len]
-        if len(sub_pk) < span_len:
-            sub_pk = np.pad(sub_pk, (0, span_len - len(sub_pk)), mode="constant")
-        tp_blk[b_s:b_e] = np.maximum(tp_blk[b_s:b_e], sub_pk.reshape(b_e - b_s, hop).max(axis=1))
+        t_blk = (np.arange(n_blk, dtype=np.float64) + 0.5) * hop4
+        t_smp = np.arange(n4, dtype=np.float64)
+        gain4 = np.interp(t_smp, t_blk, gain_blk)
 
-    # 1.5 ms lookahead dilation (~1 block @ 64 samples)
-    la_blks = max(1, int(round((lookahead_ms * 1e-3 * sr) / hop)))
-    tp_ahead = ndimage.maximum_filter1d(tp_blk, size=2 * la_blks + 1, mode="nearest")
+        instant_safe = np.minimum(1.0, ceiling / (pk_ahead + 1e-15))
+        gain4 = np.minimum(gain4, instant_safe)
+        for _ in range(3):
+            gain4 = ndimage.uniform_filter1d(gain4, size=box_w, mode="nearest")
+        gain4 = np.minimum(gain4, instant_safe)
 
-    req_gr_db = np.minimum(0.0, 20.0 * np.log10((ceiling + 1e-15) / (tp_ahead + 1e-15)))
-    gr_mag = -req_gr_db
-    env_gr, _ = _smooth_env_blocks(gr_mag, att_ms=0.5, rel_ms=rel_ms, env_init=0.0, hop=hop, sr=sr)
-    env_gr = np.maximum(gr_mag, env_gr)
-    gain_blk = 10.0 ** (-env_gr / 20.0)
+        y4_lim = y4 * gain4[np.newaxis, :]
+        y_rec = signal.resample_poly(y4_lim, up=1, down=4, axis=-1)[:, :c_len]
 
-    gain_smp, _ = _interp_blocks_to_samples(gain_blk, n, float(gain_blk[0]), hop=hop)
-    # Hard sample guard where tp_blk already exceeded ceiling
-    y_out = y_2ch * gain_smp[np.newaxis, :]
-    max_gr_db = round(float(-np.max(env_gr)), 2) if len(env_gr) else 0.0
+        keep_l = s - s_pad
+        keep_r = keep_l + (e - s)
+        y_out[:, s:e] = np.clip(y_rec[:, keep_l:keep_r], -1.0, 1.0).astype(np.float32)
+
+        b_l = max(0, (keep_l * 4) // hop4)
+        b_r = min(len(env_gr), max(b_l + 1, (keep_r * 4) // hop4))
+        if b_r > b_l:
+            chunk_gr = round(float(-np.max(env_gr[b_l:b_r])), 2)
+            max_gr_db = min(max_gr_db, chunk_gr)
+
     return y_out, max_gr_db
+
+
+def _sparse_4x_true_peak_limit(
+    y_2ch: np.ndarray,
+    ceiling_dbtp: float = -1.04,
+    lookahead_ms: float = 2.0,
+    rel_ms: float = 40.0,
+    sr: int = _SR,
+) -> tuple[np.ndarray, float]:
+    """Backward-compatible alias delegating to the overlap-save chunked 4x limiter."""
+    return _chunked_4x_true_peak_limit(
+        y_2ch, ceiling_dbtp=ceiling_dbtp, lookahead_ms=lookahead_ms, rel_ms=rel_ms, sr=sr
+    )
+
+
+def _clamp_narrow_width_for_mono(y_2ch: np.ndarray, narrow_w_db: float) -> float:
+    """Prevent narrow_width_db from dragging stereo phase correlation below 0.45."""
+    if narrow_w_db < 0.10 or y_2ch.shape[0] < 2 or y_2ch.shape[-1] < 256:
+        return narrow_w_db
+    n = y_2ch.shape[-1]
+    s0 = max(0, (n // 2) - _SR * 15) if n > _SR * 30 else 0
+    s1 = min(n, s0 + _SR * 30)
+    l_s = y_2ch[0, s0:s1].astype(np.float64)
+    r_s = y_2ch[1, s0:s1].astype(np.float64)
+    m_s = 0.5 * (l_s + r_s)
+    s_s = 0.5 * (l_s - r_s)
+    m2 = float(np.mean(m_s * m_s)) + 1e-18
+    s2 = float(np.mean(s_s * s_s)) + 1e-18
+    k = 10.0 ** (narrow_w_db / 20.0)
+    proj_corr = (m2 - (k * k) * s2) / (m2 + (k * k) * s2)
+    if proj_corr >= 0.45:
+        return narrow_w_db
+    # Solve (m2 - k_max^2 * s2)/(m2 + k_max^2 * s2) = 0.45 -> k_max^2 = (0.55/1.45)*(m2/s2)
+    k_max_sq = (0.55 / 1.45) * (m2 / s2)
+    if k_max_sq <= 1.0:
+        return 0.0
+    max_db = 10.0 * math.log10(k_max_sq)
+    return round(max(0.0, min(narrow_w_db, max_db)), 2)
 
 
 # ---------------------------------------------------------------------------
@@ -320,9 +341,10 @@ def process_mix_48k(
         else None
     )
 
-    # Pre-design SOS filters for active stages
-    use_mid_hpf = recipe["mid_hpf_hz"] > 15.0
-    sos_mid_hpf = _sos_butter_hpf(2, recipe["mid_hpf_hz"]) if use_mid_hpf else None
+    # Stage 1: Adaptive order M/S Bass HPF (order 0/1/2)
+    hpf_order = int(recipe.get("mid_hpf_order", 2))
+    use_mid_hpf = hpf_order > 0 and recipe["mid_hpf_hz"] > 15.0
+    sos_mid_hpf = _sos_butter_hpf(min(2, max(1, hpf_order)), recipe["mid_hpf_hz"]) if use_mid_hpf else None
     zi_mid_hpf = np.zeros((sos_mid_hpf.shape[0], 2), dtype=np.float64) if sos_mid_hpf is not None else None
 
     use_side_hpf = recipe["side_hpf_hz"] > 15.0
@@ -342,12 +364,17 @@ def process_mix_48k(
     env_boxy = 0.0
     tail_g_boxy = 1.0
 
-    # Stage 3: Mid harshness dynamic BPF0 (and gentler Side harsh guard)
+    # Stage 3: M/S Harshness Dynamic Guard (Mid + gentler Side 0.65x)
     use_harsh = recipe["harsh_max_cut_db"] <= -0.05
-    sos_harsh = _sos_bpf0_peak(recipe["harsh_hz"], 2.2, recipe["harsh_max_cut_db"]) if use_harsh else None
+    harsh_side_cap = round(float(recipe["harsh_max_cut_db"]) * 0.65, 2)
+    sos_harsh_m = _sos_bpf0_peak(recipe["harsh_hz"], 2.2, recipe["harsh_max_cut_db"]) if use_harsh else None
+    sos_harsh_s = _sos_bpf0_peak(recipe["harsh_hz"], 2.2, harsh_side_cap) if use_harsh else None
     zi_harsh_m = np.zeros((1, 2), dtype=np.float64) if use_harsh else None
-    env_harsh = 0.0
-    tail_g_harsh = 1.0
+    zi_harsh_s = np.zeros((1, 2), dtype=np.float64) if use_harsh else None
+    env_harsh_m = 0.0
+    env_harsh_s = 0.0
+    tail_g_harsh_m = 1.0
+    tail_g_harsh_s = 1.0
 
     # Stage 4: Vocal Pocket vs Instrumental Branch
     is_inst = bool(recipe["is_instrumental"])
@@ -373,14 +400,18 @@ def process_mix_48k(
     zi_inst_lead_m = np.zeros((1, 2), dtype=np.float64) if use_inst_lead else None
     zi_inst_lead_s = np.zeros((1, 2), dtype=np.float64) if use_inst_lead else None
 
-    # Stage 5: Feedforward High-Speed Bell De-Esser on Mid
+    # Stage 5: Broadband-to-Sibilance Ratio De-Esser on Mid
     use_deess = recipe["deess_max_cut_db"] <= -0.05
-    sos_deess = _sos_bpf0_peak(recipe["sib_hz"], 2.4, recipe["deess_max_cut_db"]) if use_deess else None
+    sos_deess = _sos_bpf0_peak(recipe["sib_hz"], 1.4, recipe["deess_max_cut_db"]) if use_deess else None
+    sos_deess_body = signal.butter(2, [200.0, 3500.0], btype="band", fs=_SR, output="sos") if use_deess else None
     zi_deess = np.zeros((1, 2), dtype=np.float64) if use_deess else None
-    env_deess = 0.0
+    zi_deess_body = np.zeros((sos_deess_body.shape[0], 2), dtype=np.float64) if sos_deess_body is not None else None
+    env_deess_sib = 0.0
+    env_deess_body = 0.0
     tail_g_deess = 1.0
+    deess_ratio_thresh_db = float(recipe.get("deess_ratio_thresh_db", -6.0))
 
-    # Stage 6: Lossless Air Shelf vs Lossy Silk Bell + 18kHz LPF
+    # Stage 6: Lossless Air Shelf vs Lossy Silk Bell + LPF + Mono-Guarded Narrow Stereo Polish
     is_lossy = bool(recipe["source_is_lossy"])
     use_silk = is_lossy and abs(recipe["silk_gain_db"]) >= 0.05
     sos_silk_m = _sos_peaking(9200.0, recipe["silk_gain_db"], q=0.9) if use_silk else None
@@ -401,7 +432,7 @@ def process_mix_48k(
     zi_air_m = np.zeros((1, 2), dtype=np.float64) if use_air else None
     zi_air_s = np.zeros((1, 2), dtype=np.float64) if use_air_s else None
 
-    narrow_w_db = float(recipe.get("narrow_width_db", 0.0))
+    narrow_w_db = _clamp_narrow_width_for_mono(y_norm, float(recipe.get("narrow_width_db", 0.0)))
     use_narrow_w = narrow_w_db >= 0.10
     sos_narrow_w = _sos_highshelf(950.0, narrow_w_db, slope=0.65) if use_narrow_w else None
     zi_narrow_w = np.zeros((1, 2), dtype=np.float64) if use_narrow_w else None
@@ -465,20 +496,28 @@ def process_mix_48k(
             g_smp, tail_g_boxy = _interp_blocks_to_samples(g_blk, c_len, tail_g_boxy)
             mid = mid + (g_smp - 1.0) * x_boxy
 
-        # 3. Dynamic Harshness Guard
-        if sos_harsh is not None and zi_harsh_m is not None:
-            x_harsh, zi_harsh_m = signal.sosfilt(sos_harsh, mid, zi=zi_harsh_m)
-            rms_b = _subblock_rms(x_harsh)
-            env_b, env_harsh = _smooth_env_blocks(rms_b, att_ms=3.0, rel_ms=45.0, env_init=env_harsh)
+        # 3. M/S Dynamic Harshness Guard (Mid + Side)
+        if sos_harsh_m is not None and zi_harsh_m is not None:
+            x_harsh_m, zi_harsh_m = signal.sosfilt(sos_harsh_m, mid, zi=zi_harsh_m)
+            rms_b = _subblock_rms(x_harsh_m)
+            env_b, env_harsh_m = _smooth_env_blocks(rms_b, att_ms=3.0, rel_ms=45.0, env_init=env_harsh_m)
             gr_db = _soft_knee_gr_db(env_b, recipe["harsh_thresh_db"], ratio=3.2, knee_db=4.0, max_cut_db=recipe["harsh_max_cut_db"])
             harsh_gr_hist.append(gr_db)
             g_blk = 10.0 ** (gr_db / 20.0)
-            g_smp, tail_g_harsh = _interp_blocks_to_samples(g_blk, c_len, tail_g_harsh)
-            mid = mid + (g_smp - 1.0) * x_harsh
+            g_smp, tail_g_harsh_m = _interp_blocks_to_samples(g_blk, c_len, tail_g_harsh_m)
+            mid = mid + (g_smp - 1.0) * x_harsh_m
+
+        if sos_harsh_s is not None and zi_harsh_s is not None and harsh_side_cap <= -0.05:
+            x_harsh_s, zi_harsh_s = signal.sosfilt(sos_harsh_s, side, zi=zi_harsh_s)
+            rms_bs = _subblock_rms(x_harsh_s)
+            env_bs, env_harsh_s = _smooth_env_blocks(rms_bs, att_ms=3.0, rel_ms=45.0, env_init=env_harsh_s)
+            gr_dbs = _soft_knee_gr_db(env_bs, recipe["harsh_thresh_db"] - 2.0, ratio=2.8, knee_db=4.0, max_cut_db=harsh_side_cap)
+            g_blks = 10.0 ** (gr_dbs / 20.0)
+            g_smps, tail_g_harsh_s = _interp_blocks_to_samples(g_blks, c_len, tail_g_harsh_s)
+            side = side + (g_smps - 1.0) * x_harsh_s
 
         # 4. M/S Vocal Pocket (Mid-triggered Side Ducking) vs Instrumental Branch
         if sos_vp_side is not None and sos_vp_sc is not None and zi_vp_sc is not None and zi_vp_side is not None:
-            # Sidechain trigger taken from Mid BEFORE static Mid lift so lift doesn't over-trigger ducking
             x_vp_sc, zi_vp_sc = signal.sosfilt(sos_vp_sc, mid, zi=zi_vp_sc)
             rms_sc = _subblock_rms(x_vp_sc)
             env_sc, env_vp_side = _smooth_env_blocks(rms_sc, att_ms=6.0, rel_ms=75.0, env_init=env_vp_side)
@@ -497,18 +536,26 @@ def process_mix_48k(
             mid, zi_inst_lead_m = signal.sosfilt(sos_inst_lead_m, mid, zi=zi_inst_lead_m)
             side, zi_inst_lead_s = signal.sosfilt(sos_inst_lead_s, side, zi=zi_inst_lead_s)
 
-        # 5. Feedforward High-Speed Bell De-Esser on Mid
-        if sos_deess is not None and zi_deess is not None:
+        # 5. Broadband-to-Sibilance Ratio De-Esser on Mid
+        if sos_deess is not None and sos_deess_body is not None and zi_deess is not None and zi_deess_body is not None:
             x_sib, zi_deess = signal.sosfilt(sos_deess, mid, zi=zi_deess)
-            rms_b = _subblock_rms(x_sib)
-            env_b, env_deess = _smooth_env_blocks(rms_b, att_ms=1.0, rel_ms=30.0, env_init=env_deess)
-            gr_db = _soft_knee_gr_db(env_b, recipe["deess_thresh_db"], ratio=4.0, knee_db=3.5, max_cut_db=recipe["deess_max_cut_db"])
+            x_body, zi_deess_body = signal.sosfilt(sos_deess_body, mid, zi=zi_deess_body)
+            rms_sib = _subblock_rms(x_sib)
+            rms_body = _subblock_rms(x_body)
+            e_sib, env_deess_sib = _smooth_env_blocks(rms_sib, att_ms=1.5, rel_ms=35.0, env_init=env_deess_sib)
+            e_body, env_deess_body = _smooth_env_blocks(rms_body, att_ms=5.0, rel_ms=60.0, env_init=env_deess_body)
+            r_sib_db = 20.0 * np.log10((e_sib + 1e-9) / (e_body + 1e-9))
+            sib_gate = (20.0 * np.log10(e_sib + 1e-12) > -45.0).astype(np.float64)
+            gr_db = np.maximum(
+                float(recipe["deess_max_cut_db"]),
+                -0.75 * np.maximum(0.0, r_sib_db - deess_ratio_thresh_db) * sib_gate,
+            )
             deess_gr_hist.append(gr_db)
             g_blk = 10.0 ** (gr_db / 20.0)
             g_smp, tail_g_deess = _interp_blocks_to_samples(g_blk, c_len, tail_g_deess)
             mid = mid + (g_smp - 1.0) * x_sib
 
-        # 6. Lossless Air Shelf vs Lossy Silk Bell + 18kHz LPF
+        # 6. Lossless Air Shelf vs Lossy Silk Bell + LPF + Narrow Stereo Polish
         if sos_silk_m is not None and sos_silk_s is not None and zi_silk_m is not None and zi_silk_s is not None:
             mid, zi_silk_m = signal.sosfilt(sos_silk_m, mid, zi=zi_silk_m)
             side, zi_silk_s = signal.sosfilt(sos_silk_s, side, zi=zi_silk_s)
@@ -555,33 +602,35 @@ def process_mix_48k(
         y_out[0, s:e] = l_out.astype(np.float32)
         y_out[1, s:e] = r_out.astype(np.float32)
 
-    # Closed-loop LUFS matching + Sparse 4x True-Peak safety limiting
+    # Closed-loop LUFS matching + 5s Overlap-Save Chunked 4x True-Peak safety limiting
     target_lufs = float(recipe["target_lufs"])
     post_lufs = _integrate_100ms_powers_to_lufs(lufs_hop_powers)
     trim_db = float(np.clip(target_lufs - post_lufs, -9.0, 9.0))
-    trim_lin = np.float32(10.0 ** (trim_db / 20.0))
-    y_out *= trim_lin
+    y_out *= np.float32(10.0 ** (trim_db / 20.0))
 
     max_lim_gr = 0.0
     if not bypass_output_limiter:
-        y_f64 = y_out.astype(np.float64)
-        y_lim, max_lim_gr = _sparse_4x_true_peak_limit(y_f64, ceiling_dbtp=-1.14, lookahead_ms=2.0, rel_ms=40.0)
+        y_out, max_lim_gr = _chunked_4x_true_peak_limit(
+            y_out, ceiling_dbtp=-1.05, lookahead_ms=2.0, rel_ms=40.0
+        )
         if max_lim_gr <= -0.15:
-            # Fine re-trim convergence after peak suppression
-            lufs_after_lim = _compute_lufs_streaming(y_lim)
+            lufs_after_lim = _compute_lufs_streaming(y_out)
             err_lu = target_lufs - lufs_after_lim
             if abs(err_lu) > 0.12:
-                y_lim = y_lim * (10.0 ** (float(np.clip(err_lu * 0.9, -2.0, 2.0)) / 20.0))
-                y_lim, lim2 = _sparse_4x_true_peak_limit(y_lim, ceiling_dbtp=-1.14, lookahead_ms=2.0, rel_ms=40.0)
+                y_out *= np.float32(10.0 ** (float(np.clip(err_lu * 0.9, -2.0, 2.0)) / 20.0))
+                y_out, lim2 = _chunked_4x_true_peak_limit(
+                    y_out, ceiling_dbtp=-1.05, lookahead_ms=2.0, rel_ms=40.0
+                )
                 max_lim_gr = round(min(max_lim_gr, lim2), 2)
-        y_out = np.clip(y_lim, -1.0, 1.0).astype(np.float32)
-        # Strict post-check with pro_dsp 4x true-peak so every exported track guarantees <= -1.01 dBTP
+        # Strict post-check with pro_dsp 4x true-peak: re-limit softly instead of global volume drop
         tp_chk = float(pro_dsp._compute_true_peak(y_out)["true_peak_dbtp"])
-        if tp_chk > -1.01:
-            trim_tp = (-1.03 - tp_chk)
-            y_out = np.clip(y_out * np.float32(10.0 ** (trim_tp / 20.0)), -1.0, 1.0).astype(np.float32)
+        if tp_chk > -1.00:
+            y_out, lim3 = _chunked_4x_true_peak_limit(
+                y_out, ceiling_dbtp=-1.08, lookahead_ms=3.0, rel_ms=45.0
+            )
+            max_lim_gr = round(min(max_lim_gr, lim3), 2)
     else:
-        # Just ensure finite float32 headroom for direct mastering handoff
+        # Ensure clean float32 headroom for direct mastering handoff
         peak_val = float(np.max(np.abs(y_out))) if n_total > 0 else 0.0
         if peak_val > 0.99:
             y_out = y_out * np.float32(0.98 / peak_val)
@@ -602,6 +651,7 @@ def process_mix_48k(
 
     mix_handoff: dict[str, Any] = {
         "already_mixed": True,
+        "flow": "1track",
         "mix_intensity": recipe["intensity"],
         "detected_genre": recipe["detected_genre"],
         "is_instrumental": is_inst,
@@ -609,6 +659,7 @@ def process_mix_48k(
         "bypassed_mix_output_limiter": bool(bypass_output_limiter),
         "applied_filters": {
             "mid_hpf_hz": recipe["mid_hpf_hz"],
+            "mid_hpf_order": hpf_order,
             "side_hpf_hz": recipe["side_hpf_hz"],
         },
         "realized_spectral_deltas_db": {
@@ -628,7 +679,7 @@ def process_mix_48k(
                     if is_lossy
                     else recipe["air_gain_db"] * recipe["air_side_ratio"]
                 )
-                + float(recipe.get("narrow_width_db", 0.0)),
+                + float(narrow_w_db),
                 2,
             ),
         },
@@ -661,6 +712,7 @@ def process_mix_48k(
 
     metrics = {
         "intensity": recipe["intensity"],
+        "mode_name": recipe.get("mode_name", "balanced"),
         "detected_genre": recipe["detected_genre"],
         "is_instrumental": is_inst,
         "source_is_lossy": is_lossy,
@@ -719,13 +771,11 @@ def _decode_audio_48k_stereo(source_audio_path: str) -> np.ndarray:
 def _trim_clip_to_target_lufs(y_clip: np.ndarray, trim_db: float) -> np.ndarray:
     if abs(trim_db) < 0.05:
         return y_clip
-    y_t, _ = _sparse_4x_true_peak_limit(
-        y_clip.astype(np.float64) * (10.0 ** (trim_db / 20.0)),
-        ceiling_dbtp=-1.14,
-        lookahead_ms=2.0,
-        rel_ms=40.0,
+    scaled = (y_clip.astype(np.float64) * (10.0 ** (trim_db / 20.0))).astype(np.float32)
+    y_t, _ = _chunked_4x_true_peak_limit(
+        scaled, ceiling_dbtp=-1.05, lookahead_ms=2.0, rel_ms=40.0
     )
-    return np.clip(y_t, -1.0, 1.0).astype(np.float32)
+    return y_t
 
 
 def _render_mix_preview_payload_from_clip(
@@ -736,8 +786,25 @@ def _render_mix_preview_payload_from_clip(
     preview_id: str = "",
     skip_before: bool = False,
 ) -> dict[str, Any]:
+    # P0 Fix: synchronize target_lufs & ab_ref_trim_db to the actual 30s highlight clip
+    # so After is never dropped 2-3 LU below Before when full-track LUFS was quieter.
+    clip_lufs = _compute_lufs_streaming(y_clip)
+    clip_tp = float(pro_dsp._compute_true_peak(y_clip.astype(np.float32))["true_peak_dbtp"])
+    if clip_lufs > -9.5 and clip_tp > -1.0:
+        clip_target = -9.5
+        clip_trim = round(clip_target - clip_lufs, 2)
+    else:
+        clip_target = round(float(np.clip(clip_lufs, -26.0, -7.5)), 2)
+        clip_trim = 0.0
+
+    clip_recipe = {
+        **recipe,
+        "target_lufs": clip_target,
+        "ab_ref_trim_db": clip_trim,
+    }
+
     y_after, metrics, mix_handoff = process_mix_48k(
-        y_clip, recipe, sr=_SR, bypass_output_limiter=False, compute_before_after_metrics=True
+        y_clip, clip_recipe, sr=_SR, bypass_output_limiter=False, compute_before_after_metrics=True
     )
     y_after_f = mastering_engine._apply_edge_fades(y_after, sr=_SR, fade_ms=25.0)
 
@@ -745,7 +812,7 @@ def _render_mix_preview_payload_from_clip(
         b_after, mime_a = mastering_engine._encode_audio_bytes(y_after_f, fmt="mp3", bitrate="160k")
         b_before, mime_b = None, ""
     else:
-        y_before_trimmed = _trim_clip_to_target_lufs(y_clip, float(recipe.get("ab_ref_trim_db", 0.0)))
+        y_before_trimmed = _trim_clip_to_target_lufs(y_clip, float(clip_recipe.get("ab_ref_trim_db", 0.0)))
         y_before_f = mastering_engine._apply_edge_fades(y_before_trimmed, sr=_SR, fade_ms=25.0)
         with ThreadPoolExecutor(max_workers=2) as pool:
             fut_b = pool.submit(mastering_engine._encode_audio_bytes, y_before_f, "mp3", "160k")
@@ -758,7 +825,7 @@ def _render_mix_preview_payload_from_clip(
         "highlight_offset": round(offset_sec, 2),
         "clip_duration": round(y_clip.shape[-1] / float(_SR), 2),
         "total_duration": round(total_sec, 2),
-        "recipe": recipe,
+        "recipe": clip_recipe,
         "metrics": metrics,
         "mix_handoff": mix_handoff,
         "after_audio_url": f"data:{mime_a};base64,{base64.b64encode(b_after).decode('ascii')}",
