@@ -4,7 +4,8 @@ import { getFreshAccessToken } from '../supabaseClient';
 import { validateAudioFileClient } from '../utils/audioValidation';
 import {
   TWO_TRACK_PRESETS,
-  decodeAudioFile,
+  decodeAudioFileToPcm,
+  prepareTwoTrackPair,
   renderTwoTrackMix,
 } from '../utils/twoTrackMixEngine';
 import { toast } from 'sonner';
@@ -80,6 +81,16 @@ const TWO_TRACK_SLIDER_DEFS = [
     unit: '%',
     signed: false,
     hint: '들쭉날쭉한 보컬 음량 기복을 일정하게 정리',
+  },
+  {
+    key: 'deEss',
+    label: '치찰음 억제 (디에서)',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    signed: false,
+    hint: '한국어 ㅅ/ㅆ/ㅊ 거친 치찰음만 모음 손상 없이 자동 억제',
   },
   {
     key: 'syncOffsetMs',
@@ -182,6 +193,8 @@ export default function AiMixingStudio({
     ...TWO_TRACK_PRESETS.clean.settings,
   }));
   const [twoTrackDirty, setTwoTrackDirty] = useState(false);
+  const [twoTrackDiagnostics, setTwoTrackDiagnostics] = useState(null);
+  const [twoTrackProgress, setTwoTrackProgress] = useState(null);
   const [twoTrackPreviewLoading, setTwoTrackPreviewLoading] = useState(false);
   const [twoTrackPreviewError, setTwoTrackPreviewError] = useState('');
   const [twoTrackPreview, setTwoTrackPreview] = useState(null);
@@ -308,21 +321,34 @@ export default function AiMixingStudio({
   };
 
   // Mode 2 preview runner
-  const runTwoTrackPreview = async (vBuf, bBuf, targetSettings, startSecOverride = null) => {
-    if (!vBuf || !bBuf) return;
+  const runTwoTrackPreview = async (
+    vTrack,
+    bTrack,
+    targetSettings,
+    startSecOverride = null,
+    presetOverride = null
+  ) => {
+    if (!vTrack || !bTrack) return;
     const runId = ++twoTrackRunIdRef.current;
     stopAudio();
     setTwoTrackPreviewLoading(true);
     setTwoTrackPreviewError('');
+    setTwoTrackProgress({ pct: 12, stage: '2트랙 믹스 워커 시작 중...' });
 
     try {
       const res = await renderTwoTrackMix({
-        vocalBuffer: vBuf,
-        beatBuffer: bBuf,
+        vocalTrack: vTrack,
+        beatTrack: bTrack,
+        presetId: presetOverride || twoTrackPresetId,
         settings: targetSettings,
         mode: 'preview',
         previewStartSec: startSecOverride,
         clipDurationSec: 30,
+        onProgress: (info) => {
+          if (twoTrackRunIdRef.current === runId) {
+            setTwoTrackProgress(info);
+          }
+        },
       });
 
       if (twoTrackRunIdRef.current !== runId) {
@@ -349,6 +375,7 @@ export default function AiMixingStudio({
     } finally {
       if (twoTrackRunIdRef.current === runId) {
         setTwoTrackPreviewLoading(false);
+        setTwoTrackProgress(null);
       }
     }
   };
@@ -398,7 +425,47 @@ export default function AiMixingStudio({
     runMixPreview(rawFile, null, intensity, null);
   };
 
-  // Mode 2 file picks
+  // Mode 2 file picks (shared AudioContext PCM decode + Web Worker 48kHz prepare)
+  const prepareAndPreviewTwoTrack = async (vPcm, bPcm) => {
+    setTwoTrackPreviewLoading(true);
+    setTwoTrackPreviewError('');
+    setTwoTrackProgress({ pct: 10, stage: '48kHz 변환 및 싱크·대역폭 분석 중...' });
+    try {
+      const prep = await prepareTwoTrackPair({
+        vocalTrack: vPcm,
+        beatTrack: bPcm,
+        onProgress: setTwoTrackProgress,
+      });
+      const vReady = {
+        ...vPcm,
+        channels: prep.vocalChannels,
+        sampleRate: prep.sampleRate,
+        oneSidedFixed: prep.oneSidedFixed,
+        polarityFixed: prep.polarityFixed,
+        monoCollapsed: prep.monoCollapsed,
+      };
+      const bReady = {
+        ...bPcm,
+        channels: prep.beatChannels,
+        sampleRate: prep.sampleRate,
+      };
+      setVocalBuffer(vReady);
+      setBeatBuffer(bReady);
+      setTwoTrackDiagnostics({
+        oneSidedFixed: prep.oneSidedFixed,
+        polarityFixed: prep.polarityFixed,
+        beatSpectralLossy: prep.beatSpectralLossy,
+        beatOnsetHz: prep.beatOnsetHz,
+        syncSuggestion: prep.syncSuggestion,
+      });
+      await runTwoTrackPreview(vReady, bReady, twoTrackSettings, null, twoTrackPresetId);
+    } catch (err) {
+      setTwoTrackPreviewError(err?.message || '2트랙 사전 분석 중 오류가 발생했습니다.');
+      setTwoTrackPreviewLoading(false);
+      setTwoTrackProgress(null);
+    }
+  };
+
   const handleSelectTwoTrackFile = async (kind, rawFile) => {
     if (!rawFile) return;
     const check = await validateAudioFileClient(rawFile, { isEn });
@@ -417,10 +484,10 @@ export default function AiMixingStudio({
       setVocalFile(rawFile);
       setVocalDecoding(true);
       try {
-        const decoded = await decodeAudioFile(rawFile);
+        const decoded = await decodeAudioFileToPcm(rawFile, { isVocal: true });
         setVocalBuffer(decoded);
         if (beatBuffer) {
-          void runTwoTrackPreview(decoded, beatBuffer, twoTrackSettings);
+          await prepareAndPreviewTwoTrack(decoded, beatBuffer);
         }
       } catch (err) {
         setVocalFile(null);
@@ -435,10 +502,10 @@ export default function AiMixingStudio({
     setBeatFile(rawFile);
     setBeatDecoding(true);
     try {
-      const decoded = await decodeAudioFile(rawFile);
+      const decoded = await decodeAudioFileToPcm(rawFile, { isVocal: false });
       setBeatBuffer(decoded);
       if (vocalBuffer) {
-        void runTwoTrackPreview(vocalBuffer, decoded, twoTrackSettings);
+        await prepareAndPreviewTwoTrack(vocalBuffer, decoded);
       }
     } catch (err) {
       setBeatFile(null);
@@ -459,7 +526,10 @@ export default function AiMixingStudio({
   const handleSelectPreset = (presetId) => {
     const preset = TWO_TRACK_PRESETS[presetId];
     if (!preset) return;
-    const nextSettings = { ...preset.settings };
+    const nextSettings = {
+      ...preset.settings,
+      syncOffsetMs: twoTrackSettings.syncOffsetMs || 0,
+    };
     setTwoTrackPresetId(presetId);
     setTwoTrackSettings(nextSettings);
     setTwoTrackDirty(false);
@@ -468,7 +538,26 @@ export default function AiMixingStudio({
         vocalBuffer,
         beatBuffer,
         nextSettings,
-        twoTrackPreview?.previewStartSec ?? null
+        twoTrackPreview?.previewStartSec ?? null,
+        presetId
+      );
+    }
+  };
+
+  const handleApplySuggestedSync = () => {
+    const off = Number(twoTrackDiagnostics?.syncSuggestion?.offsetMs || 0);
+    if (!Number.isFinite(off) || Math.abs(off) < 10) return;
+    const nextSettings = { ...twoTrackSettings, syncOffsetMs: off };
+    setTwoTrackSettings(nextSettings);
+    setTwoTrackDirty(false);
+    toast.success(`보컬 싱크 추천값(${off > 0 ? `+${off}` : off}ms)을 반영합니다.`);
+    if (vocalBuffer && beatBuffer) {
+      void runTwoTrackPreview(
+        vocalBuffer,
+        beatBuffer,
+        nextSettings,
+        twoTrackPreview?.previewStartSec ?? null,
+        twoTrackPresetId
       );
     }
   };
@@ -639,12 +728,15 @@ export default function AiMixingStudio({
 
     setTwoTrackRenderLoading(forMastering ? 'master' : 'wav');
     setTwoTrackRenderError('');
+    setTwoTrackProgress({ pct: 8, stage: '풀트랙 2트랙 AI 믹스 워커 준비 중...' });
     try {
       const fullRes = await renderTwoTrackMix({
-        vocalBuffer,
-        beatBuffer,
+        vocalTrack: vocalBuffer,
+        beatTrack: beatBuffer,
+        presetId: twoTrackPresetId,
         settings: twoTrackSettings,
-        mode: 'full',
+        mode: forMastering ? 'full_mastering' : 'full_download',
+        onProgress: setTwoTrackProgress,
       });
 
       const stem = (vocalFile?.name || beatFile?.name || 'kkiri_mix').replace(/\.[^.]+$/, '');
@@ -652,12 +744,12 @@ export default function AiMixingStudio({
 
       if (forMastering) {
         const mixedFile = new File([fullRes.wavBlob], outName, { type: 'audio/wav' });
-        toast.success('보컬+비트 2트랙 AI 믹스 완료! AI 마스터링으로 바로 연결합니다.');
+        toast.success('보컬+비트 2트랙 AI 믹스 완료! 2트랙 보호 모드로 AI 마스터링에 연결합니다.');
         onOpenMasterWithTrack?.({
           file: mixedFile,
           fileName: outName,
           highlightOffset: twoTrackPreview?.previewStartSec ?? null,
-          mixHandoff: null,
+          mixHandoff: fullRes.mixHandoff || { already_mixed: true, flow: '2track' },
         });
         return;
       }
@@ -677,6 +769,7 @@ export default function AiMixingStudio({
       setTwoTrackRenderError(err?.message || '2트랙 풀트랙 렌더링 중 오류가 발생했습니다.');
     } finally {
       setTwoTrackRenderLoading('');
+      setTwoTrackProgress(null);
     }
   };
 
@@ -1135,6 +1228,61 @@ export default function AiMixingStudio({
               </button>
             </div>
 
+            {/* Diagnostics & 1-Click Sync Recommendation */}
+            {vocalBuffer && beatBuffer && twoTrackDiagnostics && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#141419] px-3.5 py-2.5 text-[11.5px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {twoTrackDiagnostics.oneSidedFixed && (
+                    <span className="rounded-md border border-[#1ed760]/35 bg-[#1ed760]/10 px-2 py-0.5 font-semibold text-[#4ade80]">
+                      편측 마이크 자동 모노 교정됨
+                    </span>
+                  )}
+                  {twoTrackDiagnostics.polarityFixed && (
+                    <span className="rounded-md border border-[#1ed760]/35 bg-[#1ed760]/10 px-2 py-0.5 font-semibold text-[#4ade80]">
+                      보컬 역위상 자동 복원됨
+                    </span>
+                  )}
+                  {twoTrackDiagnostics.beatSpectralLossy && (
+                    <span className="rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-200">
+                      대역 제한 비트({twoTrackDiagnostics.beatOnsetHz}Hz 컷오프) · 에어 보호
+                    </span>
+                  )}
+                  {!twoTrackDiagnostics.oneSidedFixed &&
+                    !twoTrackDiagnostics.polarityFixed &&
+                    !twoTrackDiagnostics.beatSpectralLossy && (
+                      <span className="text-zinc-400">
+                        48kHz 정규화 · 보컬/비트 파일 무결성 확인 완료
+                      </span>
+                    )}
+                </div>
+
+                {twoTrackDiagnostics.syncSuggestion &&
+                  twoTrackDiagnostics.syncSuggestion.confidence !== 'low' &&
+                  Math.abs(twoTrackDiagnostics.syncSuggestion.offsetMs) >= 10 &&
+                  twoTrackSettings.syncOffsetMs !== twoTrackDiagnostics.syncSuggestion.offsetMs && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-sky-300">
+                        추천 싱크:{' '}
+                        <strong>
+                          {twoTrackDiagnostics.syncSuggestion.offsetMs > 0
+                            ? `+${twoTrackDiagnostics.syncSuggestion.offsetMs}`
+                            : twoTrackDiagnostics.syncSuggestion.offsetMs}
+                          ms
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={twoTrackPreviewLoading}
+                        onClick={handleApplySuggestedSync}
+                        className="rounded-md border border-sky-400/45 bg-sky-500/15 px-2 py-0.5 font-semibold text-sky-200 transition hover:bg-sky-500/25"
+                      >
+                        추천 싱크 적용
+                      </button>
+                    </div>
+                  )}
+              </div>
+            )}
+
             {/* Presets + Fine Tuning */}
             {vocalBuffer && beatBuffer && (
               <>
@@ -1230,10 +1378,24 @@ export default function AiMixingStudio({
                   </div>
                 </div>
 
-                {/* Preview Loading / Error */}
-                {twoTrackPreviewLoading && (
-                  <div className="rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.06] px-4 py-5 text-center text-[13px] text-zinc-200">
-                    보컬 활성 구간을 찾아 2트랙 AI 믹스 30초 A/B 미리듣기를 렌더링하는 중...
+                {/* Preview Loading / Progress / Error */}
+                {(twoTrackPreviewLoading || twoTrackRenderLoading) && (
+                  <div className="rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.06] px-4 py-4 text-[12.5px] text-zinc-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>
+                        {twoTrackProgress?.stage ||
+                          '보컬 활성 구간을 찾아 2트랙 7단계 AI 믹스 30초 A/B를 렌더링하는 중...'}
+                      </span>
+                      <span className="font-mono-code font-bold text-[#4ade80]">
+                        {twoTrackProgress?.pct ?? 40}%
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-[#1ed760] transition-all duration-300"
+                        style={{ width: `${Math.max(8, Math.min(100, twoTrackProgress?.pct ?? 40))}%` }}
+                      />
+                    </div>
                   </div>
                 )}
                 {twoTrackPreviewError && (
