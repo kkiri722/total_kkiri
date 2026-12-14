@@ -9,55 +9,55 @@ export default function AiMixingComingSoon({
 
   const milestones = isEn
     ? [
-        { done: true, status: 'DONE', text: '7-stage M/S dynamic mixing DSP engine built' },
-        { done: true, status: 'DONE', text: 'Diagnosis recipe & AI Mastering serial handoff wired' },
-        { done: false, status: 'IN PROGRESS', text: 'Genre-by-genre blind listening & final tuning' },
+        { done: true, status: 'DONE', text: '7-stage 1-Track M/S Polish & 2-Track Vocal+Beat Web Audio engine built' },
+        { done: true, status: 'DONE', text: 'Single Track diagnosis handoff & AI Mastering serial bridge wired' },
+        { done: false, status: 'IN PROGRESS', text: 'Mode separation tuning & final listening QA' },
       ]
     : [
-        { done: true, status: '완료', text: '7단계 M/S 다이나믹 믹싱 엔진 구축' },
-        { done: true, status: '완료', text: '1곡 분석 처방 · AI 마스터링 직렬 연동' },
-        { done: false, status: '진행 중', text: '장르별 실전 음원 청감 튜닝 & 최종 검수' },
+        { done: true, status: '완료', text: '1트랙 M/S 보정 · 보컬+비트 2트랙 믹스 엔진 구축' },
+        { done: true, status: '완료', text: '1곡 분석 진단 연동 · AI 마스터링 직렬 브릿지 연결' },
+        { done: false, status: '진행 중', text: '모드별 사운드 튜닝 & 최종 실전 음원 검수' },
       ];
 
   const features = isEn
     ? [
         {
           num: '01',
-          tag: 'Tone Preserved',
-          title: 'One-Click Diagnosis Recipe',
-          desc: 'From 250Hz mud cleanup to vocal pocket clarity and de-essing—fixes only what your Single Track scan flagged.',
+          tag: '1-Track Polish',
+          title: 'Scan → Polish → AI Mastering',
+          desc: 'Fixes mud, vocal pocket clarity, and sibilance flagged by your Single Track scan without altering your original character.',
         },
         {
           num: '02',
-          tag: 'LUFS-Matched',
-          title: 'Honest True-Loudness A/B',
-          desc: 'No volume tricks. Audition Before and After at the exact same LUFS so you only trust real tonal separation.',
+          tag: '2-Track Mix',
+          title: 'Vocal + Beat Direct AI Mix → Master',
+          desc: 'No scan needed—upload acapella & beat with fine-tuning sliders (balance, clarity, pocket, reverb, sync) straight into Mastering.',
         },
         {
           num: '03',
-          tag: '24-bit WAV',
-          title: 'Straight Into AI Mastering',
-          desc: 'Hand off your cleaned mix in one click with zero double-compression straight to commercial release loudness.',
+          tag: 'LUFS-Matched',
+          title: 'Honest Equal-Loudness A/B Preview',
+          desc: 'No volume tricks. Audition Before and After at matched loudness before saving 24-bit WAV or handing off to Mastering.',
         },
       ]
     : [
         {
           num: '01',
-          tag: '원곡 톤 보존',
-          title: '진단 처방 그대로 원클릭 믹싱',
-          desc: '250Hz 먹먹함 정리부터 보컬 포켓 확보·치찰음 억제까지. 1곡 분석이 짚어준 문제만 골라 깔끔하게 다듬습니다.',
+          tag: '1트랙 빠른 보정',
+          title: '1곡 분석 → 1트랙 보정 → AI 마스터링',
+          desc: '합본 음원의 먹먹함·보컬 묻힘·치찰음을 1곡 분석 처방에 맞춰 원곡 톤을 해치지 않게 정리합니다.',
         },
         {
           num: '02',
-          tag: '동일 LUFS 검증',
-          title: '볼륨 속임수 없는 진짜 A/B',
-          desc: '소리만 키워 좋아 보이게 하지 않아요. 전·후 같은 음압에서 보컬이 얼마나 또렷해졌는지 귀로 바로 비교합니다.',
+          tag: '2트랙 AI 믹스',
+          title: '분석 없이 바로 · 보컬+비트 믹스 → 마스터링',
+          desc: '보컬(아카펠라)과 비트(MR)를 따로 올려 볼륨·싱크·공간감을 세밀하게 믹스한 뒤 바로 마스터링으로 넘깁니다.',
         },
         {
           num: '03',
-          tag: '24-bit WAV',
-          title: 'AI 마스터링까지 한 번에 완성',
-          desc: '믹싱된 트랙을 원클릭으로 마스터링에 넘기면 중복 압축 없이 발매용 음압과 무손실 WAV까지 마무리됩니다.',
+          tag: '동일 음량 검증',
+          title: '볼륨 속임수 없는 A/B & 원클릭 마스터링',
+          desc: '전·후 같은 음압으로 보컬 분리도와 밸런스를 직접 듣고, 24-bit WAV 저장이나 AI 마스터링까지 한 번에 끝냅니다.',
         },
       ];
 
@@ -172,7 +172,7 @@ export default function AiMixingComingSoon({
                 />
                 <img
                   src="/assets/gongsakkiri.webp"
-                  alt={isEn ? 'KKIRI under construction mascot' : 'AI 믹싱 공사 중인 끼리'}
+                  alt={isEn ? 'KKIRI under construction mascot' : 'AI 믹스+보정 공사 중인 끼리'}
                   style={{
                     position: 'relative',
                     width: '188px',
@@ -214,7 +214,7 @@ export default function AiMixingComingSoon({
                     animation: 'kkiriBuildPulse 1.8s ease-in-out infinite',
                   }}
                 />
-                <span>{isEn ? 'Mixing Room in Progress' : '끼리 믹싱실 공사 중'}</span>
+                <span>{isEn ? 'Mix + Polish Room in Progress' : '끼리 AI 믹스+보정실 공사 중'}</span>
               </div>
 
               <h2
@@ -248,8 +248,8 @@ export default function AiMixingComingSoon({
                 }}
               >
                 {isEn
-                  ? 'Diagnosis-Linked AI Mixing is opening soon—fixing mud, buried vocals, and sibilance from your Single Track scan in one click.'
-                  : '1곡 분석이 찾아낸 먹먹함·보컬 묻힘·치찰음을 버튼 한 번으로 해결하는 진단 연동형 AI 믹싱 스튜디오가 곧 문을 엽니다.'}
+                  ? 'Two workflows in one tab: 1-Track Polish from Single Track scan, or direct 2-Track Vocal + Beat AI Mixing straight into Mastering.'
+                  : '1곡 분석 기반의 1트랙 빠른 보정과, 분석 없이 보컬+비트를 바로 합치는 2트랙 AI 믹스 스튜디오가 곧 문을 엽니다.'}
               </p>
 
               {/* Build Progress Card */}

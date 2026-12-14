@@ -1386,7 +1386,7 @@ export default function AiStudioRoot({
                 },
                 {
                   id: 'mixing',
-                  label: 'AI 믹싱',
+                  label: 'AI 믹스+보정',
                   badge: canRenderAiMixingBeta ? 'BETA' : '준비중',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1659,7 +1659,7 @@ export default function AiStudioRoot({
 
       <div style={{ display: activeStudioTab === 'mixing' ? 'block' : 'none' }}>
         {visitedTabs.mixing && (
-          <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>AI 믹싱 스튜디오 불러오는 중...</div>}>
+          <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>AI 믹스+보정 스튜디오 불러오는 중...</div>}>
             {canRenderAiMixingBeta ? (
               <AiMixingStudio
                 user={user}
@@ -1667,6 +1667,7 @@ export default function AiStudioRoot({
                 incomingTrack={mixIncomingTrack}
                 onConsumeIncomingTrack={() => setMixIncomingTrack(null)}
                 onOpenMasterWithTrack={handleOpenMasterWithTrack}
+                onGoSingle={() => setActiveStudioTab('single')}
                 onOpenAuth={requestStudioLogin}
                 onPreviewPublicView={() => setMixPublicPreviewOverride(true)}
               />
@@ -1686,7 +1687,7 @@ export default function AiStudioRoot({
               onClick={() => setMixPublicPreviewOverride(false)}
               className="rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-1.5 text-[12px] font-semibold text-amber-200 hover:bg-amber-500/20"
             >
-              관리자 AI 믹싱 Beta 작업실로 돌아가기
+              관리자 AI 믹스+보정 Beta 작업실로 돌아가기
             </button>
           </div>
         )}

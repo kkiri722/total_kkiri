@@ -3558,10 +3558,11 @@ export default function SingleAnalyzer({
                                   fileName: result?.file_name || file.name,
                                   masterPreviewId: result?.master_preview_id || '',
                                   analysisResult: result,
+                                  mode: 'polish',
                                 })
                               }
                             >
-                              {isEn ? 'AI Mixing (Beta) →' : '처방대로 AI 믹싱 (Beta) →'}
+                              {isEn ? '1-Track Polish (Beta) →' : '처방대로 1트랙 보정 (Beta) →'}
                             </button>
                           )}
                           <button
@@ -3776,10 +3777,11 @@ export default function SingleAnalyzer({
                                   fileName: result?.file_name || file.name,
                                   masterPreviewId: result?.master_preview_id || '',
                                   analysisResult: result,
+                                  mode: 'polish',
                                 })
                               }
                             >
-                              {isEn ? 'AI Mixing (Beta) →' : '처방대로 AI 믹싱 (Beta) →'}
+                              {isEn ? '1-Track Polish (Beta) →' : '처방대로 1트랙 보정 (Beta) →'}
                             </button>
                           )}
                           <button

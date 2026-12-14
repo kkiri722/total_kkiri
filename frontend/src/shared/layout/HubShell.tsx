@@ -71,7 +71,7 @@ const NAV_ITEMS: NavItem[] = [
     path: '/studio',
     label: '스튜디오',
     shortLabel: '스튜디오',
-    subtitle: '1곡 분석 · AI 믹싱 · AI 마스터링',
+    subtitle: '1곡 분석 · AI 믹스+보정 · AI 마스터링',
     icon: Sliders,
   },
   {

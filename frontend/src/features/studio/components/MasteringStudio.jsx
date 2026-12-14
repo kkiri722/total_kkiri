@@ -925,7 +925,7 @@ export default function MasteringStudio({
               {isEn ? 'Selected Track' : '선택된 음원'}
               {incomingMixHandoff?.already_mixed && (
                 <span style={{ marginLeft: '8px', padding: '2px 7px', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#7dd3fc', fontSize: '10.5px', fontWeight: 700 }}>
-                  AI 믹싱 직렬 보호 모드 활성
+                  AI 믹스+보정 보호 모드 활성
                 </span>
               )}
             </div>
