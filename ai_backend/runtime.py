@@ -277,6 +277,7 @@ _DELEGATED_HUB_HOSTS = {
     "kkiriplug.com",
     "www.kkiriplug.com",
     "kkiri-plug.pages.dev",
+    "kkiri-ai.netlify.app",
 }
 
 

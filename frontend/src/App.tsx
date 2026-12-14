@@ -41,22 +41,26 @@ export default function App() {
   if (APP_MODE === 'studio') {
     return (
       <ErrorBoundary sectionName="KKIRI AI 스튜디오">
-        <StudioPipelineProvider>
-          <GlobalPlayerProvider>
-            <BrowserRouter>
-              {toaster}
-              <Suspense
-                fallback={
-                  <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
-                    KKIRI AI 스튜디오를 불러오는 중입니다...
-                  </div>
-                }
-              >
-                <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
-              </Suspense>
-            </BrowserRouter>
-          </GlobalPlayerProvider>
-        </StudioPipelineProvider>
+        <AuthProvider>
+          <StudioPipelineProvider>
+            <GlobalPlayerProvider>
+              <BrowserRouter>
+                <HubEconomyProvider>
+                  {toaster}
+                  <Suspense
+                    fallback={
+                      <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
+                        KKIRI AI 스튜디오를 불러오는 중입니다...
+                      </div>
+                    }
+                  >
+                    <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
+                  </Suspense>
+                </HubEconomyProvider>
+              </BrowserRouter>
+            </GlobalPlayerProvider>
+          </StudioPipelineProvider>
+        </AuthProvider>
       </ErrorBoundary>
     );
   }

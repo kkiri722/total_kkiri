@@ -149,16 +149,18 @@ export default function AiMixingStudio({
 }) {
   const isEn = lang === 'en';
   const {
+    isHubEconomyActive,
     economy: hubEconomy,
     consumeFeature,
     refundFeature,
     openMissionsModal,
   } = useHubEconomy();
-  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
+  const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
+  const isHubAdmin = Boolean(useUnifiedEconomy && hubEconomy?.is_admin);
   const mixFreeRemaining = hubEconomy?.daily_pass?.mix_free_remaining ?? 1;
   const mixFreeLimit = hubEconomy?.daily_pass?.mix_free_limit ?? 1;
   const mixExtraCost = hubEconomy?.daily_pass?.mix_extra_shell_cost ?? 2;
-  const activeMixCost = hubEmbedded
+  const activeMixCost = useUnifiedEconomy
     ? isHubAdmin || mixFreeRemaining > 0
       ? 0
       : mixExtraCost
@@ -671,7 +673,7 @@ export default function AiMixingStudio({
       onOpenAuth?.();
       return;
     }
-    if (hubEmbedded && !isHubAdmin && activeMixCost > 0 && Number(shellTokens ?? 0) < activeMixCost) {
+    if (useUnifiedEconomy && !isHubAdmin && activeMixCost > 0 && Number(shellTokens ?? 0) < activeMixCost) {
       setRenderError(
         `오늘 1트랙 무료 보정 횟수를 모두 사용했습니다. 추가 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
       );
@@ -689,7 +691,7 @@ export default function AiMixingStudio({
         return;
       }
 
-      if (hubEmbedded) {
+      if (useUnifiedEconomy) {
         try {
           hubConsumed = await consumeFeature('ai_mixing');
         } catch (econErr) {
@@ -1210,7 +1212,7 @@ export default function AiMixingStudio({
                     )}
 
                     {/* Daily Pass / Shell Cost Status Banner */}
-                    {hubEmbedded && (
+                    {useUnifiedEconomy && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#141419] px-3.5 py-2 text-[12px] text-zinc-300">
                         {isHubAdmin ? (
                           <span>

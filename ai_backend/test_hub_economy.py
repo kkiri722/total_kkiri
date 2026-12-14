@@ -340,7 +340,8 @@ class HubRouterIntegrationTests(unittest.TestCase):
         self.assertTrue(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://kkiri-plug.pages.dev"})))
         self.assertTrue(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://preview-123.kkiri-plug.pages.dev"})))
         self.assertTrue(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://www.kkiriplug.com"})))
-        self.assertFalse(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://kkiri-ai.netlify.app"})))
+        self.assertTrue(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://kkiri-ai.netlify.app"})))
+        self.assertFalse(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://evil.example.com"})))
 
 
 if __name__ == "__main__":

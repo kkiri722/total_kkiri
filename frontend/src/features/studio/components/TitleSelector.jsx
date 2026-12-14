@@ -583,9 +583,10 @@ export default function TitleSelector({
   onOpenRhyme = null,
 }) {
   const isEn = lang === 'en';
-  const { economy: hubEconomy, consumeFeature, refundFeature, openMissionsModal } = useHubEconomy();
-  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
-  const effectiveCost = hubEmbedded ? (isHubAdmin ? 0 : 5) : ALBUM_SHELL_COST;
+  const { isHubEconomyActive, economy: hubEconomy, consumeFeature, refundFeature, openMissionsModal } = useHubEconomy();
+  const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
+  const isHubAdmin = Boolean(useUnifiedEconomy && hubEconomy?.is_admin);
+  const effectiveCost = useUnifiedEconomy ? (isHubAdmin ? 0 : 5) : ALBUM_SHELL_COST;
   const { current: gpCurrent, isPlaying: gpIsPlaying, playTrack } = useGlobalPlayer();
   const funMessages = isEn ? FUN_LOADING_MESSAGES_EN : FUN_LOADING_MESSAGES;
   const activeGenres = isEn ? GENRE_LIST_EN : GENRE_LIST;
@@ -738,8 +739,10 @@ export default function TitleSelector({
     }
     if (!user) {
       setShellError(
-        hubEmbedded
-          ? `타이틀곡 선정은 로그인 후 미션 조개 ${effectiveCost}개로 이용할 수 있습니다.`
+        useUnifiedEconomy
+          ? isEn
+            ? `Sign in to screen titles with ${effectiveCost} Mission Shells (earn daily free shells via Missions).`
+            : `타이틀곡 선정은 로그인 후 미션 조개 ${effectiveCost}개로 이용할 수 있습니다.`
           : isEn
             ? `Sign in to run Album Multi-Track Screening (${effectiveCost} 🐚 Shells per run · 4 Welcome + 6 on 1st track analysis = 10 total!).`
             : `앨범 다중 분석은 로그인 후 이용할 수 있어요. (웰컴 4개 + 첫 1곡 분석 시 +6개 = 총 10개 선물!)`
@@ -749,13 +752,15 @@ export default function TitleSelector({
     }
     if (!isHubAdmin && Number(shellTokens) < effectiveCost) {
       setShellError(
-        hubEmbedded
-          ? `미션 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 오늘의 미션으로 조개를 모아보세요)`
+        useUnifiedEconomy
+          ? isEn
+            ? `Not enough Mission Shells (${shellTokens}/${effectiveCost} · Complete daily missions to earn more)`
+            : `미션 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 오늘의 미션으로 조개를 모아보세요)`
           : isEn
             ? `Not enough 🐚 Shells (${shellTokens}/${effectiveCost} · Analyze 1 track daily for +1 Shell)`
             : `🐚 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 매일 1곡 분석 시 +1개 선물)`
       );
-      if (hubEmbedded) {
+      if (useUnifiedEconomy) {
         openMissionsModal();
       } else {
         onOpenShop?.({
@@ -784,7 +789,7 @@ export default function TitleSelector({
         throw new Error(isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
       }
 
-      if (hubEmbedded) {
+      if (useUnifiedEconomy) {
         hubConsumed = await consumeFeature('title_picker');
       } else {
         const verifyRes = await fetch(`${API_BASE_URL}/api/verify-title-shells`, {
@@ -840,7 +845,7 @@ export default function TitleSelector({
       setProgressIdx(1);
       await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
-      if (!hubEmbedded) {
+      if (!useUnifiedEconomy) {
         const consumeRes = await fetch(`${API_BASE_URL}/api/consume-title-shells`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${accessToken}` },
@@ -865,7 +870,7 @@ export default function TitleSelector({
       setExpandedTrack(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      if (hubEmbedded && hubConsumed) {
+      if (useUnifiedEconomy && hubConsumed) {
         await refundFeature('title_picker', hubConsumed.shells_spent);
       }
       alert(
@@ -1653,20 +1658,22 @@ export default function TitleSelector({
           <>
             <span>{isEn ? 'Sign In & Screen Titles' : '로그인하고 타이틀곡 분석'}</span>
             <span className="btn-shell-badge muted">
-              {hubEmbedded ? `미션 조개 ${effectiveCost}개` : `🐚 ${effectiveCost}`}
+              {useUnifiedEconomy ? (isEn ? `${effectiveCost} Shells` : `미션 조개 ${effectiveCost}개`) : `🐚 ${effectiveCost}`}
             </span>
           </>
         ) : !isHubAdmin && Number(shellTokens) < effectiveCost ? (
           <>
             <span>
-              {hubEmbedded
-                ? `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 부족 (보유 ${shellTokens}/${effectiveCost})`
+              {useUnifiedEconomy
+                ? isEn
+                  ? `Need ${Math.max(1, effectiveCost - Number(shellTokens))} more (${shellTokens}/${effectiveCost})`
+                  : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 부족 (보유 ${shellTokens}/${effectiveCost})`
                 : isEn
                   ? `Low Shells · ${shellTokens} left`
                   : `조개 충전 필요 · 보유 ${shellTokens}`}
             </span>
             <span className="btn-shell-badge muted">
-              {hubEmbedded ? '미션으로 모으기' : `🐚 ${effectiveCost}`}
+              {useUnifiedEconomy ? (isEn ? 'Earn via Missions' : '미션으로 모으기') : `🐚 ${effectiveCost}`}
             </span>
           </>
         ) : (
@@ -1677,10 +1684,12 @@ export default function TitleSelector({
                 : `${files.length > 0 ? `${files.length}곡 ` : ''}타이틀곡 분석 시작`}
             </span>
             <span className="btn-shell-badge">
-              {hubEmbedded
+              {useUnifiedEconomy
                 ? isHubAdmin
                   ? 'ADMIN 무제한'
-                  : `미션 조개 ${effectiveCost}개`
+                  : isEn
+                    ? `${effectiveCost} Mission Shells`
+                    : `미션 조개 ${effectiveCost}개`
                 : `🐚 ${effectiveCost}`}
             </span>
           </>
@@ -1691,9 +1700,9 @@ export default function TitleSelector({
         {user ? (
           isEn ? (
             <>
-              🐚 Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}</strong> · Cost <strong style={{ color: '#c4b5fd' }}>{effectiveCost}</strong> (+1 per daily track analysis)
+              🐚 Balance: <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{useUnifiedEconomy ? `${shellTokens}/${hubEconomy?.max_shells ?? 20}` : shellTokens}</strong> · Cost <strong style={{ color: '#c4b5fd' }}>{isHubAdmin ? '0 (ADMIN)' : effectiveCost}</strong>{useUnifiedEconomy ? ' (Earn via Daily Missions)' : ' (+1 per daily track analysis)'}
             </>
-          ) : hubEmbedded ? (
+          ) : useUnifiedEconomy ? (
             <>
               미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용 (오늘의 미션으로 적립)</>}
             </>
@@ -1704,8 +1713,10 @@ export default function TitleSelector({
           )
         ) : (
           <span style={{ color: '#a1a1aa' }}>
-            {hubEmbedded
-              ? `로그인 후 오늘의 미션 조개 ${effectiveCost}개로 이용 가능`
+            {useUnifiedEconomy
+              ? isEn
+                ? `Sign in · Earn ${effectiveCost} Mission Shells via Daily Missions`
+                : `로그인 후 오늘의 미션 조개 ${effectiveCost}개로 이용 가능`
               : isEn
                 ? `Sign in required · 4 Welcome + 6 on 1st track analysis (10 total)`
                 : `로그인 후 이용 가능 · 웰컴 4개 + 첫 1곡 분석 시 +6개`}
@@ -1755,28 +1766,34 @@ export default function TitleSelector({
         lang={lang}
         onOpenShop={onOpenShop}
         title={
-          hubEmbedded
+          useUnifiedEconomy
             ? isHubAdmin
               ? 'ADMIN 무제한 분석'
-              : `미션 조개 ${effectiveCost}개 사용`
+              : isEn
+                ? `Use ${effectiveCost} Mission Shells`
+                : `미션 조개 ${effectiveCost}개 사용`
             : isEn
               ? `🐚 ${effectiveCost} Shells required`
               : `🐚 조개 ${effectiveCost}개가 필요해요!`
         }
         message={
-          hubEmbedded
+          useUnifiedEconomy
             ? isHubAdmin
               ? `관리자 계정으로 조개 차감 없이 후보 ${files.length}곡 타이틀 분석을 바로 시작합니다.\n지금 바로 시작할까요?`
-              : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡의 차트 경쟁력을 비교 분석합니다.\n지금 바로 시작할까요?`
+              : isEn
+                ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
+                : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡의 차트 경쟁력을 비교 분석합니다.\n지금 바로 시작할까요?`
             : isEn
               ? `KKIRI will screen ${files.length} tracks and pick your lead single.\nReady to start?`
               : `KKIRI가 헤드폰 쓰고 후보 ${files.length}곡 중 타이틀곡을 골라드릴게요.\n지금 바로 시작할까요?`
         }
         confirmLabel={
-          hubEmbedded
+          useUnifiedEconomy
             ? isHubAdmin
               ? '바로 분석 시작'
-              : `미션 조개 ${effectiveCost}개 쓰고 시작`
+              : isEn
+                ? `Spend ${effectiveCost} Shells & Start`
+                : `미션 조개 ${effectiveCost}개 쓰고 시작`
             : isEn
               ? `🐚 Spend ${effectiveCost} & Start`
               : `🐚 ${effectiveCost}개 쓰고 시작`

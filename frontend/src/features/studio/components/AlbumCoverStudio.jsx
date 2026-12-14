@@ -699,12 +699,14 @@ export default function AlbumCoverStudio({
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
   const {
+    isHubEconomyActive,
     economy: hubEconomy,
     applyEconomyPayload,
     openMissionsModal,
   } = useHubEconomy();
-  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
-  const effectiveCost = hubEmbedded ? (isHubAdmin ? 0 : 5) : COVER_SHELL_COST;
+  const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
+  const isHubAdmin = Boolean(useUnifiedEconomy && hubEconomy?.is_admin);
+  const effectiveCost = useUnifiedEconomy ? (isHubAdmin ? 0 : 5) : COVER_SHELL_COST;
   const coverDailyRemaining = isHubAdmin ? 999 : (hubEconomy?.daily_pass?.cover_daily_remaining ?? 1);
   const activeArtStyles = isEn ? ART_STYLES_EN : ART_STYLES;
   const activeMoodChips = isEn ? MOOD_CHIPS_EN : MOOD_CHIPS;
@@ -946,19 +948,21 @@ export default function AlbumCoverStudio({
       onOpenAuth?.();
       return;
     }
-    if (hubEmbedded && !isHubAdmin && coverDailyRemaining <= 0) {
+    if (useUnifiedEconomy && !isHubAdmin && coverDailyRemaining <= 0) {
       setError('AI 앨범 커버는 조개를 보유해도 하루 최대 1회만 생성할 수 있습니다. 내일 0시(KST)에 리셋됩니다.');
       return;
     }
     if (!isHubAdmin && Number(shellTokens) < effectiveCost) {
       setError(
-        hubEmbedded
-          ? `미션 조개가 부족합니다! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 오늘의 미션으로 조개를 모아보세요)`
+        useUnifiedEconomy
+          ? isEn
+            ? `Not enough Mission Shells (${shellTokens}/${effectiveCost} · Complete daily missions to earn more)`
+            : `미션 조개가 부족합니다! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 오늘의 미션으로 조개를 모아보세요)`
           : isEn
             ? `Insufficient 🐚 Shells (${shellTokens}/${effectiveCost} · Earn +1 daily on track analysis)`
             : `🐚 조개가 부족합니다! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 매일 1곡 분석 시 +1개 적립)`
       );
-      if (hubEmbedded) {
+      if (useUnifiedEconomy) {
         openMissionsModal();
       } else {
         onOpenShop?.({
@@ -999,7 +1003,7 @@ export default function AlbumCoverStudio({
         throw new Error(isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
       }
 
-      const endpointUrl = hubEmbedded
+      const endpointUrl = useUnifiedEconomy
         ? resolveApiUrl('/api/hub/generate-cover-single')
         : `${API_BASE_URL}/api/generate-cover`;
 
@@ -1027,11 +1031,11 @@ export default function AlbumCoverStudio({
       ]);
       const data = await res.json();
       if (!res.ok || data.status !== 'success') throw new Error(data.detail || (isEn ? 'Generation failed' : '생성 실패'));
-      if (hubEmbedded && data.economy) {
+      if (useUnifiedEconomy && data.economy) {
         applyEconomyPayload(data.economy);
       } else if (data.tokens_remaining !== undefined && data.tokens_remaining !== null) {
         onSyncShellTokens?.(data.tokens_remaining);
-      } else if (!hubEmbedded && onConsumeShells) {
+      } else if (!useUnifiedEconomy && onConsumeShells) {
         const spent = await onConsumeShells(effectiveCost);
         if (spent === false) {
           throw new Error(isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.');
@@ -1292,8 +1296,10 @@ export default function AlbumCoverStudio({
           {isEn ? 'Create your album cover' : '앨범 커버를 만들어보세요'}
         </h2>
         <p className="lounge-subtitle">
-          {hubEmbedded
-            ? '4단계 선택으로 앨범 커버 1장을 정밀 제작합니다. (미션 조개 5개 · 일 1회 제한)'
+          {useUnifiedEconomy
+            ? isEn
+              ? `Pick 4 quick steps to craft 1 custom cover artwork (${effectiveCost} Mission Shells · 1/day limit).`
+              : '4단계 선택으로 앨범 커버 1장을 정밀 제작합니다. (미션 조개 5개 · 일 1회 제한)'
             : isEn
               ? 'Pick 4 quick steps to generate 3 album cover concepts.'
               : '4단계 선택으로 앨범 커버 3종을 바로 제작합니다.'}
@@ -1786,8 +1792,10 @@ export default function AlbumCoverStudio({
               STEP 4 / 4
             </div>
             <div style={{ fontSize: '16px', fontWeight: 900, color: '#ffffff' }}>
-              {hubEmbedded
-                ? '선택한 설정을 확인하고 앨범 커버 1장을 생성하세요'
+              {useUnifiedEconomy
+                ? isEn
+                  ? 'Review & Paint Custom Cover Artwork'
+                  : '선택한 설정을 확인하고 앨범 커버 1장을 생성하세요'
                 : isEn
                   ? 'Review & Paint 3 Cover Concepts'
                   : '선택한 설정을 확인하고 커버 3종을 생성하세요'}
@@ -1841,9 +1849,9 @@ export default function AlbumCoverStudio({
                 <span style={{ color: '#e4e4e7' }}>
                   {isEn ? (
                     <>
-                      🐚 Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens}</strong> / Cost: <strong style={{ color: '#f9a8d4' }}>{effectiveCost}</strong>
+                      🐚 Balance: <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{useUnifiedEconomy ? `${shellTokens}/${hubEconomy?.max_shells ?? 20}` : shellTokens}</strong> / Cost: <strong style={{ color: '#f9a8d4' }}>{isHubAdmin ? '0 (ADMIN)' : effectiveCost}</strong>
                     </>
-                  ) : hubEmbedded ? (
+                  ) : useUnifiedEconomy ? (
                     <>
                       미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1장 생성 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> (일 1회 제한)</>}
                     </>
@@ -1854,10 +1862,12 @@ export default function AlbumCoverStudio({
                   )}
                 </span>
                 <span style={{ color: '#a1a1aa', fontSize: '11px' }}>
-                  {hubEmbedded
+                  {useUnifiedEconomy
                     ? isHubAdmin
                       ? 'ADMIN 무제한'
-                      : `오늘 잔여 ${coverDailyRemaining}/1회`
+                      : isEn
+                        ? `Today left ${coverDailyRemaining}/1`
+                        : `오늘 잔여 ${coverDailyRemaining}/1회`
                     : isEn
                       ? '+1 daily on analysis'
                       : '매일 1곡 분석 시 +1개'}
@@ -1865,8 +1875,10 @@ export default function AlbumCoverStudio({
               </>
             ) : (
               <span style={{ color: '#fbbf24' }}>
-                {hubEmbedded
-                  ? `로그인 후 오늘의 미션으로 조개 ${effectiveCost}개를 모아 1일 1회 생성할 수 있습니다`
+                {useUnifiedEconomy
+                  ? isEn
+                    ? `Sign in and earn ${effectiveCost} Mission Shells via Daily Missions (1/day limit)`
+                    : `로그인 후 오늘의 미션으로 조개 ${effectiveCost}개를 모아 1일 1회 생성할 수 있습니다`
                   : isEn
                     ? `Sign in required · Earn +1 🐚 daily on track analysis (${effectiveCost} Shells per run)`
                     : `로그인 후 이용 가능 · 매일 1곡 분석 시 🐚 조개 +1개 (${effectiveCost}개로 3종 생성)`}
@@ -1893,13 +1905,13 @@ export default function AlbumCoverStudio({
                 background:
                   !user ||
                   (!isHubAdmin && Number(shellTokens) < effectiveCost) ||
-                  (hubEmbedded && !isHubAdmin && coverDailyRemaining <= 0)
+                  (useUnifiedEconomy && !isHubAdmin && coverDailyRemaining <= 0)
                     ? 'linear-gradient(90deg,#3f3f46,#27272a)'
                     : 'linear-gradient(90deg,#1ed760,#16a34a)',
                 color:
                   !user ||
                   (!isHubAdmin && Number(shellTokens) < effectiveCost) ||
-                  (hubEmbedded && !isHubAdmin && coverDailyRemaining <= 0)
+                  (useUnifiedEconomy && !isHubAdmin && coverDailyRemaining <= 0)
                     ? '#e4e4e7'
                     : '#04130a',
                 fontWeight: 900,
@@ -1913,43 +1925,49 @@ export default function AlbumCoverStudio({
             >
               {!user ? (
                 <>
-                  <span>{isEn ? 'Sign In & Generate Covers' : '로그인하고 앨범 커버 생성'}</span>
+                  <span>{isEn ? 'Sign In & Generate Cover' : '로그인하고 앨범 커버 생성'}</span>
                   <span className="btn-shell-badge muted">
-                    {hubEmbedded ? `미션 조개 ${effectiveCost}개` : `🐚 ${effectiveCost}`}
+                    {useUnifiedEconomy ? (isEn ? `${effectiveCost} Shells` : `미션 조개 ${effectiveCost}개`) : `🐚 ${effectiveCost}`}
                   </span>
                 </>
-              ) : hubEmbedded && !isHubAdmin && coverDailyRemaining <= 0 ? (
+              ) : useUnifiedEconomy && !isHubAdmin && coverDailyRemaining <= 0 ? (
                 <>
-                  <span>오늘 생성 완료 (내일 0시 리셋)</span>
-                  <span className="btn-shell-badge muted">일 1회 한도</span>
+                  <span>{isEn ? 'Daily Limit Reached (Resets 00:00 KST)' : '오늘 생성 완료 (내일 0시 리셋)'}</span>
+                  <span className="btn-shell-badge muted">{isEn ? '1/day limit' : '일 1회 한도'}</span>
                 </>
               ) : !isHubAdmin && Number(shellTokens) < effectiveCost ? (
                 <>
                   <span>
-                    {hubEmbedded
-                      ? `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 부족 (보유 ${shellTokens}/${effectiveCost})`
+                    {useUnifiedEconomy
+                      ? isEn
+                        ? `Need ${Math.max(1, effectiveCost - Number(shellTokens))} more (${shellTokens}/${effectiveCost})`
+                        : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 부족 (보유 ${shellTokens}/${effectiveCost})`
                       : isEn
                         ? `Low Shells · ${shellTokens} left`
                         : `조개 충전 필요 · 보유 ${shellTokens}`}
                   </span>
                   <span className="btn-shell-badge muted">
-                    {hubEmbedded ? '미션으로 모으기' : `🐚 ${effectiveCost}`}
+                    {useUnifiedEconomy ? (isEn ? 'Earn via Missions' : '미션으로 모으기') : `🐚 ${effectiveCost}`}
                   </span>
                 </>
               ) : (
                 <>
                   <span>
-                    {hubEmbedded
-                      ? '앨범 커버 1장 정밀 생성'
+                    {useUnifiedEconomy
+                      ? isEn
+                        ? 'Generate 1 Custom Album Cover'
+                        : '앨범 커버 1장 정밀 생성'
                       : isEn
                         ? 'Generate 3 Album Covers'
                         : '앨범 커버 3종 생성'}
                   </span>
                   <span className="btn-shell-badge">
-                    {hubEmbedded
+                    {useUnifiedEconomy
                       ? isHubAdmin
                         ? 'ADMIN 무제한'
-                        : `미션 조개 ${effectiveCost}개`
+                        : isEn
+                          ? `${effectiveCost} Mission Shells`
+                          : `미션 조개 ${effectiveCost}개`
                       : `🐚 ${effectiveCost}`}
                   </span>
                 </>
@@ -2045,8 +2063,10 @@ export default function AlbumCoverStudio({
                 </div>
               </div>
               <div style={{ fontSize: '14.5px', fontWeight: 900, color: '#e4e4e7' }}>
-                {result.covers.length === 1 || hubEmbedded
-                  ? '앨범 커버 1장 완성 · 목업과 보정을 바로 확인하세요'
+                {result.covers.length === 1 || useUnifiedEconomy
+                  ? isEn
+                    ? 'Custom Cover Ready · Preview Mockups & Finish Below'
+                    : '앨범 커버 1장 완성 · 목업과 보정을 바로 확인하세요'
                   : isEn
                     ? '3 Generated Concepts · Pick Your Favorite'
                     : '3종 시안 완성 · 마음에 드는 1장을 선택하세요'}
@@ -2192,25 +2212,27 @@ export default function AlbumCoverStudio({
                       ? (isEn ? 'Exporting...' : '저장 중...')
                       : (isEn ? '↓ Export 3000px Master Artwork (1:1 PNG)' : '↓ 유통사 등록용 고해상도 자켓 다운로드 (1:1 정사각형 PNG)')}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleSendCoverToRelease()}
-                    disabled={!!exporting}
-                    style={{
-                      padding: '11px',
-                      borderRadius: '10px',
-                      cursor: 'pointer',
-                      background: 'rgba(30,215,96,0.12)',
-                      border: '1px solid rgba(30,215,96,0.5)',
-                      color: '#4ade80',
-                      fontWeight: 800,
-                      fontSize: '12.5px',
-                    }}
-                  >
-                    {exporting === 'release'
-                      ? (isEn ? 'Preparing 3000px...' : '3000px 커버 생성 중...')
-                      : (isEn ? '3000px Send to Release →' : '3000px 릴리즈로 보내기 →')}
-                  </button>
+                  {hubEmbedded && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSendCoverToRelease()}
+                      disabled={!!exporting}
+                      style={{
+                        padding: '11px',
+                        borderRadius: '10px',
+                        cursor: 'pointer',
+                        background: 'rgba(30,215,96,0.12)',
+                        border: '1px solid rgba(30,215,96,0.5)',
+                        color: '#4ade80',
+                        fontWeight: 800,
+                        fontSize: '12.5px',
+                      }}
+                    >
+                      {exporting === 'release'
+                        ? (isEn ? 'Preparing 3000px...' : '3000px 커버 생성 중...')
+                        : (isEn ? '3000px Send to Release →' : '3000px 릴리즈로 보내기 →')}
+                    </button>
+                  )}
                   <button type="button" onClick={() => handleRequestExport('vertical')} disabled={!!exporting} style={{ padding: '12px', borderRadius: '10px', cursor: 'pointer', background: 'rgba(139,92,246,0.18)', border: '1px solid rgba(139,92,246,0.55)', color: '#e9d5ff', fontWeight: 900, fontSize: '12.5px' }}>
                     {exporting === 'vertical'
                       ? (isEn ? 'Exporting...' : '저장 중...')
@@ -2344,28 +2366,34 @@ export default function AlbumCoverStudio({
         lang={lang}
         onOpenShop={onOpenShop}
         title={
-          hubEmbedded
+          useUnifiedEconomy
             ? isHubAdmin
               ? 'ADMIN 무제한 생성'
-              : `미션 조개 ${effectiveCost}개 사용`
+              : isEn
+                ? `Use ${effectiveCost} Mission Shells`
+                : `미션 조개 ${effectiveCost}개 사용`
             : isEn
               ? `🐚 ${effectiveCost} Shells required`
               : `🐚 조개 ${effectiveCost}개가 필요해요!`
         }
         message={
-          hubEmbedded
+          useUnifiedEconomy
             ? isHubAdmin
               ? '관리자 계정으로 조개 차감 없이 앨범 커버 1장을 바로 생성합니다.\n지금 바로 시작할까요?'
-              : `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
+              : isEn
+                ? `Create 1 custom album cover artwork using ${effectiveCost} Mission Shells. (1/day limit)\nReady to start?`
+                : `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
             : isEn
               ? 'KKIRI will paint 3 custom cover concepts.\nReady to start?'
               : 'KKIRI가 물감 풀어서 3종 커버를 그려드릴게요.\n지금 바로 시작할까요?'
         }
         confirmLabel={
-          hubEmbedded
+          useUnifiedEconomy
             ? isHubAdmin
               ? '바로 생성 시작'
-              : `미션 조개 ${effectiveCost}개 쓰고 시작`
+              : isEn
+                ? `Spend ${effectiveCost} Shells & Start`
+                : `미션 조개 ${effectiveCost}개 쓰고 시작`
             : isEn
               ? `🐚 Spend ${effectiveCost} & Start`
               : `🐚 ${effectiveCost}개 쓰고 시작`

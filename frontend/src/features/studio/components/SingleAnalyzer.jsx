@@ -283,17 +283,19 @@ export default function SingleAnalyzer({
   const isEn = lang === 'en';
   const {
     economy: hubEconomy,
+    isHubEconomyActive,
     completeMission,
     consumeFeature,
     refundFeature,
     openMissionsModal,
   } = useHubEconomy();
-  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
+  const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
+  const isHubAdmin = Boolean(useUnifiedEconomy && hubEconomy?.is_admin);
   const deepCoachFreeRemaining = hubEconomy?.daily_pass?.deep_coach_free_remaining ?? 1;
   const deepCoachDailyRemaining = isHubAdmin
     ? 999
     : (hubEconomy?.daily_pass?.deep_coach_daily_remaining ?? 3);
-  const hubDeepCoachCost = hubEmbedded
+  const hubDeepCoachCost = useUnifiedEconomy
     ? isHubAdmin || deepCoachFreeRemaining > 0
       ? 0
       : 3
@@ -681,14 +683,20 @@ export default function SingleAnalyzer({
     replaceAudioUrl(URL.createObjectURL(selectedFile));
 
     if (intent === 'deep_coach') {
-      if (hubEmbedded) {
+      if (useUnifiedEconomy) {
         if (deepCoachDailyRemaining <= 0) {
-          setDeepCoachError('Deep Coach는 하루 최대 3회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.');
+          setDeepCoachError(
+            isEn
+              ? 'Deep Coach is limited to 3 runs per day. Resets at 00:00 KST.'
+              : 'Deep Coach는 하루 최대 3회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.',
+          );
           return;
         }
         if (hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost) {
           setDeepCoachError(
-            `미션 조개가 부족합니다. (현재 🐚 ${shellTokens}개 / 필요 🐚 ${hubDeepCoachCost}개 · 오늘의 미션으로 조개를 모아보세요)`
+            isEn
+              ? `Not enough Shells (current 🐚 ${shellTokens} / needed 🐚 ${hubDeepCoachCost} · earn more in Today's Missions).`
+              : `미션 조개가 부족합니다. (현재 🐚 ${shellTokens}개 / 필요 🐚 ${hubDeepCoachCost}개 · 오늘의 미션으로 조개를 모아보세요)`,
           );
           openMissionsModal();
           return;
@@ -820,14 +828,20 @@ export default function SingleAnalyzer({
       reattachFileInputRef.current?.click();
       return;
     }
-    if (hubEmbedded) {
+    if (useUnifiedEconomy) {
       if (deepCoachDailyRemaining <= 0) {
-        setDeepCoachError('Deep Coach는 하루 최대 3회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.');
+        setDeepCoachError(
+          isEn
+            ? 'Deep Coach is limited to 3 runs per day. Resets at 00:00 KST.'
+            : 'Deep Coach는 하루 최대 3회까지 이용할 수 있습니다. 내일 0시(KST)에 리셋됩니다.',
+        );
         return;
       }
       if (hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost) {
         setDeepCoachError(
-          `미션 조개가 부족합니다. (현재 🐚 ${shellTokens}개 / 필요 🐚 ${hubDeepCoachCost}개 · 오늘의 미션으로 조개를 모아보세요)`
+          isEn
+            ? `Not enough Shells (current 🐚 ${shellTokens} / needed 🐚 ${hubDeepCoachCost} · earn more in Today's Missions).`
+            : `미션 조개가 부족합니다. (현재 🐚 ${shellTokens}개 / 필요 🐚 ${hubDeepCoachCost}개 · 오늘의 미션으로 조개를 모아보세요)`,
         );
         openMissionsModal();
         return;
@@ -872,11 +886,16 @@ export default function SingleAnalyzer({
         return;
       }
 
-      if (hubEmbedded) {
+      if (useUnifiedEconomy) {
         try {
           hubConsumed = await consumeFeature('deep_coach');
         } catch (econErr) {
-          setDeepCoachError(econErr?.message || '오늘 Deep Coach 한도 또는 조개를 확인해 주세요.');
+          setDeepCoachError(
+            econErr?.message ||
+              (isEn
+                ? 'Please check your Deep Coach daily limit or Shells.'
+                : '오늘 Deep Coach 한도 또는 조개를 확인해 주세요.'),
+          );
           return;
         }
       }
@@ -906,7 +925,7 @@ export default function SingleAnalyzer({
 
       const respData = await res.json().catch(() => ({}));
       if (!res.ok || respData?.status !== 'success' || !respData?.deep_coach) {
-        if (hubEmbedded && hubConsumed) {
+        if (useUnifiedEconomy && hubConsumed) {
           await refundFeature('deep_coach', hubConsumed.shells_spent);
           hubConsumed = null;
         }
@@ -920,7 +939,7 @@ export default function SingleAnalyzer({
         return;
       }
 
-      if (!hubEmbedded && onSyncShellTokens && respData.tokens_remaining !== undefined && respData.tokens_remaining !== null) {
+      if (!useUnifiedEconomy && onSyncShellTokens && respData.tokens_remaining !== undefined && respData.tokens_remaining !== null) {
         onSyncShellTokens(respData.tokens_remaining);
       }
 
@@ -934,7 +953,7 @@ export default function SingleAnalyzer({
       };
       setResult(nextResult);
       trackEvent('deep_coach_open', {
-        is_free_pass: Boolean(hubEmbedded && hubConsumed?.used_source === 'daily_pass'),
+        is_free_pass: Boolean(useUnifiedEconomy && hubConsumed?.used_source === 'daily_pass'),
       });
       if (onUpdateHistory) onUpdateHistory(currentEntryId, nextResult);
       else localUpdateHistory(currentEntryId, nextResult);
@@ -1067,14 +1086,18 @@ export default function SingleAnalyzer({
     const predictAbortCtrl = new AbortController();
     trackEvent('single_analysis_start', { genre, is_guest: !user });
     let hubConsumePromise = null;
-    if (hubEmbedded) {
+    if (useUnifiedEconomy) {
       if (!user) {
         let usedGuest = false;
         try {
           usedGuest = localStorage.getItem('kkiri_guest_single_used_v1') === '1';
         } catch { /* ignore */ }
         if (usedGuest) {
-          toast.info('비로그인 무료 1곡 분석이 완료되었습니다. 로그인 시 매일 10회 · AI 마스터링 1회 · Deep Coach 1회가 무료 제공됩니다.');
+          toast.info(
+            isEn
+              ? 'Your free guest single-track analysis is complete. Sign in for 10 daily analyses, 1 AI Mastering, and 1 Deep Coach free every day.'
+              : '비로그인 무료 1곡 분석이 완료되었습니다. 로그인 시 매일 10회 · AI 마스터링 1회 · Deep Coach 1회가 무료 제공됩니다.',
+          );
           onOpenAuth?.();
           return;
         }
@@ -1083,7 +1106,9 @@ export default function SingleAnalyzer({
         const singleRemaining = hubEconomy?.daily_pass?.single_remaining;
         if (!isHubAdmin && typeof singleRemaining === 'number' && singleRemaining <= 0) {
           toast.error(
-            `오늘 1곡 기본 분석 한도(${hubEconomy?.daily_pass?.single_limit ?? 10}회)를 모두 사용했습니다. 내일 0시(KST)에 리셋됩니다.`,
+            isEn
+              ? `You've used all ${hubEconomy?.daily_pass?.single_limit ?? 10} free single-track analyses today. Resets at 00:00 KST.`
+              : `오늘 1곡 기본 분석 한도(${hubEconomy?.daily_pass?.single_limit ?? 10}회)를 모두 사용했습니다. 내일 0시(KST)에 리셋됩니다.`,
           );
           return;
         }
@@ -1123,7 +1148,7 @@ export default function SingleAnalyzer({
         toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
         return;
       }
-      if (!hubEmbedded && supabase && user) {
+      if (!useUnifiedEconomy && supabase && user) {
         try {
           const accessToken = await getFreshAccessToken();
           if (accessToken) {
@@ -1136,7 +1161,7 @@ export default function SingleAnalyzer({
             });
             const rData = await rRes.json().catch(() => ({}));
             const dailyReward = rData?.daily_analysis_reward;
-            if (!hubEmbedded && dailyReward && typeof dailyReward === 'object') {
+            if (!useUnifiedEconomy && dailyReward && typeof dailyReward === 'object') {
               if (dailyReward.tokens !== undefined && dailyReward.tokens !== null) {
                 onSyncShellTokens?.(dailyReward.tokens);
               }
@@ -1212,7 +1237,7 @@ export default function SingleAnalyzer({
         if (data?.status === 'success') {
           setCachedPrediction(cacheKey, data);
           const dailyReward = data?.daily_analysis_reward;
-          if (!hubEmbedded && dailyReward && typeof dailyReward === 'object') {
+          if (!useUnifiedEconomy && dailyReward && typeof dailyReward === 'object') {
             if (dailyReward.tokens !== undefined && dailyReward.tokens !== null) {
               onSyncShellTokens?.(dailyReward.tokens);
             }
@@ -2900,8 +2925,8 @@ export default function SingleAnalyzer({
                     }}
                   >
                     {isEn
-                      ? `🎛️ Fix remaining ${checklist.remainingCount} in your DAW · Deep Coach (${hubEmbedded ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? 'Free Today' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`
-                      : `🎛️ 남은 ${checklist.remainingCount}건 DAW 노브 처방 받기 · Deep Coach (${hubEmbedded ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? '오늘 무료' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`}
+                      ? `🎛️ Fix remaining ${checklist.remainingCount} in your DAW · Deep Coach (${useUnifiedEconomy ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? 'Free Today' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`
+                      : `🎛️ 남은 ${checklist.remainingCount}건 DAW 노브 처방 받기 · Deep Coach (${useUnifiedEconomy ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? '오늘 무료' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`}
                   </button>
                 ) : (
                   <div className="growth-revision-clear-note">
@@ -3424,17 +3449,17 @@ export default function SingleAnalyzer({
                     <div className="deep-coach-loading-note">
                       {deepCoachElapsedSec >= 18
                         ? (isEn
-                            ? (hubEmbedded && hubDeepCoachCost === 0
+                            ? (useUnifiedEconomy && hubDeepCoachCost === 0
                                 ? 'Still listening carefully — not frozen, hang tight a few more seconds! · Free daily pass applied'
                                 : `Still listening carefully — not frozen, hang tight a few more seconds! · ${hubDeepCoachCost} Shells are only deducted on completion`)
-                            : (hubEmbedded && hubDeepCoachCost === 0
+                            : (useUnifiedEconomy && hubDeepCoachCost === 0
                                 ? '정밀 청음 중이에요 · 멈춘 것이 아니니 잠시만 기다려 주세요! · 오늘 무료 패스가 적용됩니다'
                                 : `정밀 청음 중이에요 · 멈춘 것이 아니니 잠시만 기다려 주세요! · 완료될 때만 조개 ${hubDeepCoachCost}개가 차감됩니다`))
                         : (isEn
-                            ? (hubEmbedded && hubDeepCoachCost === 0
+                            ? (useUnifiedEconomy && hubDeepCoachCost === 0
                                 ? 'Usually takes 10–25s · Free daily pass applied'
                                 : `Usually takes 10–25s · ${hubDeepCoachCost} Shells are only deducted on completion`)
-                            : (hubEmbedded && hubDeepCoachCost === 0
+                            : (useUnifiedEconomy && hubDeepCoachCost === 0
                                 ? '보통 10~25초 정도 걸려요 · 오늘 무료 패스가 적용됩니다'
                                 : `보통 10~25초 정도 걸려요 · 완료될 때만 조개 ${hubDeepCoachCost}개가 차감됩니다`))}
                     </div>
@@ -3485,36 +3510,38 @@ export default function SingleAnalyzer({
                               {!user ? (
                                 <>
                                   <span>{isEn ? 'Sign In & Open Deep Coach' : '로그인하고 Deep Coach 열기'}</span>
-                                  <span className="btn-shell-badge">{hubEmbedded ? '일 1회 무료' : `🐚 ${DEEP_COACH_SHELL_COST}`}</span>
+                                  <span className="btn-shell-badge">{useUnifiedEconomy ? (isEn ? '1 free/day' : '일 1회 무료') : `🐚 ${DEEP_COACH_SHELL_COST}`}</span>
                                 </>
-                              ) : hubEmbedded && !isHubAdmin && deepCoachDailyRemaining <= 0 ? (
+                              ) : useUnifiedEconomy && !isHubAdmin && deepCoachDailyRemaining <= 0 ? (
                                 <>
-                                  <span>오늘 Deep Coach 이용 완료</span>
-                                  <span className="btn-shell-badge muted">내일 0시 리셋</span>
+                                  <span>{isEn ? 'Deep Coach limit reached today' : '오늘 Deep Coach 이용 완료'}</span>
+                                  <span className="btn-shell-badge muted">{isEn ? 'Resets 00:00 KST' : '내일 0시 리셋'}</span>
                                 </>
-                              ) : hubEmbedded && !isHubAdmin && hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost ? (
+                              ) : useUnifiedEconomy && !isHubAdmin && hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost ? (
                                 <>
                                   <span>
-                                    {`조개 ${Math.max(1, hubDeepCoachCost - Number(shellTokens))}개 더 모으면 열 수 있어요`}
+                                    {isEn
+                                      ? `Need ${Math.max(1, hubDeepCoachCost - Number(shellTokens))} more Shells`
+                                      : `조개 ${Math.max(1, hubDeepCoachCost - Number(shellTokens))}개 더 모으면 열 수 있어요`}
                                   </span>
-                                  <span className="btn-shell-badge muted">오늘의 미션 보기</span>
+                                  <span className="btn-shell-badge muted">{isEn ? "Today's Missions" : '오늘의 미션 보기'}</span>
                                 </>
                               ) : (
                                 <>
                                   <span>{isEn ? 'Open Deep Coach' : 'Deep Coach 열기'}</span>
                                   <span className="btn-shell-badge">
-                                    {hubEmbedded
+                                    {useUnifiedEconomy
                                       ? isHubAdmin
-                                        ? 'ADMIN 무제한'
+                                        ? isEn ? 'ADMIN Unlimited' : 'ADMIN 무제한'
                                         : deepCoachFreeRemaining > 0
-                                          ? '오늘 무료 1회'
-                                          : `🐚 ${hubDeepCoachCost}개 사용`
+                                          ? isEn ? '1 Free Today' : '오늘 무료 1회'
+                                          : isEn ? `🐚 ${hubDeepCoachCost}` : `🐚 ${hubDeepCoachCost}개 사용`
                                       : `🐚 ${DEEP_COACH_SHELL_COST}`}
                                   </span>
                                 </>
                               )}
                             </button>
-                            {hubEmbedded && user && !isHubAdmin && deepCoachFreeRemaining <= 0 && deepCoachDailyRemaining > 0 && (
+                            {useUnifiedEconomy && user && !isHubAdmin && deepCoachFreeRemaining <= 0 && deepCoachDailyRemaining > 0 && (
                               <div className="deep-coach-relink-hint" style={{ marginTop: '6px' }}>
                                 {`오늘 유료 추가 이용 가능 ${deepCoachDailyRemaining}회 · 무료 1회는 내일 0시(KST) 리셋`}
                               </div>
@@ -3819,14 +3846,16 @@ export default function SingleAnalyzer({
                   message={
                     isEn
                       ? 'Combines studio audio measurements with highlight ear auditioning to generate timestamped mix notes and DAW knob settings.\n(Shells are deducted only after the report succeeds.)'
-                      : hubEmbedded && hubDeepCoachCost === 0
+                      : useUnifiedEconomy && hubDeepCoachCost === 0
                         ? '오늘 무료 1회 패스를 사용해 초 단위 타임코드 노트와 DAW 실전 노브 세팅표를 생성합니다. (추가 이용 시 조개 3개 · 일 최대 3회)'
                         : `실측 스튜디오 수치와 하이라이트 정밀 청음을 결합해 초 단위 타임코드 노트와 DAW 실전 노브 세팅표를 생성합니다.\n(리포트 생성이 정상 완료된 후에만 조개 ${hubDeepCoachCost}개가 차감됩니다.)`
                   }
                   confirmLabel={
                     isEn
-                      ? `Unlock Prescriptions (🐚 ${hubDeepCoachCost})`
-                      : hubEmbedded && hubDeepCoachCost === 0
+                      ? useUnifiedEconomy && hubDeepCoachCost === 0
+                        ? 'Unlock Free (1/day)'
+                        : `Unlock Prescriptions (🐚 ${hubDeepCoachCost})`
+                      : useUnifiedEconomy && hubDeepCoachCost === 0
                         ? '무료 1회로 처방 열기'
                         : `정밀 처방 열기 (🐚 ${hubDeepCoachCost}개)`
                   }

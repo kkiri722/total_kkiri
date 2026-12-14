@@ -6,6 +6,7 @@
 
 [build.environment]
   VITE_APP_MODE = "studio"
+  VITE_API_BASE_URL = "https://kkiri722-total-kkiri.hf.space"
 
 [[redirects]]
   from = "/*"

@@ -219,7 +219,10 @@ export default function AiStudioRoot({
     setHubSyncDialog('login');
   };
   const requestStudioLogout = () => setHubSyncDialog('logout');
-  const { economy: hubEconomy, openMissionsModal, refreshEconomy } = useHubEconomy();
+  const { isHubEconomyActive, economy: hubEconomy, openMissionsModal, refreshEconomy } = useHubEconomy();
+  const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
+  const unifiedShells = useUnifiedEconomy ? Number(hubEconomy?.mission_shells ?? 0) : Number(wallet?.tokens ?? 0);
+  const unifiedMaxShells = Number(hubEconomy?.max_shells ?? 20);
   const [shellShopOpen, setShellShopOpen] = useState(false);
   const [shellShopHint, setShellShopHint] = useState(null);
   const [studioSubTab, setStudioSubTab] = useState(() => {
@@ -276,6 +279,19 @@ export default function AiStudioRoot({
   useEffect(() => {
     setVisitedTabs((prev) => (prev[activeStudioTab] ? prev : { ...prev, [activeStudioTab]: true }));
   }, [activeStudioTab]);
+
+  useEffect(() => {
+    if (hubEmbedded) return undefined;
+    const onTabSwitch = (ev) => {
+      const nextTab = ev?.detail;
+      if (['single', 'master', 'title', 'cover', 'rhyme'].includes(nextTab)) {
+        setStandaloneTab(nextTab);
+        setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+      }
+    };
+    window.addEventListener('kkiri:studio-tab', onTabSwitch);
+    return () => window.removeEventListener('kkiri:studio-tab', onTabSwitch);
+  }, [hubEmbedded]);
 
   const setActiveStudioTab = (nextTab) => {
     setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
@@ -458,7 +474,7 @@ export default function AiStudioRoot({
   const [lang, setLang] = useState(() => (hubEmbedded ? 'ko' : getInitialLang()));
   const isEn = !hubEmbedded && lang === 'en';
   const showBillingUi =
-    import.meta.env.VITE_BILLING_ENABLED === 'true' && isPlayBillingPlatform();
+    !useUnifiedEconomy && import.meta.env.VITE_BILLING_ENABLED === 'true' && isPlayBillingPlatform();
   const langRef = useRef(lang);
   const syncingRef = useRef(false);
   const syncedUserIdRef = useRef(null);
@@ -1127,14 +1143,14 @@ export default function AiStudioRoot({
       ? [
           '[KKIRI AI Studio 1:1 Support Diagnostics]',
           `• Producer: ${user ? userDisplayName : 'Guest (Not Signed In)'}`,
-          `• Shell Balance: ${user ? `${wallet?.tokens ?? 0}` : 'Guest'}`,
+          `• Shell Balance: ${user ? `${unifiedShells}` : 'Guest'}`,
           `• Last Analyzed Track: ${recentTrackLine}`,
           `• Device: ${navigator.userAgent}`,
         ]
       : [
           '[KKIRI AI 스튜디오 1:1 문의 진단 정보]',
           `• 닉네임: ${user ? userDisplayName : '비로그인 게스트'}`,
-          `• 보유 조개: ${user ? `${wallet?.tokens ?? 0}개` : '비로그인'}`,
+          `• 보유 조개: ${user ? `${unifiedShells}개` : '비로그인'}`,
           `• 최근 분석 곡: ${recentTrackLine}`,
           `• 접속 기기: ${navigator.userAgent}`,
         ]
@@ -1263,11 +1279,28 @@ export default function AiStudioRoot({
               <button
                 type="button"
                 className="header-shell-pill"
-                onClick={() => openShellShop()}
-                title={showBillingUi ? (isEn ? 'Top up Shells' : '조개 충전하기') : (isEn ? 'My Shell Wallet' : '내 조개 지갑 안내')}
+                onClick={() => (useUnifiedEconomy ? openMissionsModal() : openShellShop())}
+                title={
+                  useUnifiedEconomy
+                    ? isEn
+                      ? 'Daily Missions · Free Shell Wallet'
+                      : '오늘의 미션 · 무료 조개 지갑'
+                    : showBillingUi
+                      ? isEn
+                        ? 'Top up Shells'
+                        : '조개 충전하기'
+                      : isEn
+                        ? 'My Shell Wallet'
+                        : '내 조개 지갑 안내'
+                }
               >
-                <span className="header-shell-count">🐚 {wallet?.tokens ?? 0}</span>
-                {showBillingUi && (
+                <span className="header-shell-count">
+                  {useUnifiedEconomy ? `🐚 ${unifiedShells}/${unifiedMaxShells}` : `🐚 ${unifiedShells}`}
+                </span>
+                {useUnifiedEconomy && hubEconomy?.is_admin && (
+                  <span className="header-shell-charge" style={{ marginLeft: '4px' }}>ADMIN</span>
+                )}
+                {!useUnifiedEconomy && showBillingUi && (
                   <span className="header-shell-charge">{isEn ? '+ Top Up' : '+ 충전'}</span>
                 )}
               </button>
@@ -1634,11 +1667,9 @@ export default function AiStudioRoot({
       })()}
 
       {(() => {
-        const activeShellTokens = hubEmbedded
-          ? Number(hubEconomy?.mission_shells ?? 0)
-          : Number(wallet?.tokens ?? 0);
-        const activeOpenShop = hubEmbedded ? openMissionsModal : openShellShop;
-        const activeSyncTokens = hubEmbedded
+        const activeShellTokens = unifiedShells;
+        const activeOpenShop = useUnifiedEconomy ? openMissionsModal : openShellShop;
+        const activeSyncTokens = useUnifiedEconomy
           ? () => {
               void refreshEconomy();
             }
@@ -1680,7 +1711,7 @@ export default function AiStudioRoot({
               <AiMixingStudio
                 user={user}
                 hubEmbedded={hubEmbedded}
-                shellTokens={hubEmbedded ? (hubEconomy?.mission_shells ?? 0) : (wallet?.tokens ?? 0)}
+                shellTokens={unifiedShells}
                 lang={lang}
                 incomingTrack={mixIncomingTrack}
                 onConsumeIncomingTrack={() => setMixIncomingTrack(null)}
@@ -1897,7 +1928,7 @@ export default function AiStudioRoot({
             isOpen={shellShopOpen}
             onClose={closeShellShop}
             user={user}
-            shellTokens={Number(wallet?.tokens ?? 0)}
+            shellTokens={unifiedShells}
             lang={lang}
             apiBaseUrl={API_BASE_URL}
             contextHint={shellShopHint}
@@ -1974,7 +2005,7 @@ export default function AiStudioRoot({
                           fontWeight: 900,
                         }}
                       >
-                        {isEn ? `🐚 ${wallet?.tokens ?? 0}` : `🐚 ${wallet?.tokens ?? 0}개`}
+                        {isEn ? `🐚 ${unifiedShells}` : `🐚 ${unifiedShells}개`}
                       </div>
                     </div>
                   ) : (
@@ -2158,8 +2189,12 @@ export default function AiStudioRoot({
                     </div>
                     <div className="mypage-delete-confirm-desc">
                       {isEn
-                        ? `Your profile, check-ins, saved reports (${history.length}), and remaining ${wallet?.tokens ?? 0} Shells will be permanently deleted right away. Paid purchase records are kept anonymized for 5 years per law.`
-                        : `프로필·출석 기록·저장된 분석 곡(${history.length}곡)과 잔여 조개(${wallet?.tokens ?? 0}개)가 즉시 영구 삭제되며 복구할 수 없습니다. 유료 결제 기록만 전자상거래법에 따라 익명화 분리 후 5년 보관됩니다.`}
+                        ? useUnifiedEconomy
+                          ? `Your profile, daily missions, saved reports (${history.length}), and remaining ${unifiedShells} mission Shells will be permanently deleted right away.`
+                          : `Your profile, check-ins, saved reports (${history.length}), and remaining ${unifiedShells} Shells will be permanently deleted right away. Paid purchase records are kept anonymized for 5 years per law.`
+                        : useUnifiedEconomy
+                          ? `프로필·출석 기록·저장된 분석 곡(${history.length}곡)과 잔여 미션 조개(${unifiedShells}개)가 즉시 영구 삭제되며 복구할 수 없습니다.`
+                          : `프로필·출석 기록·저장된 분석 곡(${history.length}곡)과 잔여 조개(${unifiedShells}개)가 즉시 영구 삭제되며 복구할 수 없습니다. 유료 결제 기록만 전자상거래법에 따라 익명화 분리 후 5년 보관됩니다.`}
                     </div>
                     <label className="mypage-delete-check-label">
                       <input

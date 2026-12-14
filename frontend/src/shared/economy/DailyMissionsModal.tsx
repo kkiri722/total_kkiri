@@ -44,8 +44,25 @@ export function DailyMissionsModal() {
     }
   };
 
+  const isStandaloneStudio =
+    (import.meta.env.VITE_APP_MODE || 'hub').trim().toLowerCase() === 'studio';
+
   const handleGoAction = (path: string | null, missionKey?: HubMissionKey) => {
     closeMissionsModal();
+    if (isStandaloneStudio) {
+      if (missionKey === 'rhyme_checker' || path?.includes('tab=rhyme')) {
+        window.dispatchEvent(new CustomEvent('kkiri:studio-tab', { detail: 'rhyme' }));
+        return;
+      }
+      if (path === '/studio') {
+        window.dispatchEvent(new CustomEvent('kkiri:studio-tab', { detail: 'single' }));
+        return;
+      }
+      if (path && (path.startsWith('/community') || path.startsWith('/release'))) {
+        window.open(`https://www.kkiriplug.com${path}`, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    }
     if (missionKey === 'rhyme_checker' && (!path || path === '/studio')) {
       navigate('/creative?tab=rhyme');
       return;

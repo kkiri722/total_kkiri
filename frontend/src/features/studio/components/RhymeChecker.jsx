@@ -305,7 +305,8 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
   const isEn = lang === 'en';
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
-  const { completeMission } = useHubEconomy();
+  const { completeMission, isHubEconomyActive } = useHubEconomy();
+  const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
   const textareaRef = useRef(null);
   const suggestionCardRef = useRef(null);
 
@@ -386,7 +387,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
         lang,
       });
       setResult(data);
-      if (hubEmbedded) {
+      if (useUnifiedEconomy) {
         void completeMission('rhyme_checker');
       }
       setEditingBarIdx(null);
