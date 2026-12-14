@@ -46,7 +46,7 @@ const SAMPLE_WAVEFORM_BARS = [
   26, 20, 16, 18, 22, 18, 24, 38, 30, 46, 54, 42, 36, 28, 22,
 ];
 
-const FREE_BENEFIT_CHIPS = [
+const STUDIO_QUICK_TOOLS = [
   {
     id: 'single',
     title: '1곡 분석',
@@ -57,7 +57,7 @@ const FREE_BENEFIT_CHIPS = [
   {
     id: 'master',
     title: 'AI 마스터링',
-    badge: 'WAV 24-bit 일 1회',
+    badge: 'WAV 일 1회',
     desc: '30초 A/B 청취 후 무손실 마스터 추출',
     path: '/studio?tab=master',
   },
@@ -67,13 +67,6 @@ const FREE_BENEFIT_CHIPS = [
     badge: '한·영 무제한',
     desc: '실시간 가사 라임 맵 · 다음절 단어 추천',
     path: '/creative?tab=rhyme',
-  },
-  {
-    id: 'release',
-    title: '릴리즈 서류 자동화',
-    badge: '엑셀·폴더 무료',
-    desc: '메모 한 번에 유통사 시트·납품 폴더 생성',
-    path: '/release',
   },
 ] as const;
 
@@ -161,23 +154,6 @@ export function HomeDashboard() {
                   <br className="hidden sm:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
                   확인하세요.
                 </p>
-
-                <div className="grid max-w-md grid-cols-1 gap-1.5 pt-1 text-[12px] text-zinc-200 sm:grid-cols-2">
-                  {[
-                    '음압(LUFS)·밸런스 측정',
-                    '보컬 선명도·먹먹함 진단',
-                    '15초 킬링파트 탐색',
-                    '초 단위 EQ·컴프 처방',
-                  ].map((item) => (
-                    <div
-                      key={item}
-                      className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={2.2} />
-                      <span className="truncate font-medium">{item}</span>
-                    </div>
-                  ))}
-                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -325,40 +301,29 @@ export function HomeDashboard() {
         </div>
       </section>
 
-      {/* 2. Free Benefits Strip ("오늘 무료로 할 수 있는 것") */}
-      <section className="rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[14px] font-bold text-zinc-100">오늘 무료로 할 수 있는 것</h2>
-            <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
-              FREE PASS
-            </span>
-          </div>
-          <span className="text-[12px] text-zinc-400">
-            미션만 해도 매일 무료 · 별도 유료 결제 없음
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          {FREE_BENEFIT_CHIPS.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => navigate(chip.path)}
-              className="group flex cursor-pointer flex-col justify-between rounded-xl border border-white/[0.08] bg-[#16161B] p-3.5 text-left transition hover:border-[#1ed760]/50 hover:bg-[#191b22]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13.5px] font-bold text-zinc-100 group-hover:text-[#4ade80]">
-                  {chip.title}
-                </span>
+      {/* 2. Slim 3-Card Studio Quick Row */}
+      <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        {STUDIO_QUICK_TOOLS.map((tool) => (
+          <button
+            key={tool.id}
+            type="button"
+            onClick={() => navigate(tool.path)}
+            className="group flex cursor-pointer flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] px-4 py-3 text-left transition hover:border-[#1ed760]/50 hover:bg-[#17171d]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13.5px] font-bold text-zinc-100 group-hover:text-[#4ade80]">
+                {tool.title}
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
                 <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
-                  {chip.badge}
+                  {tool.badge}
                 </span>
+                <ArrowRight className="h-3.5 w-3.5 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-[#4ade80]" />
               </div>
-              <p className="mt-1.5 text-[11.5px] text-zinc-400">{chip.desc}</p>
-            </button>
-          ))}
-        </div>
+            </div>
+            <p className="mt-1 truncate text-[11.5px] text-zinc-400">{tool.desc}</p>
+          </button>
+        ))}
       </section>
 
       {/* 3. Clean 2-Column Finish: Release 4-Step Preview (Left) + Live Chart TOP 10 (Right) */}
@@ -367,14 +332,14 @@ export function HomeDashboard() {
         <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 lg:col-span-5">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <Disc3 className="h-4 w-4 text-[#1ed760]" />
-                  <h2 className="text-[14.5px] font-bold text-zinc-100">
-                    릴리즈 · 서류 자동 작성 도구 (4단계)
+                  <Disc3 className="h-4 w-4 shrink-0 text-[#1ed760]" />
+                  <h2 className="text-[14px] font-bold text-zinc-100">
+                    릴리즈 · 서류 자동 작성 도구
                   </h2>
                 </div>
-                <p className="mt-1 text-[12px] text-zinc-400">
+                <p className="mt-1 text-[11.5px] text-zinc-400">
                   유통 대행이 아니라, 직접 제출할 엑셀·워드 서류와 납품 폴더를 로컬에서 자동 작성·검수합니다.
                 </p>
               </div>
@@ -388,7 +353,7 @@ export function HomeDashboard() {
               </button>
             </div>
 
-            <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+            <div className="mt-3 grid grid-cols-2 gap-2">
               {RELEASE_STEPS_PREVIEW.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -396,7 +361,7 @@ export function HomeDashboard() {
                     key={item.step}
                     type="button"
                     onClick={() => navigate('/release')}
-                    className="flex cursor-pointer flex-col rounded-xl border border-white/[0.07] bg-[#16161B] p-3 text-left transition hover:border-[#1ed760]/40"
+                    className="flex cursor-pointer flex-col rounded-xl border border-white/[0.07] bg-[#16161B] p-2.5 text-left transition hover:border-[#1ed760]/40"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono-code flex h-5 w-5 items-center justify-center rounded bg-[#1ed760]/15 text-[11px] font-bold text-[#4ade80]">
@@ -404,7 +369,7 @@ export function HomeDashboard() {
                       </span>
                       <Icon className="h-3.5 w-3.5 text-zinc-400" />
                     </div>
-                    <div className="mt-2 text-[12.5px] font-bold text-zinc-100">{item.label}</div>
+                    <div className="mt-1.5 text-[12px] font-bold text-zinc-100">{item.label}</div>
                     <div className="mt-0.5 text-[11px] text-zinc-400">{item.desc}</div>
                   </button>
                 );
@@ -412,7 +377,7 @@ export function HomeDashboard() {
             </div>
           </div>
 
-          <div className="mt-3.5 flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#16161B]/80 px-3 py-2 text-[11.5px] text-zinc-400">
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#16161B]/80 px-3 py-2 text-[11px] text-zinc-400">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
             <span>
               WAV 24-bit 음원·3000×3000 커버 규격 검수까지 브라우저 로컬에서 바로 처리됩니다.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from './SingleAnalyzer';
 import { getFreshAccessToken } from '../supabaseClient';
+import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { validateAudioFileClient } from '../utils/audioValidation';
 import {
   TWO_TRACK_PRESETS,
@@ -136,6 +137,8 @@ function revokeUrlSafe(url) {
 
 export default function AiMixingStudio({
   user = null,
+  hubEmbedded = false,
+  shellTokens = 0,
   lang = 'ko',
   incomingTrack = null,
   onConsumeIncomingTrack = null,
@@ -145,6 +148,21 @@ export default function AiMixingStudio({
   onPreviewPublicView = null,
 }) {
   const isEn = lang === 'en';
+  const {
+    economy: hubEconomy,
+    consumeFeature,
+    refundFeature,
+    openMissionsModal,
+  } = useHubEconomy();
+  const isHubAdmin = Boolean(hubEmbedded && hubEconomy?.is_admin);
+  const mixFreeRemaining = hubEconomy?.daily_pass?.mix_free_remaining ?? 1;
+  const mixFreeLimit = hubEconomy?.daily_pass?.mix_free_limit ?? 1;
+  const mixExtraCost = hubEconomy?.daily_pass?.mix_extra_shell_cost ?? 2;
+  const activeMixCost = hubEmbedded
+    ? isHubAdmin || mixFreeRemaining > 0
+      ? 0
+      : mixExtraCost
+    : 0;
   const fileInputRef = useRef(null);
   const vocalInputRef = useRef(null);
   const beatInputRef = useRef(null);
@@ -653,14 +671,33 @@ export default function AiMixingStudio({
       onOpenAuth?.();
       return;
     }
+    if (hubEmbedded && !isHubAdmin && activeMixCost > 0 && Number(shellTokens ?? 0) < activeMixCost) {
+      setRenderError(
+        `오늘 1트랙 무료 보정 횟수를 모두 사용했습니다. 추가 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
+      );
+      openMissionsModal();
+      return;
+    }
     setRenderLoading(forMastering ? 'master' : 'wav');
     setRenderError('');
+    let hubConsumed = null;
     try {
       const token = await getFreshAccessToken();
       if (!token) {
         onOpenAuth?.();
         setRenderError('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
         return;
+      }
+
+      if (hubEmbedded) {
+        try {
+          hubConsumed = await consumeFeature('ai_mixing');
+        } catch (econErr) {
+          setRenderError(
+            econErr?.message || '오늘 1트랙 AI 보정 이용 한도 또는 미션 조개를 확인해 주세요.'
+          );
+          return;
+        }
       }
 
       const fd = new FormData();
@@ -712,7 +749,21 @@ export default function AiMixingStudio({
       a.remove();
       toast.success('24-bit WAV 풀트랙 1트랙 보정 파일 저장이 시작되었습니다.');
     } catch (err) {
-      setRenderError(err?.message || '풀트랙 렌더링 중 오류가 발생했습니다.');
+      let baseMsg = err?.message || '풀트랙 렌더링 중 오류가 발생했습니다.';
+      if (hubConsumed) {
+        try {
+          await refundFeature('ai_mixing', hubConsumed.shells_spent ?? 0);
+          if (!isHubAdmin) {
+            baseMsg +=
+              (hubConsumed.shells_spent ?? 0) > 0
+                ? ` (사용한 미션 조개 ${hubConsumed.shells_spent}개가 즉시 환불되었습니다.)`
+                : ' (오늘 무료 보정 횟수가 즉시 복구되었습니다.)';
+          }
+        } catch {
+          // ignore refund error so original message stays visible
+        }
+      }
+      setRenderError(baseMsg);
     } finally {
       setRenderLoading('');
     }
@@ -777,6 +828,16 @@ export default function AiMixingStudio({
   const beforeM = m?.before || {};
   const afterM = m?.after || {};
   const recipe = previewData?.recipe || {};
+  const beforeSubSide = Number(beforeM.sub_120hz_side_pct);
+  const afterSubSide = Number(afterM.sub_120hz_side_pct);
+  const subTightened =
+    Number.isFinite(beforeSubSide) && Number.isFinite(afterSubSide) && beforeSubSide - afterSubSide >= 2;
+  const beforeVocalMud = Number(beforeM.vocal_vs_mud_db);
+  const afterVocalMud = Number(afterM.vocal_vs_mud_db);
+  const vocalLiftDelta =
+    Number.isFinite(beforeVocalMud) && Number.isFinite(afterVocalMud)
+      ? afterVocalMud - beforeVocalMud
+      : 0;
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5">
@@ -1027,6 +1088,21 @@ export default function AiMixingStudio({
                 {/* A/B Player & Delta Metrics */}
                 {previewData && !previewLoading && (
                   <>
+                    {(Number(recipe.intentional_warm || 0) >= 0.55 || Boolean(recipe.spectral_lossy)) && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                        {Number(recipe.intentional_warm || 0) >= 0.55 && (
+                          <span className="rounded-md border border-[#1ed760]/35 bg-[#1ed760]/10 px-2.5 py-1 font-semibold text-[#4ade80]">
+                            따뜻한 원곡 톤 보호됨
+                          </span>
+                        )}
+                        {Boolean(recipe.spectral_lossy) && (
+                          <span className="rounded-md border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-200">
+                            압축 음원 고역 보호 적용
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     <div className="rounded-xl border border-white/[0.08] bg-[#15151b] p-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
@@ -1088,30 +1164,41 @@ export default function AiMixingStudio({
                       </div>
                     )}
 
-                    {/* Before / After Comparison Grid */}
+                    {/* Before / After Comparison Grid (Plain-Korean Verdict + Technical Sub) */}
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <div className="rounded-xl border border-white/[0.07] bg-[#141419] p-3">
-                        <div className="text-[11px] text-zinc-400">볼륨 기준 (동일 음압)</div>
-                        <div className="font-mono-code mt-1 text-[13.5px] font-bold text-zinc-100">
-                          {beforeM.lufs ?? '-'} → {afterM.lufs ?? '-'}
+                        <div className="text-[11px] text-zinc-400">음량 공정 비교</div>
+                        <div className="mt-1 text-[13px] font-bold text-zinc-100">동일 볼륨 맞춤</div>
+                        <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
+                          {beforeM.lufs ?? '-'} → {afterM.lufs ?? '-'} LUFS
                         </div>
                       </div>
                       <div className="rounded-xl border border-white/[0.07] bg-[#141419] p-3">
-                        <div className="text-[11px] text-zinc-400">피크 안전선</div>
-                        <div className="font-mono-code mt-1 text-[13.5px] font-bold text-[#4ade80]">
-                          {beforeM.true_peak_dbtp ?? '-'} → {afterM.true_peak_dbtp ?? '-'} dBTP
+                        <div className="text-[11px] text-zinc-400">소리 깨짐 방지</div>
+                        <div className="mt-1 text-[13px] font-bold text-[#4ade80]">클리핑 안전 확보</div>
+                        <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
+                          피크 {beforeM.true_peak_dbtp ?? '-'} → {afterM.true_peak_dbtp ?? '-'} dBTP
                         </div>
                       </div>
                       <div className="rounded-xl border border-white/[0.07] bg-[#141419] p-3">
-                        <div className="text-[11px] text-zinc-400">저음 중앙 집중도</div>
-                        <div className="font-mono-code mt-1 text-[13.5px] font-bold text-zinc-100">
-                          {beforeM.sub_120hz_side_pct ?? '-'}% → {afterM.sub_120hz_side_pct ?? '-'}%
+                        <div className="text-[11px] text-zinc-400">저음 퍼짐 정리</div>
+                        <div className="mt-1 text-[13px] font-bold text-zinc-100">
+                          {subTightened ? '저음이 중앙으로 단단해짐' : '원곡 저음 밸런스 유지'}
+                        </div>
+                        <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
+                          저음 퍼짐 {beforeM.sub_120hz_side_pct ?? '-'}% →{' '}
+                          {afterM.sub_120hz_side_pct ?? '-'}%
                         </div>
                       </div>
                       <div className="rounded-xl border border-white/[0.07] bg-[#141419] p-3">
-                        <div className="text-[11px] text-zinc-400">보컬 또렷함 (먹먹함 대비)</div>
-                        <div className="font-mono-code mt-1 text-[13.5px] font-bold text-sky-300">
-                          {beforeM.vocal_vs_mud_db ?? '-'} → {afterM.vocal_vs_mud_db ?? '-'} dB
+                        <div className="text-[11px] text-zinc-400">보컬 또렷함</div>
+                        <div className="mt-1 text-[13px] font-bold text-sky-300">
+                          {vocalLiftDelta >= 0.25
+                            ? `보컬이 한결 앞으로 나옴 (+${vocalLiftDelta.toFixed(1)} dB)`
+                            : '원곡 톤 자연스럽게 유지'}
+                        </div>
+                        <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
+                          명료도 {beforeM.vocal_vs_mud_db ?? '-'} → {afterM.vocal_vs_mud_db ?? '-'} dB
                         </div>
                       </div>
                     </div>
@@ -1119,6 +1206,33 @@ export default function AiMixingStudio({
                     {renderError && (
                       <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
                         {renderError}
+                      </div>
+                    )}
+
+                    {/* Daily Pass / Shell Cost Status Banner */}
+                    {hubEmbedded && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#141419] px-3.5 py-2 text-[12px] text-zinc-300">
+                        {isHubAdmin ? (
+                          <span>
+                            <strong className="text-[#4ade80]">ADMIN 무제한</strong> · 조개 차감 없이
+                            1트랙 24-bit WAV 풀트랙 보정 가능
+                          </span>
+                        ) : mixFreeRemaining > 0 ? (
+                          <span>
+                            오늘 1트랙 무료 보정{' '}
+                            <strong className="text-[#4ade80]">
+                              {mixFreeRemaining}/{mixFreeLimit}회 남음
+                            </strong>{' '}
+                            · 추가 시 미션 조개 {mixExtraCost}개
+                          </span>
+                        ) : (
+                          <span>
+                            오늘 무료 보정 소진 · 추가 풀트랙 저장 시{' '}
+                            <strong className="text-amber-300">미션 조개 {mixExtraCost}개</strong>{' '}
+                            사용 (보유 {shellTokens}개)
+                          </span>
+                        )}
+                        <span className="text-[11px] text-zinc-400">30초 A/B 미리듣기는 무료</span>
                       </div>
                     )}
 
@@ -1472,12 +1586,14 @@ export default function AiMixingStudio({
                           {twoTrackPreview.metrics.autoVocalGainDb >= 0 ? '+' : ''}
                           {twoTrackPreview.metrics.autoVocalGainDb} dB
                         </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-400">자동 볼륨 매칭 완료</div>
                       </div>
                       <div className="rounded-xl border border-white/[0.07] bg-[#141419] p-3">
                         <div className="text-[11px] text-zinc-400">출력 피크 안전선</div>
                         <div className="font-mono-code mt-1 text-[13.5px] font-bold text-[#4ade80]">
                           {twoTrackPreview.metrics.peakCeilingDb} dBFS
                         </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-400">클리핑 안전선 적용</div>
                       </div>
                       <div className="rounded-xl border border-white/[0.07] bg-[#141419] p-3">
                         <div className="text-[11px] text-zinc-400">미리듣기 구간</div>
@@ -1485,12 +1601,14 @@ export default function AiMixingStudio({
                           {fmtSec(twoTrackPreview.previewStartSec)} ~{' '}
                           {fmtSec(twoTrackPreview.previewStartSec + twoTrackPreview.clipDurationSec)}
                         </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-400">보컬이 가장 뚜렷한 30초</div>
                       </div>
                       <div className="rounded-xl border border-white/[0.07] bg-[#141419] p-3">
                         <div className="text-[11px] text-zinc-400">전체 길이</div>
                         <div className="font-mono-code mt-1 text-[13.5px] font-bold text-zinc-100">
                           {fmtSec(twoTrackPreview.metrics.totalDurationSec)}
                         </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-400">48kHz 브라우저 로컬 믹스</div>
                       </div>
                     </div>
 
@@ -1499,6 +1617,14 @@ export default function AiMixingStudio({
                         {twoTrackRenderError}
                       </div>
                     )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#141419] px-3.5 py-2 text-[12px] text-zinc-300">
+                      <span>
+                        <strong className="text-[#4ade80]">2트랙 AI 믹스 WAV 저장</strong>은 브라우저
+                        로컬 무료 · 마스터링 연결 시 마스터링 패스 적용
+                      </span>
+                      <span className="text-[11px] text-zinc-400">서버 전송 없음 (Zero-Upload)</span>
+                    </div>
 
                     <div className="flex flex-col gap-3 sm:flex-row">
                       <button

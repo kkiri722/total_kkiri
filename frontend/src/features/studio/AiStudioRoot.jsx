@@ -1663,6 +1663,8 @@ export default function AiStudioRoot({
             {canRenderAiMixingBeta ? (
               <AiMixingStudio
                 user={user}
+                hubEmbedded={hubEmbedded}
+                shellTokens={hubEmbedded ? (hubEconomy?.mission_shells ?? 0) : (wallet?.tokens ?? 0)}
                 lang={lang}
                 incomingTrack={mixIncomingTrack}
                 onConsumeIncomingTrack={() => setMixIncomingTrack(null)}

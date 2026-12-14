@@ -17,6 +17,7 @@ import { DailyMissionsModal } from './DailyMissionsModal';
 export type HubFeatureKey =
   | 'single_analysis'
   | 'mastering'
+  | 'ai_mixing'
   | 'deep_coach'
   | 'title_picker'
   | 'album_cover';
@@ -37,6 +38,10 @@ export interface HubDailyPassStatus {
   master_free_total: number;
   master_free_remaining: number;
   master_extra_shell_cost: number;
+  mix_used?: number;
+  mix_free_limit?: number;
+  mix_free_remaining?: number;
+  mix_extra_shell_cost?: number;
   deep_coach_used: number;
   deep_coach_free_limit: number;
   deep_coach_free_remaining: number;
@@ -146,6 +151,10 @@ const NOOP_VALUE: HubEconomyContextValue = {
         master_free_total: 1,
         master_free_remaining: 1,
         master_extra_shell_cost: 2,
+        mix_used: 0,
+        mix_free_limit: 1,
+        mix_free_remaining: 1,
+        mix_extra_shell_cost: 2,
         deep_coach_used: 0,
         deep_coach_free_limit: 1,
         deep_coach_free_remaining: 1,
@@ -153,7 +162,7 @@ const NOOP_VALUE: HubEconomyContextValue = {
         deep_coach_daily_remaining: 3,
         deep_coach_shell_cost: 3,
         title_used: 0,
-        title_shell_cost: 3,
+        title_shell_cost: 5,
         cover_used: 0,
         cover_daily_limit: 1,
         cover_daily_remaining: 1,

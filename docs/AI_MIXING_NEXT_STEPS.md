@@ -4,9 +4,9 @@
 
 ---
 
-## 1. 현재 진척도 (2026-12-13 기준)
+## 1. 현재 진척도 (2026-12-14 기준)
 
-- **전체 완성도:** **약 70~75%** *(v1 일반 유저 상용 오픈까지 **약 25~30% 남음**)*
+- **전체 완성도:** **약 90%** *(v1 일반 유저 상용 오픈까지 **약 10% · 최종 QA 및 게이트 개방만 남음**)*
 - **기준 커밋 / 구조:**
   - 단일 통합 레포 `total_kkiri`: 프론트(`frontend/`), 허브 백엔드(`backend/`), AI 스튜디오 백엔드(`ai_backend/`, `sync-hf-ai-backend.yml`로 Hugging Face Space 자동 배포)까지 한 곳에서 관리.
   - 이전 `kkiriai` 백엔드 최종 기준 커밋 `19d7a81` 소스를 `ai_backend/`로 이관 완료 (`total_kkiri` 1개 레포만 `git pull` / `git push` 하면 됨).
@@ -16,54 +16,37 @@
 
 ---
 
-## 2. 이미 완료된 작업 (~70~75%)
+## 2. 이미 완료된 작업 (~90%)
 
-1. **Zero-Cost (`$0`) 7단계 M/S 다이나믹 믹싱 엔진 구축 (`ai_backend/`)**
-   - `mix_recipe.py`: 1곡 분석(`/api/predict`) 결과 또는 스탠드얼론 빠른 계측(`quick_analyze_for_mixing`)을 안전 범위 내의 화이트박스 M/S 다이나믹 레시피로 결정론적 변환.
-   - `mix_dsp_engine.py`: 5초 청크 스트리밍(`NumPy/SciPy` BSD/MIT 전용, GPL 오염 없음) · Parallel Constant-0dB-Peak Dynamic EQ · Mid 트리거 Side 보컬 포켓 덕킹 · 고속 벨 디에서 · 희소 4x Sinc `-1.0 dBTP` 트루피크 리미터 · 24-bit WAV / MP3 320k 출력.
-2. **1곡 분석 → AI 믹싱 → AI 마스터링 직렬 보호 핸드오프**
-   - `mastering_engine.py`가 믹싱 단계의 `realized_spectral_deltas_db`와 `realized_dynamics` 메타데이터(`mix_handoff`)를 받아 1~4단계(HPF, EQ, 3밴드 멀티밴드 컴프, 스테레오 폴리시)를 자동 감쇠·바이패스해 중복 압축 방지.
-3. **API & 관리자 베타 UI 연결**
-   - `ai_backend/routers/studio.py`: `POST /api/mix/recipe`, `POST /api/mix/preview` (`master_preview_id` 캐시 재사용), `POST /api/mix/render` (Zero-Retention `finally: os.remove`).
-   - `frontend/src/features/studio/`: `SingleAnalyzer.jsx`(관리자 전용 믹싱 이동 버튼) → `AiMixingStudio.jsx`(동일 LUFS A/B 플레이어, 강도 3단계, Delta 카드) → `MasteringStudio.jsx`(직렬 보호 배지).
-4. **1차 DSP 튜닝 & 58케이스 벤치마크 검증**
-   - 어쿠스틱/로파이 따뜻함 보호(`sparse_warm_factor`), 좁은 로파이 스테레오 공간감 보완(`narrow_width_db`), 정상 프로 믹스 Do-No-Harm 기준선 재보정, 전 트랙 `-1.0 dBTP` 이하 엄수.
-   - MUSDB18 스튜디오 스템 16곡×3시나리오 + 실전 10곡(총 58케이스) 비교 및 `ai_backend` 단위 테스트 `37 passed` 확인.
-5. **기타 허브/운영 보강**
+1. **Zero-Cost (`$0`) 7단계 M/S 다이나믹 1트랙 보정 엔진 고도화 (`ai_backend/`)**
+   - `mix_recipe.py`: **Phase 1 완료** — `polish / balanced / rescue` 3모드 구조 분리(`_MODE_SPEC`), 물리 진단(`_extract_physical_diagnostics_48k`: 시간 중앙값 1/2옥타브 기울기, 로컬 험프, 2–8Hz 보컬 변조 기반 `intentional_warm`, 13–21kHz 손실 압축 스펙트럼 절벽 감지, `sub_25hz_rel_db`), 결함 충돌 잠금 매트릭스, PLR 헤드룸 스케일링(`h_scale`), 적응형 HPF 차수 적용.
+   - `mix_dsp_engine.py` & `mastering_engine.py`: 5초 overlap-save 청크 4x True-Peak 리미터(메모리 피크 대폭 절감), 30초 A/B 클립 동일 LUFS 동기화 버그 수정, Side 고역 거침 가드, 고속 비율 디에서, 2트랙→마스터링 직렬 보호 분기(`flow == "2track"`) 추가 및 단위 테스트 13건 통과.
+2. **Phase 2: 2트랙(보컬+비트) 전용 Web Worker 48kHz 5초 청크 DSP 엔진 (`frontend/`)**
+   - `twoTrackDspCore.js` / `twoTrackDsp.worker.js` / `twoTrackMixEngine.js`: 브라우저 로컬 48kHz 5초 청크 DSP, ITU-R BS.1770-4 K-weighting, 편측 마이크·역위상 자동 교정, 2단계 GCC-PHAT+onset `±200ms` 싱크 추천, 7단계 보컬 체인(Soft Expander, Adaptive HPF/Mud/Room Notch, Freeze Vocal Rider, 1176 FET + LA-2A Opto 2단 컴프, 한국어 `ㅅ/ㅆ/ㅊ` 비율 디에서, Tone Match + ADAA `tanh`, Dark Velvet Noise 덕킹 플레이트 리버브 + 슬랩백), 6밴드 Trackspacer Mid 사이드체인 덕킹.
+   - `AiMixingStudio.jsx`: `1트랙 빠른 보정` ↔ `2트랙 AI 믹스 (보컬+비트)` 듀얼 워크플로우, 실시간 진행률, 진단 배지, 1클릭 싱크 추천, `-3.0 dBFS` `mixHandoff` 원클릭 마스터링 연결.
+3. **P1 완료: 홈 화면 다이어트 · 대중 친화적 결과 UX · `ai_mixing` 조개/패스 경제 연동**
+   - `HomeDashboard.tsx`: 히어로 좌측 2×2 중복 칩 및 중간 4카드 띠 제거, 좌측 5컬럼에 스튜디오 3종 퀵패널 + 슬림 릴리즈 4단계 + 우측 TOP 10 차트 2단 구성으로 압축.
+   - `AiMixingStudio.jsx`: 원곡 톤/압축 고역 보호 배지, 쉬운 한글 A/B 판정 카드, 일일 패스/조개 상태 배너 추가.
+   - `backend/app/core/hub_economy.py` & `HubEconomyContext.tsx`: `ai_mixing` 정책 연동(30초 A/B 및 2트랙 로컬 WAV 무료 / 1트랙 풀트랙 서버 렌더 일 1회 무료 + 추가 2조개, 실패 시 즉시 환불, `ADMIN` 무제한).
+   - *(선택 SQL)* `supabase/migrations/003_hub_ai_mixing_quota.sql`: `hub_daily_passes.mix_used` 컬럼 추가 마이그레이션(미실행 상태에서도 `_SupabaseRestRepo`가 자동 폴백해 라이브 장애 없이 동작함).
+4. **기존 1차 벤치마크 & 허브 운영 보강**
+   - MUSDB18 스튜디오 스템 16곡×3시나리오 + 실전 10곡(총 58케이스) 벤치마크 완료.
    - 일일 AI 서킷 브레이커 기본 한도 `$1.00 → $2.00` 상향 (`backend/app/core/security.py`).
-   - *(체크)* Hugging Face Hub Space Secrets에 `DAILY_AI_CAP_USD=1.00`이 수동 입력돼 있다면 `2.00`으로 함께 업데이트할 것.
 
 ---
 
-## 3. v1 일반 유저 오픈까지 남은 4단계 (~25~30%)
+## 3. v1 일반 유저 오픈까지 남은 최종 단계 (~10%)
 
-### [P0 · ~12%] 1. 모드 성격 분리 + 실전 AI 노래 2차 청감 튜닝 *(가장 중요)*
-- **배경:** 이미 어느 정도 믹스된 **Suno/Udio AI 노래·어쿠스틱**과 **보컬이 묻힌 생 데모**는 필요한 보정 성격이 다름. 단순 배율(`0.65× / 1.00× / 1.30×`)만으로는 *"어두운 감성의 원곡을 AI가 먹먹함으로 착각하는 문제"*를 완전히 막기 어려움.
-- **할 일:**
-  1. `mix_recipe.py`의 3가지 모드를 **성격 자체로 분리**:
-     - **`원곡 보존 (Polish)`:** 이미 꽤 잘 나온 AI 노래·어쿠스틱·감성 곡용 (원래 톤 밸런스는 최대한 유지하면서 거친 공진·치찰음·저역 퍼짐·좁은 스테레오만 정리)
-     - **`표준 (Balanced)`:** 일반 데모·준완성 믹스용
-     - **`적극 보정 (Rescue)`:** 보컬이 심하게 묻히고 뭉개진 생 데모용
-  2. **결함 간섭 차단:** 치찰음·고역 거침(`harsh`)이 주 결함일 때는 불필요한 중저역 컷/보컬 부스트를 잠가 원곡 톤 훼손 최소화.
-  3. **실전 튜닝팩 검증:** 직접 생성한 장르별 AI 노래 10~15곡(어쿠스틱, 발라드, K-Pop, 힙합, 로파이, 록, EDM) + `auraloss`(Apache-2.0) 지각 손실 지표로 최종 튜닝.
-  4. **특수 엣지 케이스 체크:** 원곡이 이미 고밀도(-10 LUFS 부근)인 힙합 트랙에 `narrow_width_db`가 들어갈 때 리미터 과구동으로 음압이 `0.5 LU` 이상 떨어지지 않도록 출력 게이트 보완.
+- **완료됨 (이전 P0 / P1):**
+  - `[완료]` **P0** 3모드 성격 분리 + 물리 기반 진단 + 결함 충돌 잠금 + 청크 4x 리미터 (`ai_backend/`)
+  - `[완료]` **Phase 2** 전용 Web Worker 48kHz 5초 청크 2트랙 AI 믹스 엔진 (`frontend/`)
+  - `[완료]` **P1** 홈 화면 다이어트 + 쉬운 한글 결과 UX + `ai_mixing` 패스/조개 경제 연동
 
-### [P1 · ~7%] 2. 홈 화면 다이어트 & 쉬운 결과 UX
-- 홈 화면 첫인상 정리:
-  - 히어로 좌측 2×2 요약 칩 제거(우측 예시 리포트 카드와 내용 중복 해소)
-  - 가운데 4칸 `오늘 무료로 할 수 있는 것` 띠 및 하단 `릴리즈 서류 자동화` 중복 배치 슬림화
-- AI 믹싱 화면의 처방 요약·Delta 카드 문구를 엔지니어 용어(dB, Hz, LRA) 중심에서 **대중 뮤지션이 직관적으로 체감하는 쉬운 한글 문구**로 다듬기.
-
-### [P1 · ~6%] 3. 무료 패스 / 조개 경제 정책 연동
-- 일반 유저 오픈 시 과금·순환 규칙 확정 (예: 1일 N회 무료 + 추가 이용 시 조개 소모, 또는 Deep Coach와 연계).
-- `backend/app/core/hub_economy.py` · 프론트 조개 잔액/미션과 연결.
-
-### [P2 · ~5%] 4. 운영 부하 점검 · 실전 QA · 정식 오픈
-- 풀트랙(`bypass_output_limiter=False` + `after_meter`) 렌더 시 피크 RAM(`~600~750 MB`) 경량화 여지 점검 (`Semaphore(2)` 동시성 안전 확인).
-- PC Chrome / 모바일 Safari / 인앱 브라우저에서 30초 A/B 재생 및 `24-bit WAV` 다운로드 최종 QA.
+### [P2 · ~10%] 최종 운영 부하 점검 · 실전 QA · 정식 오픈
+- 실전 음원(Suno/Udio AI곡·어쿠스틱·보컬+비트 2트랙) 청감 최종 확인 및 Hugging Face `Semaphore(2)` 동시성/RAM 부하 점검.
+- PC Chrome / 모바일 Safari / 인앱 브라우저에서 30초 A/B 재생, Web Worker 렌더링, `24-bit WAV` 다운로드 최종 QA.
+- Supabase SQL Editor에서 [`supabase/migrations/003_hub_ai_mixing_quota.sql`](../supabase/migrations/003_hub_ai_mixing_quota.sql) 1회 실행 후 영속 카운터 확인.
 - `frontend/src/features/studio/AiStudioRoot.jsx`의 `isAiMixingBetaUnlocked` 게이트를 일반 유저에게 개방 + `[KKIRI 새소식]`(`hubUpdatesData.ts`) 공지 등록.
-
-> *(참고)* 브라우저 내장 실시간 `0ms` A/B 프리뷰(`AudioWorkletProcessor`)는 서버 1초 프리뷰로 v1을 안정적으로 오픈한 뒤 **Phase 2 고도화**로 진행해도 충분합니다.
 
 ---
 
@@ -72,8 +55,7 @@
 1. 루트(`total_kkiri`)에서 최신화 1번만 실행:
    - `git pull` *(프론트 `frontend/`, 허브 `backend/`, AI 백엔드 `ai_backend/` 모두 통합 관리됨)*
 2. AI 에이전트에게 바로 이렇게 요청하세요:
-   - *"docs/AI_MIXING_NEXT_STEPS.md 읽고 P0 3모드 분리 + 2차 튜닝부터 진행하자"* 또는
-   - *"docs/AI_MIXING_NEXT_STEPS.md 읽고 홈 화면 다이어트부터 진행하자"*
+   - *"docs/AI_MIXING_NEXT_STEPS.md 읽고 P2 실전 QA 및 일반 유저 오픈 진행하자"*
 3. **작업 시 주의사항:**
    - `frontend/public/assets/`에 새 이미지 추가 시 루트 `.gitignore`의 `assets/` 규칙 때문에 `git add -f` 필요.
    - `ai_backend/**` 수정 후 `total_kkiri`에 푸시하면 `.github/workflows/sync-hf-ai-backend.yml`이 Hugging Face Space(`KKIRI722/kkiri722-hit-backend`)로 자동 배포합니다 (`total_kkiri` GitHub Secrets에 `HF_TOKEN` 등록 필수).

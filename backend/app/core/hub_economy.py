@@ -43,11 +43,13 @@ def is_admin_email(email: str | None) -> bool:
 
 DAILY_SINGLE_LIMIT = 10
 DAILY_MASTER_BASE = 1
+DAILY_MIX_FREE = 1
 DAILY_DEEP_COACH_FREE = 1
 DAILY_DEEP_COACH_MAX = 3
 DAILY_COVER_MAX = 1
 
 MASTER_EXTRA_SHELL_COST = 2
+MIX_EXTRA_SHELL_COST = 2
 DEEP_COACH_SHELL_COST = 3
 TITLE_SHELL_COST = 5
 COVER_SHELL_COST = 5
@@ -55,6 +57,7 @@ COVER_SHELL_COST = 5
 FeatureKey = Literal[
     "single_analysis",
     "mastering",
+    "ai_mixing",
     "deep_coach",
     "title_picker",
     "album_cover",
@@ -128,6 +131,10 @@ class EconomyError(Exception):
         self.code = code
         self.message = message
         self.status_code = status_code
+
+
+class _MissingMixColumnError(Exception):
+    """Internal signal when hub_daily_passes.mix_used has not been migrated yet."""
 
 
 def _to_kst_dt(now_dt: datetime | None) -> datetime:
@@ -228,6 +235,7 @@ class _SqliteRepo:
                     single_used INTEGER NOT NULL DEFAULT 0,
                     master_used INTEGER NOT NULL DEFAULT 0,
                     master_bonus INTEGER NOT NULL DEFAULT 0,
+                    mix_used INTEGER NOT NULL DEFAULT 0,
                     deep_coach_used INTEGER NOT NULL DEFAULT 0,
                     title_used INTEGER NOT NULL DEFAULT 0,
                     cover_used INTEGER NOT NULL DEFAULT 0,
@@ -252,6 +260,14 @@ class _SqliteRepo:
                 );
                 """
             )
+            cols = {
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(hub_daily_passes)").fetchall()
+            }
+            if "mix_used" not in cols:
+                conn.execute(
+                    "ALTER TABLE hub_daily_passes ADD COLUMN mix_used INTEGER NOT NULL DEFAULT 0"
+                )
         finally:
             conn.close()
 
@@ -352,13 +368,14 @@ class _SqliteRepo:
                 """
                 INSERT INTO hub_daily_passes (
                     user_id, pass_date, single_used, master_used, master_bonus,
-                    deep_coach_used, title_used, cover_used, updated_at
+                    mix_used, deep_coach_used, title_used, cover_used, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(user_id, pass_date) DO UPDATE SET
                     single_used = excluded.single_used,
                     master_used = excluded.master_used,
                     master_bonus = excluded.master_bonus,
+                    mix_used = excluded.mix_used,
                     deep_coach_used = excluded.deep_coach_used,
                     title_used = excluded.title_used,
                     cover_used = excluded.cover_used,
@@ -370,6 +387,7 @@ class _SqliteRepo:
                     row["single_used"],
                     row["master_used"],
                     row["master_bonus"],
+                    int(row.get("mix_used") or 0),
                     row["deep_coach_used"],
                     row["title_used"],
                     row["cover_used"],
@@ -485,6 +503,7 @@ class _SupabaseRestRepo:
             timeout=10.0,
             limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
         )
+        self._mix_col_supported: bool = True
 
     def _request(
         self,
@@ -506,6 +525,13 @@ class _SupabaseRestRepo:
             headers=headers,
         )
         if resp.status_code >= 400:
+            if (
+                table == "hub_daily_passes"
+                and resp.status_code == 400
+                and self._mix_col_supported
+                and "mix_used" in (resp.text or "")
+            ):
+                raise _MissingMixColumnError()
             raise EconomyError(
                 "economy_storage_error",
                 f"조개/미션 DB 동기화에 실패했습니다. ({resp.status_code})",
@@ -588,36 +614,71 @@ class _SupabaseRestRepo:
         )
 
     def get_daily_pass(self, user_id: str, pass_date: str) -> dict[str, Any] | None:
-        rows = self._request(
-            "GET",
-            "hub_daily_passes",
-            params={
-                "user_id": f"eq.{user_id}",
-                "pass_date": f"eq.{pass_date}",
-                "select": "user_id,pass_date,single_used,master_used,master_bonus,deep_coach_used,title_used,cover_used,updated_at",
-                "limit": "1",
-            },
-        )
+        base_cols = "user_id,pass_date,single_used,master_used,master_bonus,deep_coach_used,title_used,cover_used,updated_at"
+        cols = f"{base_cols},mix_used" if self._mix_col_supported else base_cols
+        try:
+            rows = self._request(
+                "GET",
+                "hub_daily_passes",
+                params={
+                    "user_id": f"eq.{user_id}",
+                    "pass_date": f"eq.{pass_date}",
+                    "select": cols,
+                    "limit": "1",
+                },
+            )
+        except _MissingMixColumnError:
+            self._mix_col_supported = False
+            logger.warning(
+                "hub_daily_passes.mix_used column not found in Supabase; run 003_hub_ai_mixing_quota.sql. Falling back cleanly."
+            )
+            rows = self._request(
+                "GET",
+                "hub_daily_passes",
+                params={
+                    "user_id": f"eq.{user_id}",
+                    "pass_date": f"eq.{pass_date}",
+                    "select": base_cols,
+                    "limit": "1",
+                },
+            )
         return rows[0] if isinstance(rows, list) and rows else None
 
     def upsert_daily_pass(self, row: dict[str, Any]) -> None:
-        self._request(
-            "POST",
-            "hub_daily_passes",
-            params={"on_conflict": "user_id,pass_date"},
-            json_body={
-                "user_id": row["user_id"],
-                "pass_date": row["pass_date"],
-                "single_used": row["single_used"],
-                "master_used": row["master_used"],
-                "master_bonus": row["master_bonus"],
-                "deep_coach_used": row["deep_coach_used"],
-                "title_used": row["title_used"],
-                "cover_used": row["cover_used"],
-                "updated_at": row["updated_at"],
-            },
-            prefer="resolution=merge-duplicates,return=minimal",
-        )
+        body: dict[str, Any] = {
+            "user_id": row["user_id"],
+            "pass_date": row["pass_date"],
+            "single_used": row["single_used"],
+            "master_used": row["master_used"],
+            "master_bonus": row["master_bonus"],
+            "deep_coach_used": row["deep_coach_used"],
+            "title_used": row["title_used"],
+            "cover_used": row["cover_used"],
+            "updated_at": row["updated_at"],
+        }
+        if self._mix_col_supported:
+            body["mix_used"] = int(row.get("mix_used") or 0)
+        try:
+            self._request(
+                "POST",
+                "hub_daily_passes",
+                params={"on_conflict": "user_id,pass_date"},
+                json_body=body,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+        except _MissingMixColumnError:
+            self._mix_col_supported = False
+            logger.warning(
+                "hub_daily_passes.mix_used column not found in Supabase; run 003_hub_ai_mixing_quota.sql. Falling back cleanly."
+            )
+            body.pop("mix_used", None)
+            self._request(
+                "POST",
+                "hub_daily_passes",
+                params={"on_conflict": "user_id,pass_date"},
+                json_body=body,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
 
     def list_daily_missions(self, user_id: str, mission_date: str) -> list[dict[str, Any]]:
         rows = self._request(
@@ -954,6 +1015,7 @@ class HubEconomyStore:
                 "single_used": int(existing.get("single_used") or 0),
                 "master_used": int(existing.get("master_used") or 0),
                 "master_bonus": int(existing.get("master_bonus") or 0),
+                "mix_used": int(existing.get("mix_used") or 0),
                 "deep_coach_used": int(existing.get("deep_coach_used") or 0),
                 "title_used": int(existing.get("title_used") or 0),
                 "cover_used": int(existing.get("cover_used") or 0),
@@ -965,6 +1027,7 @@ class HubEconomyStore:
             "single_used": 0,
             "master_used": 0,
             "master_bonus": 0,
+            "mix_used": 0,
             "deep_coach_used": 0,
             "title_used": 0,
             "cover_used": 0,
@@ -1012,12 +1075,14 @@ class HubEconomyStore:
         single_used = int(pass_row["single_used"])
         master_used = int(pass_row["master_used"])
         master_bonus = int(pass_row["master_bonus"])
+        mix_used = int(pass_row.get("mix_used") or 0)
         deep_used = int(pass_row["deep_coach_used"])
         title_used = int(pass_row["title_used"])
         cover_used = int(pass_row["cover_used"])
 
         master_free_total = DAILY_MASTER_BASE + master_bonus
         master_free_rem = max(0, master_free_total - master_used)
+        mix_free_rem = max(0, DAILY_MIX_FREE - mix_used)
         deep_free_rem = max(0, DAILY_DEEP_COACH_FREE - deep_used)
         deep_total_rem = max(0, DAILY_DEEP_COACH_MAX - deep_used)
         cover_rem = max(0, DAILY_COVER_MAX - cover_used)
@@ -1056,6 +1121,10 @@ class HubEconomyStore:
                 "master_free_total": master_free_total,
                 "master_free_remaining": master_free_rem,
                 "master_extra_shell_cost": MASTER_EXTRA_SHELL_COST,
+                "mix_used": mix_used,
+                "mix_free_limit": DAILY_MIX_FREE,
+                "mix_free_remaining": mix_free_rem,
+                "mix_extra_shell_cost": MIX_EXTRA_SHELL_COST,
                 "deep_coach_used": deep_used,
                 "deep_coach_free_limit": DAILY_DEEP_COACH_FREE,
                 "deep_coach_free_remaining": deep_free_rem,
@@ -1234,6 +1303,7 @@ class HubEconomyStore:
                 if feature not in (
                     "single_analysis",
                     "mastering",
+                    "ai_mixing",
                     "deep_coach",
                     "title_picker",
                     "album_cover",
@@ -1257,6 +1327,7 @@ class HubEconomyStore:
             single_used = int(pass_row["single_used"])
             master_used = int(pass_row["master_used"])
             master_bonus = int(pass_row["master_bonus"])
+            mix_used = int(pass_row.get("mix_used") or 0)
             deep_used = int(pass_row["deep_coach_used"])
             cover_used = int(pass_row["cover_used"])
 
@@ -1286,6 +1357,20 @@ class HubEconomyStore:
                     shells_spent = MASTER_EXTRA_SHELL_COST
                     used_source = "mission_shells"
                     pass_row["master_used"] = master_used + 1
+
+            elif feature == "ai_mixing":
+                if mix_used < DAILY_MIX_FREE:
+                    pass_row["mix_used"] = mix_used + 1
+                else:
+                    if tokens < MIX_EXTRA_SHELL_COST:
+                        raise EconomyError(
+                            "insufficient_shells",
+                            f"오늘 1트랙 AI 보정 무료 횟수({DAILY_MIX_FREE}회)를 모두 사용했습니다. 추가 풀트랙 저장에는 미션 조개 {MIX_EXTRA_SHELL_COST}개가 필요합니다.",
+                            402,
+                        )
+                    shells_spent = MIX_EXTRA_SHELL_COST
+                    used_source = "mission_shells"
+                    pass_row["mix_used"] = mix_used + 1
 
             elif feature == "deep_coach":
                 if deep_used >= DAILY_DEEP_COACH_MAX:
@@ -1375,6 +1460,7 @@ class HubEconomyStore:
         col_map = {
             "single_analysis": "single_used",
             "mastering": "master_used",
+            "ai_mixing": "mix_used",
             "deep_coach": "deep_coach_used",
             "title_picker": "title_used",
             "album_cover": "cover_used",

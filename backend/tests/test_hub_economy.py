@@ -430,3 +430,121 @@ def test_supabase_rest_repo_persists_across_store_restarts(
     dup = store2.complete_mission(uid, "attendance", now_dt=day)
     assert dup["newly_completed"] is False
     assert dup["economy"]["mission_shells"] == 1
+
+
+def test_ai_mixing_daily_pass_shell_deduction_and_refund(store: HubEconomyStore) -> None:
+    day1 = datetime(2026, 12, 14, 10, 0, tzinfo=KST)
+    uid = "u-aimix"
+
+    # 1일 1회 무료 패스 사용 (조개 0개 차감)
+    c1 = store.consume_feature(uid, "ai_mixing", now_dt=day1)
+    assert c1["allowed"] is True
+    assert c1["used_source"] == "daily_pass"
+    assert c1["shells_spent"] == 0
+    assert c1["economy"]["daily_pass"]["mix_used"] == 1
+    assert c1["economy"]["daily_pass"]["mix_free_remaining"] == 0
+
+    # 조개 0개 상태에서 2회차 시도 시 402 insufficient_shells 차단
+    with pytest.raises(EconomyError) as exc:
+        store.consume_feature(uid, "ai_mixing", now_dt=day1)
+    assert exc.value.code == "insufficient_shells"
+    assert exc.value.status_code == 402
+
+    # 미션으로 조개 2개 적립 후 2회차 실행 시 2조개 차감
+    store.complete_mission(uid, "attendance", now_dt=day1)
+    store.complete_mission(uid, "rhyme_checker", now_dt=day1)
+    assert store.get_status(uid, now_dt=day1)["mission_shells"] == 2
+
+    c2 = store.consume_feature(uid, "ai_mixing", now_dt=day1)
+    assert c2["allowed"] is True
+    assert c2["used_source"] == "mission_shells"
+    assert c2["shells_spent"] == 2
+    assert c2["economy"]["daily_pass"]["mix_used"] == 2
+    assert c2["economy"]["mission_shells"] == 0
+
+    # 렌더링 실패 시 조개 2개 및 일일 사용량 즉시 환불
+    ref = store.refund_feature(uid, "ai_mixing", shells_spent=2, now_dt=day1)
+    assert ref["refunded"] is True
+    assert ref["economy"]["daily_pass"]["mix_used"] == 1
+    assert ref["economy"]["mission_shells"] == 2
+
+    # 다음날 KST 자정 이후 1회 무료 패스 자동 리셋
+    day2 = datetime(2026, 12, 15, 0, 5, tzinfo=KST)
+    s2 = store.get_status(uid, now_dt=day2)
+    assert s2["daily_pass"]["mix_used"] == 0
+    assert s2["daily_pass"]["mix_free_remaining"] == 1
+
+    # 관리자 계정은 무제한 & 조개 0개 차감
+    c_admin = store.consume_feature("admin-id", "ai_mixing", now_dt=day2, is_admin=True)
+    assert c_admin["used_source"] == "admin"
+    assert c_admin["shells_spent"] == 0
+
+
+def test_supabase_repo_graceful_fallback_when_mix_col_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from app.core.hub_economy import _SupabaseRestRepo
+
+    repo = _SupabaseRestRepo("https://example.supabase.co", "sb_secret_test")
+    assert repo._mix_col_supported is True
+
+    calls: list[dict] = []
+
+    def fake_client_request(method: str, url: str, *, params=None, json=None, headers=None):
+        calls.append({"method": method, "url": url, "params": dict(params or {}), "json": json})
+        select_str = (params or {}).get("select", "")
+        has_mix_in_select = "mix_used" in select_str
+        has_mix_in_body = isinstance(json, dict) and "mix_used" in json
+
+        if has_mix_in_select or has_mix_in_body:
+            return httpx.Response(
+                400,
+                text='{"code":"42703","message":"column hub_daily_passes.mix_used does not exist"}',
+            )
+
+        if method == "GET":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "user_id": "u-1",
+                        "pass_date": "2026-12-14",
+                        "single_used": 1,
+                        "master_used": 0,
+                        "master_bonus": 0,
+                        "deep_coach_used": 0,
+                        "title_used": 0,
+                        "cover_used": 0,
+                        "updated_at": "2026-12-14T10:00:00+09:00",
+                    }
+                ],
+            )
+        return httpx.Response(201, content=b"")
+
+    monkeypatch.setattr(repo._client, "request", fake_client_request)
+
+    row = repo.get_daily_pass("u-1", "2026-12-14")
+    assert row is not None
+    assert row["single_used"] == 1
+    assert repo._mix_col_supported is False
+    assert len(calls) == 2
+
+    # _mix_col_supported가 False로 전환된 뒤에는 upsert에서도 mix_used를 빼고 즉시 성공
+    repo.upsert_daily_pass(
+        {
+            "user_id": "u-1",
+            "pass_date": "2026-12-14",
+            "single_used": 2,
+            "master_used": 0,
+            "master_bonus": 0,
+            "mix_used": 1,
+            "deep_coach_used": 0,
+            "title_used": 0,
+            "cover_used": 0,
+            "updated_at": "2026-12-14T10:05:00+09:00",
+        }
+    )
+    assert len(calls) == 3
+    assert "mix_used" not in (calls[-1]["json"] or {})
+
