@@ -1,40 +1,34 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { CHANGELOG_CONFIG, CHANGELOG_CONFIG_EN } from '../changelogConfig';
-
-const STORAGE_KEY = 'kkiri_changelog_dismissed';
-
-// 설정 객체의 텍스트가 조금이라도 바뀌면 새로운 해시 생성 -> 새 글씨일 때 팝업 자동 재노출
-function computeConfigHash(cfg) {
-  const str = JSON.stringify({
-    badge: cfg.badge,
-    title: cfg.title,
-    subtitle: cfg.subtitle,
-    items: cfg.items,
-    info: cfg.info,
-  });
-  let h = 5381;
-  for (let i = 0; i < str.length; i++) {
-    h = ((h << 5) + h) ^ str.charCodeAt(i);
-  }
-  return (h >>> 0).toString(36);
-}
+import {
+  CHANGELOG_CONFIG,
+  CHANGELOG_CONFIG_EN,
+  STANDALONE_CHANGELOG_STORAGE_KEY,
+  computeStandaloneChangelogHash,
+} from '../changelogConfig';
 
 function getTodayStr() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function WhatsNewModal({ forceOpen = false, onCloseForce, suspendAutoOpen = false, lang = 'ko' }) {
+export default function WhatsNewModal({
+  forceOpen = false,
+  onCloseForce,
+  suspendAutoOpen = false,
+  lang = 'ko',
+  onTryPolish = null,
+  onSeen = null,
+}) {
   const isEn = lang === 'en';
   const cfg = isEn ? CHANGELOG_CONFIG_EN : CHANGELOG_CONFIG;
-  const configHash = useMemo(() => computeConfigHash(CHANGELOG_CONFIG), []);
+  const configHash = useMemo(() => computeStandaloneChangelogHash(CHANGELOG_CONFIG), []);
   const [open, setOpen] = useState(false);
   const [expandedIdx, setExpandedIdx] = useState(null);
 
   useEffect(() => {
     if (!CHANGELOG_CONFIG.enabled || suspendAutoOpen) return;
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      const saved = JSON.parse(localStorage.getItem(STANDALONE_CHANGELOG_STORAGE_KEY) || 'null');
       // 동일 버전의 업데이트 노트를 이미 1회 확인했으면 자동 팝업 생략
       if (saved && saved.hash === configHash) {
         return;
@@ -49,25 +43,25 @@ export default function WhatsNewModal({ forceOpen = false, onCloseForce, suspend
   const isVisible = forceOpen || open;
   if (!isVisible) return null;
 
-  const handleClose = () => {
+  const markSeen = () => {
     try {
       localStorage.setItem(
-        STORAGE_KEY,
+        STANDALONE_CHANGELOG_STORAGE_KEY,
         JSON.stringify({ date: getTodayStr(), hash: configHash })
       );
     } catch { /* ignore */ }
+    onSeen?.();
+  };
+
+  const handleClose = () => {
+    markSeen();
     setOpen(false);
     if (onCloseForce) onCloseForce();
   };
 
-  const handleDismissToday = () => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ date: getTodayStr(), hash: configHash })
-      );
-    } catch { /* ignore */ }
+  const handleTryPolish = () => {
     handleClose();
+    onTryPolish?.();
   };
 
   return (
@@ -302,30 +296,32 @@ export default function WhatsNewModal({ forceOpen = false, onCloseForce, suspend
           </div>
         )}
 
-        {/* 하단 버튼 (오늘 그만보기 + 확인) */}
+        {/* 하단 버튼 (닫기 + 사운드 보정 CTA) */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
           <button
             type="button"
-            onClick={handleDismissToday}
+            onClick={handleClose}
             style={{
               background: 'transparent',
               border: '1px solid rgba(255,255,255,0.14)',
               color: '#a1a1aa',
-              padding: '9px 13px',
+              padding: '9px 14px',
               borderRadius: '10px',
               fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
             }}
           >
-            {isEn ? 'Hide Today' : '오늘 하루 그만보기'}
+            {isEn ? 'Close' : '닫기'}
           </button>
           <button
             type="button"
-            onClick={handleClose}
+            onClick={onTryPolish ? handleTryPolish : handleClose}
             style={{
               flex: 1,
-              background: 'linear-gradient(90deg, #1ed760, #16a34a)',
+              background: onTryPolish
+                ? 'linear-gradient(90deg, #38bdf8, #1ed760)'
+                : 'linear-gradient(90deg, #1ed760, #16a34a)',
               border: 'none',
               color: '#04130a',
               padding: '10px 16px',
@@ -335,7 +331,13 @@ export default function WhatsNewModal({ forceOpen = false, onCloseForce, suspend
               cursor: 'pointer',
             }}
           >
-            {isEn ? 'Got It · Enter Studio' : '확인하고 스튜디오 시작하기'}
+            {onTryPolish
+              ? isEn
+                ? 'Try Sound Polish →'
+                : '사운드 보정 바로 써보기 →'
+              : isEn
+                ? 'Got It · Enter Studio'
+                : '확인하고 스튜디오 시작하기'}
           </button>
         </div>
       </div>

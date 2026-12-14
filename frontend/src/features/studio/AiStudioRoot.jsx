@@ -19,6 +19,10 @@ import {
   extractMetrics,
   findBestPreviousMatch,
 } from './utils/historyGrowth';
+import {
+  STANDALONE_CHANGELOG_STORAGE_KEY,
+  hasUnreadStandaloneChangelog,
+} from './changelogConfig';
 import '../../styles/ai-legacy.css';
 
 const MASCOT_URL = "/icon-192.png";
@@ -307,6 +311,19 @@ export default function AiStudioRoot({
   };
   const [singleViewStep, setSingleViewStep] = useState('input');
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [hasUnreadStandaloneNews, setHasUnreadStandaloneNews] = useState(
+    () => !hubEmbedded && hasUnreadStandaloneChangelog(),
+  );
+  const [isReturningStandaloneUser] = useState(() => {
+    if (hubEmbedded) return false;
+    try {
+      const hasDismissed = Boolean(localStorage.getItem(STANDALONE_CHANGELOG_STORAGE_KEY));
+      const savedHist = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]');
+      return hasDismissed || (Array.isArray(savedHist) && savedHist.length > 0);
+    } catch {
+      return false;
+    }
+  });
   const [myPageOpen, setMyPageOpen] = useState(false);
   const [myPageView, setMyPageView] = useState('home');
   const [showMyPageEngSpec, setShowMyPageEngSpec] = useState(false);
@@ -1268,6 +1285,19 @@ export default function AiStudioRoot({
               EN
             </button>
           </div>
+          <button
+            type="button"
+            className={`header-mypage-icon-btn header-news-btn ${hasUnreadStandaloneNews ? 'has-unread' : ''}`}
+            onClick={() => setWhatsNewOpen(true)}
+            aria-label={isEn ? "What's New · Studio Updates" : '새소식 · 업데이트 안내'}
+            title={isEn ? "What's New · v2.0" : '새소식 · v2.0 업데이트'}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+            </svg>
+            {hasUnreadStandaloneNews && <span className="header-news-dot" aria-hidden="true" />}
+          </button>
           {user ? (
             <>
               <button
@@ -1930,12 +1960,16 @@ export default function AiStudioRoot({
           />
         )}
 
-        <WhatsNewModal
-          forceOpen={whatsNewOpen}
-          onCloseForce={() => setWhatsNewOpen(false)}
-          suspendAutoOpen={true}
-          lang={lang}
-        />
+        {!hubEmbedded && (
+          <WhatsNewModal
+            forceOpen={whatsNewOpen}
+            onCloseForce={() => setWhatsNewOpen(false)}
+            suspendAutoOpen={hubEmbedded || splashState !== 'done' || !user || !isReturningStandaloneUser}
+            lang={lang}
+            onSeen={() => setHasUnreadStandaloneNews(false)}
+            onTryPolish={() => setActiveStudioTab('mixing')}
+          />
+        )}
 
         {shellShopOpen && (
           <ShellShopModal
@@ -2068,7 +2102,7 @@ export default function AiStudioRoot({
                 {/* 2) 새소식 다시보기 미니 배너 */}
                 <div className="mypage-news-banner">
                   <span style={{ fontSize: '12px', fontWeight: 700, color: '#e4e4e7' }}>
-                    {isEn ? '[Guide] KKIRI AI Official Launch & Overview' : '[안내] KKIRI AI 정식 출시 & 앱 소개 다시보기'}
+                    {isEn ? '[Update] v2.0 4-Tab Studio & AI Sound Polish' : '[업데이트] v2.0 4탭 개편 & AI 사운드 보정 소식'}
                   </span>
                   <button
                     type="button"

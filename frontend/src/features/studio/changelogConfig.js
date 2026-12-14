@@ -5,47 +5,47 @@
  * - 제목, 버전, 항목, 정보란 문구를 수정하고 저장하면 내용이 바뀐 것을 자동 감지해
  *   기존 "오늘 그만보기" 기록과 무관하게 사용자에게 새 안내 팝업이 뜹니다.
  */
+export const STANDALONE_CHANGELOG_STORAGE_KEY = 'kkiri_changelog_dismissed';
+
 export const CHANGELOG_CONFIG = {
   enabled: true, // false 로 바꾸면 팝업을 아예 끕니다
-  badge: 'STUDIO APP · v1.6',
-  title: 'KKIRI AI 스튜디오 앱 안내',
+  badge: 'MAJOR UPDATE · v2.0',
+  title: '더 가볍고 강해졌어요! 4탭 개편 & AI 사운드 보정 오픈',
   subtitle:
-    '데모 음원 진단부터 DAW 믹싱 처방, AI 사운드 보정, AI 마스터링, 라임 체크까지 한곳에서 끝내는 모바일 사운드 스튜디오입니다.',
+    '모바일에서 꼭 쓰는 4가지 핵심 스튜디오만 남기고, 먹먹한 데모를 원클릭으로 살려주는 AI 사운드 보정 탭을 새로 열었습니다.',
   items: [
     {
-      step: '01',
-      tag: '1곡 분석 & Deep Coach',
-      color: '#1ed760',
-      title: '내 곡 정밀 진단 & 1:1 DAW 믹싱 처방',
-      desc: '음원을 올리면 음압·피크·보컬 선명도·15초 훅 구간을 무료로 계측하고, Deep Coach(🐚 3개)가 초(0:00) 단위 믹싱 세팅까지 짚어줍니다.',
-      details: [
-        '1곡 기본 분석 · 스튜디오 음향 계측 · AI 사운드 닥터 1줄 요약은 무료 이용',
-        'Deep Coach(🐚 3개): 실제 구간 청음 후 Logic·Ableton·FL·Cubase·무료 플러그인 맞춤 처방',
-        '분석 결과는 공유용 PNG 리포트 카드로 즉시 저장 가능',
-      ],
-    },
-    {
-      step: '02',
-      tag: 'AI 사운드 보정 · 30초 무료 비교',
+      step: 'NEW',
+      tag: 'AI 사운드 보정',
       color: '#38bdf8',
-      title: '먹먹함·보컬 묻힘·치찰음 원클릭 사운드 보정',
-      desc: '1곡 분석 결과와 연동해 30초 동일 음량 A/B 비교를 무료로 들어보고, 원할 때만 풀버전 24-bit WAV(🐚 2개)로 저장하거나 마스터링으로 넘길 수 있습니다.',
+      title: '먹먹함·보컬 묻힘·치찰음, 이제 터치 한 번으로 바로 보정!',
+      desc: '1곡 분석 직후 "처방대로 보정"만 누르면 진단값 그대로 30초 동일 음량 A/B 비교(무료)를 바로 들어볼 수 있어요.',
       details: [
-        '원곡 보존 · 표준 보정 · 적극 보정 3단계 강도별 30초 Before/After A/B 비교 무료',
-        '고음압 완성곡 · 믹싱 깔끔 본은 불필요한 왜곡을 막기 위해 사전 진단으로 자동 보호',
-        '보정한 음원은 풀트랙 24-bit WAV 저장(🐚 2개) 및 AI 마스터링 직결 지원',
+        '원곡 보존 · 표준 보정 · 적극 보정 3단계 강도로 30초 Before/After A/B 무료 비교',
+        '이미 완성된 고음압 음원은 불필요한 왜곡을 막도록 사전 진단으로 자동 보호',
+        '24-bit 무손실 WAV 저장(🐚 2개)부터 AI 마스터링 직결까지 한 흐름으로 완성',
       ],
     },
     {
-      step: '03',
-      tag: 'AI 마스터링 & 라임 체커',
-      color: '#c084fc',
-      title: '원클릭 AI 마스터링 + 한·영 라임 체커',
-      desc: '밸런스·펀치·선명 3가지 톤으로 30초 미리듣기를 무제한 비교해 MP3(🐚 3개)·WAV(🐚 5개)로 저장하고, 가사 16마디 라임 분석도 무료로 이용할 수 있습니다.',
+      step: 'NEW',
+      tag: '4탭 집중 개편',
+      color: '#1ed760',
+      title: '1곡 분석 › 사운드 보정 › 마스터링 › 라임, 핵심만 깔끔하게!',
+      desc: '모바일 앱은 음원 진단·보정·마스터링·가사 작업에 집중할 수 있도록 4탭 구조로 슬림하게 개편했습니다.',
       details: [
-        'AI 마스터링: 30초 하이라이트 Before/After A/B 무료 비교 · -1.0 dBTP 클리핑 안전 리미터 적용',
-        'MP3 320k (🐚 3개) · 무손실 WAV 48kHz (🐚 5개) 포맷 선택 저장',
-        '한·영 라임 체커(무료): 최대 16마디 운율 하이라이트 및 ? 빈칸 단어 추천',
+        '하단 4탭 네비게이션 및 상단 3단계 흐름 바로 사운드 작업 동선을 직관적으로 연결',
+        '기존 1곡 분석 · Deep Coach(로그인 일 1회 무료) · 라임 체커(무료)도 그대로 유지',
+      ],
+    },
+    {
+      step: 'HUB',
+      tag: '웹 허브 · kkiriplug.com',
+      color: '#c084fc',
+      title: '타이틀 선정·앨범 커버·2트랙 AI 믹스는 웹 허브에서!',
+      desc: '기존 타이틀 선정·앨범 커버와 보컬+비트 2트랙 AI 믹스(무료), 유통 서류 자동화는 웹 허브(kkiriplug.com)에서 같은 계정으로 이어서 쓸 수 있어요.',
+      details: [
+        '같은 로그인 계정으로 보유 조개·분석 히스토리 그대로 공유',
+        '보컬+비트 분리 2트랙 AI 믹스 · 릴리즈 자동화까지 웹 허브에서 무료 지원',
       ],
     },
   ],
@@ -55,10 +55,6 @@ export const CHANGELOG_CONFIG = {
       {
         label: '🎁 런칭 무료 혜택',
         text: '가입 웰컴 조개 4개 + 첫 1곡 분석 시 6개 = 총 조개 10개 무료 (이후 매일 1곡 분석 시 +1개)',
-      },
-      {
-        label: '🌐 웹 허브 연동',
-        text: '보컬+비트 2트랙 AI 믹스, 타이틀곡 선정, AI 앨범 커버, 릴리즈 발매 자동화는 웹 허브(kkiriplug.com)에서 무료·통합 지원됩니다.',
       },
       {
         label: '🔒 미발매 음원 보안',
@@ -74,45 +70,43 @@ export const CHANGELOG_CONFIG = {
 
 export const CHANGELOG_CONFIG_EN = {
   enabled: true,
-  badge: 'STUDIO APP · v1.6',
-  title: 'Welcome to KKIRI AI Studio App',
+  badge: 'MAJOR UPDATE · v2.0',
+  title: 'Lighter & Stronger: 4-Tab Studio + AI Sound Polish!',
   subtitle:
-    'Your mobile sound studio — from track diagnostics & DAW mixing coach to AI sound polish, AI mastering & bilingual rhymes.',
+    'We streamlined the mobile studio around the 4 core tools you use most and launched the new one-click AI Sound Polish tab.',
   items: [
     {
-      step: '01',
-      tag: 'Track Analysis & Deep Coach',
-      color: '#1ed760',
-      title: 'Studio Diagnostics & 1:1 DAW Mixing Coach',
-      desc: 'Measure LUFS, True Peak, vocal clarity, and 15s viral hooks for free, then unlock Deep Coach (3 🐚) for timestamped DAW knob prescriptions.',
-      details: [
-        'Single Track Scoring, Studio Pro Metering & 1-line AI Sound Doctor takeaways are always free',
-        'Deep Coach (3 🐚): Audio audition & knob-level fixes tailored to Logic, Ableton, FL, Cubase & free plugins',
-        'Export shareable PNG Report Cards directly from your analysis view',
-      ],
-    },
-    {
-      step: '02',
-      tag: 'AI Sound Polish · Free 30s A/B',
+      step: 'NEW',
+      tag: 'AI Sound Polish',
       color: '#38bdf8',
-      title: 'One-Click Mud, Vocal Pocket & Sibilance Polish',
-      desc: 'Linked directly with your track diagnosis, compare 30s loudness-matched A/B previews for free and export full 24-bit WAV (2 🐚) or send straight to mastering.',
+      title: 'Tame Mud, Vocal Masking & Sibilance in One Tap!',
+      desc: 'Right after analyzing a track, tap "Sound Polish" to audition a free 30s loudness-matched A/B fix calibrated to your diagnosis.',
       details: [
-        'Unlimited free 30-second Before/After A/B across Preserve, Balanced & Rescue modes',
-        'Pre-check safely guards already-mastered or cleanly balanced tracks from over-processing',
-        'Full-track 24-bit lossless WAV export (2 🐚) and direct handoff to AI Mastering',
+        'Unlimited free 30s Before/After A/B across Preserve, Balanced, and Rescue intensities',
+        'Pre-check automatically protects already-mastered tracks from over-processing',
+        'Export 24-bit lossless WAV (2 🐚) or send straight into AI Mastering',
       ],
     },
     {
-      step: '03',
-      tag: 'AI Mastering & Rhyme Checker',
-      color: '#c084fc',
-      title: 'One-Click AI Mastering & Bilingual Rhyme Map',
-      desc: 'Compare 30s Balanced, Punch, and Bright masters for free before exporting MP3 (3 🐚) or WAV (5 🐚), and map 16-bar lyrics for free.',
+      step: 'NEW',
+      tag: '4-Tab Studio Streamline',
+      color: '#1ed760',
+      title: 'Track Scan › Sound Polish › Mastering › Rhyme, Clean & Focused!',
+      desc: 'The standalone app is now focused exclusively on audio diagnostics, sound polish, mastering, and lyrics.',
       details: [
-        'Unlimited free 30-second highlight Before/After A/B auditioning with -1.0 dBTP limiter safety',
-        'Choose full-track 320kbps MP3 (3 🐚) or lossless 48kHz WAV (5 🐚) export',
-        'Rhyme Checker (Free): Bilingual 16-bar rhyme mapping & "?" blank word suggestions',
+        'Cleaner 4-tab bottom bar and 3-step studio flow for faster mobile sessions',
+        'Single Track Scan, Deep Coach (1 free/day), and Rhyme Checker stay right where you expect',
+      ],
+    },
+    {
+      step: 'HUB',
+      tag: 'Web Hub · kkiriplug.com',
+      color: '#c084fc',
+      title: 'Title Picker, Cover Studio & 2-Track Mix on Web Hub!',
+      desc: 'Continue with Title Picker, Album Cover Studio, free 2-Track Vocal+Beat AI Mix, and Release automation on kkiriplug.com with the same account.',
+      details: [
+        'Your Shells and track archive sync seamlessly across the app and web hub',
+        'Browser-local 2-Track AI Mix & distributor release tools run free on kkiriplug.com',
       ],
     },
   ],
@@ -122,10 +116,6 @@ export const CHANGELOG_CONFIG_EN = {
       {
         label: '🎁 Launch Bonus',
         text: '4 Welcome Shells + 6 bonus Shells on your 1st track analysis = 10 Shells total (+1 daily thereafter)',
-      },
-      {
-        label: '🌐 Web Hub Features',
-        text: '2-Track Vocal+Beat AI Mix, Title Picker, Cover Art Studio & Release automation are available on kkiriplug.com.',
       },
       {
         label: '🔒 Audio Security',
@@ -138,3 +128,30 @@ export const CHANGELOG_CONFIG_EN = {
     ],
   },
 };
+
+export function computeStandaloneChangelogHash(cfg = CHANGELOG_CONFIG) {
+  const str = JSON.stringify({
+    badge: cfg.badge,
+    title: cfg.title,
+    subtitle: cfg.subtitle,
+    items: cfg.items,
+    info: cfg.info,
+  });
+  let h = 5381;
+  for (let i = 0; i < str.length; i += 1) {
+    h = ((h << 5) + h) ^ str.charCodeAt(i);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function hasUnreadStandaloneChangelog() {
+  if (!CHANGELOG_CONFIG.enabled || typeof window === 'undefined') return false;
+  try {
+    const saved = JSON.parse(
+      window.localStorage?.getItem(STANDALONE_CHANGELOG_STORAGE_KEY) || 'null',
+    );
+    return !saved || saved.hash !== computeStandaloneChangelogHash(CHANGELOG_CONFIG);
+  } catch {
+    return true;
+  }
+}

@@ -1439,6 +1439,28 @@
   color: #1ed760;
 }
 
+.header-news-btn {
+  position: relative;
+}
+
+.header-news-btn.has-unread {
+  border-color: rgba(30, 215, 96, 0.55);
+  background: rgba(30, 215, 96, 0.12);
+  color: #86efac;
+  box-shadow: 0 0 14px rgba(30, 215, 96, 0.24);
+}
+
+.header-news-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1ed760;
+  box-shadow: 0 0 8px #1ed760;
+}
+
 /* =====================================================================
    KKIRI 마스코트 클로즈업 네온 블렌딩 아바타 (/icon-192.png)
    ===================================================================== */
