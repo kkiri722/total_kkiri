@@ -3483,13 +3483,20 @@ export default function SingleAnalyzer({
                     </div>
                   </div>
                 );
-              })() : !coaching ? (
+              })() : !coaching ? (() => {
+                const showMixCard = Boolean(showAiMixingBeta && onOpenMixingWithTrack && file instanceof File);
+                const gridColCls = onOpenMasterWithTrack
+                  ? showMixCard
+                    ? 'three-col'
+                    : 'two-col'
+                  : '';
+                return (
                 <div className="doctor-next-section">
                   <div className="doctor-next-label">
                     {isEn ? 'NEXT STEP · HOW WOULD YOU LIKE TO FIX IT?' : '다음 단계 · 어떻게 개선할까요?'}
                   </div>
 
-                  <div className={`doctor-next-grid ${onOpenMasterWithTrack ? 'two-col' : ''}`}>
+                  <div className={`doctor-next-grid ${gridColCls}`}>
                     {/* 선택지 1: 직접 믹싱 (Deep Coach) */}
                     <div className="doctor-next-card coach">
                       <div className="doctor-next-eyebrow coach">
@@ -3576,40 +3583,56 @@ export default function SingleAnalyzer({
                       </div>
                     </div>
 
-                    {/* 선택지 2: 자동 해결 (AI 마스터링) */}
+                    {/* 선택지 2: 처방 연동 AI 믹스+보정 */}
+                    {showMixCard && (
+                      <div className="doctor-next-card mix">
+                        <div className="doctor-next-eyebrow mix">
+                          {isEn ? 'AUTO POLISH · FREE 30s A/B' : '자동 보정 · 30초 무료'}
+                        </div>
+                        <h4 className="doctor-next-title">
+                          {isEn ? 'KKIRI AI Mix + Polish' : 'KKIRI AI 믹스+보정'}
+                        </h4>
+                        <p className="doctor-next-desc">
+                          {isEn
+                            ? 'Auto-clean mud, vocal pocket, and harshness using your diagnosis.'
+                            : '방금 진단한 먹먹함·보컬·치찰음을 처방대로 자동 정리합니다.'}
+                        </p>
+                        <div className="doctor-next-footer">
+                          <button
+                            type="button"
+                            className="doctor-next-mix-btn"
+                            onClick={() =>
+                              onOpenMixingWithTrack({
+                                file,
+                                highlightOffset: result?.highlight_offset ?? null,
+                                fileName: result?.file_name || file.name,
+                                masterPreviewId: result?.master_preview_id || '',
+                                analysisResult: result,
+                                mode: 'polish',
+                              })
+                            }
+                          >
+                            {isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 선택지 3: 자동 해결 (AI 마스터링) */}
                     {onOpenMasterWithTrack && (
                       <div className="doctor-next-card master">
                         <div className="doctor-next-eyebrow master">
-                          {isEn ? 'AUTO MASTER · FREE 30s A/B' : '자동 해결 · 30초 무료'}
+                          {isEn ? 'FINAL LOUDNESS · FREE 30s A/B' : '최종 음압 · 30초 무료'}
                         </div>
                         <h4 className="doctor-next-title">
                           {isEn ? 'KKIRI AI Mastering' : 'KKIRI AI 마스터링'}
                         </h4>
                         <p className="doctor-next-desc">
                           {isEn
-                            ? 'Skip the manual knobs—audition a pro 30s Before / After master right away.'
-                            : '직접 만지기 번거롭다면 지금 곡을 바로 마스터링해 비교합니다.'}
+                            ? 'Finish loudness and release polish with a 30s Before / After A/B.'
+                            : '믹스가 괜찮다면 음압과 최종 질감만 30초 비교로 마무리합니다.'}
                         </p>
-                        <div className="doctor-next-footer" style={{ gap: '8px', flexWrap: 'wrap' }}>
-                          {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
-                            <button
-                              type="button"
-                              className="doctor-next-master-btn"
-                              style={{ background: 'rgba(56, 189, 248, 0.16)', borderColor: 'rgba(56, 189, 248, 0.45)', color: '#7dd3fc' }}
-                              onClick={() =>
-                                onOpenMixingWithTrack({
-                                  file,
-                                  highlightOffset: result?.highlight_offset ?? null,
-                                  fileName: result?.file_name || file.name,
-                                  masterPreviewId: result?.master_preview_id || '',
-                                  analysisResult: result,
-                                  mode: 'polish',
-                                })
-                              }
-                            >
-                              {isEn ? '1-Track Polish (Beta) →' : '처방대로 1트랙 보정 (Beta) →'}
-                            </button>
-                          )}
+                        <div className="doctor-next-footer">
                           <button
                             type="button"
                             className="doctor-next-master-btn"
@@ -3633,7 +3656,8 @@ export default function SingleAnalyzer({
                     )}
                   </div>
                 </div>
-              ) : (
+                );
+              })() : (
                   <div className="deep-coach-report-card">
                     <div className="deep-coach-report-top">
                       <span className="deep-coach-badge verified">
@@ -3826,7 +3850,7 @@ export default function SingleAnalyzer({
                                 })
                               }
                             >
-                              {isEn ? '1-Track Polish (Beta) →' : '처방대로 1트랙 보정 (Beta) →'}
+                              {isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →'}
                             </button>
                           )}
                           <button

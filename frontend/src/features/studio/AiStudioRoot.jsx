@@ -330,6 +330,7 @@ export default function AiStudioRoot({
   const [masterIncomingTrack, setMasterIncomingTrack] = useState(null);
   const [mixIncomingTrack, setMixIncomingTrack] = useState(null);
   const [latestAnalysisPayload, setLatestAnalysisPayload] = useState(null);
+  const [latestAnalyzedTrack, setLatestAnalyzedTrack] = useState(null);
   const [coverIncomingTrack, setCoverIncomingTrack] = useState(null);
   const [singleStepDone, setSingleStepDone] = useState(false);
   const [masterStepDone, setMasterStepDone] = useState(false);
@@ -368,6 +369,15 @@ export default function AiStudioRoot({
     const hl = trackPayload?.highlightOffset ?? null;
     const masterPid = trackPayload?.masterPreviewId || '';
     const fileKey = makeMasterTrackKey(targetFile, hl);
+    setLatestAnalyzedTrack({
+      fileKey,
+      file: targetFile,
+      fileName: trackPayload.fileName || targetFile.name,
+      highlightOffset: hl,
+      masterPreviewId: masterPid,
+      analysisResult: trackPayload?.analysisResult || null,
+      ts: Date.now(),
+    });
     const shouldPrewarm = ENABLE_AUTO_MASTER_PREWARM && (Boolean(masterPid) || targetFile.size <= MAX_PREWARM_FILE_BYTES);
 
     setPrewarmedMaster({
@@ -1571,7 +1581,7 @@ export default function AiStudioRoot({
 
       <div className={hubEmbedded ? 'studio-folder-frame' : undefined}>
       <div className={hubEmbedded ? 'studio-folder-inner' : undefined}>
-      {hubEmbedded && typeof onNavigateHub === 'function' && (singleViewStep === 'result' || pipelinePendingCount > 0) && (
+      {hubEmbedded && typeof onNavigateHub === 'function' && ((activeStudioTab === 'single' && singleViewStep === 'result') || pipelinePendingCount > 0) && (
         <div className="studio-hub-bridge">
           <div className="studio-hub-bridge-meta">
             <span className="studio-hub-bridge-badge">다음 단계</span>
@@ -1702,7 +1712,9 @@ export default function AiStudioRoot({
               hubEmbedded={hubEmbedded}
               shellTokens={unifiedShells}
               lang={lang}
+              isActive={activeStudioTab === 'mixing'}
               incomingTrack={mixIncomingTrack}
+              latestAnalyzedTrack={latestAnalyzedTrack}
               onConsumeIncomingTrack={() => setMixIncomingTrack(null)}
               onOpenMasterWithTrack={handleOpenMasterWithTrack}
               onGoSingle={() => setActiveStudioTab('single')}

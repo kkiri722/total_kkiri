@@ -4212,6 +4212,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.doctor-next-grid.three-col {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .doctor-next-card {
   display: flex;
   flex-direction: column;
@@ -4224,6 +4228,11 @@
 .doctor-next-card.coach {
   border-color: rgba(139, 92, 246, 0.34);
   background: linear-gradient(160deg, rgba(139, 92, 246, 0.09) 0%, rgba(20, 20, 26, 0.85) 100%);
+}
+
+.doctor-next-card.mix {
+  border-color: rgba(56, 189, 248, 0.34);
+  background: linear-gradient(160deg, rgba(56, 189, 248, 0.09) 0%, rgba(20, 20, 26, 0.85) 100%);
 }
 
 .doctor-next-card.master {
@@ -4239,6 +4248,10 @@
 
 .doctor-next-eyebrow.coach {
   color: #c4b5fd;
+}
+
+.doctor-next-eyebrow.mix {
+  color: #38bdf8;
 }
 
 .doctor-next-eyebrow.master {
@@ -4262,6 +4275,39 @@
 
 .doctor-next-footer {
   margin-top: auto;
+}
+
+@keyframes kkiri-wave-bar {
+  0%, 100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.kkiri-wave-bar-live {
+  animation: kkiri-wave-bar 0.85s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.doctor-next-mix-btn {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.doctor-next-mix-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(56, 189, 248, 0.22);
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.22);
 }
 
 .doctor-next-master-btn {
@@ -4304,6 +4350,12 @@
   font-weight: 900;
   cursor: pointer;
   white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .doctor-next-grid.three-col {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {

@@ -53,6 +53,15 @@ const STUDIO_QUICK_TOOLS = [
     badge: '매일 10회 무료',
     desc: '히트 점수 · 킬링파트 · LUFS 정밀 진단',
     path: '/studio',
+    featured: false,
+  },
+  {
+    id: 'mixing',
+    title: 'AI 믹스+보정',
+    badge: 'NEW · 2트랙 무료',
+    desc: '보컬+비트 무제한 무료 · 1트랙 빠른 보정',
+    path: '/studio?tab=mixing',
+    featured: true,
   },
   {
     id: 'master',
@@ -60,6 +69,7 @@ const STUDIO_QUICK_TOOLS = [
     badge: 'WAV 일 1회 무료',
     desc: '30초 A/B 청취 후 무손실 마스터 추출',
     path: '/studio?tab=master',
+    featured: false,
   },
   {
     id: 'rhyme',
@@ -67,6 +77,7 @@ const STUDIO_QUICK_TOOLS = [
     badge: '무제한 무료',
     desc: '실시간 가사 라임 맵 · 다음절 단어 추천',
     path: '/creative?tab=rhyme',
+    featured: false,
   },
 ] as const;
 
@@ -167,10 +178,13 @@ export function HomeDashboard() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigate('/creative?tab=rhyme')}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-white/[0.14] bg-[#18181b]/90 px-4 py-3 text-[13px] font-semibold text-zinc-200 transition hover:border-white/[0.26] hover:text-white"
+                  onClick={() => navigate('/studio?tab=mixing')}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-[#1ed760]/35 bg-[#1ed760]/10 px-4 py-3 text-[13px] font-semibold text-zinc-100 transition hover:border-[#1ed760]/60 hover:bg-[#1ed760]/15"
                 >
-                  <span>가사만 먼저 체크</span>
+                  <span>AI 믹스+보정</span>
+                  <span className="rounded-md bg-[#1ed760]/20 px-1.5 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
+                    2트랙 무료
+                  </span>
                 </button>
               </div>
 
@@ -301,14 +315,18 @@ export function HomeDashboard() {
         </div>
       </section>
 
-      {/* 2. Slim 3-Card Studio Quick Row */}
-      <section className="grid grid-cols-1 gap-2.5 @[680px]/home:grid-cols-3">
+      {/* 2. Slim 4-Card Studio Quick Row */}
+      <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 @[1020px]/home:grid-cols-4">
         {STUDIO_QUICK_TOOLS.map((tool) => (
           <button
             key={tool.id}
             type="button"
             onClick={() => navigate(tool.path)}
-            className="group flex cursor-pointer flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] px-4 py-3 text-left transition hover:border-[#1ed760]/50 hover:bg-[#17171d]"
+            className={`group flex cursor-pointer flex-col justify-between rounded-xl border px-4 py-3 text-left transition ${
+              tool.featured
+                ? 'border-[#1ed760]/40 bg-gradient-to-br from-[#1ed760]/[0.08] to-[#111114] hover:border-[#1ed760]/65 hover:from-[#1ed760]/[0.12]'
+                : 'border-white/[0.08] bg-[#111114] hover:border-[#1ed760]/50 hover:bg-[#17171d]'
+            }`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[13.5px] font-bold text-zinc-100 group-hover:text-[#4ade80]">

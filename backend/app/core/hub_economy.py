@@ -43,7 +43,7 @@ def is_admin_email(email: str | None) -> bool:
 
 DAILY_SINGLE_LIMIT = 10
 DAILY_MASTER_BASE = 1
-DAILY_MIX_FREE = 1
+DAILY_MIX_FREE = 0
 DAILY_DEEP_COACH_FREE = 1
 DAILY_DEEP_COACH_MAX = 3
 DAILY_COVER_MAX = 1
@@ -1363,9 +1363,14 @@ class HubEconomyStore:
                     pass_row["mix_used"] = mix_used + 1
                 else:
                     if tokens < MIX_EXTRA_SHELL_COST:
+                        msg = (
+                            f"오늘 1트랙 AI 보정 무료 횟수({DAILY_MIX_FREE}회)를 모두 사용했습니다. 추가 풀트랙 저장에는 미션 조개 {MIX_EXTRA_SHELL_COST}개가 필요합니다."
+                            if DAILY_MIX_FREE > 0
+                            else f"1트랙 풀트랙 보정 저장에는 미션 조개 {MIX_EXTRA_SHELL_COST}개가 필요합니다. 오늘의 미션으로 조개를 모으거나, 보컬+비트가 따로 있다면 무료 2트랙 AI 믹스를 이용해 보세요."
+                        )
                         raise EconomyError(
                             "insufficient_shells",
-                            f"오늘 1트랙 AI 보정 무료 횟수({DAILY_MIX_FREE}회)를 모두 사용했습니다. 추가 풀트랙 저장에는 미션 조개 {MIX_EXTRA_SHELL_COST}개가 필요합니다.",
+                            msg,
                             402,
                         )
                     shells_spent = MIX_EXTRA_SHELL_COST

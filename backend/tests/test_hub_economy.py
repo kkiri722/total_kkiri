@@ -436,43 +436,40 @@ def test_ai_mixing_daily_pass_shell_deduction_and_refund(store: HubEconomyStore)
     day1 = datetime(2026, 12, 14, 10, 0, tzinfo=KST)
     uid = "u-aimix"
 
-    # 1일 1회 무료 패스 사용 (조개 0개 차감)
-    c1 = store.consume_feature(uid, "ai_mixing", now_dt=day1)
-    assert c1["allowed"] is True
-    assert c1["used_source"] == "daily_pass"
-    assert c1["shells_spent"] == 0
-    assert c1["economy"]["daily_pass"]["mix_used"] == 1
-    assert c1["economy"]["daily_pass"]["mix_free_remaining"] == 0
+    s1 = store.get_status(uid, now_dt=day1)
+    assert s1["daily_pass"]["mix_free_limit"] == 0
+    assert s1["daily_pass"]["mix_free_remaining"] == 0
+    assert s1["daily_pass"]["mix_extra_shell_cost"] == 2
 
-    # 조개 0개 상태에서 2회차 시도 시 402 insufficient_shells 차단
+    # 조개 0개 상태에서 1트랙 보정 풀트랙 시도 시 402 insufficient_shells 차단
     with pytest.raises(EconomyError) as exc:
         store.consume_feature(uid, "ai_mixing", now_dt=day1)
     assert exc.value.code == "insufficient_shells"
     assert exc.value.status_code == 402
 
-    # 미션으로 조개 2개 적립 후 2회차 실행 시 2조개 차감
+    # 미션으로 조개 2개 적립 후 1트랙 보정 실행 시 2조개 차감
     store.complete_mission(uid, "attendance", now_dt=day1)
     store.complete_mission(uid, "rhyme_checker", now_dt=day1)
     assert store.get_status(uid, now_dt=day1)["mission_shells"] == 2
 
-    c2 = store.consume_feature(uid, "ai_mixing", now_dt=day1)
-    assert c2["allowed"] is True
-    assert c2["used_source"] == "mission_shells"
-    assert c2["shells_spent"] == 2
-    assert c2["economy"]["daily_pass"]["mix_used"] == 2
-    assert c2["economy"]["mission_shells"] == 0
+    c1 = store.consume_feature(uid, "ai_mixing", now_dt=day1)
+    assert c1["allowed"] is True
+    assert c1["used_source"] == "mission_shells"
+    assert c1["shells_spent"] == 2
+    assert c1["economy"]["daily_pass"]["mix_used"] == 1
+    assert c1["economy"]["mission_shells"] == 0
 
-    # 렌더링 실패 시 조개 2개 및 일일 사용량 즉시 환불
+    # 렌더링 실패 시 조개 2개 및 사용량 즉시 환불
     ref = store.refund_feature(uid, "ai_mixing", shells_spent=2, now_dt=day1)
     assert ref["refunded"] is True
-    assert ref["economy"]["daily_pass"]["mix_used"] == 1
+    assert ref["economy"]["daily_pass"]["mix_used"] == 0
     assert ref["economy"]["mission_shells"] == 2
 
-    # 다음날 KST 자정 이후 1회 무료 패스 자동 리셋
+    # 다음날 KST 자정 이후에도 0회 무료 정책 유지
     day2 = datetime(2026, 12, 15, 0, 5, tzinfo=KST)
     s2 = store.get_status(uid, now_dt=day2)
     assert s2["daily_pass"]["mix_used"] == 0
-    assert s2["daily_pass"]["mix_free_remaining"] == 1
+    assert s2["daily_pass"]["mix_free_remaining"] == 0
 
     # 관리자 계정은 무제한 & 조개 0개 차감
     c_admin = store.consume_feature("admin-id", "ai_mixing", now_dt=day2, is_admin=True)

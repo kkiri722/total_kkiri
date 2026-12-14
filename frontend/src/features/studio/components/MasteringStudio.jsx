@@ -7,6 +7,7 @@ import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { trackEvent } from '../../../shared/analytics/ga4';
 import ShellConfirmModal from './ShellConfirmModal';
+import { StudioAbPlayer } from './StudioAbPlayer';
 import {
   KkiriBusyBanner,
   KKIRI_BUSY_MSG,
@@ -882,13 +883,21 @@ export default function MasteringStudio({
     <div className="app-stage-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div className="lounge-header" style={{ marginBottom: 0 }}>
         <h2 className="lounge-title">
-          {isEn ? 'Upload a track to master' : '마스터링할 음원을 올려주세요'}
+          {file
+            ? isEn
+              ? 'AI Mastering Console'
+              : 'AI 마스터링 콘솔'
+            : isEn
+              ? 'Upload a track to master'
+              : '마스터링할 음원을 올려주세요'}
         </h2>
-        <p className="lounge-subtitle">
-          {isEn
-            ? 'Audition 30s free, then export the full master only when ready.'
-            : '30초 무료 비교 후 마음에 들 때만 풀버전을 저장하세요.'}
-        </p>
+        {!file && (
+          <p className="lounge-subtitle">
+            {isEn
+              ? 'Audition 30s free, then export the full master only when ready.'
+              : '30초 무료 비교 후 마음에 들 때만 풀버전을 저장하세요.'}
+          </p>
+        )}
       </div>
 
       {/* 업로드 / 파일 교체 바 */}
@@ -901,573 +910,624 @@ export default function MasteringStudio({
       />
 
       {!file ? (
-        <div
-          className={`lounge-dropzone master-lounge-dropzone ${dragActive ? 'drag-active' : ''}`}
-          onClick={() => fileInputRef.current?.click()}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragActive(true);
-          }}
-          onDragLeave={() => setDragActive(false)}
-          onDrop={handleDrop}
-        >
-          <div className="bounce-pulse-ring master-pulse-ring" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="4" y1="21" x2="4" y2="14" />
-              <line x1="4" y1="10" x2="4" y2="3" />
-              <line x1="12" y1="21" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12" y2="3" />
-              <line x1="20" y1="21" x2="20" y2="16" />
-              <line x1="20" y1="12" x2="20" y2="3" />
-              <line x1="2" y1="14" x2="6" y2="14" />
-              <line x1="10" y1="8" x2="14" y2="8" />
-              <line x1="18" y1="16" x2="22" y2="16" />
-            </svg>
-          </div>
-          <div className="dropzone-main-text">
-            {isEn ? 'Tap to select a track to master or drag & drop' : '터치하여 마스터링할 음원 선택 또는 끌어다 놓기'}
-          </div>
-          <div className="dropzone-sub-text">
-            {isEn
-              ? '1 track (.mp3 / .wav / .m4a) · Free 30s A/B preview'
-              : '1곡 (.mp3 / .wav / .m4a) · 30초 무료 A/B 미리듣기'}
-          </div>
-        </div>
-      ) : (
-        <div className="master-file-bar">
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div className="master-file-label">
-              {isEn ? 'Selected Track' : '선택된 음원'}
-              {incomingMixHandoff?.already_mixed && (
-                <span style={{ marginLeft: '8px', padding: '2px 7px', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#7dd3fc', fontSize: '10.5px', fontWeight: 700 }}>
-                  AI 믹스+보정 보호 모드 활성
-                </span>
-              )}
-            </div>
-            <div className="master-file-name">{file.name}</div>
-          </div>
-          <button
-            type="button"
-            className="master-change-btn"
+        <>
+          <div
+            className={`lounge-dropzone master-lounge-dropzone ${dragActive ? 'drag-active' : ''}`}
             onClick={() => fileInputRef.current?.click()}
-            disabled={previewLoading || fullLoading}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleDrop}
           >
-            {isEn ? 'Change Track' : '다른 곡 선택'}
-          </button>
-        </div>
-      )}
+            <div className="bounce-pulse-ring master-pulse-ring" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14" />
+                <line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" />
+                <line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="2" y1="14" x2="6" y2="14" />
+                <line x1="10" y1="8" x2="14" y2="8" />
+                <line x1="18" y1="16" x2="22" y2="16" />
+              </svg>
+            </div>
+            <div className="dropzone-main-text">
+              {isEn ? 'Tap to select a track to master or drag & drop' : '터치하여 마스터링할 음원 선택 또는 끌어다 놓기'}
+            </div>
+            <div className="dropzone-sub-text">
+              {isEn
+                ? '1 track (.mp3 / .wav / .m4a) · Free 30s A/B preview'
+                : '1곡 (.mp3 / .wav / .m4a) · 30초 무료 A/B 미리듣기'}
+            </div>
+          </div>
 
-      {/* 컴팩트 장르 선택 (선택 사항 · 기본 자동) */}
-      <div className="master-genre-bar">
-        <span className="master-genre-label">{isEn ? 'Genre' : '장르'}</span>
-        <div className="master-genre-pills" role="group" aria-label={isEn ? 'Genre preset' : '장르 선택'}>
-          {GENRE_OPTIONS.map((gOpt) => {
-            const active = genre === gOpt.id;
-            return (
-              <button
-                key={gOpt.id}
-                type="button"
-                className={`master-genre-pill ${active ? 'active' : ''}`}
-                onClick={() => handleSelectGenre(gOpt.id)}
-                disabled={previewLoading || fullLoading}
-              >
-                {isEn ? gOpt.en : gOpt.ko}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 3x3 사운드 톤 & 음압 컨트롤 */}
-      <div className="glass-panel master-controls-card">
-        <div className="master-section-head">
-          <span>{isEn ? 'Sound Tone' : '사운드 톤'}</span>
-        </div>
-        <div className="master-style-grid">
-          {STYLE_OPTIONS.map((opt) => {
-            const active = style === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`master-style-btn ${active ? 'active' : ''}`}
-                onClick={() => handleSelectStyle(opt.id)}
-                disabled={previewLoading || fullLoading}
-              >
-                <div className="master-style-top">
-                  <span>{isEn ? opt.en : opt.ko}</span>
-                  {opt.id === recommendedStyleId && (
-                    <span className="master-rec-tag">{isEn ? 'REC' : '추천'}</span>
+          <div className="text-center text-[11.5px] text-zinc-500">
+            {isEn
+              ? 'Auto genre matching · Free 30s A/B preview · -1.0 dBTP distribution-safe output'
+              : '장르 자동 맞춤 · 30초 무료 A/B 미리듣기 · -1.0 dBTP 유통사 안전 출력'}
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Top File Bar + Genre Strip */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-zinc-400">
+                  <span>{isEn ? 'Selected Track' : '선택된 음원'}</span>
+                  {incomingMixHandoff?.already_mixed && (
+                    <span className="rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
+                      AI 믹스+보정 보호 모드 활성
+                    </span>
                   )}
                 </div>
-                <div className="master-style-desc">{isEn ? opt.descEn : opt.descKo}</div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="master-section-head" style={{ marginTop: '14px' }}>
-          <span>{isEn ? 'Loudness' : '음압 강도'}</span>
-          <span style={{ fontSize: '11.5px', color: '#a1a1aa' }}>
-            {isEn ? 'All outputs strictly -1.0 dBTP clip-safe' : '모든 출력 -1.0 dBTP 클리핑 안전 보장'}
-          </span>
-        </div>
-        <div className="master-intensity-row">
-          {INTENSITY_OPTIONS.map((opt) => {
-            const active = intensity === opt.id;
-            return (
+                <div className="mt-0.5 truncate py-0.5 text-[14px] font-bold leading-[1.55] text-zinc-100" title={file.name}>
+                  {file.name}
+                </div>
+              </div>
               <button
-                key={opt.id}
                 type="button"
-                className={`master-intensity-btn ${active ? 'active' : ''}`}
-                onClick={() => handleSelectIntensity(opt.id)}
+                className="shrink-0 rounded-lg border border-white/12 bg-white/[0.04] px-3 py-1.5 text-[12px] font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-50"
+                onClick={() => fileInputRef.current?.click()}
                 disabled={previewLoading || fullLoading}
               >
-                <span className="master-inten-label">{isEn ? opt.en : opt.ko}</span>
-                <span className="master-inten-lufs">{opt.lufs}</span>
+                {isEn ? 'Change Track' : '다른 곡 선택'}
               </button>
-            );
-          })}
-        </div>
-      </div>
+            </div>
 
-      {!previewData && !previewLoading && (
-        <div>
-          <button
-            type="button"
-            className="analyze-btn"
-            style={{ marginBottom: 0 }}
-            onClick={handleStartPreview}
-          >
-            {isEn ? 'Start Free 30s Mastering' : '30초 무료 마스터링 시작'}
-          </button>
-          <div style={{ marginTop: '8px', fontSize: '11.5px', color: '#71717a', textAlign: 'center', lineHeight: 1.45 }}>
-            {isEn
-              ? 'Free unlimited 30s A/B previews · Export full track only when ready'
-              : '30초 A/B 미리듣기는 무료 · 마음에 들 때만 풀버전 저장'}
-          </div>
-        </div>
-      )}
-
-      {/* 로딩 / 에러 */}
-      {previewLoading && (() => {
-        const steps = isEn ? PREVIEW_LOADING_STEPS_EN : PREVIEW_LOADING_STEPS_KO;
-        const previewPct = Math.min(93, Math.round(25 + 68 * (1 - Math.exp(-previewElapsedSec / 4))));
-        return (
-          <div className="glass-panel master-loading-box" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px', background: 'rgba(20, 20, 26, 0.78)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div className="kkiri-loading-stage sm" style={{ flexShrink: 0 }}>
-                <img src="/kkiri-loading.webp" alt="KKIRI" />
+            <div className="master-genre-bar">
+              <span className="master-genre-label">{isEn ? 'Genre' : '장르'}</span>
+              <div className="master-genre-pills" role="group" aria-label={isEn ? 'Genre preset' : '장르 선택'}>
+                {GENRE_OPTIONS.map((gOpt) => {
+                  const active = genre === gOpt.id;
+                  return (
+                    <button
+                      key={gOpt.id}
+                      type="button"
+                      className={`master-genre-pill ${active ? 'active' : ''}`}
+                      onClick={() => handleSelectGenre(gOpt.id)}
+                      disabled={previewLoading || fullLoading}
+                    >
+                      {isEn ? gOpt.en : gOpt.ko}
+                    </button>
+                  );
+                })}
               </div>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ fontWeight: 900, color: '#4ade80', fontSize: '13.5px' }}>
-                    {isEn
-                      ? `KKIRI is dialing your 30s preview (${activeStyleObj.en} · ${activeIntenObj.en})`
-                      : `KKIRI가 하이라이트 사운드를 다듬고 있어요! (${activeStyleObj.ko} · ${activeIntenObj.ko})`}
-                  </div>
-                  <span style={{ fontSize: '11px', fontWeight: 800, color: '#a1a1aa', flexShrink: 0 }}>
-                    {previewPct}% · {fmtTime(previewElapsedSec)}
+            </div>
+          </div>
+
+          {/* 2-Column Studio Console: Controls (Left) | Player & Export (Right) */}
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+            {/* Left Console: Sound Tone + Loudness Intensity */}
+            <div className="space-y-3 lg:col-span-4">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#131319] p-4">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="text-[12.5px] font-bold text-zinc-200">
+                    {isEn ? 'Sound Tone' : '사운드 톤'}
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#e4e4e7', marginTop: '4px', fontWeight: 700 }}>
-                  <span className="deep-coach-live-spinner" aria-hidden="true" />
-                  <span>{steps[previewLoadStep]}</span>
+                <div className="space-y-2">
+                  {STYLE_OPTIONS.map((opt) => {
+                    const active = style === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectStyle(opt.id)}
+                        disabled={previewLoading || fullLoading}
+                        className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition ${
+                          active
+                            ? 'border-[#1ed760]/60 bg-[#1ed760]/12 text-zinc-100 shadow-[0_0_18px_rgba(30,215,96,0.08)]'
+                            : 'border-white/[0.07] bg-[#0e0e13] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[13px] font-bold">
+                          <span className="flex items-center gap-2">
+                            <span>{isEn ? opt.en : opt.ko}</span>
+                            {opt.id === recommendedStyleId && (
+                              <span className="rounded bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#4ade80]">
+                                {isEn ? 'REC' : '추천'}
+                              </span>
+                            )}
+                          </span>
+                          {active && (
+                            <span className="h-2 w-2 rounded-full bg-[#1ed760]" aria-hidden="true" />
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-[11.5px] leading-snug opacity-80">
+                          {isEn ? opt.descEn : opt.descKo}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-            </div>
-            <div className="loading-step-bar" style={{ margin: 0, maxWidth: 'none' }}>
-              <div
-                className="loading-step-fill"
-                style={{ width: `${previewPct}%`, transition: 'width 0.6s ease' }}
-              />
-            </div>
-            {previewElapsedSec >= 5 && (
-              <div style={{ fontSize: '11.5px', color: '#bae6fd', lineHeight: 1.45, background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '8px', padding: '7px 10px' }}>
-                {isEn
-                  ? 'Precision mastering analysis in progress — first run may take a few extra seconds.'
-                  : '정밀 마스터링 연산 중이에요 · 첫 실행 시 몇 초 더 걸릴 수 있으니 잠시만 기다려 주세요!'}
-              </div>
-            )}
-          </div>
-        );
-      })()}
 
-      {previewError && (
-        isKkiriBusyError(previewError) ? (
-          <KkiriBusyBanner context="mastering" />
-        ) : (
-          <div className="deep-coach-error-box">{previewError}</div>
-        )
-      )}
-
-      {/* 실시간 A/B 비교 플레이어 + 실측 개선 리포트 */}
-      {previewData && !previewLoading && (
-        <div className="glass-panel master-ab-card">
-          <div className="master-ab-top">
-            <div>
-              <div className="master-ab-title">
-                {isEn ? 'Real-Time A/B Audition (30s Highlight)' : '실시간 A/B 청음 비교 (하이라이트 30초)'}
-              </div>
-              <div className="master-ab-sub">
-                {isEn
-                  ? `Section ${fmtTime(previewData.highlight_offset)} ~ ${fmtTime(previewData.highlight_offset + previewData.clip_duration)} · Switch mid-playback with zero lag`
-                  : `구간 ${fmtTime(previewData.highlight_offset)} ~ ${fmtTime(previewData.highlight_offset + previewData.clip_duration)} · 재생 중 버튼을 눌러 즉시 비교하세요`}
-              </div>
-            </div>
-          </div>
-
-          {/* A/B 전환 버튼 + 재생 */}
-          <div className="master-ab-controls">
-            <button type="button" className="master-play-btn" onClick={togglePlay}>
-              {effectiveIsPlaying ? (isEn ? '⏸ Pause' : '⏸ 일시정지') : (isEn ? '▶ Play' : '▶ 재생')}
-            </button>
-            <button
-              type="button"
-              className={`master-mode-btn ${abMode === 'after' ? 'active' : ''}`}
-              onClick={() => switchAbMode('after')}
-            >
-              {isEn ? 'After (Mastered)' : 'After (마스터링)'}
-            </button>
-            <button
-              type="button"
-              className={`master-mode-btn ${abMode === 'before' ? 'active' : ''}`}
-              onClick={() => switchAbMode('before')}
-            >
-              {isEn ? 'Before (Original)' : 'Before (원본)'}
-            </button>
-          </div>
-
-          <div className="master-seek-row">
-            <input
-              type="range"
-              className="master-seek-slider"
-              min="0"
-              max="1000"
-              value={effectivePlayDur > 0 ? Math.min(1000, Math.round((effectivePlayTime / effectivePlayDur) * 1000)) : 0}
-              onChange={(e) => handleSeek(e.target.value)}
-            />
-            <span className="master-time-label">
-              {fmtTime(effectivePlayTime)} / {fmtTime(effectivePlayDur)}
-            </span>
-          </div>
-
-          {!hubEmbedded && (
-            <>
-              <audio
-                ref={(el) => { audioRefs.current.before = el; }}
-                src={previewData.before_audio_url}
-                preload="auto"
-                onEnded={() => setIsPlaying(false)}
-              />
-              <audio
-                ref={(el) => { audioRefs.current.after = el; }}
-                src={previewData.after_audio_url}
-                preload="auto"
-                onEnded={() => setIsPlaying(false)}
-              />
-            </>
-          )}
-
-          {/* Before -> After 실측 수치 비교 */}
-          {b && a && (
-            <div className="master-metrics-grid">
-              <div className="master-metric-item">
-                <span>{isEn ? '30s Highlight Loudness (LUFS)' : '하이라이트 30초 음압 (LUFS)'}</span>
-                <strong>{b.lufs} → <em style={{ color: '#4ade80', fontStyle: 'normal' }}>{a.lufs} LUFS</em></strong>
-              </div>
-              <div className="master-metric-item">
-                <span>{isEn ? 'True Peak (4x ISP)' : '트루 피크 (클리핑)'}</span>
-                <strong>
-                  <em style={{ color: b.true_peak_dbtp > -0.2 ? '#f87171' : '#a1a1aa', fontStyle: 'normal' }}>
-                    {b.true_peak_dbtp > 0 ? `+${b.true_peak_dbtp}` : b.true_peak_dbtp}
-                  </em>
-                  {' → '}
-                  <em style={{ color: '#4ade80', fontStyle: 'normal' }}>{a.true_peak_dbtp} dBTP</em>
-                </strong>
-              </div>
-              <div className="master-metric-item">
-                <span>{isEn ? 'Vocal / Mud Clarity' : '보컬·머드 선명도'}</span>
-                <strong>
-                  {b.vocal_vs_mud_db} → <em style={{ color: '#38bdf8', fontStyle: 'normal' }}>{a.vocal_vs_mud_db} dB</em>
-                  {vocDelta !== null && vocDelta > 0 && ` (+${vocDelta})`}
-                </strong>
-              </div>
-              <div className="master-metric-item">
-                <span>{isEn ? 'Sub-120Hz Mono Clean' : '120Hz 저역 모노화'}</span>
-                <strong>{b.sub_120hz_side_pct}% → <em style={{ color: '#c4b5fd', fontStyle: 'normal' }}>{a.sub_120hz_side_pct}%</em></strong>
-              </div>
-            </div>
-          )}
-
-          {/* 풀버전 마스터링 유료 다운로드 영역 (MP3 🐚 3개 · WAV 🐚 5개) */}
-          <div className="master-download-box">
-            <div className="master-download-head">
-              <div>
-                <div className="master-download-title">
-                  {isEn ? 'Full-Track Mastering with This Sound' : '이 사운드 그대로 풀버전 마스터링'}
-                </div>
-                <div className="master-download-sub">
-                  {useUnifiedEconomy
-                    ? isHubAdmin
-                      ? 'ADMIN 관리자 계정 · 무손실 WAV 24-bit · 풀트랙 렌더링 약 30~60초 소요'
-                      : isEn
-                        ? `Release-safe (-1.0 dBTP) 24-bit WAV · ~30–60s render · Free daily passes left ${masterFreeRemaining}/${masterFreeTotal} (2 Mission Shells extra)`
-                        : `유통사 기준(-1.0 dBTP) 무손실 WAV 마무리 · 풀트랙 렌더링 약 30~60초 소요 · 오늘 무료 패스 잔여 ${masterFreeRemaining}/${masterFreeTotal}회 (추가 저장 조개 2개)`
-                    : isEn
-                      ? `Release-safe (-1.0 dBTP) finishing · Deducted only after export succeeds (MP3 🐚 ${MASTER_MP3_SHELL_COST} / WAV 🐚 ${MASTER_WAV_SHELL_COST})`
-                      : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 완성 후 MP3 ${MASTER_MP3_SHELL_COST}개 / WAV ${MASTER_WAV_SHELL_COST}개 차감`}
-                </div>
-                {effectiveFormat === 'wav' && /\.(mp3|m4a|aac|ogg)$/i.test(file?.name || '') && (
-                  <div style={{ marginTop: '5px', fontSize: '11px', color: '#a1a1aa', lineHeight: 1.45 }}>
-                    {isEn
-                      ? 'Note: Lossy uploads are exported as 24-bit WAV to avoid double compression and meet distributor specs. For peak fidelity, upload a DAW-bounced WAV.'
-                      : '참고: MP3 원본도 이중 압축 손실 방지 및 유통사 제출 규격을 위해 24-bit WAV로 저장됩니다. (최고 음질을 원하시면 DAW 무손실 WAV 원본 업로드를 권장드려요)'}
-                  </div>
-                )}
-              </div>
-              {useUnifiedEconomy ? (
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 12px',
-                    borderRadius: '10px',
-                    background: 'rgba(30, 215, 96, 0.14)',
-                    border: '1px solid rgba(30, 215, 96, 0.35)',
-                    color: '#4ade80',
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  WAV 24-bit 무손실
-                </div>
-              ) : (
-                <div className="master-format-toggle">
-                  <button
-                    type="button"
-                    className={outputFormat === 'mp3' ? 'active' : ''}
-                    onClick={() => setOutputFormat('mp3')}
-                    disabled={fullLoading}
-                  >
-                    {`MP3 320k · 🐚 ${MASTER_MP3_SHELL_COST}`}
-                  </button>
-                  <button
-                    type="button"
-                    className={outputFormat === 'wav' ? 'active' : ''}
-                    onClick={() => setOutputFormat('wav')}
-                    disabled={fullLoading}
-                  >
-                    {`WAV 24-bit · 🐚 ${MASTER_WAV_SHELL_COST}`}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {fullError && (
-              isKkiriBusyError(fullError) ? (
-                <div style={{ marginTop: '8px' }}>
-                  <KkiriBusyBanner context="mastering" />
-                </div>
-              ) : (
-                <div className="deep-coach-error-box" style={{ marginTop: '8px' }}>{fullError}</div>
-              )
-            )}
-
-            {fullLoading ? (() => {
-              const fullSteps = isEn ? FULL_MASTER_STEPS_EN : FULL_MASTER_STEPS_KO;
-              const loopMsgs = isEn ? FULL_MASTER_LOOP_EN : FULL_MASTER_LOOP_KO;
-              const loopIdx = Math.floor(fullElapsedSec / 3) % loopMsgs.length;
-              const fullPct = Math.min(94, Math.round(14 + 80 * (1 - Math.exp(-fullElapsedSec / 22))));
-              const activeBannerText = fullLoadStep >= fullSteps.length - 1 ? loopMsgs[loopIdx] : fullSteps[fullLoadStep];
-              return (
-                <div style={{ padding: '18px 14px', borderRadius: '12px', background: 'rgba(12, 14, 18, 0.85)', border: '1px solid rgba(30,215,96,0.38)', textAlign: 'center' }}>
-                  <div className="kkiri-loading-stage" style={{ width: '84px', height: '84px', marginBottom: '10px' }}>
-                    <img src="/kkiri-loading.webp" alt="KKIRI" />
-                  </div>
-                  <div style={{ fontSize: '14.5px', fontWeight: 900, color: '#1ed760', marginBottom: '6px' }}>
-                    {isEn ? 'KKIRI is precision-mastering your full track!' : 'KKIRI가 전곡을 정밀하게 마스터링하고 있어요!'}
-                  </div>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 800, color: '#ffffff', minHeight: '22px', marginBottom: '10px', padding: '5px 12px', borderRadius: '999px', background: 'rgba(30, 215, 96, 0.12)', border: '1px solid rgba(30, 215, 96, 0.28)' }}>
-                    <span className="deep-coach-live-spinner" aria-hidden="true" />
-                    <span>{activeBannerText}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: '380px', margin: '0 auto 5px', fontSize: '11.5px', fontWeight: 800, color: '#a1a1aa' }}>
-                    <span>{isEn ? 'Full-Track Studio DSP' : '전곡 정밀 마스터링 연산'}</span>
-                    <span style={{ color: '#4ade80' }}>
-                      {fullPct}% · {isEn ? `Elapsed ${fmtTime(fullElapsedSec)}` : `경과 ${fmtTime(fullElapsedSec)}`}
+                <div className="mt-4 border-t border-white/[0.07] pt-3.5">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-zinc-200">
+                      {isEn ? 'Loudness' : '음압 강도'}
+                    </span>
+                    <span className="text-[11px] text-zinc-400">
+                      {isEn ? '-1.0 dBTP safe' : '-1.0 dBTP 안전'}
                     </span>
                   </div>
-                  <div className="loading-step-bar" style={{ margin: '0 auto 12px' }}>
-                    <div
-                      className="loading-step-fill"
-                      style={{ width: `${fullPct}%`, transition: 'width 0.7s ease' }}
-                    />
-                  </div>
-                  <div className="stepper-checklist" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '5px', margin: '0 auto 12px' }}>
-                    {fullSteps.map((msg, idx) => {
-                      const isActive = fullLoadStep === idx;
-                      const isDone = fullLoadStep > idx;
-                      const stepText = isActive && idx === fullSteps.length - 1 ? loopMsgs[loopIdx] : msg;
+                  <div className="grid grid-cols-3 gap-2">
+                    {INTENSITY_OPTIONS.map((opt) => {
+                      const active = intensity === opt.id;
                       return (
-                        <div
-                          key={idx}
-                          className={`stepper-item ${isActive ? 'active' : isDone ? 'done' : ''}`}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '7px',
-                            fontSize: '11.5px',
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            background: isActive ? 'rgba(30,215,96,0.14)' : 'rgba(255,255,255,0.03)',
-                            color: isActive ? '#1ed760' : isDone ? '#d4d4d8' : '#71717a',
-                            fontWeight: isActive ? 800 : 600,
-                          }}
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectIntensity(opt.id)}
+                          disabled={previewLoading || fullLoading}
+                          className={`rounded-xl border px-2.5 py-2.5 text-center transition ${
+                            active
+                              ? 'border-[#1ed760]/60 bg-[#1ed760]/12 text-zinc-100'
+                              : 'border-white/[0.07] bg-[#0e0e13] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                          }`}
                         >
-                          {isDone ? (
-                            <span aria-hidden="true">✓</span>
-                          ) : isActive ? (
-                            <span className="deep-coach-live-spinner" style={{ width: '11px', height: '11px', borderWidth: '1.8px' }} aria-hidden="true" />
-                          ) : (
-                            <span aria-hidden="true">•</span>
-                          )}
-                          <span>{stepText}</span>
-                        </div>
+                          <div className="text-[12.5px] font-bold">{isEn ? opt.en : opt.ko}</div>
+                          <div className="font-mono-code mt-0.5 text-[11px] opacity-80">{opt.lufs}</div>
+                        </button>
                       );
                     })}
                   </div>
-                  <div
-                    style={{
-                      textAlign: 'left',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      background: 'rgba(56, 189, 248, 0.09)',
-                      border: '1px solid rgba(56, 189, 248, 0.28)',
-                      fontSize: '11.5px',
-                      color: '#bae6fd',
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    <strong style={{ color: '#e0f2fe', display: 'block', marginBottom: '2px' }}>
-                      {isEn
-                        ? '⏳ High-precision full-track mastering takes ~20–60s'
-                        : '⏳ 정밀 마스터링을 위해 약 20~60초 정도 소요돼요'}
-                    </strong>
-                    {isEn
-                      ? `Unlike the 30s preview, KKIRI processes every sample across the full track with True-Peak safe limiting and ${effectiveFormat === 'wav' ? 'lossless 24-bit WAV' : '320kbps MP3'} encoding. It hasn't frozen—please keep this screen open!`
-                      : `30초 미리듣기와 달리 곡 전체를 정밀 연산하고 ${effectiveFormat === 'wav' ? '무손실 24-bit WAV' : '320kbps MP3'}로 인코딩하느라 시간이 걸립니다. 멈춘 것이 아니니 창을 닫지 말고 잠시만 기다려 주세요!`}
-                  </div>
                 </div>
-              );
-            })() : (
-              <button
-                type="button"
-                className="master-full-cta-btn"
-                onClick={handleRequestFullMaster}
-              >
-                {!user ? (
-                  <>
-                    <span>{isEn ? 'Sign In & Export Full WAV Master' : '로그인하고 풀버전 마스터링 · WAV 추출'}</span>
-                    <span className="btn-shell-badge">{useUnifiedEconomy ? (isEn ? '1 Free Daily' : '일 1회 무료') : `🐚 ${activeMasterCost}`}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>
-                      {isEn
-                        ? `Full-Track Master · Export ${effectiveFormat.toUpperCase()}`
-                        : `풀버전 마스터링 · ${effectiveFormat.toUpperCase()} 추출`}
-                    </span>
-                    <span className="btn-shell-badge">
-                      {useUnifiedEconomy
-                        ? isHubAdmin
-                          ? 'ADMIN 무제한'
-                          : activeMasterCost === 0
-                            ? isEn
-                              ? `Free Today (${masterFreeRemaining}/${masterFreeTotal})`
-                              : `오늘 무료 (${masterFreeRemaining}/${masterFreeTotal})`
-                            : isEn
-                              ? `${activeMasterCost} Mission Shells`
-                              : `미션 조개 ${activeMasterCost}개`
-                        : `🐚 ${activeMasterCost}`}
-                    </span>
-                  </>
-                )}
-              </button>
-            )}
+              </div>
+            </div>
 
-            {lastDownload && !fullLoading && (
-              <div className="master-done-banner">
-                <span>
-                  {isEn ? `Master ready: ${lastDownload.name}` : `마스터링 완료 · ${lastDownload.name}`}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      playTrack({
-                        id: `mastering:${lastDownload.name}`,
-                        title: lastDownload.name,
-                        artist: 'KKIRI AI 마스터링',
-                        src: lastDownload.url,
-                        source: 'mastering',
-                      })
-                    }
-                    className="master-redownload-link"
-                    style={{ cursor: 'pointer' }}
-                  >
-                    ▶ 플레이어로 듣기
-                  </button>
-                  <a href={lastDownload.url} download={lastDownload.name} className="master-redownload-link">
-                    {isEn ? 'Save Again' : '다시 저장'}
-                  </a>
-                  {hubEmbedded && lastDownload.file && (
+            {/* Right Console: Preview CTA / Loading / Error / StudioAbPlayer & Export */}
+            <div className="space-y-3 lg:col-span-8">
+              {!previewData && !previewLoading && (
+                <div className="rounded-2xl border border-white/[0.08] bg-[#131319] p-6 text-center">
+                  <div className="text-[14px] font-bold text-zinc-100">
+                    {isEn ? 'Ready for 30s Highlight Mastering' : '30초 하이라이트 마스터링 준비 완료'}
+                  </div>
+                  <div className="mt-1 text-[12px] text-zinc-400">
+                    {isEn
+                      ? `${activeStyleObj.en} tone · ${activeIntenObj.en} (${activeIntenObj.lufs})`
+                      : `${activeStyleObj.ko} 톤 · ${activeIntenObj.ko} (${activeIntenObj.lufs}) 설정으로 즉시 들어봅니다`}
+                  </div>
+                  <div className="mt-4">
                     <button
                       type="button"
-                      onClick={() => {
-                        enqueueFile('audio', lastDownload.file, lastDownload.name);
-                        toast.success('마스터 음원을 릴리즈 대기열에 담았습니다.', {
-                          action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
-                        });
-                      }}
-                      className="master-redownload-link"
-                      style={{
-                        background: '#1ed760',
-                        color: '#09090b',
-                        border: 'none',
-                        cursor: 'pointer',
-                      }}
+                      className="analyze-btn"
+                      style={{ marginBottom: 0 }}
+                      onClick={handleStartPreview}
                     >
-                      {isEn ? 'Send to Release →' : '릴리즈로 보내기 →'}
+                      {isEn ? 'Start Free 30s Mastering' : '30초 무료 마스터링 시작'}
                     </button>
-                  )}
+                  </div>
+                  <div className="mt-2.5 text-[11.5px] text-zinc-500">
+                    {isEn
+                      ? 'Free unlimited 30s A/B previews · Export full track only when ready'
+                      : '30초 A/B 미리듣기는 무료 · 마음에 들 때만 풀버전 저장'}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {onOpenCoverWithTrack && !fullLoading && (
-              <div className="master-cover-bridge">
-                <span>
-                  {isEn
-                    ? 'Design a chart-ready album cover for this track?'
-                    : '이 곡 사운드에 어울리는 앨범 커버까지 완성할까요?'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenCoverWithTrack({
-                      fileName: file?.name || previewData?.file_name || '',
-                    })
-                  }
-                >
-                  {isEn ? 'Create Cover →' : '앨범 커버 만들기 →'}
-                </button>
-              </div>
-            )}
+              {/* 로딩 / 에러 */}
+              {previewLoading && (() => {
+                const steps = isEn ? PREVIEW_LOADING_STEPS_EN : PREVIEW_LOADING_STEPS_KO;
+                const previewPct = Math.min(93, Math.round(25 + 68 * (1 - Math.exp(-previewElapsedSec / 4))));
+                return (
+                  <div className="glass-panel master-loading-box" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px', background: 'rgba(19, 19, 25, 0.92)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <div className="kkiri-loading-stage sm" style={{ flexShrink: 0 }}>
+                        <img src="/kkiri-loading.webp" alt="KKIRI" />
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ fontWeight: 900, color: '#4ade80', fontSize: '13.5px' }}>
+                            {isEn
+                              ? `KKIRI is dialing your 30s preview (${activeStyleObj.en} · ${activeIntenObj.en})`
+                              : `KKIRI가 하이라이트 사운드를 다듬고 있어요! (${activeStyleObj.ko} · ${activeIntenObj.ko})`}
+                          </div>
+                          <span style={{ fontSize: '11px', fontWeight: 800, color: '#a1a1aa', flexShrink: 0 }}>
+                            {previewPct}% · {fmtTime(previewElapsedSec)}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#e4e4e7', marginTop: '4px', fontWeight: 700 }}>
+                          <span className="deep-coach-live-spinner" aria-hidden="true" />
+                          <span>{steps[previewLoadStep]}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="loading-step-bar" style={{ margin: 0, maxWidth: 'none' }}>
+                      <div
+                        className="loading-step-fill"
+                        style={{ width: `${previewPct}%`, transition: 'width 0.6s ease' }}
+                      />
+                    </div>
+                    {previewElapsedSec >= 5 && (
+                      <div style={{ fontSize: '11.5px', color: '#bae6fd', lineHeight: 1.45, background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '8px', padding: '7px 10px' }}>
+                        {isEn
+                          ? 'Precision mastering analysis in progress — first run may take a few extra seconds.'
+                          : '정밀 마스터링 연산 중이에요 · 첫 실행 시 몇 초 더 걸릴 수 있으니 잠시만 기다려 주세요!'}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {previewError && (
+                isKkiriBusyError(previewError) ? (
+                  <KkiriBusyBanner context="mastering" />
+                ) : (
+                  <div className="deep-coach-error-box">{previewError}</div>
+                )
+              )}
+
+              {/* 실시간 A/B 비교 플레이어 + 실측 개선 리포트 */}
+              {previewData && !previewLoading && (() => {
+                const playerBadges = [
+                  {
+                    label: `${isEn ? activeStyleObj.en : activeStyleObj.ko} · ${isEn ? activeIntenObj.en : activeIntenObj.ko}`,
+                    tone: 'emerald',
+                  },
+                ];
+                if (incomingMixHandoff?.already_mixed) {
+                  playerBadges.push({ label: 'AI 믹스 보호 모드', tone: 'sky' });
+                }
+
+                return (
+                  <div className="space-y-3">
+                    <StudioAbPlayer
+                      title={isEn ? 'Real-Time A/B Audition' : '실시간 A/B 청음 비교'}
+                      subtitle={
+                        isEn
+                          ? `Section ${fmtTime(previewData.highlight_offset)} ~ ${fmtTime(previewData.highlight_offset + previewData.clip_duration)}`
+                          : `구간 ${fmtTime(previewData.highlight_offset)} ~ ${fmtTime(previewData.highlight_offset + previewData.clip_duration)}`
+                      }
+                      badges={playerBadges}
+                      abMode={abMode}
+                      beforeLabel={isEn ? 'Before (Original)' : 'Before (원본)'}
+                      afterLabel={isEn ? 'After (Mastered)' : 'After (마스터링)'}
+                      isPlaying={effectiveIsPlaying}
+                      currentTime={effectivePlayTime}
+                      duration={effectivePlayDur}
+                      showScrubber={!hubEmbedded}
+                      onTogglePlay={togglePlay}
+                      onSwitchAb={switchAbMode}
+                      onSeek={handleSeek}
+                    />
+
+                    {!hubEmbedded && (
+                      <>
+                        <audio
+                          ref={(el) => { audioRefs.current.before = el; }}
+                          src={previewData.before_audio_url}
+                          preload="auto"
+                          onEnded={() => setIsPlaying(false)}
+                        />
+                        <audio
+                          ref={(el) => { audioRefs.current.after = el; }}
+                          src={previewData.after_audio_url}
+                          preload="auto"
+                          onEnded={() => setIsPlaying(false)}
+                        />
+                      </>
+                    )}
+
+                    {/* Before -> After 실측 수치 비교 */}
+                    {b && a && (
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                          <span className="block text-[11px] text-zinc-400">
+                            {isEn ? '30s Highlight Loudness (LUFS)' : '하이라이트 30초 음압'}
+                          </span>
+                          <strong className="font-mono-code mt-1 block text-[13px] font-bold text-zinc-200">
+                            {b.lufs} → <em className="not-italic text-[#4ade80]">{a.lufs} LUFS</em>
+                          </strong>
+                        </div>
+                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                          <span className="block text-[11px] text-zinc-400">
+                            {isEn ? 'True Peak (4x ISP)' : '트루 피크 (클리핑)'}
+                          </span>
+                          <strong className="font-mono-code mt-1 block text-[13px] font-bold text-zinc-200">
+                            <em className={`not-italic ${b.true_peak_dbtp > -0.2 ? 'text-rose-400' : 'text-zinc-400'}`}>
+                              {b.true_peak_dbtp > 0 ? `+${b.true_peak_dbtp}` : b.true_peak_dbtp}
+                            </em>
+                            {' → '}
+                            <em className="not-italic text-[#4ade80]">{a.true_peak_dbtp} dBTP</em>
+                          </strong>
+                        </div>
+                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                          <span className="block text-[11px] text-zinc-400">
+                            {isEn ? 'Vocal / Mud Clarity' : '보컬·머드 선명도'}
+                          </span>
+                          <strong className="font-mono-code mt-1 block text-[13px] font-bold text-zinc-200">
+                            {b.vocal_vs_mud_db} → <em className="not-italic text-sky-400">{a.vocal_vs_mud_db} dB</em>
+                            {vocDelta !== null && vocDelta > 0 && ` (+${vocDelta})`}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                          <span className="block text-[11px] text-zinc-400">
+                            {isEn ? 'Sub-120Hz Mono Clean' : '120Hz 저역 모노화'}
+                          </span>
+                          <strong className="font-mono-code mt-1 block text-[13px] font-bold text-zinc-200">
+                            {b.sub_120hz_side_pct}% → <em className="not-italic text-violet-300">{a.sub_120hz_side_pct}%</em>
+                          </strong>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 풀버전 마스터링 Export Dock */}
+                    <div className="master-download-box">
+                      <div className="master-download-head">
+                        <div>
+                          <div className="master-download-title">
+                            {isEn ? 'Full-Track Mastering with This Sound' : '이 사운드 그대로 풀버전 마스터링'}
+                          </div>
+                          <div className="master-download-sub">
+                            {useUnifiedEconomy
+                              ? isHubAdmin
+                                ? 'ADMIN 무제한 · 렌더링 약 30~60초'
+                                : isEn
+                                  ? `Free today ${masterFreeRemaining}/${masterFreeTotal} · 2 Shells extra · ~30–60s`
+                                  : `오늘 무료 ${masterFreeRemaining}/${masterFreeTotal}회 · 추가 조개 2개 · 약 30~60초`
+                              : isEn
+                                ? `Release-safe (-1.0 dBTP) finishing · Deducted only after export succeeds (MP3 🐚 ${MASTER_MP3_SHELL_COST} / WAV 🐚 ${MASTER_WAV_SHELL_COST})`
+                                : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 완성 후 MP3 ${MASTER_MP3_SHELL_COST}개 / WAV ${MASTER_WAV_SHELL_COST}개 차감`}
+                          </div>
+                          {effectiveFormat === 'wav' && /\.(mp3|m4a|aac|ogg)$/i.test(file?.name || '') && (
+                            <div style={{ marginTop: '5px', fontSize: '11px', color: '#a1a1aa', lineHeight: 1.45 }}>
+                              {isEn
+                                ? 'Note: Lossy uploads are exported as 24-bit WAV to avoid double compression and meet distributor specs. For peak fidelity, upload a DAW-bounced WAV.'
+                                : '참고: MP3 원본도 이중 압축 손실 방지 및 유통사 제출 규격을 위해 24-bit WAV로 저장됩니다. (최고 음질을 원하시면 DAW 무손실 WAV 원본 업로드를 권장드려요)'}
+                            </div>
+                          )}
+                        </div>
+                        {useUnifiedEconomy ? (
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '6px 12px',
+                              borderRadius: '10px',
+                              background: 'rgba(30, 215, 96, 0.14)',
+                              border: '1px solid rgba(30, 215, 96, 0.35)',
+                              color: '#4ade80',
+                              fontSize: '12px',
+                              fontWeight: 800,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            WAV 24-bit 무손실
+                          </div>
+                        ) : (
+                          <div className="master-format-toggle">
+                            <button
+                              type="button"
+                              className={outputFormat === 'mp3' ? 'active' : ''}
+                              onClick={() => setOutputFormat('mp3')}
+                              disabled={fullLoading}
+                            >
+                              {`MP3 320k · 🐚 ${MASTER_MP3_SHELL_COST}`}
+                            </button>
+                            <button
+                              type="button"
+                              className={outputFormat === 'wav' ? 'active' : ''}
+                              onClick={() => setOutputFormat('wav')}
+                              disabled={fullLoading}
+                            >
+                              {`WAV 24-bit · 🐚 ${MASTER_WAV_SHELL_COST}`}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {fullError && (
+                        isKkiriBusyError(fullError) ? (
+                          <div style={{ marginTop: '8px' }}>
+                            <KkiriBusyBanner context="mastering" />
+                          </div>
+                        ) : (
+                          <div className="deep-coach-error-box" style={{ marginTop: '8px' }}>{fullError}</div>
+                        )
+                      )}
+
+                      {fullLoading ? (() => {
+                        const fullSteps = isEn ? FULL_MASTER_STEPS_EN : FULL_MASTER_STEPS_KO;
+                        const loopMsgs = isEn ? FULL_MASTER_LOOP_EN : FULL_MASTER_LOOP_KO;
+                        const loopIdx = Math.floor(fullElapsedSec / 3) % loopMsgs.length;
+                        const fullPct = Math.min(94, Math.round(14 + 80 * (1 - Math.exp(-fullElapsedSec / 22))));
+                        const activeBannerText = fullLoadStep >= fullSteps.length - 1 ? loopMsgs[loopIdx] : fullSteps[fullLoadStep];
+                        return (
+                          <div style={{ padding: '18px 14px', borderRadius: '12px', background: 'rgba(12, 14, 18, 0.85)', border: '1px solid rgba(30,215,96,0.38)', textAlign: 'center' }}>
+                            <div className="kkiri-loading-stage" style={{ width: '84px', height: '84px', marginBottom: '10px' }}>
+                              <img src="/kkiri-loading.webp" alt="KKIRI" />
+                            </div>
+                            <div style={{ fontSize: '14.5px', fontWeight: 900, color: '#1ed760', marginBottom: '6px' }}>
+                              {isEn ? 'KKIRI is precision-mastering your full track!' : 'KKIRI가 전곡을 정밀하게 마스터링하고 있어요!'}
+                            </div>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 800, color: '#ffffff', minHeight: '22px', marginBottom: '10px', padding: '5px 12px', borderRadius: '999px', background: 'rgba(30, 215, 96, 0.12)', border: '1px solid rgba(30, 215, 96, 0.28)' }}>
+                              <span className="deep-coach-live-spinner" aria-hidden="true" />
+                              <span>{activeBannerText}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: '380px', margin: '0 auto 5px', fontSize: '11.5px', fontWeight: 800, color: '#a1a1aa' }}>
+                              <span>{isEn ? 'Full-Track Studio DSP' : '전곡 정밀 마스터링 연산'}</span>
+                              <span style={{ color: '#4ade80' }}>
+                                {fullPct}% · {isEn ? `Elapsed ${fmtTime(fullElapsedSec)}` : `경과 ${fmtTime(fullElapsedSec)}`}
+                              </span>
+                            </div>
+                            <div className="loading-step-bar" style={{ margin: '0 auto 12px' }}>
+                              <div
+                                className="loading-step-fill"
+                                style={{ width: `${fullPct}%`, transition: 'width 0.7s ease' }}
+                              />
+                            </div>
+                            <div className="stepper-checklist" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '5px', margin: '0 auto 12px' }}>
+                              {fullSteps.map((msg, idx) => {
+                                const isActive = fullLoadStep === idx;
+                                const isDone = fullLoadStep > idx;
+                                const stepText = isActive && idx === fullSteps.length - 1 ? loopMsgs[loopIdx] : msg;
+                                return (
+                                  <div
+                                    key={idx}
+                                    className={`stepper-item ${isActive ? 'active' : isDone ? 'done' : ''}`}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '7px',
+                                      fontSize: '11.5px',
+                                      padding: '7px 10px',
+                                      borderRadius: '8px',
+                                      background: isActive ? 'rgba(30,215,96,0.14)' : 'rgba(255,255,255,0.03)',
+                                      color: isActive ? '#1ed760' : isDone ? '#d4d4d8' : '#71717a',
+                                      fontWeight: isActive ? 800 : 600,
+                                    }}
+                                  >
+                                    {isDone ? (
+                                      <span aria-hidden="true">✓</span>
+                                    ) : isActive ? (
+                                      <span className="deep-coach-live-spinner" style={{ width: '11px', height: '11px', borderWidth: '1.8px' }} aria-hidden="true" />
+                                    ) : (
+                                      <span aria-hidden="true">•</span>
+                                    )}
+                                    <span>{stepText}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <div
+                              style={{
+                                textAlign: 'left',
+                                padding: '10px 12px',
+                                borderRadius: '10px',
+                                background: 'rgba(56, 189, 248, 0.09)',
+                                border: '1px solid rgba(56, 189, 248, 0.28)',
+                                fontSize: '11.5px',
+                                color: '#bae6fd',
+                                lineHeight: 1.5,
+                              }}
+                            >
+                              <strong style={{ color: '#e0f2fe', display: 'block', marginBottom: '2px' }}>
+                                {isEn
+                                  ? '⏳ High-precision full-track mastering takes ~20–60s'
+                                  : '⏳ 정밀 마스터링을 위해 약 20~60초 정도 소요돼요'}
+                              </strong>
+                              {isEn
+                                ? `Unlike the 30s preview, KKIRI processes every sample across the full track with True-Peak safe limiting and ${effectiveFormat === 'wav' ? 'lossless 24-bit WAV' : '320kbps MP3'} encoding. It hasn't frozen—please keep this screen open!`
+                                : `30초 미리듣기와 달리 곡 전체를 정밀 연산하고 ${effectiveFormat === 'wav' ? '무손실 24-bit WAV' : '320kbps MP3'}로 인코딩하느라 시간이 걸립니다. 멈춘 것이 아니니 창을 닫지 말고 잠시만 기다려 주세요!`}
+                            </div>
+                          </div>
+                        );
+                      })() : (
+                        <button
+                          type="button"
+                          className="master-full-cta-btn"
+                          onClick={handleRequestFullMaster}
+                        >
+                          {!user ? (
+                            <>
+                              <span>{isEn ? 'Sign In & Export Full WAV Master' : '로그인하고 풀버전 마스터링 · WAV 추출'}</span>
+                              <span className="btn-shell-badge">{useUnifiedEconomy ? (isEn ? '1 Free Daily' : '일 1회 무료') : `🐚 ${activeMasterCost}`}</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>
+                                {isEn
+                                  ? `Full-Track Master · Export ${effectiveFormat.toUpperCase()}`
+                                  : `풀버전 마스터링 · ${effectiveFormat.toUpperCase()} 추출`}
+                              </span>
+                              <span className="btn-shell-badge">
+                                {useUnifiedEconomy
+                                  ? isHubAdmin
+                                    ? 'ADMIN 무제한'
+                                    : activeMasterCost === 0
+                                      ? isEn
+                                        ? `Free Today (${masterFreeRemaining}/${masterFreeTotal})`
+                                        : `오늘 무료 (${masterFreeRemaining}/${masterFreeTotal})`
+                                      : isEn
+                                        ? `${activeMasterCost} Mission Shells`
+                                        : `미션 조개 ${activeMasterCost}개`
+                                  : `🐚 ${activeMasterCost}`}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      {lastDownload && !fullLoading && (
+                        <div className="master-done-banner">
+                          <span>
+                            {isEn ? `Master ready: ${lastDownload.name}` : `마스터링 완료 · ${lastDownload.name}`}
+                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                playTrack({
+                                  id: `mastering:${lastDownload.name}`,
+                                  title: lastDownload.name,
+                                  artist: 'KKIRI AI 마스터링',
+                                  src: lastDownload.url,
+                                  source: 'mastering',
+                                })
+                              }
+                              className="master-redownload-link"
+                              style={{ cursor: 'pointer' }}
+                            >
+                              ▶ 플레이어로 듣기
+                            </button>
+                            <a href={lastDownload.url} download={lastDownload.name} className="master-redownload-link">
+                              {isEn ? 'Save Again' : '다시 저장'}
+                            </a>
+                            {hubEmbedded && lastDownload.file && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  enqueueFile('audio', lastDownload.file, lastDownload.name);
+                                  toast.success('마스터 음원을 릴리즈 대기열에 담았습니다.', {
+                                    action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
+                                  });
+                                }}
+                                className="master-redownload-link"
+                                style={{
+                                  background: '#1ed760',
+                                  color: '#09090b',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {isEn ? 'Send to Release →' : '릴리즈로 보내기 →'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {onOpenCoverWithTrack && !fullLoading && (
+                        <div className="master-cover-bridge">
+                          <span>
+                            {isEn
+                              ? 'Design a chart-ready album cover for this track?'
+                              : '이 곡 사운드에 어울리는 앨범 커버까지 완성할까요?'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenCoverWithTrack({
+                                fileName: file?.name || previewData?.file_name || '',
+                              })
+                            }
+                          >
+                            {isEn ? 'Create Cover →' : '앨범 커버 만들기 →'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       <ShellConfirmModal
