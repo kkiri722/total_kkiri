@@ -50,21 +50,21 @@ const STUDIO_QUICK_TOOLS = [
   {
     id: 'single',
     title: '1곡 분석',
-    badge: '오늘 무료 10회',
+    badge: '매일 10회 무료',
     desc: '히트 점수 · 킬링파트 · LUFS 정밀 진단',
     path: '/studio',
   },
   {
     id: 'master',
     title: 'AI 마스터링',
-    badge: 'WAV 일 1회',
+    badge: 'WAV 일 1회 무료',
     desc: '30초 A/B 청취 후 무손실 마스터 추출',
     path: '/studio?tab=master',
   },
   {
     id: 'rhyme',
     title: '라임 체커',
-    badge: '한·영 무제한',
+    badge: '무제한 무료',
     desc: '실시간 가사 라임 맵 · 다음절 단어 추천',
     path: '/creative?tab=rhyme',
   },
@@ -143,14 +143,14 @@ export function HomeDashboard() {
               </div>
 
               <div className="space-y-3">
-                <h1 className="break-keep text-[clamp(24px,2.1vw,36px)] font-extrabold leading-[1.22] tracking-tight text-zinc-50">
-                  미발매 데모, 차트 기준으로
+                <h1 className="break-keep text-[clamp(21px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
+                  데모부터 완성곡까지, 차트 기준으로
                   <br />
                   정밀 <span className="text-[#1ed760]">분석·처방해 드립니다</span>
                 </h1>
                 <p className="max-w-lg break-keep text-[13.5px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
-                  <strong className="font-semibold text-white">오늘 무료 10곡 분석</strong> ·
-                  업로드하면 분석 끝나자마자 삭제.
+                  <strong className="font-semibold text-white">유료 결제 없는 100% 무료</strong> ·
+                  매일 이용권 자동 충전.
                   <br className="hidden @[640px]/hero:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
                   확인하세요.
                 </p>
@@ -189,7 +189,7 @@ export function HomeDashboard() {
               <img
                 src="/assets/kkiri-doctor.webp"
                 alt="사운드 정밀 검진 끼리"
-                className="relative h-[160px] w-[160px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[190px] @[640px]/hero:w-[190px] @[1140px]/hero:h-[228px] @[1140px]/hero:w-[228px] @[1320px]/hero:h-[256px] @[1320px]/hero:w-[256px]"
+                className="relative h-[156px] w-[156px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[180px] @[640px]/hero:w-[180px] @[1140px]/hero:h-[216px] @[1140px]/hero:w-[216px] @[1320px]/hero:h-[248px] @[1320px]/hero:w-[248px]"
               />
             </div>
           </div>

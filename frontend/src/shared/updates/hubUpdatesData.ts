@@ -23,6 +23,8 @@ interface StoredHubUpdateState {
 }
 
 const STORAGE_KEY = 'kkiri_hub_whats_new_v1';
+const VISIT_STORAGE_KEY = 'kkiri_hub_visited_v1';
+const VISIT_SESSION_KEY = 'kkiri_hub_visit_session_v1';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const HUB_UPDATES: HubUpdateEntry[] = [
@@ -78,7 +80,23 @@ function readStoredState(): StoredHubUpdateState | null {
   }
 }
 
-export function shouldAutoOpenHubUpdates(): boolean {
+export function detectReturningVisitor(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    const cached = window.sessionStorage?.getItem(VISIT_SESSION_KEY);
+    if (cached === 'returning') return true;
+    if (cached === 'first') return false;
+
+    const hasVisitedBefore = Boolean(window.localStorage?.getItem(VISIT_STORAGE_KEY));
+    window.localStorage?.setItem(VISIT_STORAGE_KEY, '1');
+    window.sessionStorage?.setItem(VISIT_SESSION_KEY, hasVisitedBefore ? 'returning' : 'first');
+    return hasVisitedBefore;
+  } catch {
+    return false;
+  }
+}
+
+export function hasUnreadHubUpdate(): boolean {
   const latest = getLatestHubUpdate();
   if (!latest) return false;
 
@@ -98,8 +116,12 @@ export function shouldAutoOpenHubUpdates(): boolean {
   return true;
 }
 
-export function hasUnreadHubUpdate(): boolean {
-  return shouldAutoOpenHubUpdates();
+export function shouldAutoOpenHubUpdates(opts?: {
+  isAuthenticated?: boolean;
+  isReturningVisitor?: boolean;
+}): boolean {
+  if (!hasUnreadHubUpdate()) return false;
+  return Boolean(opts?.isAuthenticated || opts?.isReturningVisitor);
 }
 
 export function markHubUpdateSeen(id: string): void {

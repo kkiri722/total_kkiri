@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
 import {
@@ -28,6 +28,7 @@ import { useGlobalPlayer } from '../player/GlobalPlayerContext';
 import { trackEvent, trackPageView } from '../analytics/ga4';
 import { WhatsNewHubModal } from '../updates/WhatsNewHubModal';
 import {
+  detectReturningVisitor,
   hasUnreadHubUpdate,
   shouldAutoOpenHubUpdates,
 } from '../updates/hubUpdatesData';
@@ -108,6 +109,8 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.id !== 'mypage');
+
 function resolveActiveTab(pathname: string): NavItem['id'] {
   if (pathname.startsWith('/studio')) return 'studio';
   if (pathname.startsWith('/creative')) return 'creative';
@@ -142,18 +145,22 @@ export function HubShell() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [hasUnreadNews, setHasUnreadNews] = useState(() => hasUnreadHubUpdate());
+  const [isReturningVisitor] = useState(() => detectReturningVisitor());
+  const autoOpenedNewsRef = useRef(false);
   const [mountedHeavy, setMountedHeavy] = useState<{ studio: boolean; release: boolean }>({
     studio: activeTab === 'studio' || activeTab === 'creative',
     release: activeTab === 'release',
   });
 
   useEffect(() => {
-    if (!shouldAutoOpenHubUpdates()) return;
+    if (autoOpenedNewsRef.current) return;
+    if (!shouldAutoOpenHubUpdates({ isAuthenticated: Boolean(user), isReturningVisitor })) return;
+    autoOpenedNewsRef.current = true;
     const timer = window.setTimeout(() => {
       setWhatsNewOpen(true);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [user, isReturningVisitor]);
 
   useEffect(() => {
     if ((activeTab === 'studio' || activeTab === 'creative') && !mountedHeavy.studio) {
@@ -370,47 +377,79 @@ export function HubShell() {
             </button>
 
             {user ? (
-              <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2 pr-1 text-[12px] sm:gap-1.5 sm:pl-2.5 sm:pr-1.5">
-                {economy?.is_admin && (
-                  <span
-                    title="관리자 계정 (전체 기능 무제한 · 조개 미차감)"
-                    className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#4ade80]"
-                  >
-                    ADMIN
-                  </span>
-                )}
+              <>
                 <button
                   type="button"
                   onClick={() => go('/mypage')}
-                  className="max-w-[78px] truncate text-zinc-200 hover:text-white sm:max-w-[130px]"
-                  title={user.email || '내 계정'}
+                  title="마이 · 고객지원"
+                  aria-label="마이 · 고객지원"
+                  className={`relative flex shrink-0 items-center justify-center rounded-lg border p-1.5 transition md:hidden ${
+                    activeTab === 'mypage'
+                      ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#1ed760]'
+                      : 'border-white/[0.08] bg-[#111114] text-zinc-200 hover:border-[#1ed760]/40 hover:text-white'
+                  }`}
                 >
-                  {String(
-                    user.user_metadata?.display_name ||
-                      user.user_metadata?.full_name ||
-                      user.email?.split('@')[0] ||
-                      '내 계정',
+                  <User className="h-4 w-4" strokeWidth={1.8} />
+                  <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#1ed760]" />
+                </button>
+
+                <div className="hidden items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2.5 pr-1.5 text-[12px] md:flex">
+                  {economy?.is_admin && (
+                    <span
+                      title="관리자 계정 (전체 기능 무제한 · 조개 미차감)"
+                      className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#4ade80]"
+                    >
+                      ADMIN
+                    </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => go('/mypage')}
+                    className="max-w-[130px] truncate text-zinc-200 hover:text-white"
+                    title={user.email || '내 계정'}
+                  >
+                    {String(
+                      user.user_metadata?.display_name ||
+                        user.user_metadata?.full_name ||
+                        user.email?.split('@')[0] ||
+                        '내 계정',
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={requestSignOut}
+                    title="로그아웃"
+                    aria-label="로그아웃"
+                    className="rounded p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+                  >
+                    <LogOut className="h-3.5 w-3.5" strokeWidth={1.7} />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={openAuthModal}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105"
+                >
+                  <LogIn className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  <span>로그인</span>
                 </button>
                 <button
                   type="button"
-                  onClick={requestSignOut}
-                  title="로그아웃"
-                  aria-label="로그아웃"
-                  className="rounded p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+                  onClick={() => go('/mypage')}
+                  title="마이 · 고객지원"
+                  aria-label="마이 · 고객지원"
+                  className={`flex shrink-0 items-center justify-center rounded-lg border p-1.5 transition md:hidden ${
+                    activeTab === 'mypage'
+                      ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#1ed760]'
+                      : 'border-white/[0.08] bg-[#111114] text-zinc-200 hover:border-[#1ed760]/40 hover:text-white'
+                  }`}
                 >
-                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.7} />
+                  <User className="h-4 w-4" strokeWidth={1.8} />
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={openAuthModal}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105"
-              >
-                <LogIn className="h-3.5 w-3.5" strokeWidth={1.8} />
-                <span>로그인</span>
-              </button>
             )}
           </div>
         </header>
@@ -491,12 +530,12 @@ export function HubShell() {
       {/* Persistent Global Player Bar */}
       <GlobalPlayerBar sidebarCollapsed={sidebarCollapsed} />
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation (5 core tabs; My/Support moved to top-right profile icon) */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/[0.08] bg-[#111114]/95 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/[0.08] bg-[#111114]/95 backdrop-blur-md md:hidden"
         aria-label="모바일 하단 메뉴"
       >
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
