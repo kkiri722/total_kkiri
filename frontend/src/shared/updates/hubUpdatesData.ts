@@ -147,7 +147,7 @@ export function shouldAutoOpenHubUpdates(opts?: {
   isReturningVisitor?: boolean;
 }): boolean {
   if (!hasUnreadHubUpdate()) return false;
-  return Boolean(opts?.isAuthenticated || opts?.isReturningVisitor);
+  return Boolean(opts?.isAuthenticated && opts?.isReturningVisitor);
 }
 
 export function markHubUpdateSeen(id: string): void {

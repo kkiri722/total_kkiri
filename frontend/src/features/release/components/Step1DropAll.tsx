@@ -2,12 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Check,
   CheckCircle2,
   ClipboardPaste,
   FileText,
   FolderPlus,
-  Globe,
   Image as ImageIcon,
   Loader2,
   Music2,
@@ -90,7 +88,7 @@ export function Step1DropAll({
   hasAudioHandles = false,
   detectedTemplates,
   recentTemplatesCount,
-  backendStatus = 'ready',
+  backendStatus: _backendStatus = 'ready',
   isCompiling,
   onResolveDuplicateGroup,
   onOpenCoverFix,
@@ -105,7 +103,7 @@ export function Step1DropAll({
   onOpenStudio,
   onProceedWithTemplates,
   onProceedStandardSheet,
-  onProceedWebPortalOnly,
+  onProceedWebPortalOnly: _onProceedWebPortalOnly,
   onSimulateSampleFolder,
   onClearAll,
 }: Step1DropAllProps) {
@@ -895,7 +893,7 @@ export function Step1DropAll({
                       빈 양식(.xlsx · .docx)을 여기에 놓아주세요
                     </p>
                     <p className="mt-1 text-[11px] leading-relaxed text-[#9AA8BA]">
-                      없으면 아래 <strong className="text-emerald-300">[KKIRI 표준 시트로 분석·확인]</strong>
+                      없으면 자료만 넣고 아래 <strong className="text-emerald-300">[핵심 확인으로 이동]</strong>
                     </p>
                   </div>
                 )}
@@ -989,127 +987,47 @@ export function Step1DropAll({
         </section>
 
         {/* Bottom Sticky Action Bar spanning full max-w-6xl width (sticky on md+ desktop, static on mobile) */}
-        <div className="z-10 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#2A2A32] bg-[#131318]/95 px-4 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] backdrop-blur sm:px-5 sm:py-3.5 md:sticky md:bottom-0">
+        <div
+          className={`z-10 flex flex-wrap items-center gap-2.5 rounded-xl border border-[#2A2A32] bg-[#131318]/95 px-4 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] backdrop-blur sm:px-5 sm:py-3.5 md:sticky md:bottom-0 ${
+            hasMaterials && templateCount === 0 && sourceSheets.length > 0
+              ? 'justify-between'
+              : 'justify-end'
+          }`}
+        >
+          {hasMaterials && templateCount === 0 && sourceSheets.length > 0 && (
+            <span className="text-[11.5px] text-sky-200">
+              작성된 파일 {sourceSheets.length}개는 오른쪽 카드에서 [양식으로 쓰기]를 눌러야 채워져요
+            </span>
+          )}
+
           {!hasMaterials ? (
-            <>
-              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-lg border border-[#25252D] bg-[#1A1A20] px-2.5 py-1 font-medium text-[#A1A1AA]">
-                  자료나 빈 양식을 넣어주세요
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] text-[#8E8E98]">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      backendStatus === 'ready'
-                        ? 'bg-[#4ADE80]'
-                        : backendStatus === 'waking'
-                          ? 'animate-pulse bg-amber-400'
-                          : 'bg-rose-400'
-                    }`}
-                  />
-                  <span>
-                    {backendStatus === 'ready'
-                      ? '분석 서버 연결됨'
-                      : backendStatus === 'waking'
-                        ? '분석 서버 깨어나는 중...'
-                        : '분석 서버 오프라인'}
-                  </span>
-                  <span className="hidden sm:inline text-[#64748B]">· Zero-Upload 로컬 처리</span>
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 py-2.5 text-sm font-bold text-[#64748B] cursor-not-allowed"
-                >
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-5 py-2.5 text-sm font-bold text-[#64748B] cursor-not-allowed"
+            >
+              핵심 확인으로 이동
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isCompiling}
+              onClick={templateCount > 0 ? onProceedWithTemplates : onProceedStandardSheet}
+              className="kkiri-gradient-btn inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold disabled:opacity-60 cursor-pointer"
+            >
+              {isCompiling ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {templateCount > 0 ? '문서 채우는 중...' : '표준 시트 준비 중...'}
+                </>
+              ) : (
+                <>
                   핵심 확인으로 이동
                   <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-                {templateCount > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/12 px-2.5 py-1 font-bold text-emerald-300">
-                    <Check className="h-3.5 w-3.5" />
-                    채울 양식 {templateCount}개 선택됨
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/12 px-2.5 py-1 font-bold text-amber-200">
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    채울 양식 없음
-                  </span>
-                )}
-                <span
-                  className={`rounded-lg border px-2.5 py-1 font-semibold ${
-                    hasArtistSources
-                      ? 'border-white/12 bg-white/[0.04] text-[#D9E2EC]'
-                      : 'border-amber-400/45 bg-amber-500/12 text-amber-200'
-                  }`}
-                >
-                  {hasArtistSources ? '아티스트 자료 준비됨' : '아티스트 자료 대기 중'}
-                </span>
-                {templateCount === 0 && sourceSheets.length > 0 && (
-                  <span className="text-[11px] text-sky-200">
-                    작성된 파일 {sourceSheets.length}개는 오른쪽 카드에서 [양식으로 쓰기]를 눌러야 채워져요
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {templateCount > 0 ? (
-                  <button
-                    type="button"
-                    disabled={isCompiling}
-                    onClick={onProceedWithTemplates}
-                    className="kkiri-gradient-btn inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold disabled:opacity-60 cursor-pointer"
-                  >
-                    {isCompiling ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        문서 채우는 중...
-                      </>
-                    ) : (
-                      <>
-                        {hasArtistSources ? '자동 분석 · 핵심 확인' : '자료 없이 핵심 확인으로'}
-                        <ArrowRight className="h-4 w-4" />
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={isCompiling}
-                      onClick={onProceedWebPortalOnly}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-xs font-semibold text-[#CBD5E1] transition hover:border-sky-400/50 hover:text-sky-300 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Globe className="h-4 w-4 text-sky-400" />
-                      웹 유통사용만
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isCompiling}
-                      onClick={onProceedStandardSheet}
-                      className="kkiri-gradient-btn inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold disabled:opacity-60 cursor-pointer"
-                    >
-                      {isCompiling ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          표준 시트 준비 중...
-                        </>
-                      ) : (
-                        <>
-                          KKIRI 표준 시트로 분석·확인
-                          <ArrowRight className="h-4 w-4" />
-                        </>
-                      )}
-                    </button>
-                  </>
-                )}
-              </div>
-            </>
+                </>
+              )}
+            </button>
           )}
         </div>
       </div>

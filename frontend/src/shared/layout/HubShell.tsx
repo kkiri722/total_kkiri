@@ -203,7 +203,7 @@ export function HubShell() {
     <div className="flex min-h-screen w-full bg-[#09090b] text-zinc-100">
       {/* Desktop Left Sidebar */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-white/[0.08] bg-[#111114] transition-[width] duration-150 md:flex ${
+        className={`hidden shrink-0 flex-col border-r border-white/[0.08] bg-[#111114] transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[224px]'
         }`}
       >
@@ -262,13 +262,14 @@ export function HubShell() {
                 key={item.id}
                 type="button"
                 onClick={() => go(item.path)}
+                aria-current={isActive ? 'page' : undefined}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`group flex w-full items-center rounded-lg text-left text-[13px] font-medium transition ${
+                className={`group flex w-full items-center rounded-lg border text-left text-[13px] transition ${
                   sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
                 } ${
                   isActive
-                    ? 'bg-white/[0.08] text-zinc-50'
-                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                    ? 'border-[#1ed760]/30 bg-[#1ed760]/[0.10] font-semibold text-zinc-50'
+                    : 'border-transparent font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
                 }`}
               >
                 <Icon
@@ -337,12 +338,19 @@ export function HubShell() {
               type="button"
               onClick={() => setWhatsNewOpen(true)}
               title="KKIRI 새소식 및 업데이트 안내"
-              className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:px-2.5"
+              className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border bg-[#111114] px-2 py-1.5 text-[12px] font-medium transition sm:px-2.5 ${
+                hasUnreadNews
+                  ? 'border-[#1ed760]/45 text-zinc-100 shadow-[0_0_12px_rgba(30,215,96,0.22)] hover:border-[#1ed760]/70 hover:text-white'
+                  : 'border-white/[0.08] text-zinc-200 hover:border-[#1ed760]/40 hover:text-white'
+              }`}
             >
               <Bell className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
               <span>새소식</span>
               {hasUnreadNews && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#1ed760] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#1ed760]" />
+                </span>
               )}
             </button>
 
