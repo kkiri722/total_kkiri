@@ -1,18 +1,25 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './shared/auth/AuthContext';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { HubEconomyProvider } from './shared/economy/HubEconomyContext';
-import { HubShell } from './shared/layout/HubShell';
 import { StudioPipelineProvider } from './shared/pipeline/StudioPipelineContext';
 import { GlobalPlayerProvider } from './shared/player/GlobalPlayerContext';
 import { lazyWithRetry } from './shared/utils/lazyWithRetry';
 
 const AiStudioRoot = lazyWithRetry(() => import('./features/studio/AiStudioRoot'));
+const HubShell = lazyWithRetry(() =>
+  import('./shared/layout/HubShell').then((m) => ({ default: m.HubShell })),
+);
 const APP_MODE = (import.meta.env.VITE_APP_MODE || 'hub').trim().toLowerCase();
 
 export default function App() {
+  useEffect(() => {
+    document.title =
+      APP_MODE === 'studio' ? 'KKIRI AI Sound Producer' : 'KKIRI the plug';
+  }, []);
+
   const toaster = (
     <Toaster
       position="top-center"
@@ -34,18 +41,22 @@ export default function App() {
   if (APP_MODE === 'studio') {
     return (
       <ErrorBoundary sectionName="KKIRI AI 스튜디오">
-        <GlobalPlayerProvider>
-          {toaster}
-          <Suspense
-            fallback={
-              <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
-                KKIRI AI 스튜디오를 불러오는 중입니다...
-              </div>
-            }
-          >
-            <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
-          </Suspense>
-        </GlobalPlayerProvider>
+        <StudioPipelineProvider>
+          <GlobalPlayerProvider>
+            <BrowserRouter>
+              {toaster}
+              <Suspense
+                fallback={
+                  <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
+                    KKIRI AI 스튜디오를 불러오는 중입니다...
+                  </div>
+                }
+              >
+                <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
+              </Suspense>
+            </BrowserRouter>
+          </GlobalPlayerProvider>
+        </StudioPipelineProvider>
       </ErrorBoundary>
     );
   }
@@ -58,15 +69,23 @@ export default function App() {
             <BrowserRouter>
               <HubEconomyProvider>
                 {toaster}
-                <Routes>
-                  <Route path="/" element={<HubShell />} />
-                  <Route path="/studio/*" element={<HubShell />} />
-                  <Route path="/creative/*" element={<HubShell />} />
-                  <Route path="/release/*" element={<HubShell />} />
-                  <Route path="/community/*" element={<HubShell />} />
-                  <Route path="/mypage/*" element={<HubShell />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
+                      KKIRI the plug 불러오는 중...
+                    </div>
+                  }
+                >
+                  <Routes>
+                    <Route path="/" element={<HubShell />} />
+                    <Route path="/studio/*" element={<HubShell />} />
+                    <Route path="/creative/*" element={<HubShell />} />
+                    <Route path="/release/*" element={<HubShell />} />
+                    <Route path="/community/*" element={<HubShell />} />
+                    <Route path="/mypage/*" element={<HubShell />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
               </HubEconomyProvider>
             </BrowserRouter>
           </GlobalPlayerProvider>
