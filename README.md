@@ -12,17 +12,17 @@
 ## 한눈에 보기
 
 - **서비스 구성:** 홈 · 스튜디오(음향) · 크리에이티브(기획) · 릴리즈·발매 · 커뮤니티 · 마이 **6탭 통합 웹 허브**
-- **단일 통합 레포 (`total_kkiri`):** 웹 프론트(`frontend/`, Cloudflare Pages), 허브 백엔드(`backend/`, HF Space), AI 스튜디오 백엔드(`ai_backend/`, `sync-hf-ai-backend.yml` → HF Space)를 하나의 저장소에서 통합 관리·배포한다
+- **단일 통합 레포 (`total_kkiri`, 2026-12-14 완전 통합 완료):** 통합 웹(`www.kkiriplug.com` · Cloudflare Pages `hub`), 단독 스튜디오 TWA 앱(`kkiri-ai.netlify.app` · Netlify `VITE_APP_MODE=studio`), 허브 백엔드(`backend/` → HF Space), AI 스튜디오 백엔드(`ai_backend/` → HF Space) **4개 프로덕션 타깃을 하나의 저장소에서 일괄 관리·배포**한다
 - **Zero-Retention · Zero-Upload:** 분석·마스터링 음원은 처리 직후 서버에서 즉시 삭제(`finally`)하며 AI 학습에 쓰지 않고, 릴리즈 검수는 브라우저 로컬에서 처리한다
 - **수익 정책:** 유료 결제 없음. 조개는 출석과 미션으로만 얻는다
 
 | 구분 | 내용 |
 |---|---|
 | 개발 기간 | 2026-11-11 ~ 2026-12-14 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
-| 커밋 | 150개+ (`total_kkiri` 60개+ · `KKIRIAI` 93개+) |
+| 커밋 | 155개+ (`total_kkiri` 63개+ · `KKIRIAI` 93개+) |
 | 개발 인원 | 1인 개발 (`kkiri722`) |
 | 메인 웹 / AI 백엔드 | https://www.kkiriplug.com/ · https://kkiri722-kkiri722-hit-backend.hf.space |
-| 단독 앱 (동결) / 레포 | https://kkiri-ai.netlify.app/ · [`total_kkiri`](https://github.com/kkiri722/total_kkiri) (통합 메인) · [`KKIRIAI`](https://github.com/kkiri722/KKIRIAI) (레거시 아카이브) |
+| 단독 앱 (TWA 통합) / 레포 | https://kkiri-ai.netlify.app/ (2026-12-14 `total_kkiri` 완전 통합 완료) · [`total_kkiri`](https://github.com/kkiri722/total_kkiri) (통합 메인) · [`KKIRIAI`](https://github.com/kkiri722/KKIRIAI) (레거시 아카이브) |
 
 ## 주요 기능
 
@@ -38,7 +38,8 @@
 ## 기술 스택 & 구조
 
 ```text
-[브라우저 — React 19 + TypeScript (www.kkiriplug.com)]
+[통합 웹 — www.kkiriplug.com (Cloudflare Pages, hub)]
+[단독 스튜디오 TWA 앱 — kkiri-ai.netlify.app (Netlify, VITE_APP_MODE=studio)]
         ├──→ [Hub 백엔드 — backend/ (HF Space)]        릴리즈 컴파일러, 조개·패스 원장, 퀴즈, 커뮤니티 관리
         ├──→ [AI 백엔드 — ai_backend/ (HF Space)]     CatBoost + LAION-CLAP + librosa DSP + M/S 믹스 보정 + 6단계 마스터링 + 커버·라임
         └──→ [Supabase]                                통합 Auth, hub_*·community_* 원장
@@ -46,7 +47,7 @@
 
 - **Frontend:** React 19, Vite 6, TypeScript 5.8 (`strict`), Tailwind CSS 4(`@container` 쿼리), `wavesurfer.js`, 전용 Web Worker 48kHz 5초 청크 DSP 엔진(2트랙 로컬 믹스), `docx-preview`, `jspdf`, `jszip`, GTM/GA4
 - **Backend / ML · DSP:** FastAPI, Uvicorn (`2 vCPU / 16GB`), `CatBoostRegressor`, `LAION-CLAP`, `librosa` 48kHz, `scipy`, `soundfile`, `torch`, `cmudict`, `RapidFuzz`
-- **AI / Data / 배포:** Gemini Audio·Vision·LLM / OpenAI 폴백, Supabase, Apple Music RSS + iTunes Lookup, Cloudflare Pages, Hugging Face Spaces, GitHub Actions
+- **AI / Data / 배포:** Gemini Audio·Vision·LLM / OpenAI 폴백, Supabase, Apple Music RSS + iTunes Lookup, Cloudflare Pages, Netlify, Hugging Face Spaces, GitHub Actions
 
 ## 주요 구현
 
@@ -146,6 +147,12 @@
 - **해결:** 홈 화면을 Tailwind v4 `@container` 컨테이너 쿼리 + `clamp()` 유동 타이포 + `break-keep` + 3열 스튜디오 퀵 스트립으로 재구성해 좌우 1:1 높이를 맞췄다. 아울러 로그아웃 시 로컬 히스토리를 정리하고 계정별 Supabase `analysis_history`를 엄격히 동기화해, `AlbumCoverStudio`에 **1곡 분석 선행 필수 게이트**와 **`maxUnlockedStep` 순차 잠금**을 적용했다.
 - **결과:** 어떤 배율·화면 폭에서도 히어로와 차트 균형이 흐트러지지 않으며, 모든 앨범 커버는 실제 분석된 곡의 장르·분위기 DNA를 거쳐 차근차근 제작된다.
 
+### 10. 단일 레포 완전 통합(2026-12-14) — TWA 무중단 이관 · Play 결제 헤더 방어 & 번들 분리
+
+- **문제:** 통합 웹(`total_kkiri`)과 단독 앱(`KKIRIAI`) 레포가 분리돼 있어 스튜디오 기능 개선 시 양쪽에 이중 반영해야 했고, 성급히 연결하면 `.well-known/assetlinks.json` 누락으로 Android TWA 주소창이 노출되거나 `_headers`의 `Permissions-Policy: payment=()` 정책 때문에 Google Play 인앱결제가 막힐 위험이 있었다.
+- **해결:** 기존 `KKIRIAI`의 `assetlinks.json` · `icon-maskable-512.png` · 네트워크 우선 `sw.js`(구버전 캐시 자동 정리)를 `frontend/public/`으로 이관하고, `_headers`에 `Strict-Transport-Security` 추가 및 `payment=()` 제한을 해제했다. 루트 `netlify.toml`에는 `VITE_APP_MODE=studio`와 `frontend/` 변경 시에만 배포하는 `ignore` 규칙을 설정했으며, `App.tsx`에서는 `HubShell`을 `lazyWithRetry`로 분리하고 `studio` 모드에 `<BrowserRouter>`·`<StudioPipelineProvider>`를 연결했다.
+- **결과:** 초기 `index` 번들이 `94.45 kB → 46.56 kB`로 절반 가까이 가벼워졌으며, `kkiri-ai.netlify.app/.well-known/assetlinks.json` `200 OK` 및 HSTS/결제 헤더까지 확인해 **2026-12-14 기준 웹·TWA 앱·백엔드 4종을 `total_kkiri` 1개 레포로 완전 통합**했다.
+
 ---
 
 ## 로컬 실행 방법
@@ -155,7 +162,8 @@ git clone https://github.com/kkiri722/total_kkiri.git
 cd total_kkiri
 
 cd backend && uvicorn app.main:app --reload --port 8000
-cd frontend && npm install && npm run dev   # http://127.0.0.1:5173
+cd frontend && npm install && npm run dev              # http://127.0.0.1:5173 (통합 웹 hub 모드)
+# 단독 스튜디오 앱 미리보기 (PowerShell): $env:VITE_APP_MODE='studio'; npm run dev
 ```
 
 `.env` 파일은 포함되지 않으므로 `backend/.env.example`을 참고해 Supabase·CORS·LLM 키를 설정해야 한다.
