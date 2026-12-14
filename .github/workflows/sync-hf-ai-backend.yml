@@ -1,0 +1,78 @@
+name: Sync AI Backend to HF Space
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "ai_backend/**"
+      - ".github/workflows/sync-hf-ai-backend.yml"
+  workflow_dispatch:
+
+jobs:
+  sync-ai-to-hf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GitHub repo
+        uses: actions/checkout@v4
+
+      - name: Check HF_TOKEN secret
+        id: check_token
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN secret is not configured yet. Skipping AI Backend HF Space upload."
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Python
+        if: steps.check_token.outputs.has_token == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install huggingface_hub
+        if: steps.check_token.outputs.has_token == 'true'
+        run: pip install --upgrade huggingface_hub
+
+      - name: Upload ai_backend folder to Hugging Face Space
+        if: steps.check_token.outputs.has_token == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+
+          token = os.environ.get("HF_TOKEN", "").strip()
+          if not token:
+              raise RuntimeError("HF_TOKEN secret is empty or missing")
+
+          api = HfApi(token=token)
+          sha = os.environ.get("GITHUB_SHA", "manual")[:7]
+          commit_info = api.upload_folder(
+              folder_path="ai_backend",
+              repo_id="KKIRI722/kkiri722-hit-backend",
+              repo_type="space",
+              commit_message=f"Sync ai_backend from total_kkiri ({sha})",
+              ignore_patterns=[
+                  ".env",
+                  ".env.*",
+                  "*.local",
+                  ".gitignore",
+                  "__pycache__",
+                  "**/__pycache__",
+                  "*.pyc",
+                  ".pytest_cache/**",
+                  ".venv/**",
+                  "venv/**",
+                  "dev_*.py",
+                  ".DS_Store",
+              ],
+          )
+          print("Uploaded to HF Space:", commit_info.commit_url)
+          PY

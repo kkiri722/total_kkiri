@@ -1,0 +1,18 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+fastapi
+uvicorn
+python-multipart
+joblib
+librosa
+soundfile
+numpy
+scipy
+pandas
+scikit-learn
+catboost
+torch
+transformers
+ytmusicapi
+Pillow
+cmudict
+google-auth

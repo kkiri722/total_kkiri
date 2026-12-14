@@ -7,9 +7,9 @@
 ## 1. 현재 진척도 (2026-12-13 기준)
 
 - **전체 완성도:** **약 70~75%** *(v1 일반 유저 상용 오픈까지 **약 25~30% 남음**)*
-- **기준 커밋:**
-  - `total_kkiri` (웹 + 허브 백엔드): `b02ba07`
-  - `kkiriai` (AI 스튜디오 백엔드, `backend/**` 푸시 시 Hugging Face Space 자동 배포): `19d7a81`
+- **기준 커밋 / 구조:**
+  - 단일 통합 레포 `total_kkiri`: 프론트(`frontend/`), 허브 백엔드(`backend/`), AI 스튜디오 백엔드(`ai_backend/`, `sync-hf-ai-backend.yml`로 Hugging Face Space 자동 배포)까지 한 곳에서 관리.
+  - 이전 `kkiriai` 백엔드 최종 기준 커밋 `19d7a81` 소스를 `ai_backend/`로 이관 완료 (`total_kkiri` 1개 레포만 `git pull` / `git push` 하면 됨).
 - **현재 공개 상태 (안전 잠금):**
   - **일반 유저:** `frontend/src/features/studio/components/AiMixingComingSoon.jsx` (`frontend/public/assets/gongsakkiri.webp` 공사 중 화면 + `준비중` 배지)만 노출됨.
   - **테스트 방법:** `ADMIN` 계정으로 로그인하거나, 로컬 개발(`vite`) URL 뒤에 `?mix_beta=1`을 붙이면 AI 믹싱 작업실(`AiMixingStudio.jsx`) 사용 가능.
@@ -18,17 +18,17 @@
 
 ## 2. 이미 완료된 작업 (~70~75%)
 
-1. **Zero-Cost (`$0`) 7단계 M/S 다이나믹 믹싱 엔진 구축 (`kkiriai/backend/`)**
+1. **Zero-Cost (`$0`) 7단계 M/S 다이나믹 믹싱 엔진 구축 (`ai_backend/`)**
    - `mix_recipe.py`: 1곡 분석(`/api/predict`) 결과 또는 스탠드얼론 빠른 계측(`quick_analyze_for_mixing`)을 안전 범위 내의 화이트박스 M/S 다이나믹 레시피로 결정론적 변환.
    - `mix_dsp_engine.py`: 5초 청크 스트리밍(`NumPy/SciPy` BSD/MIT 전용, GPL 오염 없음) · Parallel Constant-0dB-Peak Dynamic EQ · Mid 트리거 Side 보컬 포켓 덕킹 · 고속 벨 디에서 · 희소 4x Sinc `-1.0 dBTP` 트루피크 리미터 · 24-bit WAV / MP3 320k 출력.
 2. **1곡 분석 → AI 믹싱 → AI 마스터링 직렬 보호 핸드오프**
    - `mastering_engine.py`가 믹싱 단계의 `realized_spectral_deltas_db`와 `realized_dynamics` 메타데이터(`mix_handoff`)를 받아 1~4단계(HPF, EQ, 3밴드 멀티밴드 컴프, 스테레오 폴리시)를 자동 감쇠·바이패스해 중복 압축 방지.
 3. **API & 관리자 베타 UI 연결**
-   - `kkiriai/backend/routers/studio.py`: `POST /api/mix/recipe`, `POST /api/mix/preview` (`master_preview_id` 캐시 재사용), `POST /api/mix/render` (Zero-Retention `finally: os.remove`).
+   - `ai_backend/routers/studio.py`: `POST /api/mix/recipe`, `POST /api/mix/preview` (`master_preview_id` 캐시 재사용), `POST /api/mix/render` (Zero-Retention `finally: os.remove`).
    - `frontend/src/features/studio/`: `SingleAnalyzer.jsx`(관리자 전용 믹싱 이동 버튼) → `AiMixingStudio.jsx`(동일 LUFS A/B 플레이어, 강도 3단계, Delta 카드) → `MasteringStudio.jsx`(직렬 보호 배지).
 4. **1차 DSP 튜닝 & 58케이스 벤치마크 검증**
    - 어쿠스틱/로파이 따뜻함 보호(`sparse_warm_factor`), 좁은 로파이 스테레오 공간감 보완(`narrow_width_db`), 정상 프로 믹스 Do-No-Harm 기준선 재보정, 전 트랙 `-1.0 dBTP` 이하 엄수.
-   - MUSDB18 스튜디오 스템 16곡×3시나리오 + 실전 10곡(총 58케이스) 비교 및 `kkiriai/backend` 단위 테스트 `37 passed` 확인.
+   - MUSDB18 스튜디오 스템 16곡×3시나리오 + 실전 10곡(총 58케이스) 비교 및 `ai_backend` 단위 테스트 `37 passed` 확인.
 5. **기타 허브/운영 보강**
    - 일일 AI 서킷 브레이커 기본 한도 `$1.00 → $2.00` 상향 (`backend/app/core/security.py`).
    - *(체크)* Hugging Face Hub Space Secrets에 `DAILY_AI_CAP_USD=1.00`이 수동 입력돼 있다면 `2.00`으로 함께 업데이트할 것.
@@ -56,7 +56,7 @@
 
 ### [P1 · ~6%] 3. 무료 패스 / 조개 경제 정책 연동
 - 일반 유저 오픈 시 과금·순환 규칙 확정 (예: 1일 N회 무료 + 추가 이용 시 조개 소모, 또는 Deep Coach와 연계).
-- `kkiriai/backend/hub_economy.py` · 프론트 조개 잔액/미션과 연결.
+- `backend/app/core/hub_economy.py` · 프론트 조개 잔액/미션과 연결.
 
 ### [P2 · ~5%] 4. 운영 부하 점검 · 실전 QA · 정식 오픈
 - 풀트랙(`bypass_output_limiter=False` + `after_meter`) 렌더 시 피크 RAM(`~600~750 MB`) 경량화 여지 점검 (`Semaphore(2)` 동시성 안전 확인).
@@ -69,12 +69,11 @@
 
 ## 4. 다른 컴퓨터에서 이어서 작업할 때
 
-1. 두 레포 모두 최신화:
-   - 루트(`total_kkiri`): `git pull`
-   - 중첩 백엔드(`kkiriai`): `git -C kkiriai pull`
+1. 루트(`total_kkiri`)에서 최신화 1번만 실행:
+   - `git pull` *(프론트 `frontend/`, 허브 `backend/`, AI 백엔드 `ai_backend/` 모두 통합 관리됨)*
 2. AI 에이전트에게 바로 이렇게 요청하세요:
    - *"docs/AI_MIXING_NEXT_STEPS.md 읽고 P0 3모드 분리 + 2차 튜닝부터 진행하자"* 또는
    - *"docs/AI_MIXING_NEXT_STEPS.md 읽고 홈 화면 다이어트부터 진행하자"*
 3. **작업 시 주의사항:**
    - `frontend/public/assets/`에 새 이미지 추가 시 루트 `.gitignore`의 `assets/` 규칙 때문에 `git add -f` 필요.
-   - `kkiriai/`는 독립된 Git 저장소이므로 백엔드 수정 시 `kkiriai`에서 별도 커밋·푸시해야 Hugging Face Space에 반영됨.
+   - `ai_backend/**` 수정 후 `total_kkiri`에 푸시하면 `.github/workflows/sync-hf-ai-backend.yml`이 Hugging Face Space(`KKIRI722/kkiri722-hit-backend`)로 자동 배포합니다 (`total_kkiri` GitHub Secrets에 `HF_TOKEN` 등록 필수).

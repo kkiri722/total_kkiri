@@ -35,3 +35,6 @@ KKIRI_UNIFIED_ARCHITECTURE_GUIDE.md
 비사업자*.md
 비사업자*.docx
 비사업자*.txt
+
+# Nested independent AI backend repo (keep git repos separated)
+kkiriai/

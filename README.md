@@ -12,7 +12,7 @@
 ## 한눈에 보기
 
 - **서비스 구성:** 홈 · 스튜디오(음향) · 크리에이티브(기획) · 릴리즈·발매 · 커뮤니티 · 마이 **6탭 통합 웹 허브**
-- **통합 운영:** `total_kkiri` 웹(`kkiriplug.com`)이 메인이며, 공유 AI 엔진(`KKIRIAI` 백엔드, `sync-hf.yml` 자동 배포)의 설계·트러블슈팅까지 이 문서에서 통합 관리한다
+- **단일 통합 레포 (`total_kkiri`):** 웹 프론트(`frontend/`, Cloudflare Pages), 허브 백엔드(`backend/`, HF Space), AI 스튜디오 백엔드(`ai_backend/`, `sync-hf-ai-backend.yml` → HF Space)를 하나의 저장소에서 통합 관리·배포한다
 - **Zero-Retention · Zero-Upload:** 분석·마스터링 음원은 처리 직후 서버에서 즉시 삭제(`finally`)하며 AI 학습에 쓰지 않고, 릴리즈 검수는 브라우저 로컬에서 처리한다
 - **수익 정책:** 유료 결제 없음. 조개는 출석과 미션으로만 얻는다
 
@@ -22,7 +22,7 @@
 | 커밋 | 135개+ (`total_kkiri` 42개+ · `KKIRIAI` 93개+) |
 | 개발 인원 | 1인 개발 (`kkiri722`) |
 | 메인 웹 / AI 백엔드 | https://www.kkiriplug.com/ · https://kkiri722-kkiri722-hit-backend.hf.space |
-| 단독 앱 (동결) / 레포 | https://kkiri-ai.netlify.app/ · [`total_kkiri`](https://github.com/kkiri722/total_kkiri) · [`KKIRIAI`](https://github.com/kkiri722/KKIRIAI) |
+| 단독 앱 (동결) / 레포 | https://kkiri-ai.netlify.app/ · [`total_kkiri`](https://github.com/kkiri722/total_kkiri) (통합 메인) · [`KKIRIAI`](https://github.com/kkiri722/KKIRIAI) (레거시 아카이브) |
 
 ## 주요 기능
 
@@ -39,9 +39,9 @@
 
 ```text
 [브라우저 — React 19 + TypeScript (www.kkiriplug.com)]
-        ├──→ [Hub 백엔드 — FastAPI]      릴리즈 컴파일러, 조개·패스 원장, 퀴즈, 커뮤니티 관리
-        ├──→ [KKIRIAI 백엔드 — HF Space] CatBoost + LAION-CLAP + librosa DSP + M/S 믹스 보정 + 6단계 마스터링 + 커버·라임
-        └──→ [Supabase]                  통합 Auth, hub_*·community_* 원장
+        ├──→ [Hub 백엔드 — backend/ (HF Space)]        릴리즈 컴파일러, 조개·패스 원장, 퀴즈, 커뮤니티 관리
+        ├──→ [AI 백엔드 — ai_backend/ (HF Space)]     CatBoost + LAION-CLAP + librosa DSP + M/S 믹스 보정 + 6단계 마스터링 + 커버·라임
+        └──→ [Supabase]                                통합 Auth, hub_*·community_* 원장
 ```
 
 - **Frontend:** React 19, Vite 6, TypeScript 5.8 (`strict`), Tailwind CSS 4, `wavesurfer.js`, Web Audio API (2트랙 오프라인 믹스), `docx-preview`, `jspdf`, `jszip`, GTM/GA4
