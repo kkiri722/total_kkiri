@@ -83,7 +83,7 @@ export function StepIndicator({
     <>
       <nav
         aria-label="진행 단계"
-        className="relative z-10 -mb-px flex min-w-0 flex-wrap items-end justify-between gap-2 px-0.5"
+        className="relative z-10 -mb-px flex min-w-0 flex-wrap items-end justify-between gap-2"
       >
         <div className="grid w-full grid-cols-4 items-end gap-1 sm:flex sm:w-auto sm:max-w-full sm:flex-nowrap">
           {STEPS.map((st) => {
@@ -102,7 +102,7 @@ export function StepIndicator({
                 onClick={() => clickable && onGoStep(st.id)}
                 className={`group relative flex shrink-0 items-center justify-center gap-1 rounded-t-xl border border-b-0 px-1.5 py-1.5 text-center whitespace-nowrap transition sm:justify-start sm:gap-2 sm:px-3.5 sm:py-2 sm:text-left ${
                   isActive
-                    ? 'z-10 border-[#343440] border-t-2 border-t-[#22C55E] bg-[#101014] pb-2.5 text-white'
+                    ? 'z-10 border-[#25252D] border-t-2 border-t-[#22C55E] bg-[#101014] pb-2.5 text-white'
                     : isCompleted
                       ? 'border-[#30303A] bg-[#15151A] text-[#E4E4E7] hover:bg-[#1B1B22] hover:text-white cursor-pointer'
                       : clickable

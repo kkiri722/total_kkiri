@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import SingleAnalyzer, { API_BASE_URL } from './components/SingleAnalyzer';
-const AiMixingComingSoon = lazy(() => import('./components/AiMixingComingSoon'));
 const AiMixingStudio = lazy(() => import('./components/AiMixingStudio'));
 const RhymeChecker = lazy(() => import('./components/RhymeChecker'));
 const TitleSelector = lazy(() => import('./components/TitleSelector'));
@@ -331,15 +330,7 @@ export default function AiStudioRoot({
   const [masterIncomingTrack, setMasterIncomingTrack] = useState(null);
   const [mixIncomingTrack, setMixIncomingTrack] = useState(null);
   const [latestAnalysisPayload, setLatestAnalysisPayload] = useState(null);
-  const [mixPublicPreviewOverride, setMixPublicPreviewOverride] = useState(false);
   const [coverIncomingTrack, setCoverIncomingTrack] = useState(null);
-  const isAiMixingBetaUnlocked = Boolean(
-    (hubEmbedded && hubEconomy?.is_admin) ||
-      (import.meta.env.DEV &&
-        typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).get('mix_beta') === '1')
-  );
-  const canRenderAiMixingBeta = isAiMixingBetaUnlocked && !mixPublicPreviewOverride;
   const [singleStepDone, setSingleStepDone] = useState(false);
   const [masterStepDone, setMasterStepDone] = useState(false);
   const [prewarmedMaster, setPrewarmedMaster] = useState(null);
@@ -1436,7 +1427,6 @@ export default function AiStudioRoot({
                 {
                   id: 'mixing',
                   label: 'AI 믹스+보정',
-                  badge: canRenderAiMixingBeta ? 'BETA' : '준비중',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M4 21v-7" />
@@ -1693,8 +1683,8 @@ export default function AiStudioRoot({
           onSaveHistory={handleSaveHistory}
           onUpdateHistory={handleUpdateHistory}
           onOpenMyPageTracks={openMyPageTracks}
-          onOpenMixingWithTrack={canRenderAiMixingBeta ? handleOpenMixingWithTrack : null}
-          showAiMixingBeta={canRenderAiMixingBeta}
+          onOpenMixingWithTrack={handleOpenMixingWithTrack}
+          showAiMixingBeta={true}
           onOpenMasterWithTrack={handleOpenMasterWithTrack}
           onTrackAnalyzed={handleTrackAnalyzed}
           pendingTrackAction={pendingTrackAction}
@@ -1707,38 +1697,18 @@ export default function AiStudioRoot({
       <div style={{ display: activeStudioTab === 'mixing' ? 'block' : 'none' }}>
         {visitedTabs.mixing && (
           <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>AI 믹스+보정 스튜디오 불러오는 중...</div>}>
-            {canRenderAiMixingBeta ? (
-              <AiMixingStudio
-                user={user}
-                hubEmbedded={hubEmbedded}
-                shellTokens={unifiedShells}
-                lang={lang}
-                incomingTrack={mixIncomingTrack}
-                onConsumeIncomingTrack={() => setMixIncomingTrack(null)}
-                onOpenMasterWithTrack={handleOpenMasterWithTrack}
-                onGoSingle={() => setActiveStudioTab('single')}
-                onOpenAuth={requestStudioLogin}
-                onPreviewPublicView={() => setMixPublicPreviewOverride(true)}
-              />
-            ) : (
-              <AiMixingComingSoon
-                lang={lang}
-                onGoSingle={() => setActiveStudioTab('single')}
-                onGoMaster={() => setActiveStudioTab('master')}
-              />
-            )}
+            <AiMixingStudio
+              user={user}
+              hubEmbedded={hubEmbedded}
+              shellTokens={unifiedShells}
+              lang={lang}
+              incomingTrack={mixIncomingTrack}
+              onConsumeIncomingTrack={() => setMixIncomingTrack(null)}
+              onOpenMasterWithTrack={handleOpenMasterWithTrack}
+              onGoSingle={() => setActiveStudioTab('single')}
+              onOpenAuth={requestStudioLogin}
+            />
           </Suspense>
-        )}
-        {isAiMixingBetaUnlocked && mixPublicPreviewOverride && activeStudioTab === 'mixing' && (
-          <div style={{ marginTop: '12px', textAlign: 'center' }}>
-            <button
-              type="button"
-              onClick={() => setMixPublicPreviewOverride(false)}
-              className="rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-1.5 text-[12px] font-semibold text-amber-200 hover:bg-amber-500/20"
-            >
-              관리자 AI 믹스+보정 Beta 작업실로 돌아가기
-            </button>
-          </div>
         )}
       </div>
 

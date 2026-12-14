@@ -509,11 +509,11 @@ export function MyPageView() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-116px)] w-full max-w-[1600px] flex-1 flex-col px-3 pb-4 pt-4 sm:px-5">
+    <div className="mx-auto flex min-h-[calc(100vh-68px)] w-full max-w-[1360px] flex-1 flex-col px-3 pb-4 pt-4 sm:px-5">
       {/* Folder-Tab Strip */}
       <nav
         aria-label="마이페이지 탭"
-        className="relative z-10 -mb-px flex flex-wrap items-end gap-1 px-0.5"
+        className="relative z-10 -mb-px flex flex-wrap items-end gap-1"
       >
         {MYPAGE_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -529,7 +529,7 @@ export function MyPageView() {
               onClick={() => setActiveTab(tab.id)}
               className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
                 isActive
-                  ? 'z-10 border-[#343440] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
+                  ? 'z-10 border-[#25252D] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
                   : 'cursor-pointer border-[#30303A] bg-[#15151A] text-[#D4D4D8] hover:border-[#3F3F4C] hover:bg-[#1B1B22] hover:text-white'
               }`}
             >

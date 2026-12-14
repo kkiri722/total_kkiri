@@ -178,7 +178,7 @@ export function Step1DropAll({
 
   return (
     <div className="flex flex-1 flex-col items-center overflow-y-auto px-3 py-3 pb-4 sm:px-6 sm:py-5">
-      <div className="mx-auto my-auto w-full max-w-6xl space-y-3.5">
+      <div className="mx-auto my-auto w-full max-w-[1280px] space-y-3.5">
         {/* Hidden file/folder inputs stay mounted in both empty and active modes */}
         <input
           ref={folderInputRef}

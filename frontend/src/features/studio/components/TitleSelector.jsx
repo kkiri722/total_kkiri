@@ -7,6 +7,11 @@ import { makePredictCacheKey, getCachedPrediction, setCachedPrediction } from '.
 import ShellConfirmModal from './ShellConfirmModal';
 import { localizeVocalMatchEn, localizeFeedbackItemEn } from '../utils/localizeCoachingEn';
 import { validateAudioFileClient } from '../utils/audioValidation';
+import {
+  KkiriBusyBanner,
+  KKIRI_BUSY_MSG,
+  isKkiriBusyError,
+} from '../../../shared/components/KkiriBusyBanner';
 
 const ALBUM_SHELL_COST = 5;
 
@@ -827,7 +832,10 @@ export default function TitleSelector({
               method: 'POST',
               body: formData,
             });
-            data = await res.json();
+            data = await res.json().catch(() => ({}));
+            if (res.status === 503) {
+              throw new Error(data?.detail || KKIRI_BUSY_MSG);
+            }
             if (data && data.status === 'success') {
               setCachedPrediction(cacheKey, data);
             }
@@ -1724,9 +1732,15 @@ export default function TitleSelector({
         )}
       </div>
       {shellError && (
-        <div style={{ fontSize: '12px', color: '#f87171', marginBottom: '12px' }}>
-          {shellError}
-        </div>
+        isKkiriBusyError(shellError) ? (
+          <div style={{ marginBottom: '12px' }}>
+            <KkiriBusyBanner context="title" />
+          </div>
+        ) : (
+          <div style={{ fontSize: '12px', color: '#f87171', marginBottom: '12px' }}>
+            {shellError}
+          </div>
+        )
       )}
 
       {/* 1초 샘플 체험 버튼 */}

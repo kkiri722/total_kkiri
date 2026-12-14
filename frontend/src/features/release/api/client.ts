@@ -26,6 +26,9 @@ export function resolveApiUrl(path: string): string {
 
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
+    if (res.status === 503) {
+      throw new Error('HTTP 503: 접속자가 몰려 순서대로 처리 중이에요! 잠시만 기다려 주세요.');
+    }
     const errText = await res.text();
     throw new Error(errText || `HTTP ${res.status}`);
   }

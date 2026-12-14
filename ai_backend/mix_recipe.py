@@ -779,6 +779,48 @@ def build_mix_recipe(
         target_lufs = round(float(np.clip(in_lufs, -26.0, -7.5)), 2)
         ab_ref_trim_db = 0.0
 
+    # Empirically calibrated 2-axis mix readiness (loudness/PLR x core mix defect need)
+    # Excludes pop hi-hat/cymbal de-essing and mild harsh <= 1.4 dB so clean commercial
+    # bright masters are not misclassified as unmixed demos.
+    core_mix_need_db = float(
+        abs(mud_max_cut_db)
+        + abs(boxy_max_cut_db)
+        + abs(vp_mid_boost_db)
+        + abs(vp_side_duck_max_db)
+        + (0.9 if side_hpf_hz > 0.0 else 0.0)
+        + max(0.0, abs(harsh_max_cut_db) - 1.4)
+    )
+    is_hot_loud = bool(in_lufs >= -10.5 or plr_lu <= 8.5)
+    detected_issues: list[str] = []
+    if mud_max_cut_db <= -0.5 or boxy_max_cut_db <= -0.5:
+        detected_issues.append("중저역 먹먹함")
+    if vp_mid_boost_db >= 0.4 or vp_side_duck_max_db <= -0.5:
+        detected_issues.append("보컬 묻힘")
+    if harsh_max_cut_db <= -1.4:
+        detected_issues.append("거친 중고역")
+    if deess_max_cut_db <= -1.8:
+        detected_issues.append("치찰음 과다")
+    if side_hpf_hz > 0.0:
+        detected_issues.append("저역 스테레오 번짐")
+
+    if is_hot_loud and core_mix_need_db < 1.2:
+        readiness_status = "already_mastered_clean"
+    elif is_hot_loud:
+        readiness_status = "loud_but_unmixed"
+    elif core_mix_need_db < 1.0:
+        readiness_status = "clean_mix_needs_master"
+    else:
+        readiness_status = "needs_polish"
+
+    mix_readiness = {
+        "status": readiness_status,
+        "is_hot_loud": is_hot_loud,
+        "core_mix_need_db": round(core_mix_need_db, 2),
+        "input_lufs": round(in_lufs, 2),
+        "plr_lu": round(plr_lu, 2),
+        "detected_issues": detected_issues,
+    }
+
     recipe: dict[str, Any] = {
         "intensity": inten_k,
         "mode_name": spec_cfg["mode_name"],
@@ -830,6 +872,7 @@ def build_mix_recipe(
         "target_lufs": target_lufs,
         "ab_ref_trim_db": ab_ref_trim_db,
         "input_phase_correlation": round(phase_corr, 3),
+        "mix_readiness": mix_readiness,
     }
     recipe["summary_actions"] = _build_summary_actions(recipe)
     return recipe

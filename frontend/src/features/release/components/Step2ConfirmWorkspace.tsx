@@ -232,7 +232,7 @@ export function Step2ConfirmWorkspace({
       ref={topContainerRef}
       className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4"
     >
-      <div className="mx-auto max-w-6xl space-y-3">
+      <div className="mx-auto max-w-[1280px] space-y-3">
         {/* Compact Top KKIRI Stepper Header */}
         <div className="rounded-xl border border-[#26262E] bg-[#131318] px-4 py-3 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-2.5">

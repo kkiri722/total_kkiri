@@ -6,6 +6,11 @@ import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContex
 import { resolveApiUrl } from '../../release/api/client';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import ShellConfirmModal from './ShellConfirmModal';
+import {
+  KkiriBusyBanner,
+  KKIRI_BUSY_MSG,
+  isKkiriBusyError,
+} from '../../../shared/components/KkiriBusyBanner';
 
 const API_BASE_URL =
   import.meta.env.VITE_COVER_API_URL ||
@@ -1029,8 +1034,11 @@ export default function AlbumCoverStudio({
         fetchWithRetry(2),
         sleep(2400),
       ]);
-      const data = await res.json();
-      if (!res.ok || data.status !== 'success') throw new Error(data.detail || (isEn ? 'Generation failed' : '생성 실패'));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.status !== 'success') {
+        if (res.status === 503) throw new Error(data.detail || KKIRI_BUSY_MSG);
+        throw new Error(data.detail || (isEn ? 'Generation failed' : '생성 실패'));
+      }
       if (useUnifiedEconomy && data.economy) {
         applyEconomyPayload(data.economy);
       } else if (data.tokens_remaining !== undefined && data.tokens_remaining !== null) {
@@ -1886,7 +1894,13 @@ export default function AlbumCoverStudio({
             )}
           </div>
 
-          {error && <div style={{ fontSize: '12px', color: '#f87171' }}>{error}</div>}
+          {error && (
+            isKkiriBusyError(error) ? (
+              <KkiriBusyBanner context="cover" />
+            ) : (
+              <div style={{ fontSize: '12px', color: '#f87171' }}>{error}</div>
+            )
+          )}
 
           <div className="cover-wizard-nav-row">
             <button type="button" className="cover-wizard-sec-btn" onClick={() => setWizardStep(3)}>

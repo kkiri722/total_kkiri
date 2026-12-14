@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Flag,
+  HelpCircle,
   Link2,
   Lock,
   MessageSquare,
@@ -24,6 +25,7 @@ import { getFreshAccessToken, supabase } from '../../shared/auth/supabaseClient'
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { resolveApiUrl } from '../release/api/client';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
+import AiMixingComingSoon from '../studio/components/AiMixingComingSoon';
 import {
   checkContentSafety,
   checkRateLimit,
@@ -37,7 +39,7 @@ import {
   type InspirationCard,
 } from './loungeData';
 
-type CommunityTabId = 'board' | 'lounge';
+type CommunityTabId = 'board' | 'lounge' | 'next';
 const LOUNGE_POLL_STORAGE_KEY = 'kkiri_lounge_poll_votes_v1';
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
@@ -692,16 +694,17 @@ export function CommunityView() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-116px)] w-full max-w-[1600px] flex-1 flex-col px-3 pb-4 pt-4 sm:px-5">
+    <div className="mx-auto flex min-h-[calc(100vh-68px)] w-full max-w-[1360px] flex-1 flex-col px-3 pb-4 pt-4 sm:px-5">
       {/* Folder-Tab Strip (게시판 · 라운지) */}
       <nav
         aria-label="커뮤니티 보드 탭"
-        className="relative z-10 -mb-px flex flex-wrap items-end gap-1 px-0.5"
+        className="relative z-10 -mb-px flex flex-wrap items-end gap-1"
       >
         {(
           [
-            { id: 'board', label: '게시판', icon: MessageSquare },
-            { id: 'lounge', label: '라운지', icon: Sparkles },
+            { id: 'board', label: '게시판', icon: MessageSquare, badge: '' },
+            { id: 'lounge', label: '라운지', icon: Sparkles, badge: '' },
+            { id: 'next', label: '???', icon: HelpCircle, badge: 'Next' },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -713,7 +716,7 @@ export function CommunityView() {
               onClick={() => setActiveTab(tab.id)}
               className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
                 isActive
-                  ? 'z-10 border-[#343440] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
+                  ? 'z-10 border-[#25252D] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
                   : 'cursor-pointer border-[#30303A] bg-[#15151A] text-[#D4D4D8] hover:border-[#3F3F4C] hover:bg-[#1B1B22] hover:text-white'
               }`}
             >
@@ -725,17 +728,18 @@ export function CommunityView() {
                 <Icon className="h-3 w-3" strokeWidth={2.2} />
               </span>
               <span className="text-[13px] font-bold tracking-tight">{tab.label}</span>
+              {tab.badge && (
+                <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-300">
+                  {tab.badge}
+                </span>
+              )}
             </button>
           );
         })}
       </nav>
 
       {/* Attached Workspace Frame */}
-      <div
-        className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6 ${
-          activeTab === 'board' ? 'rounded-tl-none' : ''
-        }`}
-      >
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6">
         {activeTab === 'board' ? (
           <div className="flex min-h-0 flex-1 flex-col space-y-4">
             {/* Top Header Row */}
@@ -1211,7 +1215,7 @@ export function CommunityView() {
               )}
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'lounge' ? (
           <div className="space-y-5">
             {/* Lounge Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
@@ -1475,6 +1479,14 @@ export function CommunityView() {
               </section>
             </div>
           </div>
+        ) : (
+          <AiMixingComingSoon
+            onGoBoard={() => {
+              setActiveTab('board');
+              setComposeOpen(true);
+            }}
+            onGoMixing={() => navigate('/studio?tab=mixing')}
+          />
         )}
       </div>
 

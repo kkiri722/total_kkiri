@@ -262,7 +262,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
 
         if pid_clean and file is None:
             try:
-                async with audio_concurrency_slot("fast"):
+                async with audio_concurrency_slot("dsp_preview"):
                     cached_preview = await asyncio.to_thread(
                         render_master_preview_from_cache,
                         pid_clean,
@@ -307,7 +307,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 unsupported_detail="지원하지 않는 오디오 파일 형식입니다.",
             )
 
-            async with audio_concurrency_slot("fast"):
+            async with audio_concurrency_slot("dsp_preview"):
                 preview = await asyncio.to_thread(
                     render_master_preview,
                     temp_path,
@@ -451,6 +451,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         highlight_offset: str = Form(""),
         preview_id: str = Form(""),
         skip_before: str = Form("0"),
+        force_preview: str = Form("0"),
         analysis_json: str = Form(""),
         file_name: str = Form(""),
     ):
@@ -458,12 +459,13 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         inten_norm = _normalize_mix_intensity(intensity)
         pid_clean = preview_id.strip()
         skip_b = skip_before.strip() == "1"
+        force_p = str(force_preview or "0").strip().lower() in {"1", "true", "yes"}
         parsed_analysis = _parse_optional_json_dict(analysis_json)
         eff_name = (file.filename if file is not None else "") or file_name.strip() or None
 
         if pid_clean and file is None:
             try:
-                async with audio_concurrency_slot("fast"):
+                async with audio_concurrency_slot("dsp_preview"):
                     cached_mix = await asyncio.to_thread(
                         render_mix_preview_from_cache,
                         pid_clean,
@@ -471,6 +473,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                         inten_norm,
                         eff_name,
                         skip_b,
+                        force_p,
                     )
                 if cached_mix is None:
                     raise HTTPException(status_code=404, detail="PREVIEW_CACHE_EXPIRED")
@@ -504,7 +507,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 empty_detail="빈 파일은 믹싱할 수 없습니다.",
                 unsupported_detail="지원하지 않는 오디오 파일 형식입니다.",
             )
-            async with audio_concurrency_slot("fast"):
+            async with audio_concurrency_slot("dsp_preview"):
                 preview = await asyncio.to_thread(
                     render_mix_preview,
                     temp_path,
@@ -514,6 +517,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     30.0,
                     eff_name,
                     skip_b,
+                    force_p,
                 )
             return {
                 "status": "success",
@@ -537,6 +541,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         intensity: str = Form("standard"),
         output_format: str = Form("wav"),
         for_mastering: str = Form("0"),
+        preview_id: str = Form(""),
         analysis_json: str = Form(""),
         authorization: str | None = Header(default=None),
     ):
@@ -569,6 +574,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     fmt_norm,
                     to_master,
                     file.filename,
+                    preview_id.strip() or None,
                 )
 
             raw_stem = os.path.splitext(os.path.basename(file.filename or "track"))[0]

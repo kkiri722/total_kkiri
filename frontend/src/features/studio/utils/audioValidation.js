@@ -48,18 +48,22 @@ export function probeAudioDurationSec(file) {
   });
 }
 
-export async function validateAudioFileClient(file, { isEn = false } = {}) {
+export async function validateAudioFileClient(file, { isEn = false, maxMb = MAX_AUDIO_MB } = {}) {
   if (!file) {
     return { ok: false, reason: 'missing', message: '' };
   }
 
-  if (file.size > MAX_AUDIO_BYTES) {
+  const parsedLimit = Number(maxMb);
+  const limitMb = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : MAX_AUDIO_MB;
+  const limitBytes = limitMb * 1024 * 1024;
+
+  if (file.size > limitBytes) {
     return {
       ok: false,
       reason: 'size',
       message: isEn
-        ? `⚠️ File size exceeds ${MAX_AUDIO_MB}MB. Please convert to MP3 or compress below ${MAX_AUDIO_MB}MB before uploading.`
-        : `⚠️ 파일 용량이 ${MAX_AUDIO_MB}MB를 초과합니다. 원활한 AI 분석을 위해 MP3 파일로 변환하거나 용량을 줄여서 업로드해 주세요!`,
+        ? `⚠️ File size exceeds ${limitMb}MB. Please convert to MP3 or compress below ${limitMb}MB before uploading.`
+        : `⚠️ 파일 용량이 ${limitMb}MB를 초과합니다. 원활한 AI 분석을 위해 MP3 파일로 변환하거나 용량을 줄여서 업로드해 주세요!`,
     };
   }
 

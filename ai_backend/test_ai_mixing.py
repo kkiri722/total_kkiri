@@ -431,3 +431,173 @@ def test_phase1_mastering_2track_handoff_and_chunked_limiter():
     assert m["applied_eq"]["air_shelf_11500hz_db"] == 0.0
     assert np.all(np.isfinite(y_master))
 
+
+def test_mix_readiness_four_way_classification_and_early_return_gate():
+    from fastapi import FastAPI
+    from routers.studio import build_studio_router
+    from mix_dsp_engine import render_mix_full
+
+    # 1. Loud bright commercial master with pop hi-hat sibilance -> must still be already_mastered_clean
+    bright_commercial = build_mix_recipe(
+        {
+            "detected_genre": "pop",
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": -7.8},
+                "true_peak": {"true_peak_dbtp": 0.4},
+                "stereo_phase": {"low_120hz_side_pct": 2.0, "low_120hz_phase_corr": 0.94},
+                "spectral_bands_ms": {"mud_vs_body_db": 0.8, "sibilance_vs_vocal_db": -0.2, "sibilance_4500_8000_pct": 18.0},
+                "tonal_corridor": {"bands": {"bass_80_250": {"delta_db": 0.1}, "hi_mid_2000_6000": {"delta_db": 0.2}}},
+            },
+            "clap_diag": {"clean_master_pct": 62.0},
+        },
+        intensity="standard",
+        file_name="commercial.wav",
+    )
+    assert bright_commercial["mix_readiness"]["status"] == "already_mastered_clean"
+    assert bright_commercial["mix_readiness"]["core_mix_need_db"] < 1.2
+
+    # 2. Loud brickwall indie self-master with remaining mud & buried vocal -> loud_but_unmixed
+    loud_indie = build_mix_recipe(
+        {
+            "detected_genre": "k-pop",
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": -8.9},
+                "true_peak": {"true_peak_dbtp": -0.3},
+                "stereo_phase": {"low_120hz_side_pct": 16.0, "low_120hz_phase_corr": 0.65},
+                "mix_separation_proxy": {"vocal_to_mud_db": -10.5, "center_vocal_focus_db": 0.8},
+                "spectral_bands_ms": {"mud_vs_body_db": 4.8},
+                "tonal_corridor": {"bands": {"bass_80_250": {"delta_db": 2.4}, "hi_mid_2000_6000": {"delta_db": -2.8}}},
+            },
+            "clap_diag": {"top_defect": "mud_low", "clean_master_pct": 15.0},
+        },
+        intensity="standard",
+        file_name="indie_self_master.wav",
+    )
+    assert loud_indie["mix_readiness"]["status"] == "loud_but_unmixed"
+    assert loud_indie["mix_readiness"]["core_mix_need_db"] >= 1.2
+    assert "중저역 먹먹함" in loud_indie["mix_readiness"]["detected_issues"]
+
+    # 3. Clean mix needing only mastering (-16 LUFS, zero mud/vocal flaws) -> clean_mix_needs_master
+    clean_mix = build_mix_recipe(
+        {
+            "detected_genre": "pop",
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": -16.0},
+                "true_peak": {"true_peak_dbtp": -3.2},
+                "stereo_phase": {"low_120hz_side_pct": 2.0, "low_120hz_phase_corr": 0.95},
+                "mix_separation_proxy": {"vocal_to_mud_db": -1.5, "center_vocal_focus_db": 8.0},
+                "spectral_bands_ms": {"mud_vs_body_db": 0.6},
+            },
+            "clap_diag": {"clean_master_pct": 85.0},
+        },
+        intensity="standard",
+        file_name="clean_premix.wav",
+    )
+    assert clean_mix["mix_readiness"]["status"] == "clean_mix_needs_master"
+
+    # 4. Unmixed quiet demo -> needs_polish
+    unmixed_demo = build_mix_recipe(
+        {
+            "detected_genre": "pop",
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": -15.5},
+                "true_peak": {"true_peak_dbtp": -2.0},
+                "mix_separation_proxy": {"vocal_to_mud_db": -11.0, "center_vocal_focus_db": 1.0},
+                "spectral_bands_ms": {"mud_vs_body_db": 4.9},
+                "tonal_corridor": {"bands": {"bass_80_250": {"delta_db": 2.5}, "hi_mid_2000_6000": {"delta_db": -3.0}}},
+            },
+        },
+        intensity="standard",
+        file_name="raw_demo.wav",
+    )
+    assert unmixed_demo["mix_readiness"]["status"] == "needs_polish"
+
+    # 5. /api/mix/preview early return on clean hot clip + force_preview=1 override via preview_id cache
+    sr = 48000
+    sec = 3.5
+    t = np.linspace(0.0, sec, int(sr * sec), endpoint=False)
+    clean_hot_clip = np.vstack([
+        0.52 * np.sin(2.0 * np.pi * 220.0 * t) + 0.25 * np.sin(2.0 * np.pi * 1000.0 * t),
+        0.50 * np.sin(2.0 * np.pi * 220.0 * t) + 0.24 * np.sin(2.0 * np.pi * 1000.0 * t),
+    ]).astype(np.float32)
+    pcm = np.clip(clean_hot_clip.T * 32767.0, -32768, 32767).astype(np.int16)
+
+    app = FastAPI()
+    app.include_router(build_studio_router(lambda p: ({}, [], {}, 0.0, None)))
+    client = TestClient(app)
+
+    tmp_wav = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as f:
+            tmp_wav = f.name
+        with wave.open(tmp_wav, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+
+        import json
+
+        clean_analysis = {
+            "detected_genre": "pop",
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": -7.8},
+                "true_peak": {"true_peak_dbtp": 0.4},
+                "stereo_phase": {"low_120hz_side_pct": 2.0, "low_120hz_phase_corr": 0.94},
+                "mix_separation_proxy": {"vocal_to_mud_db": -1.5, "center_vocal_focus_db": 8.0},
+                "spectral_bands_ms": {"mud_vs_body_db": 0.8},
+                "tonal_corridor": {"bands": {"bass_80_250": {"delta_db": 0.1}, "hi_mid_2000_6000": {"delta_db": 0.2}}},
+            },
+            "clap_diag": {"clean_master_pct": 62.0},
+        }
+        with open(tmp_wav, "rb") as f:
+            r_skip = client.post(
+                "/api/mix/preview",
+                files={"file": ("clean_hot.wav", f, "audio/wav")},
+                data={"intensity": "standard", "force_preview": "0", "analysis_json": json.dumps(clean_analysis)},
+            )
+        assert r_skip.status_code == 200
+        j_skip = r_skip.json()
+        assert j_skip["skipped_dsp"] is True
+        assert j_skip["mix_readiness"]["status"] in {"already_mastered_clean", "clean_mix_needs_master"}
+        assert "after_audio_url" not in j_skip
+        pid = j_skip["preview_id"]
+        assert pid
+
+        r_force = client.post(
+            "/api/mix/preview",
+            data={
+                "preview_id": pid,
+                "intensity": "standard",
+                "force_preview": "1",
+                "file_name": "clean_hot.wav",
+                "analysis_json": json.dumps(clean_analysis),
+            },
+        )
+        assert r_force.status_code == 200
+        j_force = r_force.json()
+        assert j_force["skipped_dsp"] is False
+        assert "after_audio_url" in j_force and "before_audio_url" in j_force
+
+        # 6. render_mix_full reuses cached preview recipe (skipping quick_analyze_for_mixing) + valid WAV
+        from unittest.mock import patch
+        import mix_recipe
+
+        with patch.object(mix_recipe, "quick_analyze_for_mixing", side_effect=AssertionError("should use cached recipe")):
+            audio_bytes, media_type, ext, metrics, _ = render_mix_full(
+                tmp_wav,
+                analysis_payload=None,
+                intensity="standard",
+                output_format="wav",
+                for_mastering=True,
+                file_name="clean_hot.wav",
+                preview_id=pid,
+            )
+        assert media_type == "audio/wav" and ext == "wav"
+        assert len(audio_bytes) > 1000
+        assert "lufs" in metrics["before"] and "lufs" in metrics["after"]
+    finally:
+        if tmp_wav and os.path.exists(tmp_wav):
+            os.remove(tmp_wav)
+
+

@@ -7,6 +7,11 @@ import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { trackEvent } from '../../../shared/analytics/ga4';
 import ShellConfirmModal from './ShellConfirmModal';
+import {
+  KkiriBusyBanner,
+  KKIRI_BUSY_MSG,
+  isKkiriBusyError,
+} from '../../../shared/components/KkiriBusyBanner';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'https://kkiri722-kkiri722-hit-backend.hf.space';
@@ -396,6 +401,9 @@ export default function MasteringStudio({
         }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
+          if (res.status === 503) {
+            throw new Error(data.detail || KKIRI_BUSY_MSG);
+          }
           throw new Error(data.detail || (isEn ? 'Mastering preview failed.' : '마스터링 미리듣기 생성에 실패했습니다.'));
         }
         const merged =
@@ -794,6 +802,9 @@ export default function MasteringStudio({
           hubConsumed = null;
         }
         const errJson = await res.json().catch(() => ({}));
+        if (res.status === 503) {
+          throw new Error(errJson.detail || KKIRI_BUSY_MSG);
+        }
         throw new Error(
           errJson.detail ||
             (isEn ? 'Full-track mastering failed. No shells were deducted.' : '풀버전 마스터링 처리에 실패했습니다. 조개는 차감되지 않았습니다.')
@@ -1083,7 +1094,11 @@ export default function MasteringStudio({
       })()}
 
       {previewError && (
-        <div className="deep-coach-error-box">{previewError}</div>
+        isKkiriBusyError(previewError) ? (
+          <KkiriBusyBanner context="mastering" />
+        ) : (
+          <div className="deep-coach-error-box">{previewError}</div>
+        )
       )}
 
       {/* 실시간 A/B 비교 플레이어 + 실측 개선 리포트 */}
@@ -1251,7 +1266,15 @@ export default function MasteringStudio({
               )}
             </div>
 
-            {fullError && <div className="deep-coach-error-box" style={{ marginTop: '8px' }}>{fullError}</div>}
+            {fullError && (
+              isKkiriBusyError(fullError) ? (
+                <div style={{ marginTop: '8px' }}>
+                  <KkiriBusyBanner context="mastering" />
+                </div>
+              ) : (
+                <div className="deep-coach-error-box" style={{ marginTop: '8px' }}>{fullError}</div>
+              )
+            )}
 
             {fullLoading ? (() => {
               const fullSteps = isEn ? FULL_MASTER_STEPS_EN : FULL_MASTER_STEPS_KO;

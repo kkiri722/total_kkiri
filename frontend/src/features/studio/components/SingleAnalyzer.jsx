@@ -23,6 +23,11 @@ import { validateAudioFileClient } from '../utils/audioValidation';
 import { toast } from 'sonner';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
+import {
+  KkiriBusyBanner,
+  KKIRI_BUSY_MSG,
+  isKkiriBusyError,
+} from '../../../shared/components/KkiriBusyBanner';
 import { trackEvent } from '../../../shared/analytics/ga4';
 
 export const API_BASE_URL =
@@ -329,6 +334,7 @@ export default function SingleAnalyzer({
   const [loadingElapsedSec, setLoadingElapsedSec] = useState(0);
   const [showSlowNotice, setShowSlowNotice] = useState(false);
   const [nonMusicNotice, setNonMusicNotice] = useState(null);
+  const [busyError, setBusyError] = useState(false);
 
   // 앱 첫 진입 시 백엔드 조용히 깨우기 + 실시간 경과 시간 기반 진행률/단계 업데이트
   useEffect(() => {
@@ -647,6 +653,7 @@ export default function SingleAnalyzer({
       return;
     }
     setNonMusicNotice(null);
+    setBusyError(false);
     latestFileRef.current = selectedFile;
     setFile(selectedFile);
     rememberSessionAudioFile(null, selectedFile.name, selectedFile);
@@ -1061,7 +1068,11 @@ export default function SingleAnalyzer({
         }
         pendingSingleConsumeRef.current = null;
         const msg = data?.detail || data?.message || (isEn ? 'Invalid server response' : '응답 형식 오류');
-        alert(String(msg).startsWith('⚠️') ? msg : (isEn ? `Analysis error: ${msg}` : `분석 오류: ${msg}`));
+        if (isKkiriBusyError(msg)) {
+          setBusyError(true);
+        } else {
+          alert(String(msg).startsWith('⚠️') ? msg : (isEn ? `Analysis error: ${msg}` : `분석 오류: ${msg}`));
+        }
       }
     } catch {
       if (pendingSingleConsumeRef.current?.active && pendingSingleConsumeRef.current.isUser) {
@@ -1079,6 +1090,7 @@ export default function SingleAnalyzer({
   };
 
   const handleAnalyze = async () => {
+    setBusyError(false);
     if (!file) {
       alert(isEn ? 'Please drop or select an audio track (.mp3, .wav) first!' : '분석할 데모 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
       return;
@@ -1214,11 +1226,7 @@ export default function SingleAnalyzer({
           const errData = await res.json().catch(() => ({}));
           return {
             status: 'error',
-            detail:
-              errData?.detail ||
-              (isEn
-                ? '⚠️ Analysis servers are briefly busy right now. Please try again in 10 seconds!'
-                : '⚠️ 지금 사운드 분석 요청이 몰려 있어요. 10초 뒤 다시 시도해 주세요!'),
+            detail: errData?.detail || KKIRI_BUSY_MSG,
           };
         }
         if (!res.ok) {
@@ -2538,6 +2546,16 @@ export default function SingleAnalyzer({
               ))}
             </select>
           </div>
+
+          {busyError && (
+            <div style={{ marginBottom: '12px' }}>
+              <KkiriBusyBanner
+                context="single"
+                actionLabel="다시 분석 시도"
+                onAction={handleAnalyze}
+              />
+            </div>
+          )}
 
           <button className="analyze-btn" onClick={handleAnalyze}>
             {isEn ? 'Start Track Analysis' : '곡 정밀 분석 시작'}

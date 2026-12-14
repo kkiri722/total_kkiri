@@ -4,6 +4,11 @@ import { toast } from 'sonner';
 import { API_BASE_URL } from './SingleAnalyzer';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import {
+  KkiriBusyBanner,
+  KKIRI_BUSY_MSG,
+  isKkiriBusyError,
+} from '../../../shared/components/KkiriBusyBanner';
 
 const MAX_BARS = 16;
 
@@ -294,8 +299,11 @@ async function postRhymeEndpoint(path, bodyObj) {
   } else {
     res = await fetch(`${API_BASE_URL}${path}`, reqOpts);
   }
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 503) {
+      throw new Error(data.detail || KKIRI_BUSY_MSG);
+    }
     throw new Error(data.detail || 'Request failed');
   }
   return data;
@@ -861,9 +869,15 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
           </button>
 
           {error && (
-            <div style={{ marginTop: '10px', fontSize: '12px', color: '#f9a8d4', fontWeight: 700 }}>
-              {error}
-            </div>
+            isKkiriBusyError(error) ? (
+              <div style={{ marginTop: '10px' }}>
+                <KkiriBusyBanner context="rhyme" />
+              </div>
+            ) : (
+              <div style={{ marginTop: '10px', fontSize: '12px', color: '#f9a8d4', fontWeight: 700 }}>
+                {error}
+              </div>
+            )
           )}
         </section>
       </div>

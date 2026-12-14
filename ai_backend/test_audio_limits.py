@@ -107,6 +107,12 @@ class AudioLimitTests(unittest.TestCase):
         mock_consume.assert_not_called()
         mock_release.assert_called_once_with("u-dur")
 
+    def test_upload_limit_supports_24bit_wav_handoff_and_dsp_preview_lane_exists(self):
+        self.assertGreaterEqual(runtime.MAX_AUDIO_BYTES, 110 * 1024 * 1024)
+        self.assertIn("dsp_preview", runtime._LANE_CONFIGS)
+        _, slots, _, _ = runtime._LANE_CONFIGS["dsp_preview"]
+        self.assertGreaterEqual(slots, 4)
+
 
 if __name__ == "__main__":
     unittest.main()

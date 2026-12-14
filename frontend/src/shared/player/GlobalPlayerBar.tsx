@@ -206,7 +206,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
         </div>
       )}
 
-      <div className="mx-auto grid h-full max-w-[1600px] grid-cols-[1fr_auto] items-center gap-4 px-4 sm:px-6 md:grid-cols-[1fr_auto_1fr] lg:px-8">
+      <div className="mx-auto grid h-full max-w-[1360px] grid-cols-[1fr_auto] items-center gap-4 px-4 sm:px-6 md:grid-cols-[1fr_auto_1fr] lg:px-8">
         {/* Left: Artwork + Title + Artist + Source Badge */}
         <div className="flex min-w-0 items-center gap-3">
           {current ? (

@@ -2,6 +2,11 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { toast } from 'sonner';
 import { useStudioPipeline } from '../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
+import { useGlobalPlayer } from '../../shared/player/GlobalPlayerContext';
+import {
+  KkiriBusyBanner,
+  isKkiriBusyError,
+} from '../../shared/components/KkiriBusyBanner';
 import {
   checkHealth,
   classifyTemplates,
@@ -130,6 +135,7 @@ import {
 export function App() {
   const { pendingFiles, pendingCount, consumePendingFiles } = useStudioPipeline();
   const { completeMission } = useHubEconomy();
+  const { current: activePlayerTrack } = useGlobalPlayer();
   const [step, setStep] = useState<WizardStep>(1);
   const [isSampleMode, setIsSampleMode] = useState(false);
   const isSampleModeRef = useRef(false);
@@ -203,6 +209,7 @@ export function App() {
 
   const [isCompiling, setIsCompiling] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [busyNotice, setBusyNotice] = useState(false);
   const [backendStatus, setBackendStatus] = useState<'waking' | 'ready' | 'offline'>('waking');
   const [lastExportSummary, setLastExportSummary] = useState<ExportFolderSummary | null>(null);
 
@@ -392,9 +399,13 @@ export function App() {
           }).then(setVaultItems);
         }
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : '컴파일 중 오류가 발생했습니다.'
-        );
+        if (isKkiriBusyError(err)) {
+          setBusyNotice(true);
+        } else {
+          showToast(
+            err instanceof Error ? err.message : '컴파일 중 오류가 발생했습니다.'
+          );
+        }
       } finally {
         if (!options?.silent) {
           setIsCompiling(false);
@@ -428,6 +439,7 @@ export function App() {
     setConfirmSection(1);
         return;
       }
+      setBusyNotice(false);
       setIsCompiling(true);
       try {
         const parsed = await parseMemo({
@@ -504,7 +516,11 @@ export function App() {
         setRightTab(preferredRightTab);
         void completeMission('release_compile');
       } catch (err) {
-        showToast(err instanceof Error ? err.message : '양식 채우기에 실패했습니다.');
+        if (isKkiriBusyError(err)) {
+          setBusyNotice(true);
+        } else {
+          showToast(err instanceof Error ? err.message : '양식 채우기에 실패했습니다.');
+        }
       } finally {
         setIsCompiling(false);
       }
@@ -2187,8 +2203,14 @@ export function App() {
     ) : null;
 
   return (
-    <div className="kkiri-app-bg flex min-h-[calc(100dvh-188px)] flex-col text-[#F1F2F2] md:h-[calc(100dvh-116px)] md:overflow-hidden">
-      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col px-3 pb-3 pt-4 sm:px-5 sm:pb-4">
+    <div
+      className={`kkiri-app-bg flex flex-col text-[#F1F2F2] md:overflow-hidden ${
+        activePlayerTrack
+          ? 'min-h-[calc(100dvh-188px)] md:h-[calc(100dvh-116px)]'
+          : 'min-h-[calc(100dvh-124px)] md:h-[calc(100dvh-52px)]'
+      }`}
+    >
+      <div className="mx-auto flex min-h-0 w-full max-w-[1360px] flex-1 flex-col px-3 pb-3 pt-4 sm:px-5 sm:pb-4">
         <StepIndicator
           currentStep={step}
           canGoEditor={canGoEditor}
@@ -2214,6 +2236,15 @@ export function App() {
         />
 
         <div className="flex min-h-0 flex-1 flex-col rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] shadow-[0_12px_40px_rgba(0,0,0,0.4)] md:overflow-hidden">
+      {busyNotice && (
+        <div className="border-b border-white/[0.06] p-3 sm:p-4">
+          <KkiriBusyBanner
+            context="release"
+            actionLabel="닫기"
+            onAction={() => setBusyNotice(false)}
+          />
+        </div>
+      )}
       {pendingCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-4 py-2 text-[12px]">
           <div className="flex min-w-0 items-center gap-2">

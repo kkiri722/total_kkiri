@@ -127,7 +127,7 @@ export function HomeDashboard() {
   };
 
   return (
-    <div className="@container/home mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-3 pb-8 pt-4 sm:px-5">
+    <div className="@container/home mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-5 px-3 pb-8 pt-4 sm:px-5">
       {/* 1. Hero Section: Clear Studio & Release Identity + Dr. KKIRI + Sample Card */}
       <section className="@container/hero relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-[#101c15] via-[#101014] to-[#121218] p-5 shadow-[0_16px_48px_rgba(0,0,0,0.45)] sm:p-7 @[1040px]/home:p-8">
         <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#1ed760]/12 blur-3xl" />

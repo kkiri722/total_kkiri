@@ -710,6 +710,14 @@ def process_mix_48k(
             "transient_punch_db": m["mix_separation_proxy"].get("transient_punch_db"),
         }
 
+    if compute_before_after_metrics:
+        before_compact = _compact_meter(before_meter)
+        after_compact = _compact_meter(after_meter)
+    else:
+        after_lufs_light = round(_compute_lufs_streaming(y_out), 2)
+        before_compact = {"lufs": round(float(recipe.get("input_lufs", target_lufs)), 2)}
+        after_compact = {"lufs": after_lufs_light}
+
     metrics = {
         "intensity": recipe["intensity"],
         "mode_name": recipe.get("mode_name", "balanced"),
@@ -723,8 +731,8 @@ def process_mix_48k(
         "summary_actions": recipe["summary_actions"],
         "applied_deltas": mix_handoff["realized_spectral_deltas_db"],
         "applied_dynamics": mix_handoff["realized_dynamics"],
-        "before": _compact_meter(before_meter),
-        "after": _compact_meter(after_meter),
+        "before": before_compact,
+        "after": after_compact,
     }
     return y_out, metrics, mix_handoff
 
@@ -785,6 +793,7 @@ def _render_mix_preview_payload_from_clip(
     recipe: dict[str, Any],
     preview_id: str = "",
     skip_before: bool = False,
+    force_preview: bool = True,
 ) -> dict[str, Any]:
     # P0 Fix: synchronize target_lufs & ab_ref_trim_db to the actual 30s highlight clip
     # so After is never dropped 2-3 LU below Before when full-track LUFS was quieter.
@@ -797,11 +806,55 @@ def _render_mix_preview_payload_from_clip(
         clip_target = round(float(np.clip(clip_lufs, -26.0, -7.5)), 2)
         clip_trim = 0.0
 
+    base_readiness = recipe.get("mix_readiness") or {}
+    core_mix_need_db = float(base_readiness.get("core_mix_need_db", 0.0))
+    clip_plr = round(clip_tp - clip_lufs, 2)
+    clip_is_hot_loud = bool(clip_lufs >= -10.5 or clip_plr <= 8.5)
+    if clip_is_hot_loud and core_mix_need_db < 1.2:
+        clip_status = "already_mastered_clean"
+    elif clip_is_hot_loud:
+        clip_status = "loud_but_unmixed"
+    elif core_mix_need_db < 1.0:
+        clip_status = "clean_mix_needs_master"
+    else:
+        clip_status = "needs_polish"
+
+    clip_readiness = {
+        "status": clip_status,
+        "is_hot_loud": clip_is_hot_loud,
+        "core_mix_need_db": round(core_mix_need_db, 2),
+        "input_lufs": round(clip_lufs, 2),
+        "plr_lu": clip_plr,
+        "detected_issues": list(base_readiness.get("detected_issues") or []),
+    }
+
     clip_recipe = {
         **recipe,
         "target_lufs": clip_target,
         "ab_ref_trim_db": clip_trim,
+        "mix_readiness": clip_readiness,
     }
+
+    if not force_preview and clip_status in {"already_mastered_clean", "clean_mix_needs_master"}:
+        return {
+            "preview_id": preview_id,
+            "skipped_dsp": True,
+            "mix_readiness": clip_readiness,
+            "highlight_offset": round(offset_sec, 2),
+            "clip_duration": round(y_clip.shape[-1] / float(_SR), 2),
+            "total_duration": round(total_sec, 2),
+            "recipe": clip_recipe,
+            "metrics": {
+                "intensity": clip_recipe["intensity"],
+                "mode_name": clip_recipe.get("mode_name", "balanced"),
+                "elapsed_sec": 0.0,
+                "ab_ref_trim_db": clip_trim,
+                "before": {"lufs": round(clip_lufs, 2), "true_peak_dbtp": round(clip_tp, 2)},
+                "after": {},
+                "summary_actions": [],
+            },
+            "mix_handoff": {"already_mixed": False, "skipped_dsp": True},
+        }
 
     y_after, metrics, mix_handoff = process_mix_48k(
         y_clip, clip_recipe, sr=_SR, bypass_output_limiter=False, compute_before_after_metrics=True
@@ -822,6 +875,8 @@ def _render_mix_preview_payload_from_clip(
 
     out: dict[str, Any] = {
         "preview_id": preview_id,
+        "skipped_dsp": False,
+        "mix_readiness": clip_readiness,
         "highlight_offset": round(offset_sec, 2),
         "clip_duration": round(y_clip.shape[-1] / float(_SR), 2),
         "total_duration": round(total_sec, 2),
@@ -838,12 +893,39 @@ def _render_mix_preview_payload_from_clip(
 # ---------------------------------------------------------------------------
 # Public Entrypoints for FastAPI
 # ---------------------------------------------------------------------------
+def _cache_mix_recipe(preview_id: str | None, intensity: str, recipe: dict[str, Any]) -> None:
+    if not preview_id:
+        return
+    try:
+        with mastering_engine._PREVIEW_CACHE_LOCK:
+            entry = mastering_engine._PREVIEW_CLIP_CACHE.get(preview_id)
+            if entry is not None:
+                entry.setdefault("mix_recipes", {})[str(intensity)] = dict(recipe)
+    except Exception:
+        pass
+
+
+def _get_cached_mix_recipe(preview_id: str | None, intensity: str) -> dict[str, Any] | None:
+    if not preview_id:
+        return None
+    try:
+        with mastering_engine._PREVIEW_CACHE_LOCK:
+            entry = mastering_engine._PREVIEW_CLIP_CACHE.get(preview_id)
+            if not entry:
+                return None
+            rec = (entry.get("mix_recipes") or {}).get(str(intensity))
+            return dict(rec) if isinstance(rec, dict) else None
+    except Exception:
+        return None
+
+
 def render_mix_preview_from_cache(
     preview_id: str,
     analysis_payload: dict[str, Any] | None = None,
     intensity: str = "standard",
     file_name: str | None = None,
     skip_before: bool = False,
+    force_preview: bool = False,
 ) -> dict[str, Any] | None:
     """Zero-upload 30s AI mix preview reusing the cached clip from /api/predict."""
     entry = mastering_engine._get_cached_preview_clip(preview_id)
@@ -856,6 +938,7 @@ def render_mix_preview_from_cache(
 
         eff_payload = quick_analyze_for_mixing(y_clip, file_name=file_name)
     recipe = build_mix_recipe(eff_payload, intensity=intensity, file_name=file_name)
+    _cache_mix_recipe(preview_id, recipe["intensity"], recipe)
     return _render_mix_preview_payload_from_clip(
         y_clip,
         offset_sec=entry["offset_sec"],
@@ -863,6 +946,7 @@ def render_mix_preview_from_cache(
         recipe=recipe,
         preview_id=preview_id,
         skip_before=skip_before,
+        force_preview=force_preview,
     )
 
 
@@ -874,6 +958,7 @@ def render_mix_preview(
     clip_seconds: float = 30.0,
     file_name: str | None = None,
     skip_before: bool = False,
+    force_preview: bool = False,
 ) -> dict[str, Any]:
     """Decode only the 30s highlight clip, cache it, and render A/B AI mix preview."""
     y_clip, offset_sec, total_sec = mastering_engine._load_preview_clip_fast(
@@ -886,6 +971,7 @@ def render_mix_preview(
 
         eff_payload = quick_analyze_for_mixing(y_clip, file_name=file_name)
     recipe = build_mix_recipe(eff_payload, intensity=intensity, file_name=file_name)
+    _cache_mix_recipe(preview_id, recipe["intensity"], recipe)
     return _render_mix_preview_payload_from_clip(
         y_clip,
         offset_sec=offset_sec,
@@ -893,6 +979,7 @@ def render_mix_preview(
         recipe=recipe,
         preview_id=preview_id,
         skip_before=skip_before,
+        force_preview=force_preview,
     )
 
 
@@ -903,21 +990,27 @@ def render_mix_full(
     output_format: str = "wav",
     for_mastering: bool = False,
     file_name: str | None = None,
+    preview_id: str | None = None,
 ) -> tuple[bytes, str, str, dict[str, Any], dict[str, Any]]:
     """Full-track 48kHz stereo AI mix render (WAV 24-bit by default, or MP3 320k)."""
-    y_full = _decode_audio_48k_stereo(source_audio_path)
-    eff_payload = analysis_payload
-    if not isinstance(eff_payload, dict) or not eff_payload:
-        from mix_recipe import quick_analyze_for_mixing
+    from mix_recipe import normalize_mix_intensity
 
-        eff_payload = quick_analyze_for_mixing(y_full, file_name=file_name)
-    recipe = build_mix_recipe(eff_payload, intensity=intensity, file_name=file_name)
+    y_full = _decode_audio_48k_stereo(source_audio_path)
+    norm_int = normalize_mix_intensity(intensity)
+    recipe = _get_cached_mix_recipe(preview_id, norm_int)
+    if recipe is None:
+        eff_payload = analysis_payload
+        if not isinstance(eff_payload, dict) or not eff_payload:
+            from mix_recipe import quick_analyze_for_mixing
+
+            eff_payload = quick_analyze_for_mixing(y_full, file_name=file_name)
+        recipe = build_mix_recipe(eff_payload, intensity=norm_int, file_name=file_name)
     y_mixed, metrics, mix_handoff = process_mix_48k(
         y_full,
         recipe,
         sr=_SR,
         bypass_output_limiter=bool(for_mastering),
-        compute_before_after_metrics=True,
+        compute_before_after_metrics=False,
     )
     fmt = "wav" if str(output_format).strip().lower() == "wav" else "mp3"
     audio_bytes, media_type = mastering_engine._encode_audio_bytes(y_mixed, fmt=fmt, bitrate="320k")

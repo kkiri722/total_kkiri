@@ -43,7 +43,7 @@ load_dotenv()
 from deep_coach import SupabaseShellGuard, _resolve_ffmpeg_binary  # noqa: E402
 
 ALLOWED_AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".webm", ".mp4"}
-MAX_AUDIO_BYTES = int(os.environ.get("MAX_AUDIO_MB", "50")) * 1024 * 1024
+MAX_AUDIO_BYTES = int(os.environ.get("MAX_AUDIO_MB", "110")) * 1024 * 1024
 MAX_AUDIO_DURATION_SEC = float(os.environ.get("MAX_AUDIO_DURATION_SEC", "360"))
 
 DEEP_COACH_SHELL_COST = 3
@@ -58,7 +58,8 @@ _AUDIO_SEMS: dict[tuple[int, str], asyncio.Semaphore] = {}
 
 _LANE_CONFIGS = {
     "fast": ("MAX_CONCURRENT_AUDIO_JOBS", 3, "AUDIO_QUEUE_WAIT_SEC", 35.0),
-    "heavy": ("MAX_CONCURRENT_MASTER_FULL", 2, "MASTER_FULL_QUEUE_WAIT_SEC", 45.0),
+    "dsp_preview": ("MAX_CONCURRENT_DSP_PREVIEW", 4, "DSP_PREVIEW_QUEUE_WAIT_SEC", 30.0),
+    "heavy": ("MAX_CONCURRENT_MASTER_FULL", 2, "MASTER_FULL_QUEUE_WAIT_SEC", 60.0),
 }
 
 
@@ -236,7 +237,7 @@ async def audio_concurrency_slot(lane: str = "fast", wait_sec: float | None = No
     except asyncio.TimeoutError:
         raise HTTPException(
             status_code=503,
-            detail="현재 사운드 분석·마스터링 요청이 몰려 있습니다. 10초 뒤 다시 시도해 주세요.",
+            detail="현재 접속자가 몰려 순서대로 처리 중이에요! 잠시만 기다려 주세요.",
         )
     try:
         yield

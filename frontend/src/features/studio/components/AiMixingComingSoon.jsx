@@ -1,63 +1,76 @@
 import React from 'react';
 
+/**
+ * @param {{
+ *   lang?: string;
+ *   onGoBoard?: () => void;
+ *   onGoMixing?: () => void;
+ *   onGoSingle?: () => void;
+ *   onGoMaster?: () => void;
+ * }} props
+ */
 export default function AiMixingComingSoon({
   lang = 'ko',
+  onGoBoard,
+  onGoMixing,
   onGoSingle,
   onGoMaster,
 }) {
   const isEn = lang === 'en';
+  const handlePrimary = onGoBoard || onGoSingle;
+  const handleSecondary = onGoMixing || onGoMaster;
 
   const milestones = isEn
     ? [
-        { done: true, status: 'DONE', text: '7-stage 1-Track M/S Polish & 2-Track Vocal+Beat Web Audio engine built' },
-        { done: true, status: 'DONE', text: 'Single Track diagnosis handoff & AI Mastering serial bridge wired' },
-        { done: false, status: 'IN PROGRESS', text: 'Mode separation tuning & final listening QA' },
+        { done: true, status: 'DONE', text: 'Single Track Scan · AI Mix+Polish · AI Mastering full studio pipeline live' },
+        { done: true, status: 'DONE', text: 'Title Picker · Rhyme Checker · Album Cover · Release Automation live' },
+        { done: false, status: 'IN PROGRESS', text: 'Designing the next secret feature musicians really want' },
       ]
     : [
-        { done: true, status: '완료', text: '1트랙 M/S 보정 · 보컬+비트 2트랙 믹스 엔진 구축' },
-        { done: true, status: '완료', text: '1곡 분석 진단 연동 · AI 마스터링 직렬 브릿지 연결' },
-        { done: false, status: '진행 중', text: '모드별 사운드 튜닝 & 최종 실전 음원 검수' },
+        { done: true, status: '완료', text: '1곡 분석 · AI 믹스+보정 · AI 마스터링 풀 파이프라인 오픈' },
+        { done: true, status: '완료', text: '타이틀 선정 · 라임 체커 · 앨범 커버 · 릴리즈 서류 자동화 구축' },
+        { done: false, status: '진행 중', text: '뮤지션들이 진짜 원하는 다음 비밀 기능 설계' },
       ];
 
   const features = isEn
     ? [
         {
           num: '01',
-          tag: '1-Track Polish',
-          title: 'Scan → Polish → AI Mastering',
-          desc: 'Fixes mud, vocal pocket clarity, and sibilance flagged by your Single Track scan without altering your original character.',
+          tag: '레퍼런스 매칭',
+          title: 'Reference Track Tone & Sound Compare',
+          desc: 'Compare loudness, tonal curve, and vocal depth side-by-side against a released song you admire.',
         },
         {
           num: '02',
-          tag: '2-Track Mix',
-          title: 'Vocal + Beat Direct AI Mix → Master',
-          desc: 'No scan needed—upload acapella & beat with fine-tuning sliders (balance, clarity, pocket, reverb, sync) straight into Mastering.',
+          tag: '숏폼 프로모션',
+          title: 'Auto 15s Reels · TikTok Teaser Clip',
+          desc: 'Turn your AI-detected 15s killing part, album cover, and animated waveform into a ready-to-post vertical promo video.',
         },
         {
           num: '03',
-          tag: 'LUFS-Matched',
-          title: 'Honest Equal-Loudness A/B Preview',
-          desc: 'No volume tricks. Audition Before and After at matched loudness before saving 24-bit WAV or handing off to Mastering.',
+          tag: 'AI 스템 분리',
+          title: 'Clean Vocal / Beat Stem Split & Remix',
+          desc: 'Separate vocals, drums, bass, and instruments from a bounced track so you can rebalance any mix from scratch.',
         },
       ]
     : [
         {
           num: '01',
-          tag: '1트랙 빠른 보정',
-          title: '1곡 분석 → 1트랙 보정 → AI 마스터링',
-          desc: '합본 음원의 먹먹함·보컬 묻힘·치찰음을 1곡 분석 처방에 맞춰 원곡 톤을 해치지 않게 정리합니다.',
+          tag: '레퍼런스 매칭',
+          title: '레퍼런스 곡 톤 & 사운드 비교',
+          desc: '닮고 싶은 발매곡과 내 데모의 음압·주파수·보컬 위치를 나란히 비교해, 어디를 얼마나 다듬으면 좋을지 한눈에 짚어줍니다.',
         },
         {
           num: '02',
-          tag: '2트랙 AI 믹스',
-          title: '분석 없이 바로 · 보컬+비트 믹스 → 마스터링',
-          desc: '보컬(아카펠라)과 비트(MR)를 따로 올려 볼륨·싱크·공간감을 세밀하게 믹스한 뒤 바로 마스터링으로 넘깁니다.',
+          tag: '숏폼 프로모션',
+          title: '릴스·틱톡 15초 홍보 클립 자동 제작',
+          desc: 'AI가 찾아낸 15초 킬링파트에 앨범 커버와 오디오 파형·가사 모션을 입혀, 발매 홍보용 세로 영상을 원클릭으로 만듭니다.',
         },
         {
           num: '03',
-          tag: '동일 음량 검증',
-          title: '볼륨 속임수 없는 A/B & 원클릭 마스터링',
-          desc: '전·후 같은 음압으로 보컬 분리도와 밸런스를 직접 듣고, 24-bit WAV 저장이나 AI 마스터링까지 한 번에 끝냅니다.',
+          tag: 'AI 스템 분리',
+          title: '합본에서 보컬·반주 깔끔 분리 & 재믹스',
+          desc: '이미 하나로 합쳐진 음원도 보컬·드럼·베이스·반주로 깔끔하게 나눠, 나만의 밸런스로 다시 믹싱할 수 있게 해줍니다.',
         },
       ];
 
@@ -214,7 +227,7 @@ export default function AiMixingComingSoon({
                     animation: 'kkiriBuildPulse 1.8s ease-in-out infinite',
                   }}
                 />
-                <span>{isEn ? 'Mix + Polish Room in Progress' : '끼리 AI 믹스+보정실 공사 중'}</span>
+                <span>{isEn ? 'KKIRI Secret Lab · NEXT' : '끼리 비밀 작업실 · NEXT'}</span>
               </div>
 
               <h2
@@ -229,11 +242,11 @@ export default function AiMixingComingSoon({
               >
                 {isEn ? (
                   <>
-                    KKIRI is <span style={{ color: '#fbbf24' }}>hard at work building it!</span>
+                    KKIRI is <span style={{ color: '#fbbf24' }}>hard at work building!</span>
                   </>
                 ) : (
                   <>
-                    아직 끼리가 <span style={{ color: '#fbbf24' }}>열심히 공사하고 있어요!</span>
+                    끼리가 <span style={{ color: '#fbbf24' }}>열심히 공사하고 있어요!</span>
                   </>
                 )}
               </h2>
@@ -248,8 +261,8 @@ export default function AiMixingComingSoon({
                 }}
               >
                 {isEn
-                  ? 'Two workflows in one tab: 1-Track Polish from Single Track scan, or direct 2-Track Vocal + Beat AI Mixing straight into Mastering.'
-                  : '1곡 분석 기반의 1트랙 빠른 보정과, 분석 없이 보컬+비트를 바로 합치는 2트랙 AI 믹스 스튜디오가 곧 문을 엽니다.'}
+                  ? 'What new feature will drop next?? Tell us what tools you want KKIRI to build!'
+                  : '이번엔 과연 어떤 기능이 새로 생길까요?? 여러분들은 어떤 기능을 원하세요?'}
               </p>
 
               {/* Build Progress Card */}
@@ -272,10 +285,10 @@ export default function AiMixingComingSoon({
                   }}
                 >
                   <span style={{ color: '#a1a1aa', fontWeight: 700 }}>
-                    {isEn ? 'Build Progress' : '현재 공정률'}
+                    {isEn ? 'Next Update Blueprint' : '다음 업데이트 구상 중'}
                   </span>
                   <span style={{ color: '#fbbf24', fontWeight: 800 }}>
-                    {isEn ? '85% · Final Sound Tuning' : '85% · 최종 사운드 튜닝 중'}
+                    {isEn ? '??% · Secret Blueprint in Progress' : '??% · 비밀 설계도 작성 중'}
                   </span>
                 </div>
 
@@ -290,7 +303,7 @@ export default function AiMixingComingSoon({
                 >
                   <div
                     style={{
-                      width: '85%',
+                      width: '62%',
                       height: '100%',
                       borderRadius: '999px',
                       backgroundImage:
@@ -357,7 +370,9 @@ export default function AiMixingComingSoon({
                 whiteSpace: 'nowrap',
               }}
             >
-              {isEn ? 'Coming Soon Preview' : '오픈 예정 기능 미리 보기'}
+              {isEn
+                ? 'What Features Do You Want? · Idea Preview'
+                : '여러분들은 어떤 기능을 원하세요? · 다음 후보 미리 보기'}
             </span>
             <div style={{ flex: 1, height: '1px', background: 'rgba(255, 255, 255, 0.08)' }} />
           </div>
@@ -479,8 +494,8 @@ export default function AiMixingComingSoon({
               }}
             >
               {isEn
-                ? 'While we finish tuning, run a Single Track Analysis first to see what your demo needs.'
-                : '공사 끝날 때까지 지금 먼저 1곡 분석으로 내 데모의 처방을 확인해 두세요.'}
+                ? 'Got a feature idea you wish KKIRI had? Drop a light suggestion on the Community Board!'
+                : '이런 기능이 있으면 진짜 좋겠다 싶은 아이디어가 있다면, 커뮤니티 게시판에 가볍게 추천해 주세요!'}
             </p>
 
             <div
@@ -493,7 +508,7 @@ export default function AiMixingComingSoon({
             >
               <button
                 type="button"
-                onClick={() => onGoSingle?.()}
+                onClick={() => handlePrimary?.()}
                 style={{
                   padding: '11px 20px',
                   borderRadius: '11px',
@@ -506,11 +521,11 @@ export default function AiMixingComingSoon({
                   boxShadow: '0 6px 20px rgba(30, 215, 96, 0.24)',
                 }}
               >
-                {isEn ? 'Start with Single Track →' : '1곡 분석 먼저 해보기 →'}
+                {isEn ? 'Leave an Idea on Board →' : '게시판에 아이디어 남기기 →'}
               </button>
               <button
                 type="button"
-                onClick={() => onGoMaster?.()}
+                onClick={() => handleSecondary?.()}
                 style={{
                   padding: '11px 18px',
                   borderRadius: '11px',
@@ -522,7 +537,7 @@ export default function AiMixingComingSoon({
                   cursor: 'pointer',
                 }}
               >
-                {isEn ? 'Go to AI Mastering →' : 'AI 마스터링 바로 가기 →'}
+                {isEn ? 'Try New AI Mix+Polish →' : '방금 열린 AI 믹스+보정 써보기 →'}
               </button>
             </div>
           </div>
