@@ -179,6 +179,7 @@ async function fetchWith503Retry(fn, { maxRetries = 2, baseDelayMs = 4500, signa
 export default function AiMixingStudio({
   user = null,
   hubEmbedded = false,
+  polishOnly = false,
   shellTokens = 0,
   lang = 'ko',
   isActive = true,
@@ -234,6 +235,7 @@ export default function AiMixingStudio({
 
   // Top-level workflow mode ('polish' | 'twotrack')
   const [mixMode, setMixMode] = useState('polish');
+  const effectiveMixMode = polishOnly ? 'polish' : mixMode;
 
   // Mode 1: 1-Track Polish state
   const [file, setFile] = useState(null);
@@ -300,7 +302,7 @@ export default function AiMixingStudio({
 
   const getAbTrack = useCallback(
     (mode) => {
-      if (mixMode === 'twotrack') {
+      if (effectiveMixMode === 'twotrack') {
         if (!twoTrackPreview) return null;
         const src = mode === 'after' ? twoTrackPreview.afterUrl : twoTrackPreview.beforeUrl;
         if (!src) return null;
@@ -325,7 +327,7 @@ export default function AiMixingStudio({
       };
     },
     [
-      mixMode,
+      effectiveMixMode,
       twoTrackPreview,
       vocalFile?.name,
       beatFile?.name,
@@ -344,7 +346,7 @@ export default function AiMixingStudio({
         (abBeforeTrack && gpCurrent.id === abBeforeTrack.id)),
   );
   const fallbackClipDur =
-    mixMode === 'twotrack'
+    effectiveMixMode === 'twotrack'
       ? twoTrackPreview?.clipDurationSec || playDur || 30
       : previewData?.clip_duration || playDur || 30;
   const effectiveIsPlaying = isPreviewInPlayer ? gpIsPlaying : isPlaying;
@@ -355,11 +357,11 @@ export default function AiMixingStudio({
 
   useEffect(() => {
     if (!hubEmbedded) return;
-    if (mixMode === 'twotrack' && !twoTrackPreview) return;
-    if (mixMode === 'polish' && (!previewData || previewData.skipped_dsp)) return;
+    if (effectiveMixMode === 'twotrack' && !twoTrackPreview) return;
+    if (effectiveMixMode === 'polish' && (!previewData || previewData.skipped_dsp)) return;
     const t = getAbTrack(abModeRef.current);
     if (t) loadTrack(t);
-  }, [hubEmbedded, mixMode, previewData, twoTrackPreview, getAbTrack, loadTrack]);
+  }, [hubEmbedded, effectiveMixMode, previewData, twoTrackPreview, getAbTrack, loadTrack]);
 
   useEffect(() => {
     if (!hubEmbedded || !lastDownload?.url) return;
@@ -408,7 +410,7 @@ export default function AiMixingStudio({
   };
 
   const handleSwitchWorkflow = (nextMode) => {
-    if (nextMode === mixMode) return;
+    if (polishOnly || nextMode === mixMode) return;
     stopAudio();
     setMixMode(nextMode);
   };
@@ -610,7 +612,7 @@ export default function AiMixingStudio({
     );
     lastManualFileTsRef.current = nowTs;
 
-    setMixMode(incomingTrack.mode === 'twotrack' ? 'twotrack' : 'polish');
+    setMixMode(polishOnly ? 'polish' : incomingTrack.mode === 'twotrack' ? 'twotrack' : 'polish');
     forcePreviewRef.current = false;
     previewCacheRef.current.clear();
     beforeUrlCacheRef.current = { file: f, previewId: pid, beforeUrl: '' };
@@ -626,11 +628,11 @@ export default function AiMixingStudio({
     runMixPreview(f, anal, 'standard', hl, { forcePreview: false });
     onConsumeIncomingTrack?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incomingTrack]);
+  }, [incomingTrack, polishOnly]);
 
   // Auto-sync newly analyzed track when user switches to the AI Mix+Polish tab
   useEffect(() => {
-    if (!isActive || mixMode !== 'polish' || incomingTrack?.file) return;
+    if (!isActive || effectiveMixMode !== 'polish' || incomingTrack?.file) return;
     const f = latestAnalyzedTrack?.file;
     if (!(f instanceof File)) return;
     const analyzedTs = Number(latestAnalyzedTrack.ts || 0);
@@ -660,7 +662,7 @@ export default function AiMixingStudio({
     setRenderError('');
     runMixPreview(f, anal, 'standard', hl, { forcePreview: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, mixMode, latestAnalyzedTrack, incomingTrack]);
+  }, [isActive, effectiveMixMode, latestAnalyzedTrack, incomingTrack]);
 
   // Mode 1 file pick
   const handleSelectFile = async (rawFile) => {
@@ -869,7 +871,7 @@ export default function AiMixingStudio({
   };
 
   const getActiveUrls = () => {
-    if (mixMode === 'twotrack') {
+    if (effectiveMixMode === 'twotrack') {
       return {
         before: twoTrackPreview?.beforeUrl || '',
         after: twoTrackPreview?.afterUrl || '',
@@ -962,7 +964,9 @@ export default function AiMixingStudio({
     if (useUnifiedEconomy && !isHubAdmin && activeMixCost > 0 && Number(shellTokens ?? 0) < activeMixCost) {
       setRenderError(
         mixFreeLimit <= 0
-          ? `1트랙 풀트랙 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개) · 보컬+비트가 있다면 2트랙 AI 믹스는 무제한 무료예요!`
+          ? polishOnly
+            ? `1트랙 풀트랙 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
+            : `1트랙 풀트랙 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개) · 보컬+비트가 있다면 2트랙 AI 믹스는 무제한 무료예요!`
           : `오늘 1트랙 무료 보정 횟수를 모두 사용했습니다. 추가 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
       );
       openMissionsModal();
@@ -1147,28 +1151,40 @@ export default function AiMixingStudio({
     Number.isFinite(beforeVocalMud) && Number.isFinite(afterVocalMud)
       ? afterVocalMud - beforeVocalMud
       : 0;
-  const isSessionLoaded = mixMode === 'polish' ? Boolean(file) : Boolean(vocalBuffer && beatBuffer);
+  const isSessionLoaded = effectiveMixMode === 'polish' ? Boolean(file) : Boolean(vocalBuffer && beatBuffer);
 
   return (
     <div className="app-stage-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Unified Studio Header (aligned with SingleAnalyzer & MasteringStudio) */}
       <div className="lounge-header" style={{ marginBottom: 0 }}>
         <h2 className="lounge-title">
-          {mixMode === 'polish' && file
-            ? '1트랙 빠른 보정 콘솔'
-            : mixMode === 'twotrack' && vocalBuffer && beatBuffer
-              ? '2트랙 AI 믹스 콘솔'
-              : '믹싱할 음원을 올려주세요'}
+          {polishOnly
+            ? file
+              ? isEn
+                ? 'AI Sound Polish Console'
+                : 'AI 사운드 보정 콘솔'
+              : isEn
+                ? 'Upload a track to polish'
+                : '보정할 음원을 올려주세요'
+            : effectiveMixMode === 'polish' && file
+              ? '1트랙 빠른 보정 콘솔'
+              : effectiveMixMode === 'twotrack' && vocalBuffer && beatBuffer
+                ? '2트랙 AI 믹스 콘솔'
+                : '믹싱할 음원을 올려주세요'}
         </h2>
         {!isSessionLoaded && (
           <p className="lounge-subtitle">
-            1트랙 빠른 보정(30초 비교 무료) 또는 보컬+비트 2트랙 AI 믹스(무제한 무료)를 선택하세요.
+            {polishOnly
+              ? isEn
+                ? 'Clean mud, vocal masking, and harshness with free 30s loudness-matched A/B.'
+                : '먹먹함·보컬 묻힘·치찰음을 30초 동일 음량 A/B로 무료 비교하고 깔끔하게 정리합니다.'
+              : '1트랙 빠른 보정(30초 비교 무료) 또는 보컬+비트 2트랙 AI 믹스(무제한 무료)를 선택하세요.'}
           </p>
         )}
       </div>
 
-      {/* Intuitive 2-Card Mode Selector (expanded guide cards when empty, crisp compact toggle when loaded) */}
-      {!isSessionLoaded ? (
+      {/* Intuitive 2-Card Mode Selector (hidden in polishOnly standalone mode) */}
+      {!polishOnly && (!isSessionLoaded ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
@@ -1295,7 +1311,7 @@ export default function AiMixingStudio({
             </span>
           </button>
         </div>
-      )}
+      ))}
 
       {/* Hidden Inputs */}
       <input
@@ -1333,7 +1349,7 @@ export default function AiMixingStudio({
       />
 
       {/* ==================== MODE 1: 1-TRACK POLISH ==================== */}
-      {mixMode === 'polish' && (
+      {effectiveMixMode === 'polish' && (
         <>
           {!file ? (
             <>
@@ -1421,8 +1437,8 @@ export default function AiMixingStudio({
                       <KkiriBusyBanner
                         context="mixing"
                         retryStatus={queueRetryMsg}
-                        actionLabel="2트랙 AI 믹스 바로 쓰기 →"
-                        onAction={() => handleSwitchWorkflow('twotrack')}
+                        actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                        onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                       />
                     ) : (
                       <div className="rounded-2xl border border-[#1ed760]/25 bg-[#131319] px-5 py-7 text-center text-[13px] text-zinc-200">
@@ -1442,16 +1458,16 @@ export default function AiMixingStudio({
                     <KkiriBusyBanner
                       context="mixing"
                       retryStatus={queueRetryMsg}
-                      actionLabel="2트랙 AI 믹스 바로 쓰기 →"
-                      onAction={() => handleSwitchWorkflow('twotrack')}
+                      actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                      onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                     />
                   )}
                   {previewError && (
                     isKkiriBusyError(previewError) ? (
                       <KkiriBusyBanner
                         context="mixing"
-                        actionLabel="2트랙 AI 믹스 바로 쓰기 →"
-                        onAction={() => handleSwitchWorkflow('twotrack')}
+                        actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                        onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                         secondaryLabel="다시 시도"
                         onSecondary={() =>
                           void runMixPreview(file, analysisPayload, intensity, highlightOffset, {
@@ -1612,8 +1628,8 @@ export default function AiMixingStudio({
                         <KkiriBusyBanner
                           context="mixing"
                           retryStatus={queueRetryMsg}
-                          actionLabel="2트랙 AI 믹스 바로 쓰기 →"
-                          onAction={() => handleSwitchWorkflow('twotrack')}
+                          actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                          onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                         />
                       ) : (
                         <div className="rounded-2xl border border-[#1ed760]/25 bg-[#131319] px-5 py-7 text-center text-[13px] text-zinc-200">
@@ -1630,16 +1646,16 @@ export default function AiMixingStudio({
                       <KkiriBusyBanner
                         context="mixing"
                         retryStatus={queueRetryMsg}
-                        actionLabel="2트랙 AI 믹스 바로 쓰기 →"
-                        onAction={() => handleSwitchWorkflow('twotrack')}
+                        actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                        onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                       />
                     )}
                     {previewError && (
                       isKkiriBusyError(previewError) ? (
                         <KkiriBusyBanner
                           context="mixing"
-                          actionLabel="2트랙 AI 믹스 바로 쓰기 →"
-                          onAction={() => handleSwitchWorkflow('twotrack')}
+                          actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                          onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                           secondaryLabel="다시 시도"
                           onSecondary={() =>
                             void runMixPreview(file, analysisPayload, intensity, highlightOffset, {
@@ -1692,15 +1708,22 @@ export default function AiMixingStudio({
                                   ? readiness.detected_issues
                                   : ['밸런스 정리']
                                 ).join(' · ')}{' '}
-                                중심 안전 보정 적용됨 · 더 깊은 분리는 <strong className="text-[#4ade80]">2트랙 AI 믹스</strong> 추천
+                                중심 안전 보정 적용됨
+                                {!polishOnly && (
+                                  <>
+                                    {' '}· 더 깊은 분리는 <strong className="text-[#4ade80]">2트랙 AI 믹스</strong> 추천
+                                  </>
+                                )}
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => handleSwitchWorkflow('twotrack')}
-                                className="shrink-0 rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/15 px-2.5 py-1 text-[11px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/25"
-                              >
-                                2트랙 AI 믹스 →
-                              </button>
+                              {!polishOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSwitchWorkflow('twotrack')}
+                                  className="shrink-0 rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/15 px-2.5 py-1 text-[11px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/25"
+                                >
+                                  2트랙 AI 믹스 →
+                                </button>
+                              )}
                             </div>
                           )}
 
@@ -1710,7 +1733,7 @@ export default function AiMixingStudio({
                             badges={abBadges}
                             abMode={abMode}
                             beforeLabel="원본 (Before)"
-                            afterLabel="1트랙 보정 (After)"
+                            afterLabel={polishOnly ? (isEn ? 'Polished (After)' : '보정 (After)') : '1트랙 보정 (After)'}
                             isPlaying={effectiveIsPlaying}
                             currentTime={effectivePlayTime}
                             duration={effectivePlayDur}
@@ -1797,8 +1820,8 @@ export default function AiMixingStudio({
                               isKkiriBusyError(renderError) ? (
                                 <KkiriBusyBanner
                                   context="mixing"
-                                  actionLabel="2트랙 AI 믹스 바로 쓰기 →"
-                                  onAction={() => handleSwitchWorkflow('twotrack')}
+                                  actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                                  onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                                 />
                               ) : (
                                 <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
@@ -1935,7 +1958,7 @@ export default function AiMixingStudio({
       )}
 
         {/* ==================== MODE 2: 2-TRACK (VOCAL + BEAT) ==================== */}
-        {mixMode === 'twotrack' && (
+        {!polishOnly && effectiveMixMode === 'twotrack' && (
           <div className="space-y-4">
             <div className="rounded-xl border border-white/[0.07] bg-[#141419] px-3.5 py-2.5 text-[12px] text-zinc-300">
               DAW에서 같은 시작점(0:00)으로 뽑은 <strong className="text-white">보컬(아카펠라)</strong>과{' '}

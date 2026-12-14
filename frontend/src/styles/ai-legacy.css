@@ -2208,7 +2208,7 @@
    ===================================================================== */
 .desktop-top-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
   background: rgba(24, 24, 30, 0.85);
   padding: 5px;
@@ -2273,6 +2273,17 @@
 .release-flow-step.active.single .release-flow-num {
   background: #1ed760;
   color: #052e16;
+}
+
+.release-flow-step.active.mixing {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+.release-flow-step.active.mixing .release-flow-num {
+  background: #38bdf8;
+  color: #082f49;
 }
 
 .release-flow-step.active.master {
@@ -2345,7 +2356,7 @@
 
   .mobile-bottom-nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     position: fixed;
     bottom: 0;
     left: 0;
@@ -2370,6 +2381,7 @@
     color: #71717a;
     font-size: 10.5px;
     font-weight: 800;
+    white-space: nowrap;
     cursor: pointer;
     transition: color 0.15s ease, transform 0.12s ease;
   }
@@ -2383,14 +2395,19 @@
     filter: drop-shadow(0 0 8px rgba(30, 215, 96, 0.45));
   }
 
+  .mobile-nav-item.active-mixing {
+    color: #38bdf8;
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.45));
+  }
+
   .mobile-nav-item.active-master {
     color: #34d399;
     filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.45));
   }
 
   .mobile-nav-item.active-rhyme {
-    color: #38bdf8;
-    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.45));
+    color: #c084fc;
+    filter: drop-shadow(0 0 8px rgba(192, 132, 252, 0.45));
   }
 
   .mobile-nav-item.active-title {

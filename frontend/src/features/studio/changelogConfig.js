@@ -7,10 +7,10 @@
  */
 export const CHANGELOG_CONFIG = {
   enabled: true, // false 로 바꾸면 팝업을 아예 끕니다
-  badge: 'GRAND OPEN · v1.5',
-  title: 'KKIRI AI 정식 출시 안내',
+  badge: 'STUDIO APP · v1.6',
+  title: 'KKIRI AI 스튜디오 앱 안내',
   subtitle:
-    '데모 음원 진단부터 DAW 믹싱 처방, AI 마스터링, 타이틀곡 선정, 앨범 커버·라임까지 한곳에서 끝내는 AI 사운드 스튜디오입니다.',
+    '데모 음원 진단부터 DAW 믹싱 처방, AI 사운드 보정, AI 마스터링, 라임 체크까지 한곳에서 끝내는 모바일 사운드 스튜디오입니다.',
   items: [
     {
       step: '01',
@@ -26,25 +26,25 @@ export const CHANGELOG_CONFIG = {
     },
     {
       step: '02',
-      tag: 'AI 마스터링 · 30초 무료 비교',
+      tag: 'AI 사운드 보정 · 30초 무료 비교',
       color: '#38bdf8',
-      title: '30초 무료 A/B 비교, 원클릭 AI 마스터링',
-      desc: '밸런스·펀치·선명 3가지 톤으로 30초 미리듣기를 무제한 비교하고, 마음에 들 때만 풀버전 MP3(🐚 3개)·WAV(🐚 5개)로 저장하세요.',
+      title: '먹먹함·보컬 묻힘·치찰음 원클릭 사운드 보정',
+      desc: '1곡 분석 결과와 연동해 30초 동일 음량 A/B 비교를 무료로 들어보고, 원할 때만 풀버전 24-bit WAV(🐚 2개)로 저장하거나 마스터링으로 넘길 수 있습니다.',
       details: [
-        '30초 하이라이트 Before/After 실시간 A/B 비교는 무제한 무료',
-        '모든 출력에 스트리밍 클리핑 방지 -1.0 dBTP 정밀 리미터 적용',
-        'MP3 320k (🐚 3개) · 무손실 WAV (🐚 5개) 중 원하는 포맷 선택 저장',
+        '원곡 보존 · 표준 보정 · 적극 보정 3단계 강도별 30초 Before/After A/B 비교 무료',
+        '고음압 완성곡 · 믹싱 깔끔 본은 불필요한 왜곡을 막기 위해 사전 진단으로 자동 보호',
+        '보정한 음원은 풀트랙 24-bit WAV 저장(🐚 2개) 및 AI 마스터링 직결 지원',
       ],
     },
     {
       step: '03',
-      tag: '커버 · 타이틀 · 라임',
-      color: '#f472b6',
-      title: '곡 분위기로 앨범 커버 3종 + 타이틀 선정 & 라임',
-      desc: '분석한 곡 무드와 차트 색감을 반영해 3000px 자켓 3종(🐚 15개)을 제작하고, 후보곡 10곡 타이틀 비교(🐚 5개)와 한·영 라임(무료)도 바로 쓸 수 있습니다.',
+      tag: 'AI 마스터링 & 라임 체커',
+      color: '#c084fc',
+      title: '원클릭 AI 마스터링 + 한·영 라임 체커',
+      desc: '밸런스·펀치·선명 3가지 톤으로 30초 미리듣기를 무제한 비교해 MP3(🐚 3개)·WAV(🐚 5개)로 저장하고, 가사 16마디 라임 분석도 무료로 이용할 수 있습니다.',
       details: [
-        'AI 앨범 커버(🐚 15개): 결과 화면에서 깨짐 없는 3000px 폰트·필름 마감·9:16 릴스형 실시간 편집',
-        '타이틀곡 선정(🐚 5개): 2~10곡 동시 비교로 4대 전략별 1위 곡과 추천 트랙 순서 제시',
+        'AI 마스터링: 30초 하이라이트 Before/After A/B 무료 비교 · -1.0 dBTP 클리핑 안전 리미터 적용',
+        'MP3 320k (🐚 3개) · 무손실 WAV 48kHz (🐚 5개) 포맷 선택 저장',
         '한·영 라임 체커(무료): 최대 16마디 운율 하이라이트 및 ? 빈칸 단어 추천',
       ],
     },
@@ -57,8 +57,12 @@ export const CHANGELOG_CONFIG = {
         text: '가입 웰컴 조개 4개 + 첫 1곡 분석 시 6개 = 총 조개 10개 무료 (이후 매일 1곡 분석 시 +1개)',
       },
       {
+        label: '🌐 웹 허브 연동',
+        text: '보컬+비트 2트랙 AI 믹스, 타이틀곡 선정, AI 앨범 커버, 릴리즈 발매 자동화는 웹 허브(kkiriplug.com)에서 무료·통합 지원됩니다.',
+      },
+      {
         label: '🔒 미발매 음원 보안',
-        text: '업로드한 오디오는 분석·마스터링 직후 서버에서 즉시 영구 삭제(Zero-Retention)되며 외부 공개·학습에 쓰이지 않습니다.',
+        text: '업로드한 오디오는 분석·보정·마스터링 직후 서버에서 즉시 영구 삭제(Zero-Retention)되며 외부 공개·학습에 쓰이지 않습니다.',
       },
       {
         label: '📁 지원 포맷 & 문의',
@@ -70,10 +74,10 @@ export const CHANGELOG_CONFIG = {
 
 export const CHANGELOG_CONFIG_EN = {
   enabled: true,
-  badge: 'GRAND OPEN · v1.5',
-  title: 'Welcome to KKIRI AI Studio',
+  badge: 'STUDIO APP · v1.6',
+  title: 'Welcome to KKIRI AI Studio App',
   subtitle:
-    'Your all-in-one AI sound studio — from track diagnostics & DAW mixing coach to AI mastering, title picking, cover art & rhymes.',
+    'Your mobile sound studio — from track diagnostics & DAW mixing coach to AI sound polish, AI mastering & bilingual rhymes.',
   items: [
     {
       step: '01',
@@ -89,25 +93,25 @@ export const CHANGELOG_CONFIG_EN = {
     },
     {
       step: '02',
-      tag: 'AI Mastering · Free 30s Preview',
+      tag: 'AI Sound Polish · Free 30s A/B',
       color: '#38bdf8',
-      title: 'One-Click AI Mastering with 30s A/B Preview',
-      desc: 'Compare 30-second Before/After previews across Balanced, Punch, and Bright tones for free, and export MP3 (3 🐚) or WAV (5 🐚) only when ready.',
+      title: 'One-Click Mud, Vocal Pocket & Sibilance Polish',
+      desc: 'Linked directly with your track diagnosis, compare 30s loudness-matched A/B previews for free and export full 24-bit WAV (2 🐚) or send straight to mastering.',
       details: [
-        'Unlimited free 30-second highlight Before/After A/B auditioning',
-        'Every master applies a streaming-safe -1.0 dBTP True-Peak limiter',
-        'Choose full-track 320kbps MP3 (3 🐚) or lossless 48kHz WAV (5 🐚) export',
+        'Unlimited free 30-second Before/After A/B across Preserve, Balanced & Rescue modes',
+        'Pre-check safely guards already-mastered or cleanly balanced tracks from over-processing',
+        'Full-track 24-bit lossless WAV export (2 🐚) and direct handoff to AI Mastering',
       ],
     },
     {
       step: '03',
-      tag: 'Cover · Title · Rhyme',
-      color: '#f472b6',
-      title: 'Cover Art Studio, Title Picker & Rhyme Map',
-      desc: 'Generate 3 custom 3000px covers (15 🐚) matched to your track vibe, rank up to 10 demos for title track (5 🐚), and polish lyrics for free.',
+      tag: 'AI Mastering & Rhyme Checker',
+      color: '#c084fc',
+      title: 'One-Click AI Mastering & Bilingual Rhyme Map',
+      desc: 'Compare 30s Balanced, Punch, and Bright masters for free before exporting MP3 (3 🐚) or WAV (5 🐚), and map 16-bar lyrics for free.',
       details: [
-        'AI Cover Studio (15 🐚): Live 3000px lossless typography, analog film finishing & 9:16 Reels export',
-        'Title Picker (5 🐚): Rank 2–10 tracks across 4 commercial strategies with recommended track order',
+        'Unlimited free 30-second highlight Before/After A/B auditioning with -1.0 dBTP limiter safety',
+        'Choose full-track 320kbps MP3 (3 🐚) or lossless 48kHz WAV (5 🐚) export',
         'Rhyme Checker (Free): Bilingual 16-bar rhyme mapping & "?" blank word suggestions',
       ],
     },
@@ -118,6 +122,10 @@ export const CHANGELOG_CONFIG_EN = {
       {
         label: '🎁 Launch Bonus',
         text: '4 Welcome Shells + 6 bonus Shells on your 1st track analysis = 10 Shells total (+1 daily thereafter)',
+      },
+      {
+        label: '🌐 Web Hub Features',
+        text: '2-Track Vocal+Beat AI Mix, Title Picker, Cover Art Studio & Release automation are available on kkiriplug.com.',
       },
       {
         label: '🔒 Audio Security',

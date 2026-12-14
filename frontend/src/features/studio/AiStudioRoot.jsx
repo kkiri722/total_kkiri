@@ -35,12 +35,12 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q1',
     q: 'Q1. 업로드한 내 미발매 음원이 외부에 유출되거나 AI 학습에 쓰이지 않나요?',
-    a: '절대 안심하세요! 업로드하신 음원은 분석 및 마스터링 처리 직후 서버에서 즉시 영구 삭제(Zero-Retention)되며, 어떠한 경우에도 외부에 공개되거나 AI 모델 학습에 활용되지 않습니다.',
+    a: '절대 안심하세요! 업로드하신 음원은 분석·보정·마스터링 처리 직후 서버에서 즉시 영구 삭제(Zero-Retention)되며, 어떠한 경우에도 외부에 공개되거나 AI 모델 학습에 활용되지 않습니다.',
   },
   {
     id: 'q2',
     q: 'Q2. 종합 점수는 어떤 기준으로 계산되나요?',
-    a: "아티스트 인지도나 마케팅 거품을 배제하고, 곡의 작곡·편곡 구조 경쟁력과 스튜디오 음향 완성도(음압·밸런스·보컬 선명도)를 입체적으로 결합해 산출합니다. 다중 비교 '타이틀곡 선정'은 대중성과 상업적 잠재력에 더욱 무게를 두며, 작곡 잠재력이 뛰어나지만 믹싱만 아쉬운 곡은 '💎 다이아몬드 원석' 배지로 놓치지 않게 표시해 드립니다.",
+    a: '아티스트 인지도나 마케팅 거품을 배제하고, 곡의 작곡·편곡 구조 경쟁력과 스튜디오 음향 완성도(음압·밸런스·보컬 선명도)를 입체적으로 결합해 산출합니다. (다중 비교 타이틀곡 선정·앨범 커버·발매 자동화 기능은 웹 통합 허브 kkiriplug.com에서 이용하실 수 있습니다.)',
   },
   {
     id: 'q3',
@@ -49,13 +49,13 @@ const FAQ_ITEMS_KO = [
   },
   {
     id: 'q4',
-    q: 'Q4. 같은 곡인데 믹싱을 수정해서 다시 올리면 점수가 바뀌나요?',
-    a: "네! 사운드 처방전에 맞춰 보컬 밸런스, 저역대 정리, 전체 음압을 다듬은 뒤 재업로드하시면 '믹싱·사운드 완성도' 점수와 종합 점수가 실제로 반영·상승하는 것을 확인하실 수 있습니다.",
+    q: 'Q4. 같은 곡인데 보정/믹싱을 수정해서 다시 올리면 점수가 바뀌나요?',
+    a: "네! 사운드 처방전이나 AI 사운드 보정 탭에 맞춰 보컬 밸런스, 저역대 정리, 전체 음압을 다듬은 뒤 재업로드하시면 '믹싱·사운드 완성도' 점수와 종합 점수가 실제로 반영·상승하는 것을 확인하실 수 있습니다.",
   },
   {
     id: 'q5',
     q: 'Q5. 🐚 조개 토큰은 어떻게 모으고 어디에 사용하나요?',
-    a: '정식 런칭 기념으로 가입 시 웰컴 조개 4개 + 첫 1곡 분석 완료 시 +6개(총 10개)를 선물해 드리며, 이후 매일 1곡 분석할 때마다 🐚 조개 1개가 적립됩니다. 1곡 기본 분석·AI 마스터링 30초 A/B 미리듣기·라임 체커는 언제나 자유롭게 이용 가능하며, 1곡 실전 청음 Deep Coach(🐚 3개)·AI 마스터링 MP3 저장(🐚 3개)·AI 마스터링 WAV 저장(🐚 5개)·타이틀곡 선정(🐚 5개)·AI 앨범 커버 3종(🐚 15개)에 조개가 사용됩니다.',
+    a: '정식 런칭 기념으로 가입 시 웰컴 조개 4개 + 첫 1곡 분석 완료 시 +6개(총 10개)를 선물해 드리며, 이후 매일 1곡 분석할 때마다 🐚 조개 1개가 적립됩니다. 1곡 기본 분석·AI 사운드 보정 30초 A/B 비교·AI 마스터링 30초 A/B 비교·라임 체커는 언제나 자유롭게 이용 가능하며, Deep Coach(🐚 3개)·AI 보정 풀트랙 WAV 저장(🐚 2개)·AI 마스터링 MP3 저장(🐚 3개)·AI 마스터링 WAV 저장(🐚 5개)에 조개가 사용됩니다.',
   },
 ];
 
@@ -63,12 +63,12 @@ const FAQ_ITEMS_EN = [
   {
     id: 'q1',
     q: 'Q1. Could my unreleased demo leak or be used to train AI models?',
-    a: 'Never. Uploaded audio is permanently deleted from our servers immediately after analysis or mastering (Zero-Retention) and is never shared externally or used to train AI models.',
+    a: 'Never. Uploaded audio is permanently deleted from our servers immediately after analysis, sound polish, or mastering (Zero-Retention) and is never shared externally or used to train AI models.',
   },
   {
     id: 'q2',
     q: 'Q2. How is the Overall Hit Score calculated?',
-    a: 'Stripping out fame or marketing bias, your score combines songwriting & arrangement competitiveness with studio-grade sound polish (loudness, balance, and vocal clarity). Multi-Track Title Picker places greater weight on commercial hit potential, while tracks with strong songwriting that only need mix polish are highlighted with a "💎 Rough Diamond" badge.',
+    a: 'Stripping out fame or marketing bias, your score combines songwriting & arrangement competitiveness with studio-grade sound polish (loudness, balance, and vocal clarity). (Multi-track Title Picker, Cover Studio, and Release automation are available on the web hub at kkiriplug.com.)',
   },
   {
     id: 'q3',
@@ -78,12 +78,12 @@ const FAQ_ITEMS_EN = [
   {
     id: 'q4',
     q: 'Q4. Will my score improve if I revise the mix and re-upload the same song?',
-    a: 'Yes! Once you refine vocal balance, low-end mud, and master loudness following the AI Sound Doctor prescriptions and re-upload, both your Mixing & Sound Quality score and Overall Hit Score will reflect the upgrade.',
+    a: 'Yes! Once you refine vocal balance, low-end mud, and master loudness following AI Sound Doctor or AI Sound Polish and re-upload, both your Mixing & Sound Quality score and Overall Hit Score will reflect the upgrade.',
   },
   {
     id: 'q5',
     q: 'Q5. How do I earn and spend 🐚 Shell Tokens?',
-    a: 'To celebrate our official launch, new members get 4 Welcome Shells + 6 bonus Shells on their first Single Track analysis (10 total), plus +1 gift Shell every day thereafter. Standard Single Track Analysis, 30s AI Mastering A/B Previews, and Rhyme Checker are always open, while 🐚 Shells unlock Deep Coach Audio Audition (3 🐚), AI Mastering MP3 Export (3 🐚), AI Mastering WAV Export (5 🐚), Multi-Track Title Picker (5 🐚), and AI Cover 3-Concept Studio (15 🐚).',
+    a: 'New members get 4 Welcome Shells + 6 bonus Shells on their first Single Track analysis (10 total), plus +1 gift Shell every day thereafter. Standard Single Track Analysis, 30s AI Sound Polish A/B, 30s AI Mastering A/B, and Rhyme Checker are always open, while 🐚 Shells unlock Deep Coach Audio Audition (3 🐚), AI Sound Polish Full WAV (2 🐚), AI Mastering MP3 (3 🐚), and AI Mastering WAV (5 🐚).',
   },
 ];
 
@@ -99,36 +99,30 @@ const GUIDE_STEPS_KO = [
     ],
   },
   {
+    id: 'mixing',
+    tab: 'mixing',
+    title: 'STEP 2 · AI 사운드 보정 (원클릭 음질 정리)',
+    bullets: [
+      '1곡 분석 결과와 연동해 먹먹한 저중역, 보컬 묻힘, 날카로운 치찰음을 3단계 강도(원곡 보존·표준·적극)로 30초 동일 음량 A/B 비교(무료)해 보세요.',
+      '마음에 들면 24-bit 무손실 WAV로 저장(🐚 2개)하거나 곧바로 AI 마스터링 단계로 이어서 마무리할 수 있습니다.',
+    ],
+  },
+  {
     id: 'master',
     tab: 'master',
-    title: 'STEP 2 · AI 마스터링 (KKIRI MASTER)',
+    title: 'STEP 3 · AI 마스터링 (KKIRI MASTER)',
     bullets: [
       '밸런스·펀치·선명 3가지 질감과 3단계 음압 강도를 고르고 하이라이트 30초 Before/After A/B 비교를 먼저 들어보세요.',
       '귀로 직접 듣고 마음에 들 때만 풀버전 MP3 320k(🐚 3개) 또는 무손실 WAV 48kHz(🐚 5개)를 다운로드할 수 있습니다.',
     ],
   },
   {
-    id: 'title',
-    tab: 'title',
-    title: 'STEP 3 · 다중 분석 / 타이틀곡 선정 (프로듀서 보드)',
-    bullets: [
-      '앨범 수록곡이나 여러 버전의 데모(2~10곡)를 한 번에 올려 비교해 보세요. 대중성·사운드 완성도·숏폼 후킹력을 종합 비교해 1위 타이틀곡을 선정해 드립니다.',
-    ],
-  },
-  {
-    id: 'cover',
-    tab: 'cover',
-    title: 'STEP 4 · AI 앨범 커버 스튜디오',
-    bullets: [
-      '마켓 → 장르·스타일 → 타이틀·장면 4단계 선택만으로 고해상도 앨범 아트워크 3종을 생성하고, 결과 화면에서 실시간 3000px 타이포·필름 마감 필터를 적용해 유통사용(3000px) 및 릴스용(9:16) PNG로 저장하세요.',
-    ],
-  },
-  {
     id: 'rhyme',
     tab: 'rhyme',
-    title: 'STEP 5 · AI 데모 라임 코라이터',
+    title: 'STEP 4 · AI 데모 라임 코라이터',
     bullets: [
       '최대 16마디(1절 분량) 가사를 붙여넣으면 실시간 라임 맵과 자연스러운 라임 단어 추천을 무료로 받아볼 수 있습니다.',
+      '타이틀 선정·앨범 커버·발매 자동화는 웹 허브(kkiriplug.com)에서 이어서 이용할 수 있습니다.',
     ],
   },
 ];
@@ -145,43 +139,42 @@ const GUIDE_STEPS_EN = [
     ],
   },
   {
+    id: 'mixing',
+    tab: 'mixing',
+    title: 'STEP 2 · AI Sound Polish (Clean & Clarify)',
+    bullets: [
+      'Automatically tame low-mid mud, vocal masking, and harsh sibilance across Preserve, Balanced, and Rescue intensities with free loudness-matched 30s A/B.',
+      'Export full-track 24-bit lossless WAV (2 🐚) or send straight into AI Mastering for release loudness.',
+    ],
+  },
+  {
     id: 'master',
     tab: 'master',
-    title: 'STEP 2 · KKIRI MASTER (AI Mastering)',
+    title: 'STEP 3 · KKIRI MASTER (AI Mastering)',
     bullets: [
       'Audition 30-second Before / After A/B masters across Balanced, Punch, and Bright characters with 3 loudness intensities.',
       'Export full-track 320kbps MP3 (3 🐚) or 48kHz lossless WAV (5 🐚) only when your ears love the result.',
     ],
   },
   {
-    id: 'title',
-    tab: 'title',
-    title: 'STEP 3 · Multi-Track Title Picker (Producer Board)',
-    bullets: [
-      'Compare 2 to 10 album demos at once across commercial appeal, mix readiness, and short-form hook power.',
-    ],
-  },
-  {
-    id: 'cover',
-    tab: 'cover',
-    title: 'STEP 4 · AI Cover Art Studio',
-    bullets: [
-      'Step through Market → Style → Title & Scene to generate 3 high-resolution album covers, customize 3000px lossless typography and film finishing live, and export 3000px square or 9:16 PNG.',
-    ],
-  },
-  {
     id: 'rhyme',
     tab: 'rhyme',
-    title: 'STEP 5 · AI Demo Rhyme Co-Writer',
+    title: 'STEP 4 · AI Demo Rhyme Co-Writer',
     bullets: [
       'Paste up to 16 bars (1 full verse) of demo lyrics to map live rhyme flows and discover tighter rhyme words.',
-      'Leave "?" at the end of an unfinished bar or tap any line to swap in word ideas and refine endings inline.',
+      'Title Picker, Cover Art Studio, and Release tools are available on our web hub at kkiriplug.com.',
     ],
   },
 ];
 
 const STUDIO_WORKSPACE_TABS = ['single', 'mixing', 'master'];
 const CREATIVE_WORKSPACE_TABS = ['title', 'rhyme', 'cover'];
+const STANDALONE_TABS = ['single', 'mixing', 'master', 'rhyme'];
+
+function normalizeStandaloneTab(tab) {
+  const mapped = tab === 'polish' ? 'mixing' : tab;
+  return STANDALONE_TABS.includes(mapped) ? mapped : 'single';
+}
 
 /**
  * @param {{
@@ -247,8 +240,8 @@ export default function AiStudioRoot({
   const [standaloneTab, setStandaloneTab] = useState(() => {
     try {
       const tab = new URLSearchParams(window.location.search).get('tab');
-      if (['single', 'master', 'title', 'cover', 'rhyme'].includes(tab)) {
-        return tab;
+      if (tab) {
+        return normalizeStandaloneTab(tab);
       }
     } catch {
       // ignore invalid URLSearchParams
@@ -260,7 +253,7 @@ export default function AiStudioRoot({
     : standaloneTab;
   const [visitedTabs, setVisitedTabs] = useState(() => ({
     single: true,
-    title: true,
+    ...(hubEmbedded ? { title: true } : {}),
     ...(hubRequestedTab ? { [hubRequestedTab]: true } : {}),
   }));
 
@@ -282,22 +275,22 @@ export default function AiStudioRoot({
   useEffect(() => {
     if (hubEmbedded) return undefined;
     const onTabSwitch = (ev) => {
-      const nextTab = ev?.detail;
-      if (['single', 'master', 'title', 'cover', 'rhyme'].includes(nextTab)) {
-        setStandaloneTab(nextTab);
-        setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
-      }
+      const nextTab = normalizeStandaloneTab(ev?.detail);
+      setStandaloneTab(nextTab);
+      setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
     };
     window.addEventListener('kkiri:studio-tab', onTabSwitch);
     return () => window.removeEventListener('kkiri:studio-tab', onTabSwitch);
   }, [hubEmbedded]);
 
   const setActiveStudioTab = (nextTab) => {
-    setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
     if (!hubEmbedded) {
-      setStandaloneTab(nextTab);
+      const targetTab = normalizeStandaloneTab(nextTab);
+      setVisitedTabs((prev) => (prev[targetTab] ? prev : { ...prev, [targetTab]: true }));
+      setStandaloneTab(targetTab);
       return;
     }
+    setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
     if (CREATIVE_WORKSPACE_TABS.includes(nextTab)) {
       setCreativeSubTab(nextTab);
       if (hubWorkspace !== 'creative') {
@@ -1377,7 +1370,7 @@ export default function AiStudioRoot({
         </div>
       )}
 
-      {/* 허브 임베드 시 워크스페이스별 3탭 (스튜디오 vs 크리에이티브) / 단독 앱은 기존 5탭 */}
+      {/* 허브 임베드 시 워크스페이스별 3탭 (스튜디오 vs 크리에이티브) / 단독 앱은 4탭 (1곡 분석 · 보정 · AI 마스터링 · 라임 체커) */}
       {hubEmbedded ? (
         <nav
           className="studio-folder-tabs"
@@ -1510,6 +1503,23 @@ export default function AiStudioRoot({
         </button>
         <button
           type="button"
+          onClick={() => setActiveStudioTab('mixing')}
+          style={{
+            padding: '10px 6px',
+            borderRadius: '9px',
+            border: activeStudioTab === 'mixing' ? '1px solid rgba(56, 189, 248, 0.55)' : '1px solid transparent',
+            background: activeStudioTab === 'mixing' ? 'rgba(56, 189, 248, 0.16)' : 'transparent',
+            color: activeStudioTab === 'mixing' ? '#38bdf8' : '#a1a1aa',
+            fontSize: '12.5px',
+            fontWeight: 850,
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+          }}
+        >
+          {isEn ? 'AI Sound Polish' : 'AI 사운드 보정'}
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveStudioTab('master')}
           style={{
             padding: '10px 6px',
@@ -1527,47 +1537,13 @@ export default function AiStudioRoot({
         </button>
         <button
           type="button"
-          onClick={() => setActiveStudioTab('title')}
-          style={{
-            padding: '10px 6px',
-            borderRadius: '9px',
-            border: activeStudioTab === 'title' ? '1px solid rgba(139, 92, 246, 0.55)' : '1px solid transparent',
-            background: activeStudioTab === 'title' ? 'rgba(139, 92, 246, 0.18)' : 'transparent',
-            color: activeStudioTab === 'title' ? '#e9d5ff' : '#a1a1aa',
-            fontSize: '12.5px',
-            fontWeight: 850,
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          {isEn ? 'Title Picker' : '타이틀 선정'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveStudioTab('cover')}
-          style={{
-            padding: '10px 6px',
-            borderRadius: '9px',
-            border: activeStudioTab === 'cover' ? '1px solid rgba(244, 114, 182, 0.55)' : '1px solid transparent',
-            background: activeStudioTab === 'cover' ? 'rgba(244, 114, 182, 0.18)' : 'transparent',
-            color: activeStudioTab === 'cover' ? '#f9a8d4' : '#a1a1aa',
-            fontSize: '12.5px',
-            fontWeight: 850,
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          {isEn ? 'Cover Studio' : '앨범 커버'}
-        </button>
-        <button
-          type="button"
           onClick={() => setActiveStudioTab('rhyme')}
           style={{
             padding: '10px 6px',
             borderRadius: '9px',
-            border: activeStudioTab === 'rhyme' ? '1px solid rgba(56, 189, 248, 0.55)' : '1px solid transparent',
-            background: activeStudioTab === 'rhyme' ? 'rgba(56, 189, 248, 0.16)' : 'transparent',
-            color: activeStudioTab === 'rhyme' ? '#7dd3fc' : '#a1a1aa',
+            border: activeStudioTab === 'rhyme' ? '1px solid rgba(139, 92, 246, 0.55)' : '1px solid transparent',
+            background: activeStudioTab === 'rhyme' ? 'rgba(139, 92, 246, 0.18)' : 'transparent',
+            color: activeStudioTab === 'rhyme' ? '#c084fc' : '#a1a1aa',
             fontSize: '12.5px',
             fontWeight: 850,
             cursor: 'pointer',
@@ -1612,14 +1588,16 @@ export default function AiStudioRoot({
           </div>
         </div>
       )}
-      {/* 3단계 핵심 발매 워크플로우 스트립 */}
-      {(!hubEmbedded || hubWorkspace === 'studio') && (activeStudioTab === 'single' || activeStudioTab === 'master' || activeStudioTab === 'cover') && (() => {
+      {/* 3단계 핵심 워크플로우 스트립 (단독 앱: 1곡 분석 > 보정 > AI 마스터링 / 허브: 기존 유지) */}
+      {(!hubEmbedded
+        ? ['single', 'mixing', 'master'].includes(activeStudioTab)
+        : (hubWorkspace === 'studio' && ['single', 'master', 'cover'].includes(activeStudioTab))) && (() => {
         const isSingleDone = singleStepDone || singleViewStep === 'result';
         return (
           <div
             className="studio-release-flow"
             role="navigation"
-            aria-label={isEn ? 'Release workflow steps' : '음원 발매 3단계 흐름'}
+            aria-label={isEn ? 'Studio workflow steps' : '음원 작업 3단계 흐름'}
           >
             <button
               type="button"
@@ -1630,38 +1608,79 @@ export default function AiStudioRoot({
               <span>{isEn ? 'Analyze' : '1곡 분석'}</span>
             </button>
             <span className="release-flow-sep" aria-hidden="true">›</span>
-            <button
-              type="button"
-              className={`release-flow-step ${activeStudioTab === 'master' ? 'active master' : masterStepDone ? 'done' : ''}`}
-              onClick={() => {
-                if (activeStudioTab === 'single' && prewarmedMaster?.file) {
-                  handleOpenMasterWithTrack({
-                    file: prewarmedMaster.file,
-                    fileName: prewarmedMaster.fileName,
-                    highlightOffset: prewarmedMaster.highlightOffset,
-                    masterPreviewId: prewarmedMaster.masterPreviewId,
-                  });
-                } else {
-                  setActiveStudioTab('master');
-                }
-              }}
-            >
-              <span className="release-flow-num">{masterStepDone && activeStudioTab !== 'master' ? '✓' : '2'}</span>
-              <span>{isEn ? 'AI Master' : 'AI 마스터링'}</span>
-            </button>
-            <span className="release-flow-sep" aria-hidden="true">›</span>
-            <button
-              type="button"
-              className={`release-flow-step ${activeStudioTab === 'cover' ? 'active cover' : ''}`}
-              onClick={() =>
-                handleOpenCoverWithTrack({
-                  fileName: prewarmedMaster?.fileName || '',
-                })
-              }
-            >
-              <span className="release-flow-num">3</span>
-              <span>{isEn ? 'Cover Art' : '앨범 커버'}</span>
-            </button>
+            {!hubEmbedded ? (
+              <>
+                <button
+                  type="button"
+                  className={`release-flow-step ${activeStudioTab === 'mixing' ? 'active mixing' : ''}`}
+                  onClick={() => {
+                    if (activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
+                      handleOpenMixingWithTrack(latestAnalyzedTrack);
+                    } else {
+                      setActiveStudioTab('mixing');
+                    }
+                  }}
+                >
+                  <span className="release-flow-num">2</span>
+                  <span>{isEn ? 'Sound Polish' : '사운드 보정'}</span>
+                </button>
+                <span className="release-flow-sep" aria-hidden="true">›</span>
+                <button
+                  type="button"
+                  className={`release-flow-step ${activeStudioTab === 'master' ? 'active master' : masterStepDone ? 'done' : ''}`}
+                  onClick={() => {
+                    if (activeStudioTab === 'single' && prewarmedMaster?.file) {
+                      handleOpenMasterWithTrack({
+                        file: prewarmedMaster.file,
+                        fileName: prewarmedMaster.fileName,
+                        highlightOffset: prewarmedMaster.highlightOffset,
+                        masterPreviewId: prewarmedMaster.masterPreviewId,
+                      });
+                    } else {
+                      setActiveStudioTab('master');
+                    }
+                  }}
+                >
+                  <span className="release-flow-num">{masterStepDone && activeStudioTab !== 'master' ? '✓' : '3'}</span>
+                  <span>{isEn ? 'AI Master' : 'AI 마스터링'}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={`release-flow-step ${activeStudioTab === 'master' ? 'active master' : masterStepDone ? 'done' : ''}`}
+                  onClick={() => {
+                    if (activeStudioTab === 'single' && prewarmedMaster?.file) {
+                      handleOpenMasterWithTrack({
+                        file: prewarmedMaster.file,
+                        fileName: prewarmedMaster.fileName,
+                        highlightOffset: prewarmedMaster.highlightOffset,
+                        masterPreviewId: prewarmedMaster.masterPreviewId,
+                      });
+                    } else {
+                      setActiveStudioTab('master');
+                    }
+                  }}
+                >
+                  <span className="release-flow-num">{masterStepDone && activeStudioTab !== 'master' ? '✓' : '2'}</span>
+                  <span>{isEn ? 'AI Master' : 'AI 마스터링'}</span>
+                </button>
+                <span className="release-flow-sep" aria-hidden="true">›</span>
+                <button
+                  type="button"
+                  className={`release-flow-step ${activeStudioTab === 'cover' ? 'active cover' : ''}`}
+                  onClick={() =>
+                    handleOpenCoverWithTrack({
+                      fileName: prewarmedMaster?.fileName || '',
+                    })
+                  }
+                >
+                  <span className="release-flow-num">3</span>
+                  <span>{isEn ? 'Cover Art' : '앨범 커버'}</span>
+                </button>
+              </>
+            )}
           </div>
         );
       })()}
@@ -1706,10 +1725,19 @@ export default function AiStudioRoot({
 
       <div style={{ display: activeStudioTab === 'mixing' ? 'block' : 'none' }}>
         {visitedTabs.mixing && (
-          <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>AI 믹스+보정 스튜디오 불러오는 중...</div>}>
+          <Suspense
+            fallback={
+              <div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>
+                {!hubEmbedded
+                  ? (isEn ? 'Loading AI Sound Polish Studio...' : 'AI 사운드 보정 스튜디오 불러오는 중...')
+                  : 'AI 믹스+보정 스튜디오 불러오는 중...'}
+              </div>
+            }
+          >
             <AiMixingStudio
               user={user}
               hubEmbedded={hubEmbedded}
+              polishOnly={!hubEmbedded}
               shellTokens={unifiedShells}
               lang={lang}
               isActive={activeStudioTab === 'mixing'}
@@ -1737,7 +1765,7 @@ export default function AiStudioRoot({
               onConsumeIncomingTrack={() => setMasterIncomingTrack(null)}
               onCancelPrewarm={cancelMasterPrewarm}
               onMasterReady={() => setMasterStepDone(true)}
-              onOpenCoverWithTrack={handleOpenCoverWithTrack}
+              onOpenCoverWithTrack={hubEmbedded ? handleOpenCoverWithTrack : null}
               onOpenAuth={requestStudioLogin}
               onSyncShellTokens={activeSyncTokens}
               onOpenShop={activeOpenShop}
@@ -1754,47 +1782,51 @@ export default function AiStudioRoot({
         )}
       </div>
 
-      <div style={{ display: activeStudioTab === 'title' ? 'block' : 'none' }}>
-        {visitedTabs.title && (
-          <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Title Picker...' : '타이틀 선정 스튜디오 불러오는 중...'}</div>}>
-            <TitleSelector
-              lang={lang}
-              hubEmbedded={hubEmbedded}
-              user={user}
-              shellTokens={activeShellTokens}
-              onOpenAuth={requestStudioLogin}
-              onConsumeShells={handleConsumeShells}
-              onSyncShellTokens={activeSyncTokens}
-              onOpenShop={activeOpenShop}
-              onOpenCoverWithTrack={handleOpenCoverWithTrack}
-              onOpenRhyme={() => setActiveStudioTab('rhyme')}
-            />
-          </Suspense>
-        )}
-      </div>
+      {hubEmbedded && (
+        <div style={{ display: activeStudioTab === 'title' ? 'block' : 'none' }}>
+          {visitedTabs.title && (
+            <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Title Picker...' : '타이틀 선정 스튜디오 불러오는 중...'}</div>}>
+              <TitleSelector
+                lang={lang}
+                hubEmbedded={hubEmbedded}
+                user={user}
+                shellTokens={activeShellTokens}
+                onOpenAuth={requestStudioLogin}
+                onConsumeShells={handleConsumeShells}
+                onSyncShellTokens={activeSyncTokens}
+                onOpenShop={activeOpenShop}
+                onOpenCoverWithTrack={handleOpenCoverWithTrack}
+                onOpenRhyme={() => setActiveStudioTab('rhyme')}
+              />
+            </Suspense>
+          )}
+        </div>
+      )}
 
-      <div style={{ display: activeStudioTab === 'cover' ? 'block' : 'none' }}>
-        {visitedTabs.cover && (
-          <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Cover Studio...' : '앨범 커버 스튜디오 불러오는 중...'}</div>}>
-            <AlbumCoverStudio
-              user={user}
-              hubEmbedded={hubEmbedded}
-              shellTokens={activeShellTokens}
-              lang={lang}
-              isActive={activeStudioTab === 'cover'}
-              analysisHistory={history}
-              historyLoading={Boolean(user?.id && !historyCloudLoaded)}
-              onGoSingle={() => setActiveStudioTab('single')}
-              incomingTrack={coverIncomingTrack}
-              onConsumeIncomingTrack={() => setCoverIncomingTrack(null)}
-              onOpenAuth={requestStudioLogin}
-              onConsumeShells={handleConsumeShells}
-              onSyncShellTokens={activeSyncTokens}
-              onOpenShop={activeOpenShop}
-            />
-          </Suspense>
-        )}
-      </div>
+      {hubEmbedded && (
+        <div style={{ display: activeStudioTab === 'cover' ? 'block' : 'none' }}>
+          {visitedTabs.cover && (
+            <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Cover Studio...' : '앨범 커버 스튜디오 불러오는 중...'}</div>}>
+              <AlbumCoverStudio
+                user={user}
+                hubEmbedded={hubEmbedded}
+                shellTokens={activeShellTokens}
+                lang={lang}
+                isActive={activeStudioTab === 'cover'}
+                analysisHistory={history}
+                historyLoading={Boolean(user?.id && !historyCloudLoaded)}
+                onGoSingle={() => setActiveStudioTab('single')}
+                incomingTrack={coverIncomingTrack}
+                onConsumeIncomingTrack={() => setCoverIncomingTrack(null)}
+                onOpenAuth={requestStudioLogin}
+                onConsumeShells={handleConsumeShells}
+                onSyncShellTokens={activeSyncTokens}
+                onOpenShop={activeOpenShop}
+              />
+            </Suspense>
+          )}
+        </div>
+      )}
           </>
         );
       })()}
@@ -1938,7 +1970,7 @@ export default function AiStudioRoot({
                     : myPageView === 'faq'
                       ? (isEn ? 'Frequently Asked Questions' : '자주 묻는 질문 (FAQ)')
                       : myPageView === 'guide'
-                        ? (isEn ? 'KKIRI AI Studio Guide' : 'KKIRI AI 5대 스튜디오 이용 가이드')
+                        ? (isEn ? 'KKIRI AI Studio Guide' : 'KKIRI AI 4대 스튜디오 이용 가이드')
                         : user
                           ? (isEn ? 'Studio Pass · Support' : '마이페이지 · 고객지원')
                           : (isEn ? "Support · What's New" : '고객지원 · 새소식')}
@@ -2064,7 +2096,7 @@ export default function AiStudioRoot({
                       <div style={{ fontSize: '11px', color: '#a1a1aa' }}>
                         {isEn
                           ? 'Browse FAQs & Studio Guides or reach 1:1 live support.'
-                          : '자주 묻는 질문과 5대 스튜디오 이용 가이드를 바로 확인하세요.'}
+                          : '자주 묻는 질문과 4대 스튜디오 이용 가이드를 바로 확인하세요.'}
                       </div>
                     </div>
                   </div>
@@ -2097,8 +2129,8 @@ export default function AiStudioRoot({
                       </div>
                       <div className="mypage-hub-sub">
                         {isEn
-                          ? 'Master all 5 KKIRI AI Studios in 1 minute'
-                          : '1분 만에 마스터하는 5대 스튜디오 단계별 가이드'}
+                          ? 'Master all 4 KKIRI AI Studios in 1 minute'
+                          : '1분 만에 마스터하는 4대 스튜디오 단계별 가이드'}
                       </div>
                     </button>
                   </div>
@@ -2335,7 +2367,7 @@ export default function AiStudioRoot({
                     {isEn ? '⬅ Back' : '⬅ 뒤로가기'}
                   </button>
                   <span style={{ fontSize: '12px', fontWeight: 800, color: '#38bdf8' }}>
-                    {isEn ? '5-Studio Walkthrough' : '1분 완성 5대 스튜디오'}
+                    {isEn ? '4-Studio Walkthrough' : '1분 완성 4대 스튜디오'}
                   </span>
                 </div>
 
@@ -2626,7 +2658,7 @@ export default function AiStudioRoot({
         </div>
       )}
 
-      {/* 모바일 전용 하단 고정 5탭 네비게이션 바 (768px 이하: 1곡 분석 · 마스터링 · 타이틀 · 커버 · 라임) */}
+      {/* 모바일 전용 하단 고정 4탭 네비게이션 바 (768px 이하: 1곡 분석 · 보정 · 마스터링 · 라임) */}
       {!hubEmbedded && (
       <nav className="mobile-bottom-nav" aria-label={isEn ? 'Studio bottom navigation' : '스튜디오 하단 탭 메뉴'}>
         <button
@@ -2638,6 +2670,19 @@ export default function AiStudioRoot({
             <path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3" />
           </svg>
           <span>{isEn ? 'Track' : '1곡 분석'}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-nav-item ${activeStudioTab === 'mixing' ? 'active-mixing' : ''}`}
+          onClick={() => setActiveStudioTab('mixing')}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+            <path d="M20 3v4" />
+            <path d="M22 5h-4" />
+          </svg>
+          <span>{isEn ? 'Sound Polish' : '사운드 보정'}</span>
         </button>
 
         <button
@@ -2657,35 +2702,6 @@ export default function AiStudioRoot({
             <line x1="18" y1="16" x2="22" y2="16" />
           </svg>
           <span>{isEn ? 'Master' : '마스터링'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-item ${activeStudioTab === 'title' ? 'active-title' : ''}`}
-          onClick={() => setActiveStudioTab('title')}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-            <path d="M4 22h16" />
-            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-          </svg>
-          <span>{isEn ? 'Title' : '타이틀'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-item ${activeStudioTab === 'cover' ? 'active-cover' : ''}`}
-          onClick={() => setActiveStudioTab('cover')}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <circle cx="12" cy="12" r="2.5" />
-            <path d="M12 7a5 5 0 0 1 5 5" />
-          </svg>
-          <span>{isEn ? 'Cover' : '커버'}</span>
         </button>
 
         <button

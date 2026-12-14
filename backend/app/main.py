@@ -20,7 +20,7 @@ app = FastAPI(
 
 _raw_cors_origins = os.getenv(
     "KKIRI_CORS_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173,https://kkiriplug.com,https://www.kkiriplug.com,https://kkiri-plug.pages.dev,https://kkiri-ai.netlify.app",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,https://kkiriplug.com,https://www.kkiriplug.com,https://kkiri-plug.pages.dev,https://kkiri-ai.netlify.app",
 ).strip()
 _cors_origins = [o.strip() for o in _raw_cors_origins.split(",") if o.strip()] or ["*"]
 if _cors_origins != ["*"]:

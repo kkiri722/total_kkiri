@@ -3583,14 +3583,16 @@ export default function SingleAnalyzer({
                       </div>
                     </div>
 
-                    {/* 선택지 2: 처방 연동 AI 믹스+보정 */}
+                    {/* 선택지 2: 처방 연동 AI 믹스+보정 / 단독 앱: AI 사운드 보정 */}
                     {showMixCard && (
                       <div className="doctor-next-card mix">
                         <div className="doctor-next-eyebrow mix">
                           {isEn ? 'AUTO POLISH · FREE 30s A/B' : '자동 보정 · 30초 무료'}
                         </div>
                         <h4 className="doctor-next-title">
-                          {isEn ? 'KKIRI AI Mix + Polish' : 'KKIRI AI 믹스+보정'}
+                          {!hubEmbedded
+                            ? (isEn ? 'KKIRI AI Sound Polish' : 'KKIRI AI 사운드 보정')
+                            : (isEn ? 'KKIRI AI Mix + Polish' : 'KKIRI AI 믹스+보정')}
                         </h4>
                         <p className="doctor-next-desc">
                           {isEn
@@ -3612,7 +3614,9 @@ export default function SingleAnalyzer({
                               })
                             }
                           >
-                            {isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →'}
+                            {!hubEmbedded
+                              ? (isEn ? 'Sound Polish →' : '처방대로 보정 →')
+                              : (isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →')}
                           </button>
                         </div>
                       </div>
@@ -3850,7 +3854,9 @@ export default function SingleAnalyzer({
                                 })
                               }
                             >
-                              {isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →'}
+                              {!hubEmbedded
+                                ? (isEn ? 'Sound Polish →' : '처방대로 보정 →')
+                                : (isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →')}
                             </button>
                           )}
                           <button
