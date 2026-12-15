@@ -31,6 +31,7 @@ ai_backend/data/
 
 # Internal strategy docs & raw third-party assets (keep local only)
 assets/
+test/
 aimix_research.md
 KKIRI_PORTFOLIO_ROADMAP.md
 KKIRI_UNIFIED_ARCHITECTURE_GUIDE.md

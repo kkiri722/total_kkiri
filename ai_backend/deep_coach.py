@@ -884,31 +884,47 @@ class SupabaseShellGuard:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._inflight_users: set[str] = set()
-        self._ip_log: dict[str, list[float]] = {}
-        self._day_count: dict[str, Any] = {"day": "", "n": 0}
+        self._buckets: dict[str, dict[str, Any]] = {}
 
-    def check_quota(self, ip: str) -> None:
-        per_ip_hr = int(os.environ.get("DEEP_COACH_LIMIT_PER_IP_HOUR", "8"))
-        per_day = int(os.environ.get("DEEP_COACH_LIMIT_PER_DAY", "150"))
+    def check_quota(self, ip: str, bucket: str = "deep_coach") -> None:
+        bucket_k = str(bucket or "deep_coach").strip().lower()
+        if bucket_k == "audio_render":
+            per_ip_hr = int(os.environ.get("AUDIO_RENDER_LIMIT_PER_IP_HOUR", "40"))
+            per_day = int(os.environ.get("AUDIO_RENDER_LIMIT_PER_DAY", "800"))
+            day_msg = "금일 오디오 렌더링 서버 한도가 모두 소진되었습니다. 내일 다시 이용해 주세요."
+            hr_msg = f"시간당 오디오 렌더링 요청 한도({per_ip_hr}회)를 초과했습니다. 잠시 후 다시 시도해 주세요."
+        else:
+            bucket_k = "deep_coach"
+            per_ip_hr = int(os.environ.get("DEEP_COACH_LIMIT_PER_IP_HOUR", "20"))
+            per_day = int(os.environ.get("DEEP_COACH_LIMIT_PER_DAY", "400"))
+            day_msg = "금일 정밀 AI 청음 코칭 서버 한도가 모두 소진되었습니다. 내일 다시 이용해 주세요."
+            hr_msg = f"시간당 정밀 코칭 요청 한도({per_ip_hr}회)를 초과했습니다. 잠시 후 다시 시도해 주세요."
+
         now = time.time()
         today = datetime.now().strftime("%Y-%m-%d")
         with self._lock:
-            if self._day_count["day"] != today:
-                self._day_count = {"day": today, "n": 0}
-            if per_day > 0 and self._day_count["n"] >= per_day:
-                raise HTTPException(
-                    status_code=429,
-                    detail="금일 정밀 AI 청음 코칭 서버 한도가 모두 소진되었습니다. 내일 다시 이용해 주세요.",
-                )
-            recent = [t for t in self._ip_log.get(ip, []) if now - t < 3600.0]
+            state = self._buckets.setdefault(
+                bucket_k, {"ip_log": {}, "day_count": {"day": "", "n": 0}}
+            )
+            day_count = state["day_count"]
+            ip_log: dict[str, list[float]] = state["ip_log"]
+
+            if day_count["day"] != today:
+                day_count["day"] = today
+                day_count["n"] = 0
+            if per_day > 0 and day_count["n"] >= per_day:
+                raise HTTPException(status_code=429, detail=day_msg)
+
+            recent = [t for t in ip_log.get(ip, []) if now - t < 3600.0]
             if per_ip_hr > 0 and len(recent) >= per_ip_hr:
-                raise HTTPException(
-                    status_code=429,
-                    detail=f"시간당 정밀 코칭 요청 한도({per_ip_hr}회)를 초과했습니다. 잠시 후 다시 시도해 주세요.",
-                )
+                raise HTTPException(status_code=429, detail=hr_msg)
+
             recent.append(now)
-            self._ip_log[ip] = recent
-            self._day_count["n"] += 1
+            ip_log[ip] = recent
+            if len(ip_log) > 5000:
+                for k in [k for k, v in ip_log.items() if not v or now - v[-1] >= 3600.0]:
+                    ip_log.pop(k, None)
+            day_count["n"] += 1
 
     def acquire_user_inflight(self, user_id: str) -> bool:
         with self._lock:

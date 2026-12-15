@@ -175,7 +175,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             except EconomyError as exc:
                 raise exc.to_http() from exc
 
-        DEEP_COACH_GUARD.check_quota(get_client_ip(request))
+        if not user_is_admin:
+            DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="deep_coach")
         if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
             raise HTTPException(status_code=429, detail="이전 정밀 청음 코칭을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
 
@@ -411,7 +412,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             except EconomyError as exc:
                 raise exc.to_http() from exc
 
-        DEEP_COACH_GUARD.check_quota(get_client_ip(request))
+        if not user_is_admin:
+            DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="audio_render")
         if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
             raise HTTPException(status_code=429, detail="이전 마스터링/분석 작업을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
 
@@ -620,8 +622,10 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         bearer = extract_bearer_token(authorization)
         user_info = verify_supabase_user_token(bearer)
         user_id = user_info["user_id"]
+        user_is_admin = is_admin_email(user_info.get("email"))
 
-        DEEP_COACH_GUARD.check_quota(get_client_ip(request))
+        if not user_is_admin:
+            DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="audio_render")
         if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
             raise HTTPException(status_code=429, detail="이전 오디오 렌더링 작업을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
 

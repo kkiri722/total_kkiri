@@ -147,10 +147,10 @@ _INTENSITY_CONFIG = {
         "max_drive_bump": 0.35,
     },
     "standard": {
-        "target_lufs": -9.5,
+        "target_lufs": -10.0,
         "mb_ratio_scale": 1.00,
-        "soft_clip_thresh": 0.76,
-        "max_drive_bump": 0.60,
+        "soft_clip_thresh": 0.82,
+        "max_drive_bump": 0.45,
     },
     "loud": {
         "target_lufs": -8.2,
@@ -541,7 +541,7 @@ def process_master_dsp(
     # Smart target LUFS protection (never crush already-loud masters or delicate acoustic LRA)
     eff_target_lufs = float(in_cfg["target_lufs"])
     if inten_k == "standard" and before_lra >= 12.0:
-        eff_target_lufs = -10.3
+        eff_target_lufs = -10.5
     eff_target_lufs = float(np.clip(eff_target_lufs + float(gn_cfg["lufs_offset_db"]), -12.5, -7.8))
     if before_lufs >= eff_target_lufs + 0.5:
         eff_target_lufs = min(before_lufs - 0.2, -7.8)
@@ -613,15 +613,18 @@ def process_master_dsp(
     # Mid-channel vocal pocket lift
     mid = signal.sosfilt(_rbj_peaking_sos(48000, 2900.0, voc_lift, q=0.95), mid)
 
-    # Stage 4: Phase-guarded M/S Stereo Polish above 420Hz
+    # Stage 4: Phase-guarded M/S Stereo Polish above 650Hz
     side_width_db = 0.0
     if before_phase > 0.65:
         side_width_db = float(np.clip((before_phase - 0.63) * 5.8 + st_cfg["width_bias_db"] + gn_cfg["width_bias_db"], 0.4, 2.4))
         if handoff is not None:
             air_side_done = abs(float(h_deltas.get("air_side_db") or 0.0))
-            side_width_db = float(np.clip(max(0.0, side_width_db - air_side_done), 0.0, 0.8))
+            if air_side_done >= 0.30:
+                side_width_db = 0.0
+            else:
+                side_width_db = float(np.clip(max(0.0, side_width_db - air_side_done), 0.0, 0.35))
         if side_width_db >= 0.05:
-            side = signal.sosfilt(_rbj_highshelf_sos(48000, 420.0, side_width_db, slope=0.65), side)
+            side = signal.sosfilt(_rbj_highshelf_sos(48000, 650.0, side_width_db, slope=0.65), side)
 
     y = np.vstack([mid + side, mid - side])
 
@@ -688,11 +691,11 @@ def process_master_dsp(
     b_high_c, gr_high = _compress_stereo_band(
         b_high,
         48000,
-        _band_thresh(b_high, 1.0 + thresh_bump),
+        _band_thresh(b_high, 2.0 + thresh_bump),
         ratio=_eff_ratio(1.7 * r_sc),
-        att_ms=10.0 + att_extra_ms * 0.5,
+        att_ms=14.0 + att_extra_ms * 0.5,
         rel_ms=80.0,
-        makeup_ratio=0.45,
+        makeup_ratio=0.55,
     )
     y = b_low_c + b_mid_c + b_high_c
 

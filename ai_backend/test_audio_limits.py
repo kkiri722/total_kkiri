@@ -113,6 +113,78 @@ class AudioLimitTests(unittest.TestCase):
         _, slots, _, _ = runtime._LANE_CONFIGS["dsp_preview"]
         self.assertGreaterEqual(slots, 4)
 
+    def test_shell_guard_separates_deep_coach_and_audio_render_buckets(self):
+        from deep_coach import SupabaseShellGuard
+
+        guard = SupabaseShellGuard()
+        with patch.dict(
+            os.environ,
+            {
+                "DEEP_COACH_LIMIT_PER_IP_HOUR": "2",
+                "DEEP_COACH_LIMIT_PER_DAY": "50",
+                "AUDIO_RENDER_LIMIT_PER_IP_HOUR": "3",
+                "AUDIO_RENDER_LIMIT_PER_DAY": "50",
+            },
+            clear=False,
+        ):
+            guard.check_quota("1.2.3.4", bucket="deep_coach")
+            guard.check_quota("1.2.3.4", bucket="deep_coach")
+            with self.assertRaises(HTTPException) as ctx_dc:
+                guard.check_quota("1.2.3.4", bucket="deep_coach")
+            self.assertEqual(ctx_dc.exception.status_code, 429)
+            self.assertIn("정밀 코칭", ctx_dc.exception.detail)
+
+            # Separate bucket: audio_render must still have its full allowance
+            guard.check_quota("1.2.3.4", bucket="audio_render")
+            guard.check_quota("1.2.3.4", bucket="audio_render")
+            guard.check_quota("1.2.3.4", bucket="audio_render")
+            with self.assertRaises(HTTPException) as ctx_ar:
+                guard.check_quota("1.2.3.4", bucket="audio_render")
+            self.assertEqual(ctx_ar.exception.status_code, 429)
+            self.assertIn("오디오 렌더링", ctx_ar.exception.detail)
+
+    def test_master_full_admin_bypasses_ip_quota_check(self):
+        app = FastAPI()
+        app.include_router(studio.build_studio_router(lambda *args, **kwargs: None))
+        client = TestClient(app)
+
+        wav_bytes = _make_wav_bytes(seconds=2.0)
+        with patch.object(
+            studio,
+            "verify_supabase_user_token",
+            return_value={"user_id": "u-admin", "email": "admin@example.com"},
+        ), patch.object(
+            studio,
+            "is_admin_email",
+            return_value=True,
+        ), patch.object(
+            runtime.DEEP_COACH_GUARD,
+            "check_quota",
+            side_effect=AssertionError("admin must bypass check_quota"),
+        ), patch.object(
+            runtime.DEEP_COACH_GUARD,
+            "acquire_user_inflight",
+            return_value=True,
+        ), patch.object(
+            runtime.DEEP_COACH_GUARD,
+            "release_user_inflight",
+        ), patch.object(
+            runtime,
+            "probe_audio_duration_sec",
+            return_value=10.0,
+        ), patch.object(
+            studio,
+            "render_master_full",
+            return_value=(b"MP3DATA", "audio/mpeg", "mp3", {"lufs": -10.0}),
+        ):
+            resp = client.post(
+                "/api/master-full",
+                headers={"Authorization": "Bearer tok"},
+                files={"file": ("admin_mix.wav", wav_bytes, "audio/wav")},
+                data={"style": "balanced", "intensity": "standard", "output_format": "mp3"},
+            )
+        self.assertEqual(resp.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

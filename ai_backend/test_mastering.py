@@ -85,6 +85,36 @@ class MasteringTests(unittest.TestCase):
         self.assertEqual(body["genre"], "hip-hop")
         self.assertEqual(mock_render.call_args.args[4], "hip-hop")
 
+    def test_handoff_side_widening_guard_and_standard_target_lufs(self):
+        y = _make_test_stereo(seconds=3.0)
+
+        handoff_wide_done = {
+            "already_mixed": True,
+            "flow": "1track",
+            "applied_filters": {"mid_hpf_hz": 28.0, "side_hpf_hz": 0.0},
+            "realized_spectral_deltas_db": {"air_side_db": 0.63, "air_mid_db": 0.0},
+            "realized_dynamics": {"transient_attack_boost_db": 0.0},
+        }
+        _, m_done = mastering_engine.process_master_dsp(
+            y, style="balanced", intensity="standard", mix_handoff=handoff_wide_done
+        )
+        self.assertEqual(m_done["applied_eq"]["side_width_shelf_db"], 0.0)
+        self.assertEqual(m_done["target_lufs"], -10.0)
+        self.assertLessEqual(m_done["after"]["true_peak_dbtp"], -0.95)
+
+        handoff_no_wide = {
+            "already_mixed": True,
+            "flow": "1track",
+            "applied_filters": {"mid_hpf_hz": 28.0, "side_hpf_hz": 0.0},
+            "realized_spectral_deltas_db": {"air_side_db": 0.0, "air_mid_db": 0.0},
+            "realized_dynamics": {"transient_attack_boost_db": 0.0},
+        }
+        _, m_none = mastering_engine.process_master_dsp(
+            y, style="balanced", intensity="standard", mix_handoff=handoff_no_wide
+        )
+        self.assertLessEqual(m_none["applied_eq"]["side_width_shelf_db"], 0.35)
+        self.assertLessEqual(m_none["after"]["true_peak_dbtp"], -0.95)
+
 
 if __name__ == "__main__":
     unittest.main()
