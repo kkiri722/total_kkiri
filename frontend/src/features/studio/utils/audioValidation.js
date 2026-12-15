@@ -1,4 +1,4 @@
-export const MAX_AUDIO_MB = 25;
+export const MAX_AUDIO_MB = 80;
 export const MAX_AUDIO_BYTES = MAX_AUDIO_MB * 1024 * 1024;
 export const MAX_AUDIO_DURATION_SEC = 360;
 

@@ -1188,8 +1188,8 @@ export default function SingleAnalyzer({
           return {
             status: 'error',
             detail: isEn
-              ? 'Audio file is too large (max 25MB). Convert to MP3 and try again!'
-              : '음원 파일 용량이 너무 큽니다(최대 25MB). MP3 포맷으로 가볍게 변환 후 다시 시도해 주세요!',
+              ? 'Audio file is too large (max 80MB). Convert to MP3 and try again!'
+              : '음원 파일 용량이 너무 큽니다(최대 80MB). MP3 포맷으로 가볍게 변환 후 다시 시도해 주세요!',
           };
         }
         if (res.status === 503) {
@@ -2472,8 +2472,8 @@ export default function SingleAnalyzer({
                 </div>
                 <div className="dropzone-sub-text">
                   {isEn
-                    ? 'Max 6 min · 25MB (.mp3, .wav, .m4a, .flac)'
-                    : '최대 6분 · 25MB 이하 (.mp3, .wav, .m4a, .flac)'}
+                    ? 'Max 6 min · 80MB (.mp3, .wav, .m4a, .flac)'
+                    : '최대 6분 · 80MB 이하 (.mp3, .wav, .m4a, .flac)'}
                 </div>
               </>
             )}

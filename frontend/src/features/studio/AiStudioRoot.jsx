@@ -52,7 +52,7 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q3',
     q: 'Q3. 음악 파일을 올렸는데 분석이 안 되거나 비음악 안내가 떠요.',
-    a: '쾌적한 분석을 위해 곡 길이 최대 6분 · 용량 25MB 이하의 .mp3, .wav, .m4a, .flac 파일을 지원합니다. 고용량 WAV 파일은 MP3(320kbps)로 변환해 올려주시고, 악기 반주나 멜로디가 없는 통화 녹음·단순 음성 메모는 AI가 자동으로 필터링합니다. (서버가 절전 상태에서 깨어나는 첫 분석에는 10~20초가 걸릴 수 있습니다.)',
+    a: '쾌적한 분석을 위해 곡 길이 최대 6분 · 용량 80MB 이하의 .mp3, .wav, .m4a, .flac 파일을 지원합니다. 80MB를 초과하는 초고용량 WAV 파일은 MP3(320kbps)로 변환해 올려주시고, 악기 반주나 멜로디가 없는 통화 녹음·단순 음성 메모는 AI가 자동으로 필터링합니다. (서버가 절전 상태에서 깨어나는 첫 분석에는 10~20초가 걸릴 수 있습니다.)',
   },
   {
     id: 'q4',
@@ -80,7 +80,7 @@ const FAQ_ITEMS_EN = [
   {
     id: 'q3',
     q: 'Q3. My audio file fails to analyze or triggers a Non-Music notice.',
-    a: 'We support .mp3, .wav, .m4a, and .flac files up to 6 minutes and 25MB. Convert heavy WAV files to 320kbps MP3 before uploading. Non-musical recordings without instruments or melody (phone calls, voice memos) are automatically filtered out. (Cold-start server wakeups on the first run may take 10–20 seconds.)',
+    a: 'We support .mp3, .wav, .m4a, and .flac files up to 6 minutes and 80MB. Convert WAV files over 80MB to 320kbps MP3 before uploading. Non-musical recordings without instruments or melody (phone calls, voice memos) are automatically filtered out. (Cold-start server wakeups on the first run may take 10–20 seconds.)',
   },
   {
     id: 'q4',

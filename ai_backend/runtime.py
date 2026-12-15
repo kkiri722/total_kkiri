@@ -43,7 +43,7 @@ load_dotenv()
 from deep_coach import SupabaseShellGuard, _resolve_ffmpeg_binary  # noqa: E402
 
 ALLOWED_AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".webm", ".mp4"}
-MAX_AUDIO_BYTES = int(os.environ.get("MAX_AUDIO_MB", "110")) * 1024 * 1024
+MAX_AUDIO_BYTES = int(os.environ.get("MAX_AUDIO_MB", "80")) * 1024 * 1024
 MAX_AUDIO_DURATION_SEC = float(os.environ.get("MAX_AUDIO_DURATION_SEC", "360"))
 
 DEEP_COACH_SHELL_COST = 3

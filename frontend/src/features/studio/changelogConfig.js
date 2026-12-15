@@ -62,7 +62,7 @@ export const CHANGELOG_CONFIG = {
       },
       {
         label: '지원 포맷 & 문의',
-        text: '25MB 이하 MP3·WAV·M4A·FLAC 지원 · 이용 가이드·FAQ·1:1 문의는 우측 상단 [마이페이지]에서 확인',
+        text: '80MB 이하 MP3·WAV·M4A·FLAC 지원 · 이용 가이드·FAQ·1:1 문의는 우측 상단 [마이페이지]에서 확인',
       },
     ],
   },
@@ -123,7 +123,7 @@ export const CHANGELOG_CONFIG_EN = {
       },
       {
         label: 'Formats & Support',
-        text: 'Supports MP3, WAV, M4A, FLAC up to 25MB · Full Studio Guide, FAQ & 1:1 Support available in top-right [My Page]',
+        text: 'Supports MP3, WAV, M4A, FLAC up to 80MB · Full Studio Guide, FAQ & 1:1 Support available in top-right [My Page]',
       },
     ],
   },

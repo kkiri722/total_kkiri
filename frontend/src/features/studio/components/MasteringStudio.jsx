@@ -8,6 +8,7 @@ import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { trackEvent } from '../../../shared/analytics/ga4';
 import ShellConfirmModal from './ShellConfirmModal';
 import { StudioAbPlayer } from './StudioAbPlayer';
+import { validateAudioFileClient } from '../utils/audioValidation';
 import {
   KkiriBusyBanner,
   KKIRI_BUSY_MSG,
@@ -534,10 +535,16 @@ export default function MasteringStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prewarmedMaster]);
 
-  const handleFileChange = (e) => {
-    const picked = e.target.files?.[0];
+  const applySelectedFile = async (picked) => {
     if (!picked) return;
-    e.target.value = '';
+    const check = await validateAudioFileClient(picked, { isEn });
+    if (!check.ok) {
+      const msg =
+        check.message || (isEn ? 'Unsupported audio file.' : '지원하지 않는 오디오 파일입니다.');
+      toast.error(msg);
+      setPreviewError(msg);
+      return;
+    }
     manualOverrideRef.current = true;
     mixHandoffRef.current = null;
     setIncomingMixHandoff(null);
@@ -551,22 +558,17 @@ export default function MasteringStudio({
     setLastDownload(null);
   };
 
-  const handleDrop = (e) => {
+  const handleFileChange = async (e) => {
+    const picked = e.target.files?.[0];
+    e.target.value = '';
+    await applySelectedFile(picked);
+  };
+
+  const handleDrop = async (e) => {
     e.preventDefault();
     setDragActive(false);
     const picked = e.dataTransfer?.files?.[0];
-    if (!picked) return;
-    manualOverrideRef.current = true;
-    mixHandoffRef.current = null;
-    setIncomingMixHandoff(null);
-    if (onCancelPrewarm) onCancelPrewarm();
-    stopAllAudio();
-    setFile(picked);
-    setHighlightOffset(null);
-    setPreviewData(null);
-    setPreviewError('');
-    setFullError('');
-    setLastDownload(null);
+    await applySelectedFile(picked);
   };
 
   const handleStartPreview = () => {
@@ -941,8 +943,8 @@ export default function MasteringStudio({
             </div>
             <div className="dropzone-sub-text">
               {isEn
-                ? 'Free 30s A/B · Full WAV 1 Free/Day (2 Shells extra) · .mp3/.wav/.m4a'
-                : '30초 미리듣기 무료 · 전체 WAV 저장 일 1회 무료(추가 조개 2개) · .mp3/.wav/.m4a'}
+                ? 'Free 30s A/B · Full WAV 1 Free/Day (2 Shells extra) · .mp3/.wav/.m4a (max 80MB)'
+                : '30초 미리듣기 무료 · 전체 WAV 저장 일 1회 무료(추가 조개 2개) · .mp3/.wav/.m4a (최대 80MB)'}
             </div>
           </div>
         </>

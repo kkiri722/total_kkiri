@@ -1503,8 +1503,8 @@ export default function TitleSelector({
         </div>
         <div className="dropzone-sub-text">
           {isEn
-            ? '2–10 tracks · max 6 min, 25MB each · 5 Shells per screening'
-            : '2~10곡 · 곡당 최대 6분, 25MB · 전체 비교 분석 조개 5개'}
+            ? '2–10 tracks · max 6 min, 80MB each · 5 Shells per screening'
+            : '2~10곡 · 곡당 최대 6분, 80MB · 전체 비교 분석 조개 5개'}
         </div>
       </div>
 

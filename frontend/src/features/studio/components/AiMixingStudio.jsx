@@ -690,7 +690,7 @@ export default function AiMixingStudio({
   // Mode 1 file pick
   const handleSelectFile = async (rawFile) => {
     if (!rawFile) return;
-    const check = await validateAudioFileClient(rawFile, { isEn, maxMb: 105 });
+    const check = await validateAudioFileClient(rawFile, { isEn, maxMb: 80 });
     if (!check.ok) {
       toast.error(check.message || '지원하지 않는 오디오 파일입니다.');
       return;
