@@ -171,6 +171,18 @@
 - **해결:** `mix_recipe.py`에서 1곡 분석 `engine_b_score`와 믹스 영역 사운드 닥터 처방(공기감·보컬/리드 존재감·먹먹함·거침·치찰음·위상·트랜지언트·클리핑 — 순수 음압/편곡 항목 제외)을 직접 파싱해 실제 DSP 최소 개입 바닥(`silk_gain_db`·`air_gain_db`·`inst_lead_gain_db`·`vp_mid_boost_db`)과 `detected_issues`에 반영했다. 또한 `core_mix_need_db`에 인스트루멘탈·에어/실크·스테레오 폭·트랜지언트 보정값을 모두 포함하고, 사운드 점수 68점 미만 또는 믹스 보완 처방 존재 시 `core_mix_need_db >= 1.35` 일관성 가드를 적용해 오판을 차단했다.
 - **결과:** 동일 조건 회귀 테스트(`test_linked_low_sound_score_and_doctor_warnings_never_skip_dsp`) 포함 22개 AI 믹싱/경제 단위 테스트를 모두 통과했고, `1곡 분석`이 보완을 지적한 트랙은 `1트랙 빠른 보정`에서 일관되게 실제 보정과 30초 A/B 비교가 실행되도록 바로잡았다.
 
+### 14. 3장르 실전 음원 청감·계측 교차 검증 기반 마스터링 DSP 미세 튜닝 (과압착 · Side 이중 누적 해소)
+
+- **문제:** 실제 웹 파이프라인(`1트랙 표준 보정 → AI 마스터링 균형`)으로 뽑은 3장르(팝록 발라드 · K-Pop · 힙합) 실전 음원을 LUFS 동일 음량 매칭 청음과 대역 계측으로 교차 비교한 결과, 1트랙 보정 엔진(`mix_recipe.py` / `mix_dsp_engine.py`)은 클리핑(`+0.28~+0.90 dBTP`)·치찰음·보컬 포켓·Do-No-Harm 판정이 정확했으나 마스터링 단계(`mastering_engine.py`)에서 3가지 공통 과개입이 발견됐다. ① `standard` 타깃 `-9.5 LUFS` + `soft_clip_thresh 0.76` 조합으로 후렴 크레스트와 PSR이 과하게 눌렸고, ② `mix_handoff`에서 `air_side_db`가 0으로 잠긴 손실 음원이나 이미 좁은 스테레오 보완이 끝난 트랙에도 Stage 4(`420Hz+` Side 쉘프 최대 `+0.8 dB`)가 덧씌워져 보컬 센터 집중도(`center_vocal_focus_db`)가 `0.62~1.30 dB` 하락했으며, ③ Stage 3 멀티밴드 High 밴드(`2.8kHz+`)의 낮은 Threshold(`+1.0 dB`)·빠른 Attack(`10ms`)으로 밝은 K-Pop/힙합 후렴의 `5k~16kHz` Mid가 약 `-1.0 dB` 둔해졌다.
+- **해결:** `mastering_engine.py`에서 범용 3종 완만화를 적용했다. ① `standard` 목표 음압을 `-10.0 LUFS`(고LRA 곡 `-10.5 LUFS`)로 조정하고 `soft_clip_thresh 0.82`·`max_drive_bump 0.45`로 후렴 숨통을 확보했으며, ② `mix_handoff` 시 `air_side_db >= 0.30 dB`이면 마스터링 Side 확장을 `0 dB` 바이패스(미적용 시 상한 `0.35 dB` · 시작 주파수 `650Hz`로 상향)해 보컬 중역대 Side 간섭을 차단했다. ③ 멀티밴드 High 밴드 Threshold(`+2.0 dB`)·Attack(`14ms`)·Makeup(`0.55`)을 완화해 치찰음 피크만 정리하면서 고역 윤기를 보존하도록 수정했다.
+- **결과:** 3곡 재계측 결과 모든 트랙이 `-1.02 dBTP`(클립 0샘플)를 유지한 채 후렴 크레스트(`+0.51~+1.25 dB`)와 PSR이 회복됐고, 센터 보컬 집중도 손실도 대폭 해소됐다(팝록 발라드 `8.04 → 8.41 dB` 역전). 동일 조건 `Engine B` 사운드 완성도 재평가에서도 원곡 대비 **팝록 `+10.7점`(`31.8→42.5`), K-Pop `+12.6점`(`74.8→87.4`), 힙합 `+27.1점`(`60.6→87.7`)** 상승을 확인했으며, 관련 회귀 테스트(`pytest` 34개)를 모두 통과했다.
+
+### 15. 정밀 코칭 · 1트랙 보정 · 마스터링 공용 8회 IP 한도 충돌 및 ADMIN 우회 누락 해결 (2026-12-15)
+
+- **문제:** `ADMIN 무제한` 표시가 뜬 관리자 계정을 포함해 실전 테스트 2~3곡 만에 풀버전 마스터링 화면에서 *"시간당 정밀 코칭 요청 한도(8회)를 초과했습니다"* 오류가 조기 발생했다. 원인을 추적한 결과 `routers/studio.py`의 3개 엔드포인트(`/api/deep-coach`, `/api/mix/render`, `/api/master-full`)가 Gemini 유료 API 방어용인 `DEEP_COACH_GUARD.check_quota()`(IP당 시간당 8회) 카운터 하나를 공유해 1곡당 최대 3회씩 동시 차감되고 있었으며, 조개 체크와 달리 `user_is_admin` 우회 분기도 빠져 있었다.
+- **해결:** `deep_coach.py`의 `SupabaseShellGuard.check_quota()`에 `bucket` 파라미터를 도입해 **Gemini 청음 코칭(`deep_coach`: 시간당 20회 / 일일 400회)** 과 **순수 CPU DSP 렌더링(`audio_render`: 시간당 40회 / 일일 800회)** 한도·에러 메시지를 완전히 분리하고, `routers/studio.py` 3개 라우트 모두 관리자(`is_admin_email`)일 때 IP 시간당 한도를 우회(동시 실행 중복 방지 락은 유지)하도록 수정했다.
+- **결과:** `test_audio_limits.py`에 버킷 독립성·429 분리 메시지·ADMIN 우회 단위 테스트를 추가해 검증을 마쳤으며, 한 명의 유저가 코칭·믹싱·마스터링을 반복 테스트하거나 다수 유저가 유입돼도 서로의 쿼터를 갉아먹지 않게 됐다.
+
 ---
 
 ## 로컬 실행 방법
