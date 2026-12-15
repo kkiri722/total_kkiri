@@ -248,6 +248,11 @@ export default function AiMixingStudio({
   const [queueRetryMsg, setQueueRetryMsg] = useState('');
   const [previewError, setPreviewError] = useState('');
   const [previewData, setPreviewData] = useState(null);
+  const [dailyPreviewRemaining, setDailyPreviewRemaining] = useState(null);
+
+  useEffect(() => {
+    if (!user) setDailyPreviewRemaining(null);
+  }, [user]);
 
   const [abMode, setAbMode] = useState('after');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -424,6 +429,16 @@ export default function AiMixingStudio({
     { forcePreview: forceOpt = null } = {}
   ) => {
     if (!(targetFile instanceof File)) return;
+    if (!user) {
+      stopAudio();
+      setPreviewLoading(false);
+      setQueueRetryMsg('');
+      setPreviewData(null);
+      setPreviewError(
+        '1트랙 빠른 보정 30초 무료 비교는 로그인 후 매일 6회 이용할 수 있습니다. (보컬+비트 2트랙 믹스는 로그인 없이도 무제한 무료!)',
+      );
+      return;
+    }
     const effectiveForce = forceOpt !== null ? Boolean(forceOpt) : Boolean(forcePreviewRef.current);
     const cacheKey = `${targetIntensity}::${effectiveForce ? 'force' : 'auto'}`;
     const cached = previewCacheRef.current.get(cacheKey);
@@ -467,8 +482,10 @@ export default function AiMixingStudio({
         }
       }
 
+      const accessToken = await getFreshAccessToken().catch(() => '');
       return fetch(`${API_BASE_URL}/api/mix/preview`, {
         method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
         body: fd,
         signal: ctrl.signal,
       });
@@ -499,10 +516,16 @@ export default function AiMixingStudio({
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 429) {
+          setDailyPreviewRemaining(0);
+        }
         if (res.status === 503) {
           throw new Error(data.detail || KKIRI_BUSY_MSG);
         }
         throw new Error(data.detail || '1트랙 보정 미리듣기 생성에 실패했습니다.');
+      }
+      if (typeof data.daily_preview_remaining === 'number') {
+        setDailyPreviewRemaining(data.daily_preview_remaining);
       }
 
       if (data.preview_id) {
@@ -1216,7 +1239,7 @@ export default function AiMixingStudio({
                   <span>1트랙 빠른 보정</span>
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-                  <span>30초 무료 ·</span>
+                  <span>30초 무료(일 6회) ·</span>
                   <KkiriShellIcon className="h-3 w-3 shrink-0" strokeWidth={2} />
                   <span>2개</span>
                 </span>
@@ -1385,7 +1408,7 @@ export default function AiMixingStudio({
                   터치하여 보정할 음원 선택 또는 끌어다 놓기
                 </div>
                 <div className="dropzone-sub-text">
-                  1곡 (.mp3 / .wav / .m4a / .flac · 최대 6분) · 30초 무료 A/B 미리듣기
+                  1곡 (.mp3 / .wav / .m4a / .flac · 최대 6분) · 로그인 시 30초 A/B 일 6회 무료
                 </div>
               </div>
 
@@ -1407,14 +1430,19 @@ export default function AiMixingStudio({
               {/* Top Selected Track Strip */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-zinc-400">
-                    <span>선택된 음원</span>
-                    {analysisPayload && (
-                      <span className="rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
-                        1곡 분석 진단 연동
-                      </span>
-                    )}
-                  </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-zinc-400">
+                      <span>선택된 음원</span>
+                      {analysisPayload && (
+                        <span className="rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
+                          1곡 분석 진단 연동
+                        </span>
+                      )}
+                      {user && !isHubAdmin && dailyPreviewRemaining !== null && (
+                        <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-300">
+                          오늘 30초 비교 {dailyPreviewRemaining}/6회 남음
+                        </span>
+                      )}
+                    </div>
                   <div className="mt-0.5 truncate py-0.5 text-[14px] font-bold leading-[1.55] text-zinc-100" title={file.name}>
                     {file.name}
                   </div>
@@ -1476,8 +1504,17 @@ export default function AiMixingStudio({
                         }
                       />
                     ) : (
-                      <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
-                        {previewError}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
+                        <span>{previewError}</span>
+                        {!user && onOpenAuth && (
+                          <button
+                            type="button"
+                            onClick={onOpenAuth}
+                            className="shrink-0 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[11.5px] font-bold text-[#09090b] transition hover:brightness-105"
+                          >
+                            로그인하고 30초 무료 비교 →
+                          </button>
+                        )}
                       </div>
                     )
                   )}
@@ -1664,8 +1701,17 @@ export default function AiMixingStudio({
                           }
                         />
                       ) : (
-                        <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
-                          {previewError}
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
+                          <span>{previewError}</span>
+                          {!user && onOpenAuth && (
+                            <button
+                              type="button"
+                              onClick={onOpenAuth}
+                              className="shrink-0 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[11.5px] font-bold text-[#09090b] transition hover:brightness-105"
+                            >
+                              로그인하고 30초 무료 비교 →
+                            </button>
+                          )}
                         </div>
                       )
                     )}

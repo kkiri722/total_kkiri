@@ -834,12 +834,12 @@ def _encode_audio_bytes(y_2ch_48k: np.ndarray, fmt: str = "mp3", bitrate: str = 
 
 
 # ---------------------------------------------------------------------------
-# Fast 30s Seek-Decode + Zero-Retention LRU Clip Cache (TTL 15 min)
+# Fast 30s Seek-Decode + Zero-Retention LRU Clip Cache (TTL 10 min)
 # ---------------------------------------------------------------------------
 _PREVIEW_CACHE_LOCK = threading.Lock()
 _PREVIEW_CLIP_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
-_PREVIEW_CACHE_MAX_ITEMS = 12
-_PREVIEW_CACHE_TTL_SEC = 900.0
+_PREVIEW_CACHE_MAX_ITEMS = 16
+_PREVIEW_CACHE_TTL_SEC = 600.0
 _DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
 
 

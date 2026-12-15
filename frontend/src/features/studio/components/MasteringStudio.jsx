@@ -251,7 +251,8 @@ export default function MasteringStudio({
     const merged = nextBefore && !data.before_audio_url ? { ...data, before_audio_url: nextBefore } : data;
     if (merged.style && merged.intensity) {
       const gKey = merged.genre || 'auto';
-      previewResultMapRef.current.set(`${merged.style}::${merged.intensity}::${gKey}`, merged);
+      const handoffSig = mixHandoffRef.current ? String(mixHandoffRef.current.flow || '1track') : 'direct';
+      previewResultMapRef.current.set(`${merged.style}::${merged.intensity}::${gKey}::${handoffSig}`, merged);
     }
   }, []);
 
@@ -344,7 +345,8 @@ export default function MasteringStudio({
       }
 
       const genreKey = targetGenre || 'auto';
-      const comboKey = `${targetStyle}::${targetIntensity}::${genreKey}`;
+      const handoffSig = mixHandoffRef.current ? String(mixHandoffRef.current.flow || '1track') : 'direct';
+      const comboKey = `${targetStyle}::${targetIntensity}::${genreKey}::${handoffSig}`;
       const localCached = previewResultMapRef.current.get(comboKey);
       if (localCached) {
         stopAllAudio();

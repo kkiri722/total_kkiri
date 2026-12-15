@@ -198,9 +198,17 @@ def test_closed_loop_dsp_gates_and_mastering_handoff():
     )
 
 
-def test_mix_endpoints_recipe_and_preview():
+def test_mix_endpoints_recipe_and_preview(monkeypatch):
     from fastapi import FastAPI
-    from routers.studio import build_studio_router
+    import routers.studio as studio_mod
+    from routers.studio import build_studio_router, reset_mix_preview_daily_counts
+
+    reset_mix_preview_daily_counts()
+    monkeypatch.setattr(
+        studio_mod,
+        "verify_supabase_user_token",
+        lambda token: {"user_id": "test-user-1", "email": "user@example.com"},
+    )
 
     app = FastAPI()
     app.include_router(build_studio_router(lambda p: ({}, [], {}, 0.0, None)))
@@ -232,6 +240,7 @@ def test_mix_endpoints_recipe_and_preview():
         with open(tmp_wav, "rb") as f:
             r_prev = client.post(
                 "/api/mix/preview",
+                headers={"Authorization": "Bearer test-token"},
                 files={"file": ("test.wav", f, "audio/wav")},
                 data={"intensity": "standard"},
             )
@@ -239,6 +248,8 @@ def test_mix_endpoints_recipe_and_preview():
         prev_json = r_prev.json()
         assert prev_json["status"] == "success"
         assert prev_json["preview_id"]
+        assert prev_json["daily_preview_limit"] == 6
+        assert prev_json["daily_preview_remaining"] == 5
         assert prev_json["mix_handoff"]["already_mixed"] is True
         assert "after_audio_url" in prev_json and "before_audio_url" in prev_json
     finally:
@@ -432,10 +443,18 @@ def test_phase1_mastering_2track_handoff_and_chunked_limiter():
     assert np.all(np.isfinite(y_master))
 
 
-def test_mix_readiness_four_way_classification_and_early_return_gate():
+def test_mix_readiness_four_way_classification_and_early_return_gate(monkeypatch):
     from fastapi import FastAPI
-    from routers.studio import build_studio_router
+    import routers.studio as studio_mod
+    from routers.studio import build_studio_router, reset_mix_preview_daily_counts
     from mix_dsp_engine import render_mix_full
+
+    reset_mix_preview_daily_counts()
+    monkeypatch.setattr(
+        studio_mod,
+        "verify_supabase_user_token",
+        lambda token: {"user_id": "test-user-readiness", "email": "user@example.com"},
+    )
 
     # 1. Loud bright commercial master with pop hi-hat sibilance -> must still be already_mastered_clean
     bright_commercial = build_mix_recipe(
@@ -553,6 +572,7 @@ def test_mix_readiness_four_way_classification_and_early_return_gate():
         with open(tmp_wav, "rb") as f:
             r_skip = client.post(
                 "/api/mix/preview",
+                headers={"Authorization": "Bearer test-token"},
                 files={"file": ("clean_hot.wav", f, "audio/wav")},
                 data={"intensity": "standard", "force_preview": "0", "analysis_json": json.dumps(clean_analysis)},
             )
@@ -566,6 +586,7 @@ def test_mix_readiness_four_way_classification_and_early_return_gate():
 
         r_force = client.post(
             "/api/mix/preview",
+            headers={"Authorization": "Bearer test-token"},
             data={
                 "preview_id": pid,
                 "intensity": "standard",
@@ -596,6 +617,82 @@ def test_mix_readiness_four_way_classification_and_early_return_gate():
         assert media_type == "audio/wav" and ext == "wav"
         assert len(audio_bytes) > 1000
         assert "lufs" in metrics["before"] and "lufs" in metrics["after"]
+    finally:
+        if tmp_wav and os.path.exists(tmp_wav):
+            os.remove(tmp_wav)
+
+
+def test_mix_preview_requires_login_and_enforces_daily_6_cap(monkeypatch):
+    from fastapi import FastAPI
+    import routers.studio as studio_mod
+    from routers.studio import build_studio_router, reset_mix_preview_daily_counts
+
+    reset_mix_preview_daily_counts()
+    app = FastAPI()
+    app.include_router(build_studio_router(lambda p: ({}, [], {}, 0.0, None)))
+    client = TestClient(app)
+
+    sr = 48000
+    y = _make_synthetic_muddy_vocal_track(sr=sr, sec=3.5)
+    pcm = np.clip(y.T * 32767.0, -32768, 32767).astype(np.int16)
+    tmp_wav = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as f:
+            tmp_wav = f.name
+        with wave.open(tmp_wav, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+
+        # Unauthenticated request must return 401
+        with open(tmp_wav, "rb") as f:
+            r_unauth = client.post(
+                "/api/mix/preview",
+                files={"file": ("guest.wav", f, "audio/wav")},
+                data={"intensity": "standard"},
+            )
+        assert r_unauth.status_code == 401
+
+        # Authenticated normal user: skipped_dsp does not consume, real renders cap at 6/day
+        monkeypatch.setattr(
+            studio_mod,
+            "verify_supabase_user_token",
+            lambda token: {
+                "user_id": "admin-user" if token == "admin-tok" else "normal-user",
+                "email": "436dus@gmail.com" if token == "admin-tok" else "user@example.com",
+            },
+        )
+        for i in range(6):
+            with open(tmp_wav, "rb") as f:
+                r = client.post(
+                    "/api/mix/preview",
+                    headers={"Authorization": "Bearer user-tok"},
+                    files={"file": ("t.wav", f, "audio/wav")},
+                    data={"intensity": "standard", "force_preview": "1"},
+                )
+            assert r.status_code == 200
+            assert r.json()["daily_preview_remaining"] == 5 - i
+
+        with open(tmp_wav, "rb") as f:
+            r_7th = client.post(
+                "/api/mix/preview",
+                headers={"Authorization": "Bearer user-tok"},
+                files={"file": ("t.wav", f, "audio/wav")},
+                data={"intensity": "standard", "force_preview": "1"},
+            )
+        assert r_7th.status_code == 429
+
+        # Admin email bypasses cap
+        with open(tmp_wav, "rb") as f:
+            r_admin = client.post(
+                "/api/mix/preview",
+                headers={"Authorization": "Bearer admin-tok"},
+                files={"file": ("t.wav", f, "audio/wav")},
+                data={"intensity": "standard", "force_preview": "1"},
+            )
+        assert r_admin.status_code == 200
+        assert r_admin.json()["daily_preview_remaining"] >= 999
     finally:
         if tmp_wav and os.path.exists(tmp_wav):
             os.remove(tmp_wav)

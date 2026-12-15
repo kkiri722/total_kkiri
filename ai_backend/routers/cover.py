@@ -380,11 +380,13 @@ def _direct_cover_prompts_with_gemini(
         return None
 
     env_model = (os.environ.get("GEMINI_ART_DIRECTOR_MODEL") or "").strip()
-    candidates_raw = [env_model, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    candidates_raw = [env_model, "gemini-2.5-flash-lite", "gemini-2.5-flash"]
     models: list[str] = []
     for m in candidates_raw:
         if m and m not in models:
             models.append(m)
+            if len(models) >= 2:
+                break
 
     safe_user_raw = _sanitize_safety_only(user_prompt)
     safe_title_raw = _sanitize_safety_only(title)[:40]
@@ -400,16 +402,14 @@ def _direct_cover_prompts_with_gemini(
     )
 
     director_instruction = (
-        "You are an elite commercial music album cover art director. Return ONLY a strict JSON object with keys \"A\", \"B\", \"C\".\n"
-        "Each value must be a single vivid, concrete English image generation prompt (65 to 110 words) specifying: "
-        "exact physical subject/scene, camera lens/medium, lighting setup, color palette, surface texture, and spatial composition.\n"
+        "You are an elite commercial music album cover art director. Return ONLY a strict JSON object with a single key \"A\".\n"
+        "The value must be a single vivid, concrete English image generation prompt (65 to 100 words) specifying: "
+        "exact physical subject/scene, camera lens/medium, lighting setup, color palette, surface texture, and spatial composition "
+        "for a flagship hero shot with unmistakable focal readability even at tiny streaming thumbnail size.\n"
         "Requirements:\n"
         "1) Translate and visually elevate any Korean scene/keywords faithfully into rich visual imagery.\n"
         "2) Use the song title/artist ONLY for subtle poetic thematic atmosphere—NEVER instruct the image generator to draw, spell, or render ANY text, letters, numbers, or logos.\n"
-        "3) All three concepts MUST honor the chosen Art Style AND User Scene Motif, while diverging cleanly:\n"
-        "   - A: Commercial flagship hero shot with unmistakable focal readability even at tiny streaming thumbnail size.\n"
-        "   - B: Atmospheric cinematic/editorial storytelling scene with evocative lighting and lens depth.\n"
-        "   - C: Iconic sculptural object or bold gallery graphic centerpiece directly spotlighting the user motif.\n"
+        "3) Honor BOTH the chosen Art Style AND User Scene Motif.\n"
         "4) Avoid generic music buzzwords like BPM numbers, abstract adjectives, split collages, borders, or plastic CGI clichés.\n"
         f"5) {breathing_rule}\n\n"
         f"Brief:\n"
@@ -427,7 +427,7 @@ def _direct_cover_prompts_with_gemini(
         "contents": [{"parts": [{"text": director_instruction}]}],
         "generationConfig": {
             "temperature": 0.75,
-            "maxOutputTokens": 1200,
+            "maxOutputTokens": 320,
             "responseMimeType": "application/json",
             "thinkingConfig": {"thinkingBudget": 0},
         },
@@ -438,7 +438,7 @@ def _direct_cover_prompts_with_gemini(
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
         payload = json.loads(json.dumps(base_payload))
         try:
-            resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=12)
+            resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=7)
         except _urlerr.HTTPError as he:
             err_body = ""
             try:
@@ -448,7 +448,7 @@ def _direct_cover_prompts_with_gemini(
             if he.code == 400 and "thinking" in err_body.lower():
                 payload["generationConfig"].pop("thinkingConfig", None)
                 try:
-                    resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=12)
+                    resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=7)
                 except Exception as retry_err:
                     last_err = retry_err
                     continue
@@ -467,14 +467,11 @@ def _direct_cover_prompts_with_gemini(
             parsed = json.loads(raw_text)
             if not isinstance(parsed, dict):
                 raise ValueError("Art Director JSON root is not a dict")
-            out: dict[str, str] = {}
-            for vid in ("A", "B", "C"):
-                val = parsed.get(vid)
-                if not isinstance(val, str) or len(val.strip()) < 30:
-                    raise ValueError(f"Invalid prompt for variant {vid}")
-                cleaned = _sanitize_safety_only(val)
-                out[vid] = f"{cleaned} {typo_space_hint(typography)}{_ART_GUARD_TAIL}".strip()
-            return out
+            val = parsed.get("A")
+            if not isinstance(val, str) or len(val.strip()) < 30:
+                raise ValueError("Invalid prompt for variant A")
+            cleaned = _sanitize_safety_only(val)
+            return {"A": f"{cleaned} {typo_space_hint(typography)}{_ART_GUARD_TAIL}".strip()}
         except Exception as parse_err:
             last_err = parse_err
             continue

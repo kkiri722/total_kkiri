@@ -53,7 +53,7 @@ const DEFAULT_GENRE_SIGNATURE = {
 const COVER_LOADING_STEPS = [
   '차트 음원 스펙 & 앨범 커버 빅데이터에서 시그니처 컬러를 추출하고 있어요...',
   'KKIRI가 당신의 음악 DNA에 딱 맞는 전용 물감을 팔레트에 짜서 섞고 있어요!',
-  '캔버스 위에 붓터치로 물감을 묻혀가며 3가지 앨범 자켓 시안을 정성껏 그리고 있어요...',
+  '캔버스 위에 마스터 앨범 아트워크 1장을 정성껏 그리고 있어요...',
   '조명과 색감 디테일을 다듬고 타이포그래피 각인을 선명하게 마무리하고 있어요!',
   '유통사 등록용 3000px급 마스터 화질로 코팅 중이에요! 거의 다 완성됐어요!',
 ];
@@ -61,7 +61,7 @@ const COVER_LOADING_STEPS = [
 const COVER_LOADING_STEPS_EN = [
   'Extracting signature chart palettes from chart audio & cover big data...',
   'Mixing custom pigments tuned specifically to your track’s sonic DNA...',
-  'Drafting 3 tailored album artwork concepts on studio canvas...',
+  'Painting your master album artwork on studio canvas...',
   'Refining lighting contrast and crisp release typography...',
   'Upscaling to 3000x3000 distributor-ready master quality...',
 ];
@@ -751,6 +751,7 @@ export default function AlbumCoverStudio({
 
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
+  const [loadingElapsedSec, setLoadingElapsedSec] = useState(0);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [selectedId, setSelectedId] = useState('A');
@@ -873,12 +874,19 @@ export default function AlbumCoverStudio({
   useEffect(() => {
     if (!loading) {
       setLoadingStep(0);
+      setLoadingElapsedSec(0);
       return;
     }
     const timer = setInterval(() => {
       setLoadingStep((prev) => (prev < COVER_LOADING_STEPS.length - 1 ? prev + 1 : prev));
     }, 2800);
-    return () => clearInterval(timer);
+    const secTimer = setInterval(() => {
+      setLoadingElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(secTimer);
+    };
   }, [loading]);
 
   const hasAnalyzedTrack = tracks.length > 0;
@@ -2034,11 +2042,19 @@ export default function AlbumCoverStudio({
                 ))}
               </div>
 
-              <div className="loading-step-bar" style={{ marginBottom: '14px' }}>
+              <div className="loading-step-bar" style={{ marginBottom: '8px' }}>
                 <div
                   className="loading-step-fill"
-                  style={{ width: `${((loadingStep + 1) / activeCoverSteps.length) * 100}%`, transition: 'width 0.5s ease' }}
+                  style={{
+                    width: `${Math.min(95, Math.round(8 + 87 * (1 - Math.exp(-loadingElapsedSec / 10))))}%`,
+                    transition: 'width 0.5s ease',
+                  }}
                 />
+              </div>
+              <div style={{ fontSize: '11px', color: '#a1a1aa', marginBottom: '12px' }}>
+                {isEn
+                  ? `Elapsed ${loadingElapsedSec}s · Usually takes 10–20s`
+                  : `경과 ${loadingElapsedSec}초 · 보통 10~20초 소요`}
               </div>
 
               <div className="stepper-checklist" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '6px' }}>

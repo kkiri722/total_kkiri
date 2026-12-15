@@ -10,6 +10,7 @@ import re
 import threading
 import time
 import urllib.parse
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, Request, Response, UploadFile
@@ -52,6 +53,47 @@ from scoring_engine import is_lossy_filename
 
 _MASTER_PREVIEW_LOCK = threading.Lock()
 _MASTER_PREVIEW_IP_LOG: dict[str, list[float]] = {}
+
+_KST_TZ = timezone(timedelta(hours=9))
+_MIX_PREVIEW_DAILY_LIMIT = 6
+_MIX_PREVIEW_DAILY_LOCK = threading.Lock()
+_MIX_PREVIEW_DAILY_COUNTS: dict[tuple[str, str], int] = {}
+
+
+def _today_kst_str() -> str:
+    return datetime.now(_KST_TZ).strftime("%Y-%m-%d")
+
+
+def _get_mix_preview_remaining(user_id: str, is_admin: bool = False) -> int:
+    if is_admin:
+        return 999
+    today = _today_kst_str()
+    with _MIX_PREVIEW_DAILY_LOCK:
+        stale = [k for k in _MIX_PREVIEW_DAILY_COUNTS if k[1] != today]
+        for k in stale:
+            _MIX_PREVIEW_DAILY_COUNTS.pop(k, None)
+        used = int(_MIX_PREVIEW_DAILY_COUNTS.get((user_id, today), 0))
+        return max(0, _MIX_PREVIEW_DAILY_LIMIT - used)
+
+
+def _consume_mix_preview_quota(user_id: str, is_admin: bool = False) -> int:
+    if is_admin:
+        return 999
+    today = _today_kst_str()
+    with _MIX_PREVIEW_DAILY_LOCK:
+        stale = [k for k in _MIX_PREVIEW_DAILY_COUNTS if k[1] != today]
+        for k in stale:
+            _MIX_PREVIEW_DAILY_COUNTS.pop(k, None)
+        key = (user_id, today)
+        used = int(_MIX_PREVIEW_DAILY_COUNTS.get(key, 0)) + 1
+        _MIX_PREVIEW_DAILY_COUNTS[key] = used
+        return max(0, _MIX_PREVIEW_DAILY_LIMIT - used)
+
+
+def reset_mix_preview_daily_counts() -> None:
+    """Clear in-memory daily 1-track preview counters (for unit tests)."""
+    with _MIX_PREVIEW_DAILY_LOCK:
+        _MIX_PREVIEW_DAILY_COUNTS.clear()
 
 
 def _check_master_preview_quota(ip: str) -> None:
@@ -454,7 +496,23 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         force_preview: str = Form("0"),
         analysis_json: str = Form(""),
         file_name: str = Form(""),
+        authorization: str | None = Header(default=None),
     ):
+        bearer = extract_bearer_token(authorization)
+        if not bearer:
+            raise HTTPException(
+                status_code=401,
+                detail="1트랙 빠른 보정 30초 무료 비교는 로그인 후 이용할 수 있습니다. (보컬+비트 2트랙 믹스는 비로그인도 무제한 무료!)",
+            )
+        user_info = verify_supabase_user_token(bearer)
+        user_id = str(user_info["user_id"])
+        user_is_admin = is_admin_email(user_info.get("email"))
+        if not user_is_admin and _get_mix_preview_remaining(user_id, False) <= 0:
+            raise HTTPException(
+                status_code=429,
+                detail="오늘 1트랙 빠른 보정 30초 무료 체험(일 6회)을 모두 사용했습니다. 내일 0시(KST)에 리셋되며, 보컬+비트 2트랙 믹스는 무제한 무료입니다.",
+            )
+
         _check_master_preview_quota(get_client_ip(request))
         inten_norm = _normalize_mix_intensity(intensity)
         pid_clean = preview_id.strip()
@@ -477,9 +535,16 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     )
                 if cached_mix is None:
                     raise HTTPException(status_code=404, detail="PREVIEW_CACHE_EXPIRED")
+                remaining = (
+                    _get_mix_preview_remaining(user_id, user_is_admin)
+                    if cached_mix.get("skipped_dsp")
+                    else _consume_mix_preview_quota(user_id, user_is_admin)
+                )
                 return {
                     "status": "success",
                     "intensity": inten_norm,
+                    "daily_preview_remaining": remaining,
+                    "daily_preview_limit": _MIX_PREVIEW_DAILY_LIMIT,
                     **cached_mix,
                 }
             except HTTPException:
@@ -519,10 +584,17 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     skip_b,
                     force_p,
                 )
+            remaining = (
+                _get_mix_preview_remaining(user_id, user_is_admin)
+                if preview.get("skipped_dsp")
+                else _consume_mix_preview_quota(user_id, user_is_admin)
+            )
             return {
                 "status": "success",
                 "file_name": file.filename or eff_name or "track.mp3",
                 "intensity": inten_norm,
+                "daily_preview_remaining": remaining,
+                "daily_preview_limit": _MIX_PREVIEW_DAILY_LIMIT,
                 **preview,
             }
         except HTTPException:

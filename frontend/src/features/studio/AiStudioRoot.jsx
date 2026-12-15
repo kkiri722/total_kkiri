@@ -467,9 +467,11 @@ export default function AiStudioRoot({
   };
 
   const handleOpenMixingWithTrack = (trackPayload) => {
+    cancelMasterPrewarm();
     if (trackPayload?.file) {
       setMixIncomingTrack((prev) => ({
         ...trackPayload,
+        masterPreviewId: trackPayload.masterPreviewId || latestAnalyzedTrack?.masterPreviewId || '',
         analysisResult: trackPayload.analysisResult || latestAnalysisPayload || null,
         ts: (prev?.ts || 0) + 1,
       }));
