@@ -165,6 +165,12 @@
 - **해결:** `App.tsx`의 `studio` 모드를 `<AuthProvider>` + `<HubEconomyProvider>`로 감싸 스튜디오 6개 모듈(`useUnifiedEconomy`)·CORS(`main.py`)·위임 가드(`runtime.py`)까지 웹과 동일 원장으로 통일하고, 단독 앱을 핵심 4탭(`1곡 분석 · 사운드 보정 · 마스터링 · 라임`)으로 슬림화하며 구 런칭·환불·결제 복구 코드/문구를 모두 정리했다. 이어 `LanguageContext`를 도입해 **한국어 기본값은 유지**한 채 헤더 `KR | EN` 토글, 비한국어 브라우저 상단 안내 리본, `?lang=en` 직링크를 배치하고, 홈·새소식·인증·미션·플레이어·허브 임베드 스튜디오 5탭에 동적 라벨 폭(`68px→88px`)과 `whitespace-nowrap` 줄바꿈 방어 레이아웃을 적용했다.
 - **결과:** 웹과 단독 앱 어디서든 동일한 무료 패스·미션 조개(`N/20`)로 동작하며, 해외 방문자도 깨짐 없는 1줄 헤더와 직관적 영문 UI로 스튜디오·차트 기능을 바로 체험할 수 있게 됐다.
 
+### 13. 1곡 분석 ↔ 1트랙 보정 사전 진단 모순 해결 (저점수·공기감/리드 결함 트랙 오판)
+
+- **문제:** 실전 록 데모(`사운드 완성도 55점`, `초고역 Air 3.2% 부족`, `리드 악기 존재감 보강 필요`, `True Peak +0.33 dBTP`)를 `1곡 분석` 직후 `1트랙 빠른 보정`으로 넘겼을 때, 정작 사전 진단이 `"믹싱 밸런스가 이미 매우 깔끔해요"`(`clean_mix_needs_master`, `skipped_dsp=True`)로 판정하며 DSP 보정을 건너뛰는 신뢰성 모순이 발생했다. 원인은 `mix_recipe.py`의 `core_mix_need_db` 합산식이 보컬·중저역 지표만 계산하고 인스트루멘탈 리드/킥(`inst_lead_gain_db`·`inst_kick_boost_db`) 및 초고역 공기감(`air_gain_db`·`silk_gain_db`) 보정값을 누락한 데다, 연동된 `analysis_payload`의 `engine_b_score`(사운드 점수)와 AI 사운드 닥터 처방(`feedback`)을 전혀 참조하지 않았기 때문이다.
+- **해결:** `mix_recipe.py`에서 1곡 분석 `engine_b_score`와 믹스 영역 사운드 닥터 처방(공기감·보컬/리드 존재감·먹먹함·거침·치찰음·위상·트랜지언트·클리핑 — 순수 음압/편곡 항목 제외)을 직접 파싱해 실제 DSP 최소 개입 바닥(`silk_gain_db`·`air_gain_db`·`inst_lead_gain_db`·`vp_mid_boost_db`)과 `detected_issues`에 반영했다. 또한 `core_mix_need_db`에 인스트루멘탈·에어/실크·스테레오 폭·트랜지언트 보정값을 모두 포함하고, 사운드 점수 68점 미만 또는 믹스 보완 처방 존재 시 `core_mix_need_db >= 1.35` 일관성 가드를 적용해 오판을 차단했다.
+- **결과:** 동일 조건 회귀 테스트(`test_linked_low_sound_score_and_doctor_warnings_never_skip_dsp`) 포함 22개 AI 믹싱/경제 단위 테스트를 모두 통과했고, `1곡 분석`이 보완을 지적한 트랙은 `1트랙 빠른 보정`에서 일관되게 실제 보정과 30초 A/B 비교가 실행되도록 바로잡았다.
+
 ---
 
 ## 로컬 실행 방법

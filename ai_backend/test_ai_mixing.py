@@ -698,3 +698,106 @@ def test_mix_preview_requires_login_and_enforces_daily_6_cap(monkeypatch):
             os.remove(tmp_wav)
 
 
+def test_linked_low_sound_score_and_doctor_warnings_never_skip_dsp(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    import json
+    import tempfile
+    import wave
+    import routers.studio as studio_mod
+    from routers.studio import build_studio_router, reset_mix_preview_daily_counts
+    from mix_recipe import build_mix_recipe
+
+    payload = {
+        "detected_genre": "rock",
+        "is_instrumental": True,
+        "dual_scores": {"genre_score": 57, "engine_b_score": 55},
+        "studio_metering": {
+            "loudness_standard": {"integrated_lufs": -11.8},
+            "true_peak": {"true_peak_dbtp": 0.33},
+            "stereo_phase": {"low_120hz_side_pct": 2.5, "low_120hz_phase_corr": 0.94},
+            "spectral_bands_ms": {"mud_vs_body_db": 0.6, "sibilance_vs_vocal_db": -5.2, "sibilance_4500_8000_pct": 5.5},
+        },
+        "extracted_features": {
+            "tempo": 86.1,
+            "spectral_profile": {"air_pct": 3.2, "crest_factor_db": 11.7},
+        },
+        "feedback": [
+            {
+                "status": "warning",
+                "priority": "보완",
+                "category": "초고역 공기감(10kHz+ Air 3.2%) & 윤기 보강",
+                "text": "고역 Air 비중 3.2% (권장 6.0~14%)",
+            },
+            {
+                "status": "warning",
+                "priority": "보완",
+                "category": "리드 악기 존재감 & 센터 멜로디 포켓 보강 (Presence 28.8%)",
+                "text": "리드 Presence 대역 28.8% (권장 16~40%)",
+            },
+            {
+                "status": "warning",
+                "priority": "보완",
+                "category": "[모듈 08] 상업 차트 표준 음압 확보 (내 곡 -11.8 LUFS vs 기준 -8.0 LUFS)",
+                "text": "내 음압 -11.8 LUFS",
+            },
+        ],
+    }
+
+    recipe = build_mix_recipe(payload, intensity="standard", file_name="초록색_불.mp3")
+    assert recipe["mix_readiness"]["status"] == "needs_polish"
+    assert recipe["mix_readiness"]["core_mix_need_db"] >= 1.2
+    assert recipe["inst_lead_gain_db"] >= 0.7
+    assert recipe["silk_gain_db"] >= 0.4
+    assert "초고역 공기감 부족" in recipe["mix_readiness"]["detected_issues"]
+    assert "보컬·리드 존재감 부족" in recipe["mix_readiness"]["detected_issues"]
+
+    reset_mix_preview_daily_counts()
+    monkeypatch.setattr(
+        studio_mod,
+        "verify_supabase_user_token",
+        lambda token: {"user_id": "test-user-doctor", "email": "user@example.com"},
+    )
+
+    sr = 48000
+    sec = 3.5
+    t = np.linspace(0.0, sec, int(sr * sec), endpoint=False)
+    # Give synthetic clip realistic dynamic range (PLR > 10 LU) matching a -11.8 LUFS rock mix
+    env = 0.18 + 0.82 * np.power(0.5 * (1.0 + np.sin(2.0 * np.pi * 1.5 * t)), 6.0)
+    demo_clip = np.vstack([
+        env * (0.28 * np.sin(2.0 * np.pi * 220.0 * t) + 0.14 * np.sin(2.0 * np.pi * 1000.0 * t)),
+        env * (0.27 * np.sin(2.0 * np.pi * 220.0 * t) + 0.13 * np.sin(2.0 * np.pi * 1000.0 * t)),
+    ]).astype(np.float32)
+    pcm = np.clip(demo_clip.T * 32767.0, -32768, 32767).astype(np.int16)
+
+    app = FastAPI()
+    app.include_router(build_studio_router(lambda p: ({}, [], {}, 0.0, None)))
+    client = TestClient(app)
+
+    tmp_wav = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as f:
+            tmp_wav = f.name
+        with wave.open(tmp_wav, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+
+        with open(tmp_wav, "rb") as f:
+            res = client.post(
+                "/api/mix/preview",
+                headers={"Authorization": "Bearer test-token"},
+                files={"file": ("초록색_불.mp3", f, "audio/mpeg")},
+                data={"intensity": "standard", "force_preview": "0", "analysis_json": json.dumps(payload)},
+            )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["skipped_dsp"] is False
+        assert body["mix_readiness"]["status"] == "needs_polish"
+        assert "after_audio_url" in body and body["after_audio_url"].startswith("data:audio/")
+    finally:
+        if tmp_wav and os.path.exists(tmp_wav):
+            os.remove(tmp_wav)
+
+

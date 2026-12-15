@@ -433,7 +433,107 @@ def build_mix_recipe(
         prob_map[sec_defect] = float(np.clip(sec_pct / 100.0, 0.0, 1.0))
 
     clean_master_pct = _f(clap_diag.get("clean_master_pct"), 14.0)
+
+    # Parse upstream 1-track diagnosis (sound_score + AI Sound Doctor warnings)
+    dual_scores = payload.get("dual_scores") if isinstance(payload.get("dual_scores"), dict) else {}
+    right_dl = (
+        (payload.get("dual_brain") or {}).get("right_brain_dl")
+        if isinstance(payload.get("dual_brain"), dict)
+        else {}
+    )
+    sound_score = _opt_f(
+        dual_scores.get("engine_b_score")
+        if dual_scores.get("engine_b_score") is not None
+        else (
+            payload.get("engine_b_score")
+            if payload.get("engine_b_score") is not None
+            else (right_dl.get("score") if isinstance(right_dl, dict) else None)
+        )
+    )
+
+    doctor_need_air = False
+    doctor_need_presence = False
+    doctor_need_mud = False
+    doctor_need_harsh = False
+    doctor_need_sib = False
+    doctor_need_phase = False
+    doctor_need_punch = False
+    doctor_need_clip = False
+    doctor_mix_issues: list[str] = []
+
+    raw_feedback = payload.get("feedback")
+    if isinstance(raw_feedback, list):
+        for fb in raw_feedback:
+            if not isinstance(fb, dict):
+                continue
+            status_str = str(fb.get("status") or "").strip().lower()
+            prio_str = str(fb.get("priority") or "").strip().lower()
+            if status_str == "good" or "유지" in prio_str:
+                continue
+            cat_str = str(fb.get("category") or "").strip().lower()
+            txt_str = str(fb.get("text") or "").strip().lower()
+            # Skip pure loudness / arrangement / groove modules so mastering-only warnings
+            # never force mix EQ/dynamics interventions.
+            if any(
+                k in cat_str
+                for k in (
+                    "모듈 08",
+                    "모듈 09",
+                    "모듈 10",
+                    "모듈 11",
+                    "모듈 14",
+                    "표준 음압",
+                    "마스터 출력",
+                    "후렴구",
+                    "기승전결",
+                    "리듬 포켓",
+                    "첫 5초",
+                    "인트로",
+                    "chorus",
+                    "groove",
+                    "intro",
+                    "loudness alignment",
+                    "output ceiling",
+                )
+            ):
+                continue
+            hay = f"{cat_str} {txt_str}"
+            if any(k in hay for k in ("공기감", "air", "초고역", "10khz")):
+                doctor_need_air = True
+                if "초고역 공기감 부족" not in doctor_mix_issues:
+                    doctor_mix_issues.append("초고역 공기감 부족")
+            if any(k in hay for k in ("보컬", "리드", "존재감", "포켓", "presence", "vocal")):
+                doctor_need_presence = True
+                if "보컬·리드 존재감 부족" not in doctor_mix_issues:
+                    doctor_mix_issues.append("보컬·리드 존재감 부족")
+            if any(k in hay for k in ("먹먹", "mud", "저중역", "중저역")):
+                doctor_need_mud = True
+                if "중저역 먹먹함" not in doctor_mix_issues:
+                    doctor_mix_issues.append("중저역 먹먹함")
+            if any(k in hay for k in ("거침", "거친", "harsh")):
+                doctor_need_harsh = True
+                if "거친 중고역" not in doctor_mix_issues:
+                    doctor_mix_issues.append("거친 중고역")
+            if any(k in hay for k in ("치찰", "sibilan")):
+                doctor_need_sib = True
+                if "치찰음 과다" not in doctor_mix_issues:
+                    doctor_mix_issues.append("치찰음 과다")
+            if any(k in hay for k in ("위상", "모노", "스테레오", "phase", "stereo")):
+                doctor_need_phase = True
+                if "저역 스테레오 위상" not in doctor_mix_issues:
+                    doctor_mix_issues.append("저역 스테레오 위상")
+            if any(k in hay for k in ("트랜지언트", "어택", "펀치", "transient", "punch")):
+                doctor_need_punch = True
+                if "어택·펀치 부족" not in doctor_mix_issues:
+                    doctor_mix_issues.append("어택·펀치 부족")
+            if any(k in hay for k in ("클리핑", "true peak", "트루 피크", "피크")):
+                doctor_need_clip = True
+                if "트루피크 클리핑" not in doctor_mix_issues:
+                    doctor_mix_issues.append("트루피크 클리핑")
+
     gamma_clean = float(np.clip(1.0 - max(0.0, clean_master_pct - 35.0) / 50.0, 0.25, 1.00))
+    if doctor_mix_issues or (sound_score is not None and sound_score < 68.0):
+        gamma_clean = max(gamma_clean, 0.65)
 
     # Core metering signals
     in_lufs = _f(ls.get("integrated_lufs"), _f(extracted.get("loudness"), -12.0))
@@ -464,6 +564,7 @@ def build_mix_recipe(
     spectral_lossy = bool(spec.get("spectral_lossy", False))
     lossy_onset_hz = _f(spec.get("lossy_onset_hz"), 18000.0 if ext_is_lossy else 24000.0)
     sub_25hz_rel_db = _opt_f(spec.get("sub_25hz_rel_db"))
+    air_pct_opt = _opt_f(spec.get("air_pct") if spec.get("air_pct") is not None else spec.get("high_air_pct"))
 
     source_is_lossy = bool(ext_is_lossy or spectral_lossy)
 
@@ -554,7 +655,9 @@ def build_mix_recipe(
     mud_q = float(np.clip(max(spec_cfg["mud_q_min"], 1.35 + 0.15 * e_mud + 0.45 * sparse_warm_factor), 1.35, 2.5))
     mud_cap = min(spec_cfg["mud_cap"], max(0.6, spec_cfg["mud_cap"] - 1.10 * sparse_warm_factor))
     mud_max_cut_db = -float(np.clip(kappa * gamma_clean * 0.88 * e_mud, 0.0, mud_cap))
-    if clean_master_pct >= spec_cfg["clean_bypass"] and mud_max_cut_db > -0.45:
+    if doctor_need_mud:
+        mud_max_cut_db = min(mud_max_cut_db, -float(np.clip(0.90 * kappa, 0.0, mud_cap)))
+    if clean_master_pct >= spec_cfg["clean_bypass"] and mud_max_cut_db > -0.45 and not doctor_need_mud:
         mud_max_cut_db = 0.0
     mud_thresh_db = float(
         np.clip(in_lufs + 10.0 * np.log10(max(low_mud_pct, 5.0) / 100.0) - 2.5, -36.0, -8.0)
@@ -614,7 +717,21 @@ def build_mix_recipe(
         width_scale = 0.35 if stereo_width_pct < 15.0 else (0.70 if stereo_width_pct < 22.0 else 1.0)
         side_cap = min(spec_cfg["vp_side_cap"], max(0.4, spec_cfg["vp_side_cap"] - 0.50 * sparse_warm_factor))
         vp_side_duck_max_db = -float(np.clip(kappa * gamma_clean * width_scale * 0.95 * e_voc, 0.0, side_cap))
-        if clean_master_pct >= spec_cfg["clean_bypass"] and vp_mid_boost_db < 0.45:
+        if doctor_need_presence and not harsh_high_primary:
+            if spec_cfg["allow_vp_mid_boost"]:
+                vp_mid_boost_db = max(
+                    vp_mid_boost_db,
+                    float(np.clip(0.85 * kappa, 0.0, spec_cfg["vp_mid_cap"])),
+                )
+            vp_side_duck_max_db = min(
+                vp_side_duck_max_db,
+                -float(np.clip(0.90 * kappa, 0.0, spec_cfg["vp_side_cap"])),
+            )
+        if (
+            clean_master_pct >= spec_cfg["clean_bypass"]
+            and vp_mid_boost_db < 0.45
+            and not doctor_need_presence
+        ):
             vp_mid_boost_db = 0.0
             vp_side_duck_max_db = 0.0
     else:
@@ -622,6 +739,11 @@ def build_mix_recipe(
         inst_kick_boost_db = float(np.clip(kappa * gamma_clean * 0.95 * kick_deficit, 0.0, 1.2 * cap_scale))
         lead_raw = (-delta_pres * 0.45) if abs(delta_pres) > 0.6 else 0.55
         inst_lead_gain_db = float(np.clip(kappa * gamma_clean * lead_raw, -1.2, 1.5))
+        if doctor_need_presence and not harsh_high_primary:
+            inst_lead_gain_db = max(
+                inst_lead_gain_db,
+                float(np.clip(0.95 * kappa, 0.55, 1.5)),
+            )
 
     # 5. Ratio-Based Sibilance De-Esser
     e_sib = (
@@ -661,14 +783,24 @@ def build_mix_recipe(
                 silk_need = 0.0
             silk_warm_scale = 1.0 - 0.65 * sparse_warm_factor
             silk_gain_db = float(np.clip(kappa * gamma_clean * silk_warm_scale * silk_need, 0.0, spec_cfg["silk_cap"]))
-            if clean_master_pct >= spec_cfg["clean_bypass"]:
+            if (doctor_need_air or (air_pct_opt is not None and air_pct_opt < 4.5)) and not harsh_high_primary:
+                silk_gain_db = max(
+                    silk_gain_db,
+                    float(np.clip(0.60 * kappa, 0.0, spec_cfg["silk_cap"])),
+                )
+            elif clean_master_pct >= spec_cfg["clean_bypass"]:
                 silk_gain_db = 0.0
     else:
         air_raw = (-delta_air - 0.5) * 0.42 if delta_air < -0.5 else (-delta_air * 0.35 if delta_air > 1.0 else 0.0)
         air_gain_db = float(
             np.clip(kappa * gamma_clean * air_raw, spec_cfg["air_neg_cap"], spec_cfg["air_pos_cap"])
         )
-        if clean_master_pct >= spec_cfg["clean_bypass"]:
+        if (doctor_need_air or (air_pct_opt is not None and air_pct_opt < 4.5)) and not harsh_high_primary:
+            air_gain_db = max(
+                air_gain_db,
+                float(np.clip(0.85 * kappa, 0.0, spec_cfg["air_pos_cap"])),
+            )
+        elif clean_master_pct >= spec_cfg["clean_bypass"]:
             air_gain_db = float(np.clip(air_gain_db, -0.2, 0.0 if inten_k == "gentle" else 0.2))
         air_side_ratio = 0.7 if (phase_corr >= 0.55 and abs(air_gain_db) > 0.15) else 0.0
 
@@ -780,28 +912,45 @@ def build_mix_recipe(
         ab_ref_trim_db = 0.0
 
     # Empirically calibrated 2-axis mix readiness (loudness/PLR x core mix defect need)
-    # Excludes pop hi-hat/cymbal de-essing and mild harsh <= 1.4 dB so clean commercial
-    # bright masters are not misclassified as unmixed demos.
+    # Includes instrumental lead/kick, air/silk recovery, and upstream 1-track Doctor warnings.
     core_mix_need_db = float(
         abs(mud_max_cut_db)
         + abs(boxy_max_cut_db)
         + abs(vp_mid_boost_db)
         + abs(vp_side_duck_max_db)
+        + abs(inst_lead_gain_db)
+        + abs(inst_kick_boost_db)
+        + abs(air_gain_db)
+        + abs(silk_gain_db)
+        + 0.7 * abs(narrow_width_db)
+        + 0.5 * abs(tr_attack_db)
         + (0.9 if side_hpf_hz > 0.0 else 0.0)
         + max(0.0, abs(harsh_max_cut_db) - 1.4)
     )
+    if doctor_mix_issues or (sound_score is not None and sound_score < 68.0):
+        core_mix_need_db = max(core_mix_need_db, 1.35)
+
     is_hot_loud = bool(in_lufs >= -10.5 or plr_lu <= 8.5)
-    detected_issues: list[str] = []
+    detected_issues: list[str] = list(doctor_mix_issues)
+
+    def _add_issue(label: str) -> None:
+        if label not in detected_issues:
+            detected_issues.append(label)
+
     if mud_max_cut_db <= -0.5 or boxy_max_cut_db <= -0.5:
-        detected_issues.append("중저역 먹먹함")
+        _add_issue("중저역 먹먹함")
     if vp_mid_boost_db >= 0.4 or vp_side_duck_max_db <= -0.5:
-        detected_issues.append("보컬 묻힘")
+        _add_issue("보컬 묻힘")
+    if is_instrumental and inst_lead_gain_db >= 0.65:
+        _add_issue("리드 존재감 부족")
+    if air_gain_db >= 0.5 or silk_gain_db >= 0.45:
+        _add_issue("초고역 공기감 부족")
     if harsh_max_cut_db <= -1.4:
-        detected_issues.append("거친 중고역")
+        _add_issue("거친 중고역")
     if deess_max_cut_db <= -1.8:
-        detected_issues.append("치찰음 과다")
+        _add_issue("치찰음 과다")
     if side_hpf_hz > 0.0:
-        detected_issues.append("저역 스테레오 번짐")
+        _add_issue("저역 스테레오 번짐")
 
     if is_hot_loud and core_mix_need_db < 1.2:
         readiness_status = "already_mastered_clean"
@@ -818,6 +967,7 @@ def build_mix_recipe(
         "core_mix_need_db": round(core_mix_need_db, 2),
         "input_lufs": round(in_lufs, 2),
         "plr_lu": round(plr_lu, 2),
+        "sound_score": round(sound_score, 1) if sound_score is not None else None,
         "detected_issues": detected_issues,
     }
 
