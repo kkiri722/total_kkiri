@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
-import SingleAnalyzer, { API_BASE_URL } from './components/SingleAnalyzer';
+import { API_BASE_URL } from './utils/studioConstants';
+import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
+const SingleAnalyzer = lazyWithRetry(() => import('./components/SingleAnalyzer'));
 const AiMixingStudio = lazy(() => import('./components/AiMixingStudio'));
 const RhymeChecker = lazy(() => import('./components/RhymeChecker'));
 const TitleSelector = lazy(() => import('./components/TitleSelector'));
@@ -1741,30 +1743,38 @@ export default function AiStudioRoot({
         return (
           <>
       <div style={{ display: activeStudioTab === 'single' ? 'block' : 'none' }}>
-        <SingleAnalyzer
-          user={user}
-          hubEmbedded={hubEmbedded}
-          paywallActive={false}
-          freeCredits={999}
-          lang={lang}
-          history={history}
-          shellTokens={activeShellTokens}
-          onOpenAuth={requestStudioLogin}
-          onSyncShellTokens={activeSyncTokens}
-          onAnalysisShellReward={handleAnalysisShellReward}
-          onOpenShop={activeOpenShop}
-          onSaveHistory={handleSaveHistory}
-          onUpdateHistory={handleUpdateHistory}
-          onOpenMyPageTracks={openMyPageTracks}
-          onOpenMixingWithTrack={handleOpenMixingWithTrack}
-          showAiMixingBeta={true}
-          onOpenMasterWithTrack={handleOpenMasterWithTrack}
-          onTrackAnalyzed={handleTrackAnalyzed}
-          pendingTrackAction={pendingTrackAction}
-          onConsumePendingTrackAction={() => setPendingTrackAction(null)}
-          viewStep={singleViewStep}
-          setViewStep={setSingleViewStep}
-        />
+        <Suspense
+          fallback={
+            <div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>
+              {isEn ? 'Loading Track Scan Studio...' : '1곡 정밀 분석 스튜디오 불러오는 중...'}
+            </div>
+          }
+        >
+          <SingleAnalyzer
+            user={user}
+            hubEmbedded={hubEmbedded}
+            paywallActive={false}
+            freeCredits={999}
+            lang={lang}
+            history={history}
+            shellTokens={activeShellTokens}
+            onOpenAuth={requestStudioLogin}
+            onSyncShellTokens={activeSyncTokens}
+            onAnalysisShellReward={handleAnalysisShellReward}
+            onOpenShop={activeOpenShop}
+            onSaveHistory={handleSaveHistory}
+            onUpdateHistory={handleUpdateHistory}
+            onOpenMyPageTracks={openMyPageTracks}
+            onOpenMixingWithTrack={handleOpenMixingWithTrack}
+            showAiMixingBeta={true}
+            onOpenMasterWithTrack={handleOpenMasterWithTrack}
+            onTrackAnalyzed={handleTrackAnalyzed}
+            pendingTrackAction={pendingTrackAction}
+            onConsumePendingTrackAction={() => setPendingTrackAction(null)}
+            viewStep={singleViewStep}
+            setViewStep={setSingleViewStep}
+          />
+        </Suspense>
       </div>
 
       <div style={{ display: activeStudioTab === 'mixing' ? 'block' : 'none' }}>

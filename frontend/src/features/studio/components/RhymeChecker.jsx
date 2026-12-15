@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { API_BASE_URL } from './SingleAnalyzer';
+import { API_BASE_URL } from '../utils/studioConstants';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import {

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Coffee,
   ExternalLink,
   FolderArchive,
   HelpCircle,
@@ -23,6 +24,8 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
+import { useLanguage } from '../../shared/i18n/LanguageContext';
+import { trackEvent } from '../../shared/analytics/ga4';
 import { supabase } from '../../shared/auth/supabaseClient';
 import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
 import {
@@ -40,6 +43,7 @@ import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrow
 type MyPageTabId = 'support' | 'account' | 'records';
 
 const KAKAO_OPENCHAT_URL = 'https://open.kakao.com/me/kkiriai';
+const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/kkiri722';
 const STUDIO_API_BASE_URL = String(
   import.meta.env.VITE_STUDIO_API_BASE_URL || 'https://kkiri722-kkiri722-hit-backend.hf.space',
 ).replace(/\/$/, '');
@@ -226,6 +230,7 @@ function writeLocalTimestamp(key: string, iso: string): void {
 
 export function MyPageView() {
   const navigate = useNavigate();
+  const { isEn } = useLanguage();
   const { user, openAuthModal, requestSignOut, getAccessToken, signOut } = useAuth();
   const { economy, openMissionsModal } = useHubEconomy();
   const missionShells = economy?.mission_shells ?? 0;
@@ -581,6 +586,31 @@ export function MyPageView() {
                 <span>1:1 오픈카카오톡 문의하기</span>
                 <ExternalLink className="h-3.5 w-3.5 opacity-75" />
               </button>
+            </div>
+
+            {/* Pure voluntary Buy Me a Coffee bar (Web Hub only) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/20 bg-gradient-to-r from-amber-400/[0.07] via-[#131318] to-[#111114] px-4 py-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/30 bg-amber-400/15 text-amber-300">
+                  <Coffee className="h-4 w-4" strokeWidth={2} />
+                </div>
+                <p className="text-[12px] leading-relaxed text-zinc-300">
+                  {isEn
+                    ? 'KKIRI is 100% free with no paid tiers · Support server & AI costs with a coffee'
+                    : 'KKIRI는 유료 결제 없는 1인 무료 프로젝트입니다 · 서버 운영에 도움이 됐다면 커피 한 잔으로 응원해 주세요'}
+                </p>
+              </div>
+              <a
+                href={BUY_ME_A_COFFEE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackEvent('bmc_click', { location: 'mypage' })}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-400/15 px-3.5 py-2 text-[12px] font-bold text-amber-200 transition hover:border-amber-300/70 hover:bg-amber-400/25"
+              >
+                <Coffee className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>{isEn ? 'Buy me a coffee' : '커피 한 잔 응원'}</span>
+                <ExternalLink className="h-3 w-3 opacity-75" />
+              </a>
             </div>
 
             {/* FAQ + 6-Step Guide 2-Column Layout */}

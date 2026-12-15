@@ -1,5 +1,13 @@
-import JSZip from 'jszip';
 import type { AudioFileQAReport, CoverArtQAReport } from '../types/release';
+
+let cachedJSZip: typeof import('jszip') | null = null;
+async function loadJSZip() {
+  if (!cachedJSZip) {
+    const mod = await import('jszip');
+    cachedJSZip = mod.default;
+  }
+  return cachedJSZip;
+}
 import {
   classifyImageFile,
   classifyTemplateFilenameHeuristic,
@@ -359,6 +367,7 @@ function csvToStructuredMemo(csvText: string): string | null {
 
 async function extractXlsxMemoText(file: File): Promise<string | null> {
   try {
+    const JSZip = await loadJSZip();
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
     const ssEntry = zip.file('xl/sharedStrings.xml');
     const shared: string[] = [];
@@ -421,6 +430,7 @@ async function extractXlsxMemoText(file: File): Promise<string | null> {
 
 async function extractDocxMemoText(file: File): Promise<string> {
   try {
+    const JSZip = await loadJSZip();
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
     const docEntry = zip.file('word/document.xml');
     if (!docEntry) return '';

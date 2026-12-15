@@ -5,6 +5,7 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
+  Coffee,
   Disc3,
   ExternalLink,
   Gift,
@@ -37,20 +38,42 @@ import {
 } from '../updates/hubUpdatesData';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const AiStudioRoot = lazyWithRetry(() => import('../../features/studio/AiStudioRoot'));
-const ReleaseWorkspaceRoot = lazyWithRetry(
-  () => import('../../features/release/ReleaseWorkspaceRoot'),
-);
-const CommunityView = lazyWithRetry(() =>
+const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/kkiri722';
+
+const loadAiStudioRoot = () => import('../../features/studio/AiStudioRoot');
+const loadSingleAnalyzer = () => import('../../features/studio/components/SingleAnalyzer');
+const loadReleaseWorkspaceRoot = () => import('../../features/release/ReleaseWorkspaceRoot');
+const loadCommunityView = () =>
   import('../../features/community/CommunityView').then((m) => ({
     default: m.CommunityView,
-  })),
-);
-const MyPageView = lazyWithRetry(() =>
+  }));
+const loadMyPageView = () =>
   import('../../features/mypage/MyPageView').then((m) => ({
     default: m.MyPageView,
-  })),
-);
+  }));
+
+const AiStudioRoot = lazyWithRetry(loadAiStudioRoot);
+const ReleaseWorkspaceRoot = lazyWithRetry(loadReleaseWorkspaceRoot);
+const CommunityView = lazyWithRetry(loadCommunityView);
+const MyPageView = lazyWithRetry(loadMyPageView);
+
+const prefetchedTabs = new Set<string>();
+function prefetchTab(tabId: NavItem['id']): void {
+  if (prefetchedTabs.has(tabId)) return;
+  prefetchedTabs.add(tabId);
+  if (tabId === 'studio') {
+    void loadAiStudioRoot();
+    void loadSingleAnalyzer();
+  } else if (tabId === 'creative') {
+    void loadAiStudioRoot();
+  } else if (tabId === 'release') {
+    void loadReleaseWorkspaceRoot();
+  } else if (tabId === 'community') {
+    void loadCommunityView();
+  } else if (tabId === 'mypage') {
+    void loadMyPageView();
+  }
+}
 
 interface NavItem {
   id: 'home' | 'studio' | 'creative' | 'release' | 'community' | 'mypage';
@@ -191,6 +214,30 @@ export function HubShell() {
   }, [user, isReturningVisitor]);
 
   useEffect(() => {
+    const conn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    if (conn?.saveData || conn?.effectiveType === '2g') return undefined;
+
+    const warmUp = () => {
+      prefetchTab('studio');
+      prefetchTab('release');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warmUp, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warmUp, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     if ((activeTab === 'studio' || activeTab === 'creative') && !mountedHeavy.studio) {
       setMountedHeavy((prev) => ({ ...prev, studio: true }));
     } else if (activeTab === 'release' && !mountedHeavy.release) {
@@ -295,6 +342,8 @@ export function HubShell() {
                 key={item.id}
                 type="button"
                 onClick={() => go(item.path)}
+                onMouseEnter={() => prefetchTab(item.id)}
+                onFocus={() => prefetchTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={sidebarCollapsed ? itemLabel : undefined}
                 className={`group flex w-full items-center rounded-lg border text-left text-[13px] transition ${
@@ -326,6 +375,46 @@ export function HubShell() {
             );
           })}
         </nav>
+
+        {/* Bottom-left Buy Me a Coffee support slot (Web Hub only) */}
+        <div className="border-t border-white/[0.08] p-2.5">
+          {sidebarCollapsed ? (
+            <a
+              href={BUY_ME_A_COFFEE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackEvent('bmc_click', { location: 'sidebar_collapsed' })}
+              title={isEn ? 'Buy me a coffee · Keep KKIRI free' : '개발자 커피 후원 · 100% 무료 운영 응원하기'}
+              aria-label={isEn ? 'Buy me a coffee' : '개발자 커피 후원'}
+              className="flex w-full items-center justify-center rounded-lg border border-amber-400/25 bg-amber-400/10 p-2 text-amber-300 transition hover:border-amber-400/55 hover:bg-amber-400/15"
+            >
+              <Coffee className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+            </a>
+          ) : (
+            <a
+              href={BUY_ME_A_COFFEE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackEvent('bmc_click', { location: 'sidebar' })}
+              className="group flex items-center gap-2.5 rounded-xl border border-amber-400/25 bg-gradient-to-br from-amber-400/[0.09] via-[#15151a] to-[#111114] px-3 py-2.5 transition hover:border-amber-400/55 hover:from-amber-400/[0.15]"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/30 bg-amber-400/15 text-amber-300 transition group-hover:scale-105">
+                <Coffee className="h-4 w-4" strokeWidth={2} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate text-[12px] font-bold text-amber-200">
+                    {isEn ? 'Buy me a coffee' : '개발자 커피 후원'}
+                  </span>
+                  <ExternalLink className="h-3 w-3 shrink-0 text-amber-300/70 transition group-hover:text-amber-200" />
+                </div>
+                <div className="truncate text-[10.5px] text-zinc-400">
+                  {isEn ? 'Keep KKIRI 100% free' : '100% 무료 운영 응원하기'}
+                </div>
+              </div>
+            </a>
+          )}
+        </div>
       </aside>
 
       {/* Main Column */}
@@ -671,6 +760,7 @@ export function HubShell() {
               key={item.id}
               type="button"
               onClick={() => go(item.path)}
+              onTouchStart={() => prefetchTab(item.id)}
               className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium tracking-tight whitespace-nowrap transition ${
                 isActive ? 'text-[#1ed760]' : 'text-zinc-400'
               }`}

@@ -9,3 +9,12 @@
   Content-Type: application/json; charset=utf-8
   Cache-Control: public, max-age=300
 
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/data/live-charts.json
+  Cache-Control: public, max-age=300
+
+/sw.js
+  Cache-Control: no-cache
+

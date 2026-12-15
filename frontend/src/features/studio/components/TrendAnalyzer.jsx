@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { API_BASE_URL } from './SingleAnalyzer';
+import { API_BASE_URL } from '../utils/studioConstants';
 
 const GENRE_TREND_DB = {
   'k-pop': {

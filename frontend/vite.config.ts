@@ -29,14 +29,18 @@ export default defineConfig({
           ) {
             return 'vendor-ui';
           }
+          if (p.includes('/node_modules/jszip/')) {
+            return 'vendor-jszip';
+          }
+          if (p.includes('/node_modules/docx-preview/')) {
+            return 'vendor-docx';
+          }
           if (
-            p.includes('/node_modules/jszip/') ||
-            p.includes('/node_modules/docx-preview/') ||
             p.includes('/node_modules/jspdf/') ||
             p.includes('/node_modules/html2canvas/') ||
             p.includes('/node_modules/qrcode/')
           ) {
-            return 'vendor-docs';
+            return 'vendor-pdf';
           }
           if (p.includes('/node_modules/@tanstack/')) {
             return 'vendor-table';

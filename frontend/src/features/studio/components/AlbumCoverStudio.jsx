@@ -703,6 +703,16 @@ export default function AlbumCoverStudio({
   const isEn = lang === 'en';
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (document.getElementById('kkiri-cover-serif-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'kkiri-cover-serif-fonts';
+    link.rel = 'stylesheet';
+    link.href =
+      'https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap';
+    document.head.appendChild(link);
+  }, []);
   const {
     isHubEconomyActive,
     economy: hubEconomy,

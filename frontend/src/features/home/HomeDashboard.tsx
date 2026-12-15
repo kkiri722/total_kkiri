@@ -284,6 +284,10 @@ export function HomeDashboard() {
               <img
                 src="/assets/kkiri-doctor.webp"
                 alt={isEn ? 'Dr. KKIRI Audio Diagnostic Mascot' : '사운드 정밀 검진 끼리'}
+                width={248}
+                height={248}
+                decoding="async"
+                fetchPriority="high"
                 className="relative h-[156px] w-[156px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[180px] @[640px]/hero:w-[180px] @[1140px]/hero:h-[216px] @[1140px]/hero:w-[216px] @[1320px]/hero:h-[248px] @[1320px]/hero:w-[248px]"
               />
             </div>

@@ -32,7 +32,6 @@ import {
   loadLocalHeaderOverrides,
   saveLocalHeaderOverrides,
 } from './utils/trustHelper';
-import { SheetReviewGrid } from './components/SheetReviewGrid';
 import { Step1DropAll } from './components/Step1DropAll';
 import { StepIndicator, type WizardStep } from './components/StepIndicator';
 import {
@@ -43,6 +42,10 @@ import {
   type StudioProfile,
 } from './components/StudioLoginModal';
 import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
+
+const SheetReviewGrid = lazyWithRetry(() =>
+  import('./components/SheetReviewGrid').then((m) => ({ default: m.SheetReviewGrid })),
+);
 
 const Step2ConfirmWorkspace = lazyWithRetry(() =>
   import('./components/Step2ConfirmWorkspace').then((m) => ({ default: m.Step2ConfirmWorkspace })),
@@ -2160,46 +2163,54 @@ export function App() {
 
   const renderSpreadsheetGrid = () =>
     compileResult ? (
-      <SheetReviewGrid
-        compileResult={compileResult}
-        dismissedKeys={dismissedKeys}
-        onDismissIssueKey={(k) => {
-          const found = activeIssueItems.find((x) => x.key === k);
-          if (found) handleDismissIssue(found);
-        }}
-        activeSheetIndex={activeSheetIndex}
-        onChangeActiveSheet={setActiveSheetIndex}
-        selectedCellRef={selectedCellRef}
-        onSelectCell={(c) => {
-          setSelectedCellRef(c ? c.ref : null);
-          if (c?.issue && !dismissedKeys.has(getIssueKey(c.issue))) {
-            setSelectedIssueKey(getIssueKey(c.issue));
-          } else if (c?.provenance) {
-            setHighlightedSpan(c.provenance);
-          }
-        }}
-        onHighlightProvenance={(sp) => {
-          setHighlightedSpan(sp);
-        }}
-        onApplyCellOverride={handleApplyCellOverride}
-        onApplyAllForRule={handleApplyAllForRule}
-        onOverrideColumn={(hdr, key) =>
-          setColumnOverrides((prev) => {
-            const next = { ...prev, [hdr]: key };
-            if (compileResult?.template_fingerprint) {
-              saveLocalHeaderOverrides(compileResult.template_fingerprint, next);
-            }
-            return next;
-          })
+      <Suspense
+        fallback={
+          <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-white/[0.08] bg-[#111114] text-xs text-zinc-400">
+            검수 시트를 불러오는 중입니다...
+          </div>
         }
-        columnOverrides={columnOverrides}
-        effectiveErrorCount={effectiveErrorCount}
-        effectiveWarnCount={effectiveWarnCount}
-        editedRefs={Object.keys(cellOverrides)}
-        onOpenBasicInfoEdit={() => {
-          setStep(2);
-        }}
-      />
+      >
+        <SheetReviewGrid
+          compileResult={compileResult}
+          dismissedKeys={dismissedKeys}
+          onDismissIssueKey={(k) => {
+            const found = activeIssueItems.find((x) => x.key === k);
+            if (found) handleDismissIssue(found);
+          }}
+          activeSheetIndex={activeSheetIndex}
+          onChangeActiveSheet={setActiveSheetIndex}
+          selectedCellRef={selectedCellRef}
+          onSelectCell={(c) => {
+            setSelectedCellRef(c ? c.ref : null);
+            if (c?.issue && !dismissedKeys.has(getIssueKey(c.issue))) {
+              setSelectedIssueKey(getIssueKey(c.issue));
+            } else if (c?.provenance) {
+              setHighlightedSpan(c.provenance);
+            }
+          }}
+          onHighlightProvenance={(sp) => {
+            setHighlightedSpan(sp);
+          }}
+          onApplyCellOverride={handleApplyCellOverride}
+          onApplyAllForRule={handleApplyAllForRule}
+          onOverrideColumn={(hdr, key) =>
+            setColumnOverrides((prev) => {
+              const next = { ...prev, [hdr]: key };
+              if (compileResult?.template_fingerprint) {
+                saveLocalHeaderOverrides(compileResult.template_fingerprint, next);
+              }
+              return next;
+            })
+          }
+          columnOverrides={columnOverrides}
+          effectiveErrorCount={effectiveErrorCount}
+          effectiveWarnCount={effectiveWarnCount}
+          editedRefs={Object.keys(cellOverrides)}
+          onOpenBasicInfoEdit={() => {
+            setStep(2);
+          }}
+        />
+      </Suspense>
     ) : null;
 
   return (
