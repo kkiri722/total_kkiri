@@ -8,17 +8,27 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta
       name="description"
-      content="미발매 데모 AI 정밀 분석·처방, WAV 마스터링, 커버 제작부터 유통 서류 자동화까지 한 곳에서."
+      content="미발매 데모 AI 정밀 분석·처방, 보컬+비트 2트랙 AI 믹스, WAV 마스터링부터 유통 서류 자동화까지 한 곳에서."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KKIRI the plug" />
     <meta property="og:title" content="KKIRI the plug — AI 사운드 스튜디오 · 릴리즈 통합 허브" />
     <meta
       property="og:description"
-      content="미발매 데모 AI 정밀 분석·처방, WAV 마스터링, 커버 제작부터 유통 서류 자동화까지 한 곳에서."
+      content="미발매 데모 AI 정밀 분석·처방, 보컬+비트 2트랙 AI 믹스, WAV 마스터링부터 유통 서류 자동화까지 한 곳에서."
     />
-    <meta property="og:url" content="https://kkiriplug.com" />
-    <meta property="og:image" content="https://kkiriplug.com/icon-192.png" />
-    <link rel="canonical" href="https://kkiriplug.com" />
+    <meta property="og:url" content="https://www.kkiriplug.com/" />
+    <meta property="og:image" content="https://www.kkiriplug.com/icon-512.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="KKIRI the plug — AI 사운드 스튜디오 · 릴리즈 통합 허브" />
+    <meta
+      name="twitter:description"
+      content="미발매 데모 AI 정밀 분석·처방, 보컬+비트 2트랙 AI 믹스, WAV 마스터링부터 유통 서류 자동화까지 한 곳에서."
+    />
+    <meta name="twitter:image" content="https://www.kkiriplug.com/icon-512.png" />
+    <link rel="canonical" href="https://www.kkiriplug.com/" />
     <title>KKIRI the plug</title>
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -56,9 +66,49 @@
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
     </script>
+    <style>
+      html,body{margin:0;min-height:100%;background:#09090b;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+      .kkiri-boot{min-height:100vh;display:flex;flex-direction:column;background:#09090b}
+      .kkiri-boot-top{height:52px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+      .kkiri-boot-brand{display:inline-flex;align-items:baseline;gap:5px;font-size:13.5px;font-weight:700;letter-spacing:-.01em;color:#f4f4f5}
+      .kkiri-boot-plug{color:#1ed760;font-style:italic;font-weight:700;font-size:15px}
+      .kkiri-boot-main{width:100%;max-width:1120px;margin:0 auto;padding:20px 14px;box-sizing:border-box}
+      .kkiri-boot-card{border-radius:16px;border:1px solid rgba(255,255,255,.09);background:linear-gradient(135deg,#101c15 0%,#101014 55%,#121218 100%);padding:24px;display:grid;grid-template-columns:1fr;gap:20px}
+      @media(min-width:860px){.kkiri-boot-card{grid-template-columns:1.25fr .95fr;padding:32px}}
+      .kkiri-boot-status{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#a1a1aa;margin-bottom:16px}
+      .kkiri-boot-dot{width:7px;height:7px;border-radius:999px;background:#1ed760;animation:kkiri-b 1.2s ease-in-out infinite}
+      .kkiri-boot-bar{border-radius:10px;background:#18181b;border:1px solid rgba(255,255,255,.05);animation:kkiri-b 1.4s ease-in-out infinite}
+      @keyframes kkiri-b{0%,100%{opacity:.92}50%{opacity:.45}}
+      @media(prefers-reduced-motion:reduce){.kkiri-boot-dot,.kkiri-boot-bar{animation:none}}
+    </style>
   </head>
   <body class="bg-[#09090b] text-[#f4f4f5] antialiased selection:bg-[#1ed760]/25 selection:text-[#f4f4f5]">
-    <div id="root"></div>
+    <div id="root">
+      <div class="kkiri-boot" aria-busy="true" aria-label="KKIRI the plug">
+        <header class="kkiri-boot-top">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="10.5" fill="#101c15" stroke="#1ed760" stroke-opacity=".55" stroke-width="1.5"/>
+            <path d="M7 13v-2m3.3 4V9m3.4 6V7m3.3 6v-2" stroke="#1ed760" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span class="kkiri-boot-brand">KKIRI <span class="kkiri-boot-plug">the plug</span></span>
+        </header>
+        <main class="kkiri-boot-main">
+          <section class="kkiri-boot-card">
+            <div>
+              <div class="kkiri-boot-status"><span class="kkiri-boot-dot"></span><span>KKIRI 스튜디오 불러오는 중...</span></div>
+              <div class="kkiri-boot-bar" style="height:28px;width:78%;margin-bottom:12px"></div>
+              <div class="kkiri-boot-bar" style="height:28px;width:58%;margin-bottom:18px"></div>
+              <div class="kkiri-boot-bar" style="height:14px;width:86%;margin-bottom:22px"></div>
+              <div style="display:flex;gap:10px">
+                <div class="kkiri-boot-bar" style="height:42px;width:136px;background:rgba(30,215,96,.18);border-color:rgba(30,215,96,.3)"></div>
+                <div class="kkiri-boot-bar" style="height:42px;width:124px"></div>
+              </div>
+            </div>
+            <div class="kkiri-boot-bar" style="height:210px;border-radius:14px;background:#121216"></div>
+          </section>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
       if ('serviceWorker' in navigator) {
