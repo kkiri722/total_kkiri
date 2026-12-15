@@ -11,7 +11,6 @@ import {
   Pause,
   Play,
   ShieldCheck,
-  Sliders,
   Sparkles,
   Volume2,
 } from 'lucide-react';
@@ -40,59 +39,69 @@ interface LiveChartsPayload {
 }
 
 type MarketKey = 'KR' | 'GLOBAL';
+type HeroAbMode = 'before' | 'after';
+
+const HERO_DEMO_DURATION_SEC = 18;
+
+const HERO_DEMO_TRACK_IDS = {
+  before: 'hero-demo:before',
+  after: 'hero-demo:after',
+} as const;
+
+const HERO_DEMO_METRICS: Record<
+  HeroAbMode,
+  {
+    score: number;
+    delta?: string;
+    headlineKo: string;
+    headlineEn: string;
+    metaKo: string;
+    metaEn: string;
+    subscores: Array<{
+      labelKo: string;
+      labelEn: string;
+      score: number;
+      barClass: string;
+    }>;
+  }
+> = {
+  before: {
+    score: 75,
+    headlineKo: '원본 합본 · 보컬 묻힘 / 피크 경계',
+    headlineEn: 'Raw Sum · Buried Vocal / Borderline Peak',
+    metaKo: '음압 -12.6 LUFS · 피크 -0.44 dBTP',
+    metaEn: 'Loudness -12.6 LUFS · Peak -0.44 dBTP',
+    subscores: [
+      { labelKo: '음압 완성도', labelEn: 'Loudness', score: 72, barClass: 'bg-amber-400' },
+      { labelKo: '클리핑 안전', labelEn: 'Headroom', score: 88, barClass: 'bg-amber-400' },
+      { labelKo: '보컬·저역 밸런스', labelEn: 'Vocal & Bass', score: 76, barClass: 'bg-amber-400' },
+    ],
+  },
+  after: {
+    score: 84,
+    delta: '+8.6',
+    headlineKo: '2트랙 믹스+마스터 · 보컬 전진 / -1.02 dBTP 안전',
+    headlineEn: '2-Track Mix+Master · Clear Vocal / -1.02 dBTP',
+    metaKo: '음압 -10.1 LUFS · 저역 퍼짐 0.7%',
+    metaEn: 'Loudness -10.1 LUFS · Sub Side 0.7%',
+    subscores: [
+      { labelKo: '음압 완성도', labelEn: 'Loudness', score: 95, barClass: 'bg-[#1ed760]' },
+      { labelKo: '클리핑 안전', labelEn: 'Headroom', score: 100, barClass: 'bg-[#1ed760]' },
+      { labelKo: '보컬·저역 밸런스', labelEn: 'Vocal & Bass', score: 94, barClass: 'bg-[#1ed760]' },
+    ],
+  },
+};
+
+function formatShortSec(sec: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 const SAMPLE_WAVEFORM_BARS = [
   24, 34, 28, 42, 30, 48, 36, 52, 32, 44,
   78, 92, 98, 88, 95, 84, 72,
   26, 20, 16, 18, 22, 18, 24, 38, 30, 46, 54, 42, 36, 28, 22,
 ];
-
-const STUDIO_QUICK_TOOLS = [
-  {
-    id: 'single',
-    titleKo: '1곡 분석',
-    titleEn: 'Track Scan',
-    badgeKo: '매일 10회 무료',
-    badgeEn: '10 Free/Day',
-    descKo: '히트 점수 · 킬링파트 · LUFS',
-    descEn: 'Hit Score · Hook · LUFS',
-    path: '/studio',
-    featured: false,
-  },
-  {
-    id: 'mixing',
-    titleKo: 'AI 믹스+보정',
-    titleEn: 'AI Mix+Polish',
-    badgeKo: '2트랙 무료',
-    badgeEn: '2-Track Free',
-    descKo: '보컬+비트 믹스 · 1트랙 보정',
-    descEn: 'Vocal+Beat Mix · 1-Track Polish',
-    path: '/studio?tab=mixing',
-    featured: true,
-  },
-  {
-    id: 'master',
-    titleKo: 'AI 마스터링',
-    titleEn: 'AI Mastering',
-    badgeKo: 'WAV 일 1회 무료',
-    badgeEn: '1 WAV/Day',
-    descKo: '30초 A/B · 24-bit WAV',
-    descEn: '30s A/B · 24-bit WAV',
-    path: '/studio?tab=master',
-    featured: false,
-  },
-  {
-    id: 'rhyme',
-    titleKo: '라임 체커',
-    titleEn: 'Rhyme Checker',
-    badgeKo: '무제한 무료',
-    badgeEn: 'Free',
-    descKo: '가사 라임 맵 · 단어 추천',
-    descEn: 'Rhyme Map · Word Ideas',
-    path: '/creative?tab=rhyme',
-    featured: false,
-  },
-] as const;
 
 const RELEASE_STEPS_PREVIEW = [
   {
@@ -132,7 +141,17 @@ const RELEASE_STEPS_PREVIEW = [
 export function HomeDashboard() {
   const navigate = useNavigate();
   const { lang, isEn } = useLanguage();
-  const { current, isPlaying, progress, playTrack } = useGlobalPlayer();
+  const {
+    current,
+    isPlaying,
+    currentTime,
+    duration,
+    progress,
+    playTrack,
+    loadTrack,
+    seekToTime,
+  } = useGlobalPlayer();
+  const [heroAbMode, setHeroAbMode] = useState<HeroAbMode>('after');
   const [liveMarket, setLiveMarket] = useState<MarketKey>(() => (lang === 'en' ? 'GLOBAL' : 'KR'));
   const [marketManuallyPicked, setMarketManuallyPicked] = useState(false);
   const [liveCharts, setLiveCharts] = useState<LiveChartsPayload | null>(null);
@@ -176,6 +195,73 @@ export function HomeDashboard() {
     src: t.preview_url ?? '',
     source: 'chart',
   });
+
+  const heroDemoTracks = useMemo<Record<HeroAbMode, PlayerTrack>>(
+    () => ({
+      before: {
+        id: HERO_DEMO_TRACK_IDS.before,
+        title: isEn ? 'Before (Raw Sum) · In Peace' : 'Before (원음 합본) · In Peace',
+        artist: 'Alex Beroza ft. Snowflake (CC BY 3.0)',
+        src: '/audio/demo-inpeace-before.mp3',
+        source: 'studio',
+      },
+      after: {
+        id: HERO_DEMO_TRACK_IDS.after,
+        title: isEn ? 'After (2-Track Mix+Master) · In Peace' : 'After (2트랙 믹스+마스터) · In Peace',
+        artist: 'Alex Beroza ft. Snowflake (CC BY 3.0)',
+        src: '/audio/demo-inpeace-after.mp3',
+        source: 'studio',
+      },
+    }),
+    [isEn],
+  );
+
+  useEffect(() => {
+    if (current?.id === HERO_DEMO_TRACK_IDS.before) {
+      setHeroAbMode('before');
+    } else if (current?.id === HERO_DEMO_TRACK_IDS.after) {
+      setHeroAbMode('after');
+    }
+  }, [current?.id]);
+
+  const isHeroDemoInPlayer =
+    current?.id === HERO_DEMO_TRACK_IDS.before || current?.id === HERO_DEMO_TRACK_IDS.after;
+  const isHeroDemoPlaying = Boolean(isHeroDemoInPlayer && isPlaying);
+  const heroClipDur = isHeroDemoInPlayer && duration > 0 ? duration : HERO_DEMO_DURATION_SEC;
+  const heroElapsedSec = isHeroDemoInPlayer ? Math.min(heroClipDur, currentTime) : 0;
+  const heroProgressPct = isHeroDemoInPlayer ? progress : 0;
+  const activeHeroMetrics = HERO_DEMO_METRICS[heroAbMode];
+
+  const handleHeroTogglePlay = () => {
+    playTrack(heroDemoTracks[heroAbMode]);
+  };
+
+  const handleHeroSwitchMode = (nextMode: HeroAbMode) => {
+    if (nextMode === heroAbMode) return;
+    setHeroAbMode(nextMode);
+    if (!isHeroDemoInPlayer) return;
+    const nextTrack = heroDemoTracks[nextMode];
+    const savedSec = currentTime;
+    if (isPlaying) {
+      playTrack(nextTrack, undefined, { startAt: savedSec, forcePlay: true });
+    } else {
+      loadTrack(nextTrack);
+      if (savedSec > 0) seekToTime(savedSec);
+    }
+  };
+
+  const handleHeroWaveformSeek = (idx: number) => {
+    const ratio = (idx + 0.5) / SAMPLE_WAVEFORM_BARS.length;
+    const targetSec = Math.max(0, Math.min(heroClipDur, ratio * heroClipDur));
+    if (isHeroDemoInPlayer) {
+      seekToTime(targetSec);
+      if (!isPlaying) {
+        playTrack(heroDemoTracks[heroAbMode], undefined, { startAt: targetSec, forcePlay: true });
+      }
+    } else {
+      playTrack(heroDemoTracks[heroAbMode], undefined, { startAt: targetSec, forcePlay: true });
+    }
+  };
 
   const handleTogglePreview = (track: LiveChartTrack) => {
     if (!track.preview_url?.trim()) {
@@ -286,95 +372,189 @@ export function HomeDashboard() {
             </div>
           </div>
 
-          {/* Right 5 Cols: Realistic Analysis & Prescription Sample Card */}
+          {/* Right 5 Cols: Real Live Before / After Demo Showcase */}
           <div className="@[980px]/hero:col-span-5">
             <div className="rounded-2xl border border-white/[0.11] bg-[#121216]/95 p-4 shadow-2xl sm:p-5">
-              {/* Sample Track Header */}
-              <div className="flex items-center justify-between gap-2">
+              {/* Demo Track Header + Play Button */}
+              <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#1ed760]/30 bg-[#1ed760]/12 text-[#4ade80]">
-                    <Sliders className="h-4 w-4" />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleHeroTogglePlay}
+                    aria-label={
+                      isHeroDemoPlaying
+                        ? isEn
+                          ? 'Pause demo track'
+                          : '체험 데모 일시정지'
+                        : isEn
+                          ? 'Play real Before / After demo'
+                          : '실제 Before / After 체험 재생'
+                    }
+                    className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:brightness-105 ${
+                      heroAbMode === 'after'
+                        ? 'bg-[#1ed760] text-[#09090b] shadow-[0_0_16px_rgba(30,215,96,0.35)]'
+                        : 'bg-amber-400 text-[#09090b] shadow-[0_0_16px_rgba(251,191,36,0.3)]'
+                    }`}
+                  >
+                    {isHeroDemoPlaying ? (
+                      <Pause className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Play className="ml-0.5 h-4 w-4 fill-current" />
+                    )}
+                  </button>
                   <div className="min-w-0">
                     <div className="truncate font-mono-code text-[13px] font-bold text-zinc-100">
-                      FINAL_v12.wav
+                      In Peace (ft. Snowflake)
                     </div>
                     <div className="truncate text-[11px] text-zinc-400">
-                      {isEn ? 'Sample track report preview · 2:47' : '곡을 올리면 이런 리포트가 나와요 · 2:47'}
+                      {isEn
+                        ? 'Real 2-Track AI Mix + Master A/B · 0:18'
+                        : '2트랙 AI 믹스 + 마스터링 실제 비교 · 0:18'}
                     </div>
                   </div>
                 </div>
-                <span className="shrink-0 whitespace-nowrap rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">
-                  {isEn ? 'Sample Report' : '1곡 진단 예시'}
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#1ed760]/35 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+                  {isHeroDemoPlaying && (
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#1ed760]" />
+                  )}
+                  <span>{isEn ? 'Real A/B Demo' : '실제 A/B 청음'}</span>
                 </span>
               </div>
 
-              {/* Score Summary Banner */}
-              <div className="mt-3.5 flex items-center gap-3.5 rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.08] px-4 py-3">
+              {/* Seamless Before / After Toggle */}
+              <div
+                className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1"
+                role="tablist"
+                aria-label={isEn ? 'Before and After A/B switcher' : '보정 전후 비교 전환'}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={heroAbMode === 'before'}
+                  onClick={() => handleHeroSwitchMode('before')}
+                  className={`cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11.5px] font-bold transition ${
+                    heroAbMode === 'before'
+                      ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/50'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {isEn ? 'Before (Raw Sum)' : 'Before · 원음 합본'}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={heroAbMode === 'after'}
+                  onClick={() => handleHeroSwitchMode('after')}
+                  className={`cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11.5px] font-bold transition ${
+                    heroAbMode === 'after'
+                      ? 'bg-[#1ed760]/20 text-[#4ade80] ring-1 ring-[#1ed760]/55'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {isEn ? 'After (Mix + Master)' : 'After · 믹스+마스터'}
+                </button>
+              </div>
+
+              {/* Measured Score Banner */}
+              <div
+                className={`mt-3 flex items-center gap-3.5 rounded-xl border px-4 py-2.5 transition-colors duration-300 ${
+                  heroAbMode === 'after'
+                    ? 'border-[#1ed760]/25 bg-[#1ed760]/[0.08]'
+                    : 'border-amber-400/25 bg-amber-500/[0.08]'
+                }`}
+              >
                 <div className="flex shrink-0 items-baseline gap-0.5">
-                  <span className="font-mono-code text-[34px] font-extrabold leading-none text-[#1ed760]">
-                    82
+                  <span
+                    className={`font-mono-code text-[32px] font-extrabold leading-none ${
+                      heroAbMode === 'after' ? 'text-[#1ed760]' : 'text-amber-300'
+                    }`}
+                  >
+                    {activeHeroMetrics.score}
                   </span>
-                  <span className="text-[13px] font-bold text-[#4ade80]">
+                  <span
+                    className={`text-[12.5px] font-bold ${
+                      heroAbMode === 'after' ? 'text-[#4ade80]' : 'text-amber-200'
+                    }`}
+                  >
                     {isEn ? 'pts' : '점'}
                   </span>
+                  {activeHeroMetrics.delta && (
+                    <span className="ml-1.5 rounded bg-[#1ed760]/20 px-1.5 py-0.5 font-mono-code text-[10.5px] font-bold text-[#4ade80]">
+                      {activeHeroMetrics.delta}
+                    </span>
+                  )}
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-[13px] font-bold text-zinc-100">
-                    {isEn ? 'Strong Sound Polish · 1 Mix Fix' : '사운드 완성도 우수 · 믹싱 처방 1건'}
+                  <div className="truncate text-[12.5px] font-bold text-zinc-100">
+                    {isEn ? activeHeroMetrics.headlineEn : activeHeroMetrics.headlineKo}
                   </div>
                   <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-                    {isEn ? (
-                      <>
-                        Loudness -8.4 LUFS · <span className="text-[#4ade80]">Chart-Calibrated</span>
-                      </>
-                    ) : (
-                      <>
-                        음압 -8.4 LUFS · <span className="text-[#4ade80]">차트 기준 정밀 진단</span>
-                      </>
-                    )}
+                    {isEn ? activeHeroMetrics.metaEn : activeHeroMetrics.metaKo}
                   </div>
                 </div>
               </div>
 
-              {/* Highlight Waveform Preview */}
-              <div className="mt-4">
-                <div className="flex h-10 items-center justify-between gap-[3px] px-1">
+              {/* Interactive Highlight Waveform */}
+              <div className="mt-3.5">
+                <div
+                  className="flex h-9 items-center justify-between gap-[3px] px-0.5"
+                  role="group"
+                  aria-label={isEn ? 'Interactive demo waveform' : '체험 음원 파형 탐색'}
+                >
                   {SAMPLE_WAVEFORM_BARS.map((heightPct, idx) => {
-                    const isHook = idx >= 10 && idx <= 16;
+                    const barPct = ((idx + 0.5) / SAMPLE_WAVEFORM_BARS.length) * 100;
+                    const isPassed = isHeroDemoInPlayer && barPct <= heroProgressPct;
+                    const isActiveHook = !isHeroDemoInPlayer && idx >= 10 && idx <= 16;
+                    const barColor =
+                      isPassed || isActiveHook
+                        ? heroAbMode === 'after'
+                          ? 'bg-[#1ed760] shadow-[0_0_8px_rgba(30,215,96,0.45)]'
+                          : 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.4)]'
+                        : 'bg-zinc-700/75 hover:bg-zinc-500';
                     return (
-                      <span
+                      <button
                         key={idx}
-                        className={`flex-1 rounded-full ${
-                          isHook
-                            ? 'bg-[#1ed760] shadow-[0_0_8px_rgba(30,215,96,0.45)]'
-                            : 'bg-zinc-700/75'
-                        }`}
-                        style={{ height: `${heightPct}%` }}
-                      />
+                        type="button"
+                        onClick={() => handleHeroWaveformSeek(idx)}
+                        aria-label={`${formatShortSec(((idx + 0.5) / SAMPLE_WAVEFORM_BARS.length) * heroClipDur)}`}
+                        className="flex h-full flex-1 cursor-pointer items-center bg-transparent p-0"
+                      >
+                        <span
+                          className={`block w-full rounded-full transition-colors duration-150 ${barColor}`}
+                          style={{ height: `${heightPct}%` }}
+                        />
+                      </button>
                     );
                   })}
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-zinc-500">
-                  <span className="font-mono-code">0:00</span>
-                  <span className="whitespace-nowrap font-semibold text-[#4ade80]">
-                    {isEn ? 'Hook 0:47 — Chorus Entry' : '킬링파트 0:47 — 훅 진입'}
+                <div className="mt-1 flex items-center justify-between text-[10.5px] text-zinc-500">
+                  <span className="font-mono-code">
+                    {isHeroDemoInPlayer ? formatShortSec(heroElapsedSec) : '0:00'}
                   </span>
-                  <span className="font-mono-code">2:47</span>
+                  <span
+                    className={`whitespace-nowrap font-semibold ${
+                      heroAbMode === 'after' ? 'text-[#4ade80]' : 'text-amber-300'
+                    }`}
+                  >
+                    {isHeroDemoPlaying
+                      ? isEn
+                        ? 'Switch Before / After live while playing'
+                        : '재생 중 Before / After 눌러 바로 비교'
+                      : isEn
+                        ? 'Press ▶ to compare raw vs KKIRI live'
+                        : '▶ 눌러 보정 전·후 차이를 바로 들어보세요'}
+                  </span>
+                  <span className="font-mono-code">{formatShortSec(heroClipDur)}</span>
                 </div>
               </div>
 
-              {/* 3 Sub-Scores */}
-              <div className="mt-3.5 space-y-2 text-[11.5px]">
-                {[
-                  { labelKo: '곡 완성도', labelEn: 'Song Score', score: 88, barClass: 'bg-[#1ed760]' },
-                  { labelKo: '보컬 선명도', labelEn: 'Vocal Clarity', score: 79, barClass: 'bg-[#1ed760]' },
-                  { labelKo: '믹스 밸런스', labelEn: 'Mix Balance', score: 74, barClass: 'bg-amber-400' },
-                ].map((metric) => (
+              {/* 3 Measured Sub-Scores */}
+              <div className="mt-3 space-y-2 text-[11.5px]">
+                {activeHeroMetrics.subscores.map((metric) => (
                   <div
                     key={metric.labelKo}
                     className={`grid items-center gap-2.5 ${
-                      isEn ? 'grid-cols-[88px_1fr_24px]' : 'grid-cols-[68px_1fr_24px]'
+                      isEn ? 'grid-cols-[88px_1fr_26px]' : 'grid-cols-[96px_1fr_26px]'
                     }`}
                   >
                     <span className="whitespace-nowrap text-zinc-400">
@@ -382,7 +562,7 @@ export function HomeDashboard() {
                     </span>
                     <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
                       <div
-                        className={`h-full rounded-full ${metric.barClass}`}
+                        className={`h-full rounded-full transition-all duration-300 ${metric.barClass}`}
                         style={{ width: `${metric.score}%` }}
                       />
                     </div>
@@ -393,30 +573,36 @@ export function HomeDashboard() {
                 ))}
               </div>
 
-              {/* Deep Coach One-Liner */}
-              <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-white/[0.08] bg-[#18181b]/90 p-3">
-                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-violet-500/20 text-violet-300">
-                  <Sparkles className="h-3.5 w-3.5" />
-                </div>
-                <div className="min-w-0 text-[11.5px] leading-relaxed text-zinc-300">
-                  <div className="font-mono-code text-[10px] font-bold text-violet-300">
-                    {isEn ? 'DEEP COACH FIX' : 'DEEP COACH 처방'}
+              {/* Real Output Honesty + CC-BY 3.0 Attribution */}
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-white/[0.08] bg-[#18181b]/90 px-3 py-2.5">
+                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
+                <div className="min-w-0 text-[10.5px] leading-relaxed text-zinc-400">
+                  <div className="font-semibold text-zinc-200">
+                    {isEn
+                      ? '100% real KKIRI web output · Zero manual tweaks'
+                      : '인공 조작 0% · 실제 KKIRI 웹 2트랙 믹스+마스터 출력'}
                   </div>
-                  <p className="mt-0.5">
-                    {isEn ? (
-                      <>
-                        Cut 250Hz low-mid mud by{' '}
-                        <span className="font-semibold text-[#4ade80]">-1.5dB</span> to bring out
-                        vocal clarity and chorus punch.
-                      </>
-                    ) : (
-                      <>
-                        250Hz 중저역 먹먹함을{' '}
-                        <span className="font-semibold text-[#4ade80]">-1.5dB 정리하면</span> 보컬
-                        선명도와 후렴 펀치감이 확 살아납니다.
-                      </>
-                    )}
-                  </p>
+                  <div className="mt-0.5 truncate">
+                    {isEn ? 'Sample: ' : '음원 출처: '}
+                    <a
+                      href="https://ccmixter.org/files/AlexBeroza/33675"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-zinc-300 underline decoration-white/25 underline-offset-2 hover:text-white"
+                    >
+                      Alex Beroza ft. Snowflake – In Peace
+                    </a>{' '}
+                    (
+                    <a
+                      href="https://creativecommons.org/licenses/by/3.0/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#4ade80] underline decoration-[#1ed760]/40 underline-offset-2 hover:text-white"
+                    >
+                      CC BY 3.0
+                    </a>
+                    )
+                  </div>
                 </div>
               </div>
             </div>
@@ -424,38 +610,7 @@ export function HomeDashboard() {
         </div>
       </section>
 
-      {/* 2. Slim 4-Card Studio Quick Row */}
-      <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 @[1020px]/home:grid-cols-4">
-        {STUDIO_QUICK_TOOLS.map((tool) => (
-          <button
-            key={tool.id}
-            type="button"
-            onClick={() => navigate(tool.path)}
-            className={`group flex cursor-pointer flex-col justify-between rounded-xl border px-4 py-3 text-left transition ${
-              tool.featured
-                ? 'border-[#1ed760]/40 bg-gradient-to-br from-[#1ed760]/[0.08] to-[#111114] hover:border-[#1ed760]/65 hover:from-[#1ed760]/[0.12]'
-                : 'border-white/[0.08] bg-[#111114] hover:border-[#1ed760]/50 hover:bg-[#17171d]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate whitespace-nowrap text-[13.5px] font-bold text-zinc-100 group-hover:text-[#4ade80]">
-                {isEn ? tool.titleEn : tool.titleKo}
-              </span>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className="whitespace-nowrap rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
-                  {isEn ? tool.badgeEn : tool.badgeKo}
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-[#4ade80]" />
-              </div>
-            </div>
-            <p className="mt-1 truncate text-[11.5px] text-zinc-400">
-              {isEn ? tool.descEn : tool.descKo}
-            </p>
-          </button>
-        ))}
-      </section>
-
-      {/* 3. Clean 2-Column Finish: Release 4-Step Preview (Left) + Live Chart TOP 10 (Right) */}
+      {/* 2. Clean 2-Column Finish: Release 4-Step Preview (Left) + Live Chart TOP 10 (Right) */}
       <section className="grid grid-cols-1 gap-4 @[980px]/home:grid-cols-12">
         {/* Left 5 Cols: Release 4-Step Preview */}
         <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5 @[980px]/home:col-span-5">
