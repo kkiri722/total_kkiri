@@ -12,6 +12,7 @@ import type { User } from '@supabase/supabase-js';
 import { Lock, LogIn, Mail, User as UserIcon, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { resolveApiUrl } from '../../features/release/api/client';
+import { useLanguage } from '../i18n/LanguageContext';
 import { getFreshAccessToken, supabase } from './supabaseClient';
 
 const GOOGLE_CLIENT_ID =
@@ -117,10 +118,15 @@ function setLocalLockState(emailNorm: string, count: number, lockedUntil = 0): v
   writeLocalLockMap(map);
 }
 
-function formatCountdownText(sec: number): string {
+function formatCountdownText(sec: number, isEn = false): string {
   const s = Math.max(1, Number(sec || 0));
   const mins = Math.floor(s / 60);
   const rem = s % 60;
+  if (isEn) {
+    if (mins > 0 && rem > 0) return `${mins}m ${rem}s`;
+    if (mins > 0) return `${mins}m`;
+    return `${rem}s`;
+  }
   if (mins > 0 && rem > 0) return `${mins}분 ${rem}초`;
   if (mins > 0) return `${mins}분`;
   return `${rem}초`;
@@ -151,6 +157,9 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { lang, isEn } = useLanguage();
+  const isEnRef = useRef(isEn);
+  isEnRef.current = isEn;
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [walletTokens, setWalletTokens] = useState<number | null>(null);
@@ -286,12 +295,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               });
               if (error) throw error;
               if (data?.user) {
-                toast.success('KKIRI 통합 계정에 로그인했습니다.');
+                toast.success(
+                  isEnRef.current
+                    ? 'Signed in to KKIRI Unified Account.'
+                    : 'KKIRI 통합 계정에 로그인했습니다.',
+                );
                 setAuthModalOpen(false);
               }
             } catch (err) {
               setFormError(
-                err instanceof Error ? err.message : 'Google 토큰 인증 중 오류가 발생했습니다.',
+                err instanceof Error
+                  ? err.message
+                  : isEnRef.current
+                    ? 'Google authentication failed.'
+                    : 'Google 토큰 인증 중 오류가 발생했습니다.',
               );
             } finally {
               setSubmitting(false);
@@ -350,7 +367,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setWalletTokens(null);
     setSignOutConfirmOpen(false);
-    toast.success('KKIRI 통합 계정에서 로그아웃되었습니다.');
+    toast.success(
+      isEnRef.current
+        ? 'Signed out of KKIRI Unified Account.'
+        : 'KKIRI 통합 계정에서 로그아웃되었습니다.',
+    );
   }, []);
 
   const requestSignOut = useCallback(() => {
@@ -359,7 +380,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleGoogleLogin = async () => {
     if (!supabase) {
-      setFormError('Supabase 연결 설정이 없습니다.');
+      setFormError(isEn ? 'Supabase is not configured.' : 'Supabase 연결 설정이 없습니다.');
       return;
     }
     setFormError('');
@@ -374,7 +395,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw error;
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Google 로그인에 실패했습니다.');
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Google sign-in failed.'
+            : 'Google 로그인에 실패했습니다.',
+      );
       setSubmitting(false);
     }
   };
@@ -382,17 +409,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase) {
-      setFormError('Supabase 연결 설정이 없습니다.');
+      setFormError(isEn ? 'Supabase is not configured.' : 'Supabase 연결 설정이 없습니다.');
       return;
     }
     const cleanEmail = email.trim();
     const cleanEmailLower = cleanEmail.toLowerCase();
     if (!cleanEmail || !password) {
-      setFormError('이메일과 비밀번호를 입력해 주세요.');
+      setFormError(
+        isEn ? 'Please enter both email and password.' : '이메일과 비밀번호를 입력해 주세요.',
+      );
       return;
     }
     if (password.length < 6) {
-      setFormError('비밀번호는 최소 6자 이상이어야 합니다.');
+      setFormError(
+        isEn
+          ? 'Password must be at least 6 characters.'
+          : '비밀번호는 최소 6자 이상이어야 합니다.',
+      );
       return;
     }
 
@@ -401,7 +434,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (preLock.remainingSec > 0) {
         setNowMs(Date.now());
         setFormError(
-          `로그인 ${MAX_LOGIN_ATTEMPTS}회 연속 실패로 10분간 로그인이 제한되었습니다. (${formatCountdownText(preLock.remainingSec)} 후 다시 시도)`,
+          isEn
+            ? `Locked for 10 min after ${MAX_LOGIN_ATTEMPTS} failed attempts. (Retry in ${formatCountdownText(preLock.remainingSec, true)})`
+            : `로그인 ${MAX_LOGIN_ATTEMPTS}회 연속 실패로 10분간 로그인이 제한되었습니다. (${formatCountdownText(preLock.remainingSec, false)} 후 다시 시도)`,
         );
         return;
       }
@@ -425,11 +460,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
 
         if (data?.user && data?.session) {
-          toast.success('KKIRI 통합 계정에 가입 및 로그인되었습니다.');
+          toast.success(
+            isEn
+              ? 'Account created & signed in!'
+              : 'KKIRI 통합 계정에 가입 및 로그인되었습니다.',
+          );
           setAuthModalOpen(false);
         } else if (data?.user) {
           setFormNotice(
-            '가입 확인 메일을 발송했습니다. 메일함에서 인증을 완료한 뒤 로그인해 주세요.',
+            isEn
+              ? 'Verification email sent. Please confirm in your inbox before signing in.'
+              : '가입 확인 메일을 발송했습니다. 메일함에서 인증을 완료한 뒤 로그인해 주세요.',
           );
         }
         return;
@@ -443,7 +484,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({
             email: cleanEmailLower,
             password,
-            lang: 'ko',
+            lang,
           }),
         });
         const data = (await res.json().catch(() => null)) as AuthProxyResponse | null;
@@ -456,7 +497,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             refresh_token: data.refresh_token,
           });
           if (sessErr) throw sessErr;
-          toast.success('KKIRI 통합 계정에 로그인했습니다.');
+          toast.success(
+            isEn ? 'Signed in to KKIRI Unified Account.' : 'KKIRI 통합 계정에 로그인했습니다.',
+          );
           setAuthModalOpen(false);
           return;
         }
@@ -469,7 +512,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setNowMs(Date.now());
           setFormError(
             data?.detail ||
-              `로그인 ${MAX_LOGIN_ATTEMPTS}회 연속 실패로 10분간 제한됩니다. (${formatCountdownText(retrySec)} 후 다시 시도)`,
+              (isEn
+                ? `Locked for 10 min after ${MAX_LOGIN_ATTEMPTS} failed attempts. (Retry in ${formatCountdownText(retrySec, true)})`
+                : `로그인 ${MAX_LOGIN_ATTEMPTS}회 연속 실패로 10분간 제한됩니다. (${formatCountdownText(retrySec, false)} 후 다시 시도)`),
           );
           return;
         }
@@ -478,13 +523,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           handledByProxy = true;
           const failedCount = Number(data?.failed_count || 1);
           setLocalLockState(cleanEmailLower, failedCount, 0);
-          setFormError(data?.detail || '이메일 또는 비밀번호가 올바르지 않습니다.');
+          setFormError(
+            data?.detail ||
+              (isEn ? 'Invalid email or password.' : '이메일 또는 비밀번호가 올바르지 않습니다.'),
+          );
           return;
         }
 
         if (res.status === 400 || res.status === 403) {
           handledByProxy = true;
-          setFormError(data?.detail || '입력 정보를 확인해 주세요.');
+          setFormError(
+            data?.detail ||
+              (isEn ? 'Please check your input details.' : '입력 정보를 확인해 주세요.'),
+          );
           return;
         }
       } catch (proxyErr) {
@@ -509,14 +560,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setLocalLockState(cleanEmailLower, nextCount, until);
             setNowMs(Date.now());
             setFormError(
-              `로그인 ${MAX_LOGIN_ATTEMPTS}회 연속 실패로 10분간 로그인이 제한됩니다.`,
+              isEn
+                ? `Locked for 10 min after ${MAX_LOGIN_ATTEMPTS} failed attempts.`
+                : `로그인 ${MAX_LOGIN_ATTEMPTS}회 연속 실패로 10분간 로그인이 제한됩니다.`,
             );
             return;
           }
           setLocalLockState(cleanEmailLower, nextCount, 0);
           const rem = MAX_LOGIN_ATTEMPTS - nextCount;
           setFormError(
-            `이메일 또는 비밀번호가 올바르지 않습니다. (남은 시도: ${rem}/${MAX_LOGIN_ATTEMPTS}회)`,
+            isEn
+              ? `Invalid email or password. (${rem}/${MAX_LOGIN_ATTEMPTS} attempts left)`
+              : `이메일 또는 비밀번호가 올바르지 않습니다. (남은 시도: ${rem}/${MAX_LOGIN_ATTEMPTS}회)`,
           );
           return;
         }
@@ -525,11 +580,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (data?.user) {
         setLocalLockState(cleanEmailLower, 0, 0);
-        toast.success('KKIRI 통합 계정에 로그인했습니다.');
+        toast.success(
+          isEn ? 'Signed in to KKIRI Unified Account.' : 'KKIRI 통합 계정에 로그인했습니다.',
+        );
         setAuthModalOpen(false);
       }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : '인증 처리 중 오류가 발생했습니다.');
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Authentication failed.'
+            : '인증 처리 중 오류가 발생했습니다.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -563,16 +626,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   className="h-8 w-8 rounded-full border border-[#1ed760]/40 object-cover"
                 />
                 <div>
-                  <h2 className="text-[15px] font-semibold text-zinc-100">KKIRI 통합 계정</h2>
+                  <h2 className="text-[15px] font-semibold text-zinc-100">
+                    {isEn ? 'KKIRI Account' : 'KKIRI 통합 계정'}
+                  </h2>
                   <p className="text-[11.5px] text-zinc-400">
-                    KKIRI AI · KKIRI the plug 공용 계정
+                    {isEn
+                      ? 'Shared across KKIRI AI & KKIRI the plug'
+                      : 'KKIRI AI · KKIRI the plug 공용 계정'}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={closeAuthModal}
-                aria-label="닫기"
+                aria-label={isEn ? 'Close' : '닫기'}
                 className="rounded-lg p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
               >
                 <X className="h-4 w-4" />
@@ -580,7 +647,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             </div>
 
             <div className="mt-4 rounded-lg border border-white/[0.08] bg-[#18181b] px-3.5 py-2.5 text-[12px] leading-relaxed text-zinc-300">
-              기존 <strong>KKIRI AI</strong> 계정으로 바로 로그인하고 내 조개 잔액과 스튜디오 분석 기록을 이어서 사용할 수 있습니다.
+              {isEn ? (
+                <>
+                  Sign in with your existing <strong>KKIRI AI</strong> account to sync your Shells and studio track history.
+                </>
+              ) : (
+                <>
+                  기존 <strong>KKIRI AI</strong> 계정으로 바로 로그인하고 내 조개 잔액과 스튜디오 분석 기록을 이어서 사용할 수 있습니다.
+                </>
+              )}
             </div>
 
             <div
@@ -601,14 +676,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               <LogIn className="h-4 w-4" />
               <span>
                 {gsiReady
-                  ? '팝업이 차단된 경우: 브라우저 리다이렉트로 Google 로그인'
-                  : 'Google 계정으로 계속하기'}
+                  ? isEn
+                    ? 'Popup blocked? Sign in with Google redirect'
+                    : '팝업이 차단된 경우: 브라우저 리다이렉트로 Google 로그인'
+                  : isEn
+                    ? 'Continue with Google'
+                    : 'Google 계정으로 계속하기'}
               </span>
             </button>
 
             <div className="my-4 flex items-center gap-3 text-[11px] text-zinc-500">
               <span className="h-px flex-1 bg-white/[0.08]" />
-              <span>또는 이메일로 계속하기</span>
+              <span>{isEn ? 'Or continue with email' : '또는 이메일로 계속하기'}</span>
               <span className="h-px flex-1 bg-white/[0.08]" />
             </div>
 
@@ -616,7 +695,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               {mode === 'signup' && (
                 <div>
                   <label className="mb-1 block text-[11.5px] text-zinc-400">
-                    활동명 (선택)
+                    {isEn ? 'Producer Name (optional)' : '활동명 (선택)'}
                   </label>
                   <div className="flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2">
                     <UserIcon className="h-4 w-4 text-zinc-500" />
@@ -624,7 +703,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="기본값: KKIRI"
+                      placeholder={isEn ? 'Default: KKIRI' : '기본값: KKIRI'}
                       className="w-full bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
                     />
                   </div>
@@ -632,7 +711,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               )}
 
               <div>
-                <label className="mb-1 block text-[11.5px] text-zinc-400">이메일</label>
+                <label className="mb-1 block text-[11.5px] text-zinc-400">
+                  {isEn ? 'Email' : '이메일'}
+                </label>
                 <div className="flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2">
                   <Mail className="h-4 w-4 text-zinc-500" />
                   <input
@@ -646,14 +727,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] text-zinc-400">비밀번호 (6자 이상)</label>
+                <label className="mb-1 block text-[11.5px] text-zinc-400">
+                  {isEn ? 'Password (min 6 characters)' : '비밀번호 (6자 이상)'}
+                </label>
                 <div className="flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2">
                   <Lock className="h-4 w-4 text-zinc-500" />
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="6자 이상 입력"
+                    placeholder={isEn ? 'At least 6 characters' : '6자 이상 입력'}
                     className="w-full bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
                   />
                 </div>
@@ -677,40 +760,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 className="w-full rounded-lg bg-[#1ed760] px-4 py-2.5 text-[13px] font-semibold text-[#09090b] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {submitting
-                  ? '처리 중...'
+                  ? isEn ? 'Processing...' : '처리 중...'
                   : isLoginLocked
-                    ? `로그인 제한 (${formatCountdownText(activeLockRemainingSec)} 후 가능)`
+                    ? isEn
+                      ? `Locked (${formatCountdownText(activeLockRemainingSec, true)})`
+                      : `로그인 제한 (${formatCountdownText(activeLockRemainingSec, false)} 후 가능)`
                     : mode === 'signin'
-                      ? '이메일로 로그인'
-                      : '이메일로 새 계정 만들기'}
+                      ? isEn ? 'Sign In with Email' : '이메일로 로그인'
+                      : isEn ? 'Create Account' : '이메일로 새 계정 만들기'}
               </button>
 
               <p className="pt-1 text-center text-[11px] leading-relaxed text-zinc-400">
-                계속 진행하면{' '}
+                {isEn ? 'By continuing, you agree to our ' : '계속 진행하면 '}
                 <a
                   href="/terms.html"
                   target="_blank"
                   rel="noreferrer"
                   className="text-[#1ed760] underline hover:brightness-110"
                 >
-                  이용약관
+                  {isEn ? 'Terms of Service' : '이용약관'}
                 </a>
-                {' '}및{' '}
+                {isEn ? ' and ' : ' 및 '}
                 <a
                   href="/privacy.html"
                   target="_blank"
                   rel="noreferrer"
                   className="text-[#1ed760] underline hover:brightness-110"
                 >
-                  개인정보처리방침
+                  {isEn ? 'Privacy Policy' : '개인정보처리방침'}
                 </a>
-                에 동의하는 것으로 간주됩니다.
+                {isEn ? '.' : '에 동의하는 것으로 간주됩니다.'}
               </p>
             </form>
 
             <div className="mt-4 flex items-center justify-between text-[12px] text-zinc-400">
               <span>
-                {mode === 'signin' ? '아직 KKIRI 계정이 없나요?' : '이미 계정이 있나요?'}
+                {mode === 'signin'
+                  ? isEn ? "Don't have a KKIRI account?" : '아직 KKIRI 계정이 없나요?'
+                  : isEn ? 'Already have an account?' : '이미 계정이 있나요?'}
               </span>
               <button
                 type="button"
@@ -721,7 +808,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 }}
                 className="font-medium text-[#1ed760] hover:underline"
               >
-                {mode === 'signin' ? '회원가입' : '로그인으로 돌아가기'}
+                {mode === 'signin'
+                  ? isEn ? 'Sign Up' : '회원가입'
+                  : isEn ? 'Back to Sign In' : '로그인으로 돌아가기'}
               </button>
             </div>
           </div>
@@ -738,10 +827,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-[15px] font-semibold text-zinc-100">
-              KKIRI 계정에서 로그아웃할까요?
+              {isEn ? 'Sign out of your KKIRI account?' : 'KKIRI 계정에서 로그아웃할까요?'}
             </h3>
             <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">
-              로그아웃하면 스튜디오 · 릴리즈 · 커뮤니티 세션이 함께 종료됩니다.
+              {isEn
+                ? 'Signing out ends your active Studio, Release, and Community session.'
+                : '로그아웃하면 스튜디오 · 릴리즈 · 커뮤니티 세션이 함께 종료됩니다.'}
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -749,14 +840,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 onClick={() => setSignOutConfirmOpen(false)}
                 className="rounded-lg border border-white/[0.1] bg-[#18181b] px-3.5 py-2 text-[12.5px] font-medium text-zinc-300 hover:bg-[#27272a]"
               >
-                취소
+                {isEn ? 'Cancel' : '취소'}
               </button>
               <button
                 type="button"
                 onClick={() => void signOut()}
                 className="rounded-lg bg-red-500 px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-red-600"
               >
-                로그아웃
+                {isEn ? 'Sign Out' : '로그아웃'}
               </button>
             </div>
           </div>

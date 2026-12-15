@@ -1,3 +1,5 @@
+import { useLanguage } from '../i18n/LanguageContext';
+
 export type KkiriBusyContext =
   | 'single'
   | 'mixing'
@@ -9,8 +11,10 @@ export type KkiriBusyContext =
 
 export const KKIRI_BUSY_MSG =
   '접속자가 몰려 순서대로 처리 중이에요! 잠시만 기다려 주세요!';
+export const KKIRI_BUSY_MSG_EN =
+  'High traffic right now — processing requests in order, hang tight!';
 
-const BUSY_QUOTES: Record<KkiriBusyContext, { badge: string; quote: string }> = {
+const BUSY_QUOTES_KO: Record<KkiriBusyContext, { badge: string; quote: string }> = {
   single: {
     badge: '끼리가 귀 기울이는 중!',
     quote:
@@ -45,6 +49,44 @@ const BUSY_QUOTES: Record<KkiriBusyContext, { badge: string; quote: string }> = 
     badge: '끼리가 서류 폴더 정리 중!',
     quote:
       '유통 서류를 차곡차곡 맞추느라 잠깐 숨 고르고 있어요~ 잠시만 기다려 주시면 바로 이어서 도와드릴게요!',
+  },
+};
+
+const BUSY_QUOTES_EN: Record<KkiriBusyContext, { badge: string; quote: string }> = {
+  single: {
+    badge: 'KKIRI is listening closely!',
+    quote:
+      "The queue got a little busy while I listen carefully with my headphones on — I'll finish your scan right away!",
+  },
+  mixing: {
+    badge: 'KKIRI is hustling at the console!',
+    quote:
+      "I'm working as fast as I can! If you have separate vocal & beat stems, 2-Track AI Mix runs locally with 0s wait.",
+  },
+  mastering: {
+    badge: 'KKIRI is dialing loudness!',
+    quote:
+      "Tuning loudness and stereo tone takes a tiny moment during rush hour — I'll hurry and render cleanly!",
+  },
+  title: {
+    badge: 'KKIRI is judging the chart board!',
+    quote:
+      "Comparing your tracks side by side right now — I'll bring back your ranked shortlist shortly!",
+  },
+  cover: {
+    badge: 'KKIRI is prepping the palette!',
+    quote:
+      'Mixing paints right now — please tap once more in a few seconds if the queue stays busy!',
+  },
+  rhyme: {
+    badge: 'KKIRI is flipping through the rhyme book!',
+    quote:
+      "Finding tight multi-syllable rhymes hit a short queue — I'll be right back!",
+  },
+  release: {
+    badge: 'KKIRI is organizing release docs!',
+    quote:
+      'Double-checking distributor sheet fields right now — hang tight for a quick second!',
   },
 };
 
@@ -84,7 +126,10 @@ export function KkiriBusyBanner({
   onSecondary,
   className = '',
 }: KkiriBusyBannerProps) {
-  const copy = BUSY_QUOTES[context] ?? BUSY_QUOTES.single;
+  const { isEn } = useLanguage();
+  const quotes = isEn ? BUSY_QUOTES_EN : BUSY_QUOTES_KO;
+  const copy = quotes[context] ?? quotes.single;
+  const busyMsg = isEn ? KKIRI_BUSY_MSG_EN : KKIRI_BUSY_MSG;
 
   return (
     <div
@@ -98,7 +143,7 @@ export function KkiriBusyBanner({
       <div className="relative flex flex-col items-center gap-3.5 sm:flex-row sm:items-center sm:gap-4">
         <img
           src="/assets/kkiri-busy.webp"
-          alt="열심히 뛰어다니는 끼리"
+          alt={isEn ? 'KKIRI working hard' : '열심히 뛰어다니는 끼리'}
           width={88}
           height={88}
           loading="eager"
@@ -119,7 +164,7 @@ export function KkiriBusyBanner({
           </div>
 
           <div className="mt-1.5 text-[14px] font-bold tracking-tight text-zinc-50">
-            {KKIRI_BUSY_MSG}
+            {busyMsg}
           </div>
           <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-300">
             &ldquo;{copy.quote}&rdquo;

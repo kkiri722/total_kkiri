@@ -10,7 +10,8 @@ const WhatsNewModal = lazy(() => import('./components/WhatsNewModal'));
 const ShellShopModal = lazy(() => import('./components/ShellShopModal'));
 import { supabase, getFreshAccessToken } from './supabaseClient';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
-import { getInitialLang, setStoredLang } from './utils/i18n';
+import { useLanguage } from '../../shared/i18n/LanguageContext';
+import { setStoredLang } from './utils/i18n';
 import { isPlayBillingPlatform, recoverUnconsumedPlayPurchases } from './utils/playBilling';
 import {
   HISTORY_STORAGE_KEY,
@@ -58,8 +59,8 @@ const FAQ_ITEMS_KO = [
   },
   {
     id: 'q5',
-    q: 'Q5. 🐚 조개 토큰은 어떻게 모으고 어디에 사용하나요?',
-    a: '정식 런칭 기념으로 가입 시 웰컴 조개 4개 + 첫 1곡 분석 완료 시 +6개(총 10개)를 선물해 드리며, 이후 매일 1곡 분석할 때마다 🐚 조개 1개가 적립됩니다. 1곡 기본 분석·AI 사운드 보정 30초 A/B 비교·AI 마스터링 30초 A/B 비교·라임 체커는 언제나 자유롭게 이용 가능하며, Deep Coach(🐚 3개)·AI 보정 풀트랙 WAV 저장(🐚 2개)·AI 마스터링 MP3 저장(🐚 3개)·AI 마스터링 WAV 저장(🐚 5개)에 조개가 사용됩니다.',
+    q: 'Q5. 🐚 미션 조개와 일일 무료 패스는 어떻게 모으고 사용하나요?',
+    a: 'KKIRI는 별도 유료 결제 없는 100% 무료 서비스로 운영됩니다. 로그인 시 매일 0시(KST)마다 1곡 분석 10회 · AI 마스터링 1회(1곡 분석 미션 완료 시 +1회 추가) · Deep Coach 1회 무료 패스가 리셋되며, AI 사운드 보정 30초 A/B · AI 마스터링 30초 A/B · 라임 체커는 무제한 무료입니다. 상단 [오늘의 미션]에서 출석(3일 +2 · 7일 +4)과 스튜디오 활동으로 미션 조개를 최대 20개까지 모을 수 있고(지급분별 30일 순차 만료), 조개는 AI 보정 24-bit WAV 저장(🐚 2개) · AI 마스터링 추가 저장(🐚 2개) · Deep Coach 추가 이용(🐚 3개, 일 최대 3회)에 사용됩니다.',
   },
 ];
 
@@ -86,8 +87,8 @@ const FAQ_ITEMS_EN = [
   },
   {
     id: 'q5',
-    q: 'Q5. How do I earn and spend 🐚 Shell Tokens?',
-    a: 'New members get 4 Welcome Shells + 6 bonus Shells on their first Single Track analysis (10 total), plus +1 gift Shell every day thereafter. Standard Single Track Analysis, 30s AI Sound Polish A/B, 30s AI Mastering A/B, and Rhyme Checker are always open, while 🐚 Shells unlock Deep Coach Audio Audition (3 🐚), AI Sound Polish Full WAV (2 🐚), AI Mastering MP3 (3 🐚), and AI Mastering WAV (5 🐚).',
+    q: 'Q5. How do Daily Passes & 🐚 Mission Shells work?',
+    a: "KKIRI runs 100% free with no paid billing. Every day at 00:00 KST, signed-in accounts receive 10 Single Track Scans, 1 AI Mastering export (+1 bonus via the Track Scan mission), and 1 Deep Coach run. 30s A/B auditions and Rhyme Checker are always unlimited free. Earn up to 20 Mission Shells (30-day rolling FIFO expiry) via attendance streaks (3d +2, 7d +4) and Today's Missions to unlock AI Sound Polish 24-bit WAV (2 🐚), extra AI Mastering exports (2 🐚), and extra Deep Coach runs (3 🐚, max 3/day).",
   },
 ];
 
@@ -98,7 +99,7 @@ const GUIDE_STEPS_KO = [
     title: 'STEP 1 · 1곡 정밀 분석 & 사운드 닥터 / Deep Coach',
     bullets: [
       '음원을 업로드하면 듀얼 브레인 히트 점수와 프로 스튜디오 음향 계측, 하이라이트·숏폼 킬링파트를 무료로 분석합니다.',
-      "결과 화면의 무료 'AI 사운드 닥터'가 핵심 개선 포인트를 1줄씩 짚어주며, 실측 기반 믹싱·마스터링 정밀 파라미터 처방과 하이라이트 정밀 청음 코멘트는 'Deep Coach (🐚 3개)'에서 받아보세요.",
+      "결과 화면의 무료 'AI 사운드 닥터'가 핵심 개선 포인트를 1줄씩 짚어주며, 실측 기반 믹싱·마스터링 정밀 파라미터 처방과 하이라이트 청음 코멘트는 'Deep Coach'에서 받아보세요. (로그인 일 1회 무료 · 추가 🐚 3개, 일 최대 3회)",
       '우측 상단 [리포트 카드 저장 (PNG)] 버튼으로 인스타 스토리용 인증 카드를 소장할 수 있습니다.',
     ],
   },
@@ -117,7 +118,7 @@ const GUIDE_STEPS_KO = [
     title: 'STEP 3 · AI 마스터링 (KKIRI MASTER)',
     bullets: [
       '밸런스·펀치·선명 3가지 질감과 3단계 음압 강도를 고르고 하이라이트 30초 Before/After A/B 비교를 먼저 들어보세요.',
-      '귀로 직접 듣고 마음에 들 때만 풀버전 MP3 320k(🐚 3개) 또는 무손실 WAV 48kHz(🐚 5개)를 다운로드할 수 있습니다.',
+      '귀로 직접 듣고 마음에 들 때만 풀버전 MP3 320k 또는 무손실 WAV 48kHz를 다운로드하세요. (로그인 시 일 1회 무료 · 1곡 분석 미션 완료 시 +1회 추가 · 추가 추출 MP3/WAV 모두 🐚 2개)',
     ],
   },
   {
@@ -138,7 +139,7 @@ const GUIDE_STEPS_EN = [
     title: 'STEP 1 · Single Track Analysis, Sound Doctor & Deep Coach',
     bullets: [
       'Upload a track for free Dual-Brain Hit scoring, Pro Studio audio metering, highlight & short-form hook tracking.',
-      'Get free 1-line improvement takeaways from AI Sound Doctor, or unlock Deep Coach (3 🐚) for highlight ear audition, timestamp notes, and studio-calibrated mix/mastering parameter prescriptions.',
+      'Get free 1-line improvement takeaways from AI Sound Doctor, or unlock Deep Coach (1 free/day · extra 3 🐚, max 3/day) for highlight ear audition, timestamp notes, and calibrated DAW knob prescriptions.',
       'Export a shareable studio card via [Save Report Card (PNG)].',
     ],
   },
@@ -157,7 +158,7 @@ const GUIDE_STEPS_EN = [
     title: 'STEP 3 · KKIRI MASTER (AI Mastering)',
     bullets: [
       'Audition 30-second Before / After A/B masters across Balanced, Punch, and Bright characters with 3 loudness intensities.',
-      'Export full-track 320kbps MP3 (3 🐚) or 48kHz lossless WAV (5 🐚) only when your ears love the result.',
+      'Export full-track 320kbps MP3 or 48kHz lossless WAV only when your ears love the result (1 free export/day +1 bonus via Track Scan mission · extra MP3/WAV 2 🐚).',
     ],
   },
   {
@@ -482,8 +483,7 @@ export default function AiStudioRoot({
     }
     setActiveStudioTab('cover');
   };
-  const [lang, setLang] = useState(() => (hubEmbedded ? 'ko' : getInitialLang()));
-  const isEn = !hubEmbedded && lang === 'en';
+  const { lang, isEn, setLang: setGlobalLang } = useLanguage();
   const showBillingUi =
     !useUnifiedEconomy && import.meta.env.VITE_BILLING_ENABLED === 'true' && isPlayBillingPlatform();
   const langRef = useRef(lang);
@@ -778,7 +778,7 @@ export default function AiStudioRoot({
 
   const handleChangeLang = (nextLang) => {
     const normalized = nextLang === 'en' ? 'en' : 'ko';
-    setLang(normalized);
+    setGlobalLang(normalized);
     setStoredLang(normalized);
   };
 
@@ -999,7 +999,9 @@ export default function AiStudioRoot({
             setWelcomeModal({ displayName: fallbackName, tokens: nextTokens });
           }
         }
-        await recoverPendingPurchases();
+        if (!useUnifiedEconomy) {
+          await recoverPendingPurchases();
+        }
         return;
       }
 
@@ -1017,7 +1019,9 @@ export default function AiStudioRoot({
       if (walletData) {
         setWallet(walletData);
       }
-      await recoverPendingPurchases();
+      if (!useUnifiedEconomy) {
+        await recoverPendingPurchases();
+      }
     } catch (err) {
       syncedUserIdRef.current = null;
       console.warn('프로필/조개 토큰 동기화 예외:', err);
@@ -1150,18 +1154,24 @@ export default function AiStudioRoot({
       }
     } catch { /* ignore */ }
 
+    const formattedShells = useUnifiedEconomy
+      ? `${unifiedShells}/${unifiedMaxShells}${hubEconomy?.is_admin ? ' (ADMIN)' : ''}`
+      : isEn
+        ? `${unifiedShells}`
+        : `${unifiedShells}개`;
+
     const diagText = (langRef.current === 'en'
       ? [
           '[KKIRI AI Studio 1:1 Support Diagnostics]',
           `• Producer: ${user ? userDisplayName : 'Guest (Not Signed In)'}`,
-          `• Shell Balance: ${user ? `${unifiedShells}` : 'Guest'}`,
+          `• Shell Balance: ${user ? formattedShells : 'Guest'}`,
           `• Last Analyzed Track: ${recentTrackLine}`,
           `• Device: ${navigator.userAgent}`,
         ]
       : [
           '[KKIRI AI 스튜디오 1:1 문의 진단 정보]',
           `• 닉네임: ${user ? userDisplayName : '비로그인 게스트'}`,
-          `• 보유 조개: ${user ? `${unifiedShells}개` : '비로그인'}`,
+          `• 보유 조개: ${user ? formattedShells : '비로그인'}`,
           `• 최근 분석 곡: ${recentTrackLine}`,
           `• 접속 기기: ${navigator.userAgent}`,
         ]
@@ -1198,7 +1208,7 @@ export default function AiStudioRoot({
   };
 
   const handleAnalysisShellReward = (reward) => {
-    if (!reward) return;
+    if (useUnifiedEconomy || !reward) return;
     const nextTokens = Number(reward.tokens ?? 0);
     if (reward.tokens !== undefined && reward.tokens !== null) {
       setWallet((prev) => ({ ...(prev || {}), tokens: nextTokens }));
@@ -1405,13 +1415,17 @@ export default function AiStudioRoot({
         <nav
           className="studio-folder-tabs"
           role="tablist"
-          aria-label={hubWorkspace === 'creative' ? '크리에이티브 기능' : '스튜디오 기능'}
+          aria-label={
+            hubWorkspace === 'creative'
+              ? isEn ? 'Creative Tools' : '크리에이티브 기능'
+              : isEn ? 'Studio Tools' : '스튜디오 기능'
+          }
         >
           {(hubWorkspace === 'creative'
             ? [
                 {
                   id: 'title',
-                  label: '타이틀 선정',
+                  label: isEn ? 'Title Picker' : '타이틀 선정',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
@@ -1425,7 +1439,7 @@ export default function AiStudioRoot({
                 },
                 {
                   id: 'rhyme',
-                  label: '라임 체커',
+                  label: isEn ? 'Rhyme Checker' : '라임 체커',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M4 7h12" />
@@ -1437,7 +1451,7 @@ export default function AiStudioRoot({
                 },
                 {
                   id: 'cover',
-                  label: '앨범 커버',
+                  label: isEn ? 'Cover Studio' : '앨범 커버',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <circle cx="12" cy="12" r="9" />
@@ -1450,7 +1464,7 @@ export default function AiStudioRoot({
             : [
                 {
                   id: 'single',
-                  label: '1곡 분석',
+                  label: isEn ? 'Track Scan' : '1곡 분석',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3" />
@@ -1459,7 +1473,7 @@ export default function AiStudioRoot({
                 },
                 {
                   id: 'mixing',
-                  label: 'AI 믹스+보정',
+                  label: isEn ? 'AI Mix+Polish' : 'AI 믹스+보정',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M4 21v-7" />
@@ -1476,7 +1490,7 @@ export default function AiStudioRoot({
                 },
                 {
                   id: 'master',
-                  label: 'AI 마스터링',
+                  label: isEn ? 'AI Mastering' : 'AI 마스터링',
                   icon: (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <line x1="4" y1="21" x2="4" y2="14" />
@@ -2031,35 +2045,110 @@ export default function AiStudioRoot({
                     KKIRI AI Sound Producer
                   </div>
                   {user ? (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <div>
-                        <div style={{ fontSize: '14.5px', fontWeight: 900, color: '#ffffff' }}>
-                          {isEn ? userDisplayName : `${userDisplayName} 님`}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <div>
+                          <div style={{ fontSize: '14.5px', fontWeight: 900, color: '#ffffff' }}>
+                            {isEn ? userDisplayName : `${userDisplayName} 님`}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#d4d4d8', marginTop: '3px' }}>
+                            {useUnifiedEconomy
+                              ? (isEn
+                                  ? 'Free passes reset at 00:00 KST · Earn up to 20 Shells via Missions'
+                                  : '매일 0시(KST) 무료 패스 리셋 · 출석·미션으로 조개 최대 20개 적립')
+                              : (isEn
+                                  ? 'Analyze 1 track daily and KKIRI gifts you +1 🐚 Shell'
+                                  : '매일 1곡 분석을 완료하면 끼리가 🐚 조개 +1개를 선물해줘요')}
+                          </div>
                         </div>
-                        <div style={{ fontSize: '11.5px', color: '#d4d4d8', marginTop: '3px' }}>
-                          {isEn
-                            ? 'Analyze 1 track daily and KKIRI gifts you +1 🐚 Shell'
-                            : '매일 1곡 분석을 완료하면 끼리가 🐚 조개 +1개를 선물해줘요'}
+                        {useUnifiedEconomy ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeMyPage();
+                              openMissionsModal();
+                            }}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: '999px',
+                              background: 'rgba(0, 0, 0, 0.36)',
+                              border: '1px solid rgba(30, 215, 96, 0.45)',
+                              color: '#1ed760',
+                              fontSize: '13px',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <span>{`🐚 ${unifiedShells}/${unifiedMaxShells}`}</span>
+                            {hubEconomy?.is_admin && (
+                              <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '999px', background: 'rgba(30, 215, 96, 0.2)', color: '#86efac' }}>
+                                ADMIN
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <div
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: '999px',
+                              background: 'rgba(0, 0, 0, 0.36)',
+                              border: '1px solid rgba(30, 215, 96, 0.45)',
+                              color: '#1ed760',
+                              fontSize: '13px',
+                              fontWeight: 900,
+                            }}
+                          >
+                            {isEn ? `🐚 ${unifiedShells}` : `🐚 ${unifiedShells}개`}
+                          </div>
+                        )}
+                      </div>
+                      {useUnifiedEconomy && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            flexWrap: 'wrap',
+                            paddingTop: '8px',
+                            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                            fontSize: '11px',
+                            color: '#d4d4d8',
+                          }}
+                        >
+                          <span>
+                            {hubEconomy?.is_admin
+                              ? (isEn ? 'ADMIN Unlimited Daily Pass' : 'ADMIN 일일 패스 무제한')
+                              : (isEn
+                                  ? `Today · Scan ${hubEconomy?.daily_pass?.single_remaining ?? 10}/${hubEconomy?.daily_pass?.single_limit ?? 10} · Master ${hubEconomy?.daily_pass?.master_free_remaining ?? 1} · Coach ${hubEconomy?.daily_pass?.deep_coach_free_remaining ?? 1}`
+                                  : `오늘 무료 패스 · 분석 ${hubEconomy?.daily_pass?.single_remaining ?? 10}/${hubEconomy?.daily_pass?.single_limit ?? 10} · 마스터 ${hubEconomy?.daily_pass?.master_free_remaining ?? 1} · 코치 ${hubEconomy?.daily_pass?.deep_coach_free_remaining ?? 1}`)}
+                          </span>
+                          <button
+                            type="button"
+                            className="mypage-guide-jump-btn"
+                            onClick={() => {
+                              closeMyPage();
+                              openMissionsModal();
+                            }}
+                          >
+                            {isEn ? "Today's Missions →" : '오늘의 미션 →'}
+                          </button>
                         </div>
-                      </div>
-                      <div
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: '999px',
-                          background: 'rgba(0, 0, 0, 0.36)',
-                          border: '1px solid rgba(30, 215, 96, 0.45)',
-                          color: '#1ed760',
-                          fontSize: '13px',
-                          fontWeight: 900,
-                        }}
-                      >
-                        {isEn ? `🐚 ${unifiedShells}` : `🐚 ${unifiedShells}개`}
-                      </div>
+                      )}
                     </div>
                   ) : (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <div style={{ fontSize: '12.5px', color: '#e4e4e7', fontWeight: 700 }}>
-                        {isEn ? 'Sign in for 4 Welcome Shells + 6 on 1st analysis (10 total)' : '로그인하면 웰컴 🐚 4개 + 첫 곡 분석 +6개 (총 10개)'}
+                        {useUnifiedEconomy
+                          ? (isEn
+                              ? 'Sign in for 10 daily scans, 1 AI Mastering & 1 Deep Coach free every day'
+                              : '로그인하면 매일 1곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 무료')
+                          : (isEn
+                              ? 'Sign in for 4 Welcome Shells + 6 on 1st analysis (10 total)'
+                              : '로그인하면 웰컴 🐚 4개 + 첫 곡 분석 +6개 (총 10개)')}
                       </div>
                       <button
                         type="button"
@@ -2216,12 +2305,14 @@ export default function AiStudioRoot({
                       {isEn ? (
                         <>
                           <p>• <strong>Dual-Brain Scoring:</strong> Large-scale chart structure modeling combined with studio-grade acoustic metering &amp; neural audio evaluation</p>
+                          <p>• <strong>AI Sound Polish DSP:</strong> Parallel Dynamic EQ · Mid/Side vocal pocket · high-speed de-esser · -1.0 dBTP true-peak safe limiter</p>
                           <p>• <strong>KKIRI MASTER DSP:</strong> Multi-stage adaptive mastering engine (low-end mono tightening, dynamic EQ, multi-band glue, and true-peak safe limiting)</p>
                           <p>• <strong>Zero-Retention Security:</strong> Uploaded tracks and rendered masters are permanently deleted immediately after processing</p>
                         </>
                       ) : (
                         <>
                           <p>• <strong>듀얼 브레인 채점:</strong> 대규모 차트 데이터 기반 흥행 구조 분석 + 스튜디오 표준 음향 계측 및 오디오 AI 결합</p>
+                          <p>• <strong>AI 사운드 보정 DSP:</strong> Parallel Dynamic EQ · Mid/Side 보컬 포켓 · 고속 디에서 · -1.0 dBTP 트루피크 안전 리미터</p>
                           <p>• <strong>KKIRI MASTER DSP:</strong> 멀티스테이지 적응형 마스터링 엔진 (저역 모노 정돈 · 다이내믹 EQ · 멀티밴드 컴프레션 · 트루피크 세이프 리미터)</p>
                           <p>• <strong>Zero-Retention 보안:</strong> 업로드 음원과 렌더링 파일은 처리 직후 서버에서 영구 삭제됩니다</p>
                         </>
@@ -2290,7 +2381,9 @@ export default function AiStudioRoot({
                 <div style={{ paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.06)', display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '11px', color: '#71717a' }}>
                   <a href="/privacy.html" target="_blank" rel="noreferrer" style={{ color: '#71717a', textDecoration: 'none' }}>{isEn ? 'Privacy Policy' : '개인정보처리방침'}</a>
                   <span>·</span>
-                  <a href="/terms.html" target="_blank" rel="noreferrer" style={{ color: '#71717a', textDecoration: 'none' }}>{isEn ? 'Terms & Refunds' : '이용약관·환불규정'}</a>
+                  <a href="/terms.html" target="_blank" rel="noreferrer" style={{ color: '#71717a', textDecoration: 'none' }}>
+                    {useUnifiedEconomy ? (isEn ? 'Terms of Service' : '이용약관') : (isEn ? 'Terms & Refunds' : '이용약관·환불규정')}
+                  </a>
                   <span>·</span>
                   <a href="/delete-account.html" target="_blank" rel="noreferrer" style={{ color: '#71717a', textDecoration: 'none' }}>{isEn ? 'Account & Data Deletion' : '계정 및 데이터 삭제 안내'}</a>
                   {user && (
@@ -2624,22 +2717,49 @@ export default function AiStudioRoot({
                 : '당신의 다음 히트곡을 함께 다듬을 스튜디오가 준비됐어요.'}
             </p>
             <div className="kkiri-welcome-gifts">
-              <div className="kkiri-welcome-gift-row">
-                <span className="kkiri-welcome-gift-label">
-                  {isEn ? '🎁 Welcome Gift' : '🎁 가입 환영 선물'}
-                </span>
-                <strong className="kkiri-welcome-gift-val">
-                  {isEn ? `🐚 ${welcomeModal.tokens} Shells credited` : `🐚 조개 ${welcomeModal.tokens}개 지급 완료`}
-                </strong>
-              </div>
-              <div className="kkiri-welcome-gift-row">
-                <span className="kkiri-welcome-gift-label">
-                  {isEn ? '✨ 1st Track Bonus' : '✨ 첫 1곡 분석 선물'}
-                </span>
-                <strong className="kkiri-welcome-gift-val accent">
-                  {isEn ? '+6 🐚 more (10 total)' : '첫 곡 분석 시 🐚 +6개 (총 10개)'}
-                </strong>
-              </div>
+              {useUnifiedEconomy ? (
+                <>
+                  <div className="kkiri-welcome-gift-row">
+                    <span className="kkiri-welcome-gift-label">
+                      {isEn ? '🎁 Daily Free Pass' : '🎁 매일 무료 패스'}
+                    </span>
+                    <strong className="kkiri-welcome-gift-val">
+                      {isEn
+                        ? '10 Scans · 1 Master · 1 Coach'
+                        : '1곡 분석 10회 · 마스터링 1회 · 코치 1회'}
+                    </strong>
+                  </div>
+                  <div className="kkiri-welcome-gift-row">
+                    <span className="kkiri-welcome-gift-label">
+                      {isEn ? '🐚 Today’s Missions' : '🐚 오늘의 미션 조개'}
+                    </span>
+                    <strong className="kkiri-welcome-gift-val accent">
+                      {isEn
+                        ? 'Earn up to 20 🐚 via attendance & missions'
+                        : '출석·미션으로 최대 20개 무료 적립'}
+                    </strong>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="kkiri-welcome-gift-row">
+                    <span className="kkiri-welcome-gift-label">
+                      {isEn ? '🎁 Welcome Gift' : '🎁 가입 환영 선물'}
+                    </span>
+                    <strong className="kkiri-welcome-gift-val">
+                      {isEn ? `🐚 ${welcomeModal.tokens} Shells credited` : `🐚 조개 ${welcomeModal.tokens}개 지급 완료`}
+                    </strong>
+                  </div>
+                  <div className="kkiri-welcome-gift-row">
+                    <span className="kkiri-welcome-gift-label">
+                      {isEn ? '✨ 1st Track Bonus' : '✨ 첫 1곡 분석 선물'}
+                    </span>
+                    <strong className="kkiri-welcome-gift-val accent">
+                      {isEn ? '+6 🐚 more (10 total)' : '첫 곡 분석 시 🐚 +6개 (총 10개)'}
+                    </strong>
+                  </div>
+                </>
+              )}
             </div>
             <button
               type="button"

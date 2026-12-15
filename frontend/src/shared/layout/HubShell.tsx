@@ -8,6 +8,7 @@ import {
   Disc3,
   ExternalLink,
   Gift,
+  Globe,
   Home,
   LogIn,
   LogOut,
@@ -16,12 +17,14 @@ import {
   Sliders,
   Sparkles,
   User,
+  X,
 } from 'lucide-react';
 import { HomeDashboard } from '../../features/home/HomeDashboard';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { KkiriShellIcon } from '../components/KkiriShellIcon';
 import { useHubEconomy } from '../economy/HubEconomyContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
 import { useGlobalPlayer } from '../player/GlobalPlayerContext';
@@ -52,9 +55,12 @@ const MyPageView = lazyWithRetry(() =>
 interface NavItem {
   id: 'home' | 'studio' | 'creative' | 'release' | 'community' | 'mypage';
   path: string;
-  label: string;
-  shortLabel: string;
-  subtitle: string;
+  labelKo: string;
+  labelEn: string;
+  shortKo: string;
+  shortEn: string;
+  subtitleKo: string;
+  subtitleEn: string;
   icon: typeof Home;
 }
 
@@ -62,49 +68,67 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: 'home',
     path: '/',
-    label: '홈',
-    shortLabel: '홈',
-    subtitle: '차트 브리핑 · 파이프라인 요약',
+    labelKo: '홈',
+    labelEn: 'Home',
+    shortKo: '홈',
+    shortEn: 'Home',
+    subtitleKo: '차트 브리핑 · 파이프라인 요약',
+    subtitleEn: 'Live Charts · Quick Studio',
     icon: Home,
   },
   {
     id: 'studio',
     path: '/studio',
-    label: '스튜디오',
-    shortLabel: '스튜디오',
-    subtitle: '1곡 분석 · AI 믹스+보정 · AI 마스터링',
+    labelKo: '스튜디오',
+    labelEn: 'Studio',
+    shortKo: '스튜디오',
+    shortEn: 'Studio',
+    subtitleKo: '1곡 분석 · AI 믹스+보정 · AI 마스터링',
+    subtitleEn: 'Track Scan · AI Mix+Polish · Mastering',
     icon: Sliders,
   },
   {
     id: 'creative',
     path: '/creative',
-    label: '크리에이티브',
-    shortLabel: '크리에이티브',
-    subtitle: '타이틀 선정 · 라임 체커 · 앨범 커버',
+    labelKo: '크리에이티브',
+    labelEn: 'Creative',
+    shortKo: '크리에이티브',
+    shortEn: 'Creative',
+    subtitleKo: '타이틀 선정 · 라임 체커 · 앨범 커버',
+    subtitleEn: 'Title Picker · Rhyme Checker · Cover Art',
     icon: Sparkles,
   },
   {
     id: 'release',
     path: '/release',
-    label: '릴리즈 · 발매',
-    shortLabel: '릴리즈',
-    subtitle: '유통 시트 · QA · DDEX · 포털 카드',
+    labelKo: '릴리즈 · 발매',
+    labelEn: 'Release',
+    shortKo: '릴리즈',
+    shortEn: 'Release',
+    subtitleKo: '유통 시트 · QA · DDEX · 포털 카드',
+    subtitleEn: 'Meta Sheets · QA · DDEX · Portal Cards',
     icon: Disc3,
   },
   {
     id: 'community',
     path: '/community',
-    label: '커뮤니티',
-    shortLabel: '커뮤니티',
-    subtitle: 'DAW / AI 분리 믹스 피드백',
+    labelKo: '커뮤니티',
+    labelEn: 'Community',
+    shortKo: '커뮤니티',
+    shortEn: 'Feed',
+    subtitleKo: 'DAW / AI 분리 믹스 피드백',
+    subtitleEn: 'DAW / AI Mix Feedback Lounge',
     icon: MessageSquare,
   },
   {
     id: 'mypage',
     path: '/mypage',
-    label: '마이 · 고객지원',
-    shortLabel: '마이',
-    subtitle: '일일 패스 · 출석 조개 · 고객지원',
+    labelKo: '마이 · 고객지원',
+    labelEn: 'My · Support',
+    shortKo: '마이',
+    shortEn: 'My',
+    subtitleKo: '일일 패스 · 출석 조개 · 고객지원',
+    subtitleEn: 'Daily Pass · Shells · Support',
     icon: User,
   },
 ];
@@ -120,12 +144,14 @@ function resolveActiveTab(pathname: string): NavItem['id'] {
   return 'home';
 }
 
-function StudioFallback({ label }: { label: string }) {
+function StudioFallback({ label, isEn = false }: { label: string; isEn?: boolean }) {
   return (
     <div className="flex min-h-[60vh] items-center justify-center text-sm text-zinc-400">
       <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-[#111114] px-4 py-3">
         <span className="h-2 w-2 animate-pulse rounded-full bg-[#1ed760]" />
-        <span>{label} 모듈을 불러오는 중입니다...</span>
+        <span>
+          {isEn ? `Loading ${label}...` : `${label} 모듈을 불러오는 중입니다...`}
+        </span>
       </div>
     </div>
   );
@@ -134,8 +160,10 @@ function StudioFallback({ label }: { label: string }) {
 export function HubShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { lang, isEn, setLang, toggleLang, showEnBanner, dismissEnBanner } = useLanguage();
   const activeTab = resolveActiveTab(location.pathname);
   const currentMeta = NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
+  const currentLabel = isEn ? currentMeta.labelEn : currentMeta.labelKo;
   const { pendingCount } = useStudioPipeline();
   const { user, openAuthModal, requestSignOut } = useAuth();
   const { economy, openMissionsModal } = useHubEconomy();
@@ -179,9 +207,9 @@ export function HubShell() {
   }, [location.pathname, location.search, navigate]);
 
   useEffect(() => {
-    trackPageView(`${location.pathname}${location.search}`, `KKIRI · ${currentMeta.label}`);
-    trackEvent('tab_view', { tab: activeTab });
-  }, [location.pathname, location.search, activeTab, currentMeta.label]);
+    trackPageView(`${location.pathname}${location.search}`, `KKIRI · ${currentLabel}`);
+    trackEvent('tab_view', { tab: activeTab, lang });
+  }, [location.pathname, location.search, activeTab, currentLabel, lang]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -242,7 +270,11 @@ export function HubShell() {
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
-            aria-label={sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
+            aria-label={
+              sidebarCollapsed
+                ? isEn ? 'Expand sidebar' : '사이드바 펼치기'
+                : isEn ? 'Collapse sidebar' : '사이드바 접기'
+            }
             className="shrink-0 rounded-md p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
           >
             {sidebarCollapsed ? (
@@ -253,17 +285,18 @@ export function HubShell() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-2.5" aria-label="주 메뉴">
+        <nav className="flex-1 space-y-1 p-2.5" aria-label={isEn ? 'Primary Navigation' : '주 메뉴'}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            const itemLabel = isEn ? item.labelEn : item.labelKo;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => go(item.path)}
                 aria-current={isActive ? 'page' : undefined}
-                title={sidebarCollapsed ? item.label : undefined}
+                title={sidebarCollapsed ? itemLabel : undefined}
                 className={`group flex w-full items-center rounded-lg border text-left text-[13px] transition ${
                   sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
                 } ${
@@ -278,7 +311,7 @@ export function HubShell() {
                   }`}
                   strokeWidth={1.7}
                 />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {!sidebarCollapsed && <span className="truncate">{itemLabel}</span>}
                 {!sidebarCollapsed && item.id === 'release' && pendingCount > 0 ? (
                   <span className="font-mono-code ml-auto rounded-full bg-[#1ed760] px-1.5 py-0.5 text-[10px] font-bold text-[#09090b]">
                     {pendingCount}
@@ -318,34 +351,80 @@ export function HubShell() {
               </span>
             </button>
             <div className="hidden items-center gap-2.5 md:flex">
-              <h1 className="text-[13.5px] font-semibold text-zinc-100">{currentMeta.label}</h1>
+              <h1 className="whitespace-nowrap text-[13.5px] font-semibold text-zinc-100">{currentLabel}</h1>
               {activeTab === 'studio' && (
                 <a
                   href="https://kkiri-ai.netlify.app/"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#111114] px-2.5 py-0.5 text-[11.5px] font-medium text-zinc-400 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.1] bg-[#111114] px-2.5 py-0.5 text-[11.5px] font-medium text-zinc-400 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
                 >
-                  <span>스튜디오는 단독 앱으로도 사용 가능합니다</span>
+                  <span>
+                    {isEn ? 'Also available as Standalone App' : '스튜디오는 단독 앱으로도 사용 가능합니다'}
+                  </span>
                   <ExternalLink className="h-3 w-3 shrink-0" strokeWidth={1.8} />
                 </a>
               )}
             </div>
           </div>
 
-          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Language Switcher: Desktop segmented KR | EN + Mobile 1-tap toggle */}
+            <div
+              role="group"
+              aria-label={isEn ? 'Language switcher' : '언어 전환'}
+              className="hidden shrink-0 items-center rounded-lg border border-white/[0.12] bg-[#111114] p-0.5 sm:inline-flex"
+            >
+              <Globe className="ml-1.5 mr-1 h-3.5 w-3.5 shrink-0 text-zinc-400" strokeWidth={1.8} />
+              <button
+                type="button"
+                onClick={() => setLang('ko')}
+                aria-pressed={lang === 'ko'}
+                className={`cursor-pointer whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                  lang === 'ko'
+                    ? 'bg-[#1ed760] text-[#09090b]'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                KR
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                aria-pressed={lang === 'en'}
+                className={`cursor-pointer whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                  lang === 'en'
+                    ? 'bg-[#1ed760] text-[#09090b]'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label={isEn ? 'Switch to Korean' : 'Switch to English'}
+              title={isEn ? '한국어로 전환' : 'Switch to English'}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-white/[0.12] bg-[#111114] px-2 py-1.5 text-[11px] font-bold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760] sm:hidden"
+            >
+              <Globe className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
+              <span>{isEn ? 'KR' : 'EN'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setWhatsNewOpen(true)}
-              title="KKIRI 새소식 및 업데이트 안내"
+              title={isEn ? "KKIRI What's New & Updates" : 'KKIRI 새소식 및 업데이트 안내'}
+              aria-label={isEn ? "What's New" : '새소식'}
               className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border bg-[#111114] px-2 py-1.5 text-[12px] font-medium transition sm:px-2.5 ${
                 hasUnreadNews
                   ? 'border-[#1ed760]/45 text-zinc-100 shadow-[0_0_12px_rgba(30,215,96,0.22)] hover:border-[#1ed760]/70 hover:text-white'
                   : 'border-white/[0.08] text-zinc-200 hover:border-[#1ed760]/40 hover:text-white'
               }`}
             >
-              <Bell className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
-              <span>새소식</span>
+              <Bell className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
+              <span className="hidden sm:inline">{isEn ? 'News' : '새소식'}</span>
               {hasUnreadNews && (
                 <span className="relative flex h-2 w-2" aria-hidden="true">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#1ed760] opacity-75" />
@@ -357,11 +436,12 @@ export function HubShell() {
             <button
               type="button"
               onClick={openMissionsModal}
-              title="오늘의 미션 & 일일 패스"
+              title={isEn ? "Today's Missions & Daily Pass" : '오늘의 미션 & 일일 패스'}
+              aria-label={isEn ? "Today's Missions" : '오늘의 미션'}
               className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:px-2.5"
             >
-              <Gift className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
-              <span>오늘의 미션</span>
+              <Gift className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
+              <span className="hidden sm:inline">{isEn ? 'Missions' : '오늘의 미션'}</span>
               {user && (economy?.remaining_missions_count ?? 0) > 0 && (
                 <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
               )}
@@ -370,11 +450,15 @@ export function HubShell() {
             <button
               type="button"
               onClick={openMissionsModal}
-              title="미션 조개 (최대 20개 · 획득일 기준 30일 순차 소멸)"
-              aria-label="미션 조개"
-              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
+              title={
+                isEn
+                  ? 'Mission Shells (max 20 · expires 30 days after earn)'
+                  : '미션 조개 (최대 20개 · 획득일 기준 30일 순차 소멸)'
+              }
+              aria-label={isEn ? 'Mission Shells' : '미션 조개'}
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
             >
-              <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
+              <KkiriShellIcon className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
               {user && (
                 <span className="font-mono-code text-[12px] font-semibold">
                   {economy
@@ -389,8 +473,8 @@ export function HubShell() {
                 <button
                   type="button"
                   onClick={() => go('/mypage')}
-                  title="마이 · 고객지원"
-                  aria-label="마이 · 고객지원"
+                  title={isEn ? 'My · Support' : '마이 · 고객지원'}
+                  aria-label={isEn ? 'My · Support' : '마이 · 고객지원'}
                   className={`relative flex shrink-0 items-center justify-center rounded-lg border p-1.5 transition md:hidden ${
                     activeTab === 'mypage'
                       ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#1ed760]'
@@ -404,7 +488,7 @@ export function HubShell() {
                 <div className="hidden items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2.5 pr-1.5 text-[12px] md:flex">
                   {economy?.is_admin && (
                     <span
-                      title="관리자 계정 (전체 기능 무제한 · 조개 미차감)"
+                      title={isEn ? 'Admin Account (Unlimited)' : '관리자 계정 (전체 기능 무제한 · 조개 미차감)'}
                       className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#4ade80]"
                     >
                       ADMIN
@@ -414,20 +498,20 @@ export function HubShell() {
                     type="button"
                     onClick={() => go('/mypage')}
                     className="max-w-[130px] truncate text-zinc-200 hover:text-white"
-                    title={user.email || '내 계정'}
+                    title={user.email || (isEn ? 'My Account' : '내 계정')}
                   >
                     {String(
                       user.user_metadata?.display_name ||
                         user.user_metadata?.full_name ||
                         user.email?.split('@')[0] ||
-                        '내 계정',
+                        (isEn ? 'Account' : '내 계정'),
                     )}
                   </button>
                   <button
                     type="button"
                     onClick={requestSignOut}
-                    title="로그아웃"
-                    aria-label="로그아웃"
+                    title={isEn ? 'Sign Out' : '로그아웃'}
+                    aria-label={isEn ? 'Sign Out' : '로그아웃'}
                     className="rounded p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
                   >
                     <LogOut className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -439,16 +523,16 @@ export function HubShell() {
                 <button
                   type="button"
                   onClick={openAuthModal}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1ed760] px-3 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1ed760] px-2.5 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105 sm:px-3"
                 >
-                  <LogIn className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  <span>로그인</span>
+                  <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+                  <span>{isEn ? 'Sign In' : '로그인'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => go('/mypage')}
-                  title="마이 · 고객지원"
-                  aria-label="마이 · 고객지원"
+                  title={isEn ? 'My · Support' : '마이 · 고객지원'}
+                  aria-label={isEn ? 'My · Support' : '마이 · 고객지원'}
                   className={`flex shrink-0 items-center justify-center rounded-lg border p-1.5 transition md:hidden ${
                     activeTab === 'mypage'
                       ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#1ed760]'
@@ -461,6 +545,33 @@ export function HubShell() {
             )}
           </div>
         </header>
+
+        {/* Non-Korean browser suggestion ribbon (only shown when browser is non-KO & user hasn't picked a language yet) */}
+        {showEnBanner && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1ed760]/25 bg-[#101c15] px-3 py-2 text-[12px] text-zinc-200 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-2">
+              <Globe className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.9} />
+              <span>English version is available for KKIRI Studio &amp; Hub.</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className="cursor-pointer whitespace-nowrap rounded-md bg-[#1ed760] px-2.5 py-1 text-[11.5px] font-bold text-[#09090b] transition hover:brightness-105"
+              >
+                Switch to English
+              </button>
+              <button
+                type="button"
+                onClick={dismissEnBanner}
+                aria-label="Dismiss English banner"
+                className="rounded p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Viewport Area */}
         <main
@@ -475,20 +586,20 @@ export function HubShell() {
           }`}
         >
           {activeTab === 'home' && (
-            <ErrorBoundary sectionName="홈" onGoHome={() => go('/')}>
+            <ErrorBoundary sectionName={isEn ? 'Home' : '홈'} onGoHome={() => go('/')}>
               <HomeDashboard />
             </ErrorBoundary>
           )}
           {activeTab === 'community' && (
-            <ErrorBoundary sectionName="커뮤니티" onGoHome={() => go('/')}>
-              <Suspense fallback={<StudioFallback label="커뮤니티" />}>
+            <ErrorBoundary sectionName={isEn ? 'Community' : '커뮤니티'} onGoHome={() => go('/')}>
+              <Suspense fallback={<StudioFallback label={isEn ? 'Community' : '커뮤니티'} isEn={isEn} />}>
                 <CommunityView />
               </Suspense>
             </ErrorBoundary>
           )}
           {activeTab === 'mypage' && (
-            <ErrorBoundary sectionName="마이페이지" onGoHome={() => go('/')}>
-              <Suspense fallback={<StudioFallback label="마이페이지" />}>
+            <ErrorBoundary sectionName={isEn ? 'My Page' : '마이페이지'} onGoHome={() => go('/')}>
+              <Suspense fallback={<StudioFallback label={isEn ? 'My Page' : '마이페이지'} isEn={isEn} />}>
                 <MyPageView />
               </Suspense>
             </ErrorBoundary>
@@ -498,13 +609,22 @@ export function HubShell() {
           {mountedHeavy.studio && (
             <div className={activeTab === 'studio' || activeTab === 'creative' ? 'block' : 'hidden'}>
               <ErrorBoundary
-                sectionName={activeTab === 'creative' ? '크리에이티브' : '스튜디오'}
+                sectionName={
+                  activeTab === 'creative'
+                    ? isEn ? 'Creative' : '크리에이티브'
+                    : isEn ? 'Studio' : '스튜디오'
+                }
                 onGoHome={() => go('/')}
               >
                 <Suspense
                   fallback={
                     <StudioFallback
-                      label={activeTab === 'creative' ? '크리에이티브' : '스튜디오'}
+                      label={
+                        activeTab === 'creative'
+                          ? isEn ? 'Creative' : '크리에이티브'
+                          : isEn ? 'Studio' : '스튜디오'
+                      }
+                      isEn={isEn}
                     />
                   }
                 >
@@ -525,8 +645,8 @@ export function HubShell() {
 
           {mountedHeavy.release && (
             <div className={activeTab === 'release' ? 'block h-full' : 'hidden'}>
-              <ErrorBoundary sectionName="릴리즈 · 발매" onGoHome={() => go('/')}>
-                <Suspense fallback={<StudioFallback label="릴리즈 · 발매" />}>
+              <ErrorBoundary sectionName={isEn ? 'Release' : '릴리즈 · 발매'} onGoHome={() => go('/')}>
+                <Suspense fallback={<StudioFallback label={isEn ? 'Release' : '릴리즈 · 발매'} isEn={isEn} />}>
                   <ReleaseWorkspaceRoot />
                 </Suspense>
               </ErrorBoundary>
@@ -541,7 +661,7 @@ export function HubShell() {
       {/* Mobile Bottom Navigation (5 core tabs; My/Support moved to top-right profile icon) */}
       <nav
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/[0.08] bg-[#111114]/95 backdrop-blur-md md:hidden"
-        aria-label="모바일 하단 메뉴"
+        aria-label={isEn ? 'Mobile navigation' : '모바일 하단 메뉴'}
       >
         {MOBILE_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -551,7 +671,7 @@ export function HubShell() {
               key={item.id}
               type="button"
               onClick={() => go(item.path)}
-              className={`flex flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium tracking-tight whitespace-nowrap transition ${
+              className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium tracking-tight whitespace-nowrap transition ${
                 isActive ? 'text-[#1ed760]' : 'text-zinc-400'
               }`}
             >
@@ -561,7 +681,7 @@ export function HubShell() {
                   <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-[#1ed760]" />
                 )}
               </div>
-              <span>{item.shortLabel}</span>
+              <span className="max-w-full truncate">{isEn ? item.shortEn : item.shortKo}</span>
             </button>
           );
         })}
@@ -577,34 +697,40 @@ export function HubShell() {
             className="w-full max-w-lg overflow-hidden rounded-xl border border-white/[0.12] bg-[#111114] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <Command label="KKIRI 통합 커맨드 팔레트">
+            <Command label={isEn ? 'KKIRI Command Palette' : 'KKIRI 통합 커맨드 팔레트'}>
               <div className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-2.5">
                 <Search className="h-4 w-4 text-zinc-500" strokeWidth={1.7} />
                 <Command.Input
                   autoFocus
-                  placeholder="이동할 메뉴나 기능을 검색하세요 (예: 스튜디오, 릴리즈, 커뮤니티)"
+                  placeholder={
+                    isEn
+                      ? 'Search workspaces (e.g., Studio, Release, Community)'
+                      : '이동할 메뉴나 기능을 검색하세요 (예: 스튜디오, 릴리즈, 커뮤니티)'
+                  }
                   className="w-full bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
                 />
               </div>
               <Command.List className="max-h-[300px] overflow-y-auto p-2">
                 <Command.Empty className="py-6 text-center text-[12.5px] text-zinc-500">
-                  일치하는 메뉴가 없습니다.
+                  {isEn ? 'No matching workspace found.' : '일치하는 메뉴가 없습니다.'}
                 </Command.Empty>
-                <Command.Group heading="워크스페이스 이동">
+                <Command.Group heading={isEn ? 'Go to Workspace' : '워크스페이스 이동'}>
                   {NAV_ITEMS.map((item) => {
                     const Icon = item.icon;
+                    const itemLabel = isEn ? item.labelEn : item.labelKo;
+                    const itemSubtitle = isEn ? item.subtitleEn : item.subtitleKo;
                     return (
                       <Command.Item
                         key={item.id}
-                        value={`${item.label} ${item.subtitle}`}
+                        value={`${item.labelKo} ${item.labelEn} ${item.subtitleKo} ${item.subtitleEn}`}
                         onSelect={() => go(item.path)}
                         className="flex items-center justify-between px-3 py-2 text-[13px] text-zinc-200"
                       >
                         <div className="flex items-center gap-2.5">
                           <Icon className="h-4 w-4 text-zinc-400" strokeWidth={1.7} />
-                          <span>{item.label}</span>
+                          <span>{itemLabel}</span>
                         </div>
-                        <span className="text-[11px] text-zinc-500">{item.subtitle}</span>
+                        <span className="text-[11px] text-zinc-500">{itemSubtitle}</span>
                       </Command.Item>
                     );
                   })}

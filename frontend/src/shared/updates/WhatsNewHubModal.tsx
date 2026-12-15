@@ -1,7 +1,8 @@
 import { useCallback, useEffect } from 'react';
 import { Bell, CheckCircle2, Info, Sparkles, X } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
-  HUB_UPDATES,
+  getHubUpdates,
   getLatestHubUpdate,
   markHubUpdateSeen,
   snoozeHubUpdateForWeek,
@@ -13,7 +14,9 @@ interface WhatsNewHubModalProps {
 }
 
 export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
-  const latest = getLatestHubUpdate();
+  const { lang, isEn } = useLanguage();
+  const updates = getHubUpdates(lang);
+  const latest = getLatestHubUpdate(lang);
 
   const handleConfirm = useCallback(() => {
     if (latest) {
@@ -42,7 +45,7 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
 
   if (!isOpen || !latest) return null;
 
-  const previousUpdates = HUB_UPDATES.slice(1);
+  const previousUpdates = updates.slice(1);
 
   return (
     <div
@@ -64,17 +67,17 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
             </div>
             <div>
               <h2 id="whats-new-hub-title" className="text-[16px] font-semibold text-zinc-100">
-                KKIRI 새소식
+                {isEn ? "KKIRI What's New" : 'KKIRI 새소식'}
               </h2>
               <p className="mt-0.5 text-[12px] text-zinc-400">
-                웹사이트 업데이트 및 주요 개선사항 안내
+                {isEn ? 'Latest studio updates & key improvements' : '웹사이트 업데이트 및 주요 개선사항 안내'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleConfirm}
-            aria-label="닫기"
+            aria-label={isEn ? 'Close' : '닫기'}
             className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
           >
             <X className="h-4 w-4" />
@@ -149,7 +152,7 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
           {previousUpdates.length > 0 && (
             <div className="space-y-2 pt-1">
               <p className="text-[11.5px] font-semibold tracking-wide text-zinc-500">
-                이전 업데이트
+                {isEn ? 'Previous Updates' : '이전 업데이트'}
               </p>
               <div className="space-y-2">
                 {previousUpdates.map((entry) => (
@@ -180,18 +183,18 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
               onClick={handleSnoozeWeek}
               className="whitespace-nowrap rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2 text-[12px] font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
             >
-              일주일 동안 보지 않기
+              {isEn ? 'Hide for 7 days' : '일주일 동안 보지 않기'}
             </button>
             <div className="flex items-center gap-2.5">
               <span className="hidden text-[11px] text-zinc-500 sm:inline">
-                우측 상단 [새소식]에서 언제든 다시 확인 가능
+                {isEn ? 'Reopen anytime from [News] at top-right' : '우측 상단 [새소식]에서 언제든 다시 확인 가능'}
               </span>
               <button
                 type="button"
                 onClick={handleConfirm}
                 className="whitespace-nowrap rounded-lg bg-[#1ed760] px-4 py-2 text-[12.5px] font-semibold text-[#09090b] transition hover:brightness-105"
               >
-                확인 완료
+                {isEn ? 'Got It' : '확인 완료'}
               </button>
             </div>
           </div>

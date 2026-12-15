@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from './shared/auth/AuthContext';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { HubEconomyProvider } from './shared/economy/HubEconomyContext';
+import { LanguageProvider } from './shared/i18n/LanguageContext';
 import { StudioPipelineProvider } from './shared/pipeline/StudioPipelineContext';
 import { GlobalPlayerProvider } from './shared/player/GlobalPlayerContext';
 import { lazyWithRetry } from './shared/utils/lazyWithRetry';
@@ -41,6 +42,35 @@ export default function App() {
   if (APP_MODE === 'studio') {
     return (
       <ErrorBoundary sectionName="KKIRI AI 스튜디오">
+        <LanguageProvider>
+          <AuthProvider>
+            <StudioPipelineProvider>
+              <GlobalPlayerProvider>
+                <BrowserRouter>
+                  <HubEconomyProvider>
+                    {toaster}
+                    <Suspense
+                      fallback={
+                        <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
+                          KKIRI AI 스튜디오를 불러오는 중입니다...
+                        </div>
+                      }
+                    >
+                      <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
+                    </Suspense>
+                  </HubEconomyProvider>
+                </BrowserRouter>
+              </GlobalPlayerProvider>
+            </StudioPipelineProvider>
+          </AuthProvider>
+        </LanguageProvider>
+      </ErrorBoundary>
+    );
+  }
+
+  return (
+    <ErrorBoundary sectionName="KKIRI the plug">
+      <LanguageProvider>
         <AuthProvider>
           <StudioPipelineProvider>
             <GlobalPlayerProvider>
@@ -50,51 +80,26 @@ export default function App() {
                   <Suspense
                     fallback={
                       <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
-                        KKIRI AI 스튜디오를 불러오는 중입니다...
+                        KKIRI the plug 불러오는 중...
                       </div>
                     }
                   >
-                    <AiStudioRoot enableExitGuard={true} hubEmbedded={false} />
+                    <Routes>
+                      <Route path="/" element={<HubShell />} />
+                      <Route path="/studio/*" element={<HubShell />} />
+                      <Route path="/creative/*" element={<HubShell />} />
+                      <Route path="/release/*" element={<HubShell />} />
+                      <Route path="/community/*" element={<HubShell />} />
+                      <Route path="/mypage/*" element={<HubShell />} />
+                      <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
                   </Suspense>
                 </HubEconomyProvider>
               </BrowserRouter>
             </GlobalPlayerProvider>
           </StudioPipelineProvider>
         </AuthProvider>
-      </ErrorBoundary>
-    );
-  }
-
-  return (
-    <ErrorBoundary sectionName="KKIRI the plug">
-      <AuthProvider>
-        <StudioPipelineProvider>
-          <GlobalPlayerProvider>
-            <BrowserRouter>
-              <HubEconomyProvider>
-                {toaster}
-                <Suspense
-                  fallback={
-                    <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
-                      KKIRI the plug 불러오는 중...
-                    </div>
-                  }
-                >
-                  <Routes>
-                    <Route path="/" element={<HubShell />} />
-                    <Route path="/studio/*" element={<HubShell />} />
-                    <Route path="/creative/*" element={<HubShell />} />
-                    <Route path="/release/*" element={<HubShell />} />
-                    <Route path="/community/*" element={<HubShell />} />
-                    <Route path="/mypage/*" element={<HubShell />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
-                </Suspense>
-              </HubEconomyProvider>
-            </BrowserRouter>
-          </GlobalPlayerProvider>
-        </StudioPipelineProvider>
-      </AuthProvider>
+      </LanguageProvider>
     </ErrorBoundary>
   );
 }

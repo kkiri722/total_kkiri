@@ -1,3 +1,5 @@
+import type { AppLang } from '../i18n/LanguageContext';
+
 export interface HubUpdateHighlight {
   title: string;
   description: string;
@@ -32,25 +34,25 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
     id: '2026-12-15-ai-mixing-open',
     badge: 'NEW FEATURE',
     date: '2026.12.15',
-    title: '스튜디오에 [AI 믹스+보정]이 정식 오픈했어요!',
-    reassuranceTitle: '이미 완성된 음원도 헛걸음하지 않게 먼저 진단해 드려요',
+    title: '스튜디오에 [AI 믹스+보정] 기능이 새로 열렸어요!',
+    reassuranceTitle: '이미 잘 만든 곡은 괜히 망치지 않아요',
     reassuranceBody:
-      '1트랙 보정에 음원을 올리면 먼저 음압과 밸런스를 체크해, 이미 완성된 음원이나 마스터링만 필요한 깔끔한 곡은 과하게 건드리지 않고 바로 안내해 드립니다.',
+      '곡을 올리면 먼저 음질을 체크해서, 이미 깔끔한 곡이나 마스터링만 하면 되는 곡은 억지로 건드리지 않고 바로 알려드려요.',
     highlights: [
       {
-        title: '2트랙 AI 믹스 (보컬 + 비트 · 평생 무제한 무료!)',
+        title: '보컬 + 비트 합치기 (2트랙 믹스 · 무제한 무료)',
         description:
-          '보컬(아카펠라)과 비트(MR)를 따로 올리면 서버 전송 없이 내 브라우저에서 대기 0초 · 조개 차감 없이 무제한 무료로 믹싱하고 마스터링까지 연결할 수 있어요.',
+          '보컬 파일과 비트(MR)를 따로 올리면 브라우저에서 바로 자연스럽게 합쳐줘요. 대기 시간도, 조개 차감도 없이 무제한 무료입니다.',
       },
       {
-        title: '1트랙 빠른 보정 (30초 무료 비교 · 풀버전 조개 2개)',
+        title: '완성된 1곡 음질 다듬기 (1트랙 보정 · 30초 무료)',
         description:
-          '합본 데모나 AI 생성곡 1개만 있어도 1곡 분석 처방과 자동 연동해 먹먹함·보컬·치찰음을 정리하고, 24-bit WAV 저장 또는 AI 마스터링으로 이어갑니다.',
+          '파일이 1개뿐인 데모나 AI 곡도 괜찮아요. 먹먹함·보컬 묻힘·치찰음을 정리해 30초 무료 비교 후 24-bit WAV 저장(조개 2개)까지 한 번에 끝나요.',
       },
       {
-        title: '스튜디오 2컬럼 콘솔 & 실시간 파형 모니터 개편',
+        title: '분석 → 보정 → 마스터링, 한 번에 이어서 작업',
         description:
-          '믹싱·마스터링 화면을 한눈에 보는 좌우 콘솔과 파형 모니터로 새단장했고, 1곡 분석 후 탭만 이동해도 방금 분석한 곡이 자동으로 연동됩니다.',
+          '1곡 분석이 끝나면 다른 탭으로 옮겨도 곡이 자동으로 넘어옵니다. 좌우 한눈에 보는 새 스튜디오 화면에서 바로 비교해 보세요.',
       },
     ],
   },
@@ -90,8 +92,59 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
   },
 ];
 
-export function getLatestHubUpdate(): HubUpdateEntry | null {
-  return HUB_UPDATES[0] ?? null;
+export const HUB_UPDATES_EN: HubUpdateEntry[] = [
+  {
+    id: '2026-12-15-ai-mixing-open',
+    badge: 'NEW FEATURE',
+    date: '2026.12.15',
+    title: '[AI Mix+Polish] is now live in the Studio!',
+    reassuranceTitle: 'We protect already-finished tracks from over-processing',
+    reassuranceBody:
+      '1-Track Polish checks your loudness and tonal balance first—if a mix is already clean or only needs mastering, we let you know right away instead of hurting it.',
+    highlights: [
+      {
+        title: 'Vocal + Beat 2-Track AI Mix (Unlimited Free)',
+        description:
+          'Drop a vocal stem and beat separately to mix them right inside your browser—zero server upload, zero wait, and zero Shells used.',
+      },
+      {
+        title: '1-Track Quick Polish (Free 30s A/B · 2 Shells for Full WAV)',
+        description:
+          'Works on single-file demos or AI tracks too. Clean mud, bring out vocals, tame harshness, audition free 30s A/B, then export 24-bit WAV or send to Mastering.',
+      },
+      {
+        title: 'Seamless Flow: Scan → Polish → Master',
+        description:
+          'Once a track is analyzed, switching studio tabs carries your audio over automatically in our new side-by-side waveform console.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-13-studio-creative-revamp',
+    badge: 'STUDIO & HUB UPDATE',
+    date: '2026.12.13',
+    title: 'Cleaner Studio Layout & More Accurate Scoring',
+    highlights: [
+      {
+        title: 'Focused Studio & Creative Workspaces',
+        description:
+          'Audio tools (Track Scan, AI Mix+Polish, Mastering) live under Studio, while planning tools (Title Picker, Rhyme Checker, Cover Studio) live under Creative.',
+      },
+      {
+        title: 'Free Daily Deep Coach Pass for Signed-In Users',
+        description:
+          'Every signed-in creator gets 1 free Deep Coach timestamped mix prescription every day at 00:00 KST, plus 10 Track Scans and 1 AI Mastering WAV export.',
+      },
+    ],
+  },
+];
+
+export function getHubUpdates(lang: AppLang = 'ko'): HubUpdateEntry[] {
+  return lang === 'en' ? HUB_UPDATES_EN : HUB_UPDATES;
+}
+
+export function getLatestHubUpdate(lang: AppLang = 'ko'): HubUpdateEntry | null {
+  return getHubUpdates(lang)[0] ?? null;
 }
 
 function readStoredState(): StoredHubUpdateState | null {

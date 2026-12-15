@@ -34,7 +34,7 @@ export const CHANGELOG_CONFIG = {
       desc: '모바일 앱은 음원 진단·보정·마스터링·가사 작업에 집중할 수 있도록 4탭 구조로 슬림하게 개편했습니다.',
       details: [
         '하단 4탭 네비게이션 및 상단 3단계 흐름 바로 사운드 작업 동선을 직관적으로 연결',
-        '기존 1곡 분석 · Deep Coach(로그인 일 1회 무료) · 라임 체커(무료)도 그대로 유지',
+        '기존 1곡 분석(일 10회 무료) · AI 마스터링(일 1회 무료) · Deep Coach(일 1회 무료) · 라임 체커(무제한 무료) 유지',
       ],
     },
     {
@@ -53,8 +53,8 @@ export const CHANGELOG_CONFIG = {
     heading: '스튜디오 기본 정보',
     rows: [
       {
-        label: '🎁 런칭 무료 혜택',
-        text: '가입 웰컴 조개 4개 + 첫 1곡 분석 시 6개 = 총 조개 10개 무료 (이후 매일 1곡 분석 시 +1개)',
+        label: '🐚 100% 무료 운영 · 미션 조개',
+        text: '별도 유료 결제 없이 매일 1곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 무료(0시 리셋), 출석·미션으로 조개 최대 20개 적립',
       },
       {
         label: '🔒 미발매 음원 보안',
@@ -95,7 +95,7 @@ export const CHANGELOG_CONFIG_EN = {
       desc: 'The standalone app is now focused exclusively on audio diagnostics, sound polish, mastering, and lyrics.',
       details: [
         'Cleaner 4-tab bottom bar and 3-step studio flow for faster mobile sessions',
-        'Single Track Scan, Deep Coach (1 free/day), and Rhyme Checker stay right where you expect',
+        'Single Track Scan (10/day), AI Mastering (1/day), Deep Coach (1/day), and Rhyme Checker (unlimited free) stay ready',
       ],
     },
     {
@@ -114,8 +114,8 @@ export const CHANGELOG_CONFIG_EN = {
     heading: 'Studio Information',
     rows: [
       {
-        label: '🎁 Launch Bonus',
-        text: '4 Welcome Shells + 6 bonus Shells on your 1st track analysis = 10 Shells total (+1 daily thereafter)',
+        label: '🐚 100% Free · Daily Pass & Shells',
+        text: 'No paid billing — 10 track scans, 1 AI Mastering & 1 Deep Coach free daily (00:00 KST reset), plus up to 20 Shells via Today’s Missions',
       },
       {
         label: '🔒 Audio Security',

@@ -1,4 +1,5 @@
 import { Pause, Play } from 'lucide-react';
+import { useLanguage } from '../../../shared/i18n/LanguageContext';
 
 export interface StudioAbBadge {
   label: string;
@@ -32,12 +33,12 @@ function fmtSec(sec: number): string {
 }
 
 export function StudioAbPlayer({
-  title = '실시간 A/B 비교',
+  title,
   subtitle = '',
   badges = [],
   abMode,
-  beforeLabel = '원본 (Before)',
-  afterLabel = '보정 (After)',
+  beforeLabel,
+  afterLabel,
   isPlaying,
   currentTime,
   duration,
@@ -46,6 +47,10 @@ export function StudioAbPlayer({
   onSwitchAb,
   onSeek,
 }: StudioAbPlayerProps) {
+  const { isEn } = useLanguage();
+  const resolvedTitle = title ?? (isEn ? 'Live A/B Comparison' : '실시간 A/B 비교');
+  const resolvedBefore = beforeLabel ?? (isEn ? 'Original (Before)' : '원본 (Before)');
+  const resolvedAfter = afterLabel ?? (isEn ? 'Processed (After)' : '보정 (After)');
   const safeDur = Number.isFinite(duration) && duration > 0 ? duration : 30;
   const safeTime = Math.max(0, Math.min(safeDur, Number(currentTime) || 0));
   const pct = Math.max(0, Math.min(100, (safeTime / safeDur) * 100));
@@ -53,12 +58,12 @@ export function StudioAbPlayer({
 
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-[#131319] p-4 shadow-[0_8px_28px_rgba(0,0,0,0.32)]">
-      {(title || subtitle || badges.length > 0) && (
+      {(resolvedTitle || subtitle || badges.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            {title && (
+            {resolvedTitle && (
               <div className="text-[13.5px] font-bold tracking-tight text-zinc-100">
-                {title}
+                {resolvedTitle}
               </div>
             )}
             {subtitle && (
@@ -94,7 +99,7 @@ export function StudioAbPlayer({
           <button
             type="button"
             onClick={onTogglePlay}
-            aria-label={isPlaying ? '일시정지' : '재생'}
+            aria-label={isPlaying ? (isEn ? 'Pause' : '일시정지') : (isEn ? 'Play' : '재생')}
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1ed760] text-[#09090b] shadow-[0_0_20px_rgba(30,215,96,0.28)] transition hover:scale-[1.03] hover:brightness-105 ${
               isPlaying ? 'ring-4 ring-[#1ed760]/20' : ''
             }`}
@@ -108,13 +113,13 @@ export function StudioAbPlayer({
 
           <div
             role="group"
-            aria-label="A/B 비교 전환"
+            aria-label={isEn ? 'A/B switch' : 'A/B 비교 전환'}
             className="inline-flex items-center rounded-xl border border-white/[0.08] bg-[#131319] p-1"
           >
             <button
               type="button"
               onClick={() => onSwitchAb('after')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] transition ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] transition ${
                 abMode === 'after'
                   ? 'bg-[#1ed760] font-bold text-[#09090b] shadow-sm'
                   : 'font-medium text-zinc-400 hover:text-zinc-200'
@@ -123,12 +128,12 @@ export function StudioAbPlayer({
               {abMode === 'after' && (
                 <span className="h-1.5 w-1.5 rounded-full bg-[#09090b]/75" aria-hidden="true" />
               )}
-              <span>{afterLabel}</span>
+              <span>{resolvedAfter}</span>
             </button>
             <button
               type="button"
               onClick={() => onSwitchAb('before')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] transition ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] transition ${
                 abMode === 'before'
                   ? 'bg-zinc-200 font-bold text-zinc-950 shadow-sm'
                   : 'font-medium text-zinc-400 hover:text-zinc-200'
@@ -137,7 +142,7 @@ export function StudioAbPlayer({
               {abMode === 'before' && (
                 <span className="h-1.5 w-1.5 rounded-full bg-zinc-950/75" aria-hidden="true" />
               )}
-              <span>{beforeLabel}</span>
+              <span>{resolvedBefore}</span>
             </button>
           </div>
         </div>
@@ -145,7 +150,7 @@ export function StudioAbPlayer({
         {/* 28-bar Studio Waveform / Level Monitor */}
         <div
           role={onSeek ? 'slider' : undefined}
-          aria-label={onSeek ? '파형 구간 클릭 이동' : undefined}
+          aria-label={onSeek ? (isEn ? 'Seek waveform' : '파형 구간 클릭 이동') : undefined}
           aria-valuemin={onSeek ? 0 : undefined}
           aria-valuemax={onSeek ? 1000 : undefined}
           aria-valuenow={onSeek ? sliderVal : undefined}
@@ -222,7 +227,7 @@ export function StudioAbPlayer({
             max={1000}
             value={sliderVal}
             onChange={(e) => onSeek(Number(e.target.value))}
-            aria-label="재생 구간 이동"
+            aria-label={isEn ? 'Seek playback position' : '재생 구간 이동'}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           />
         </div>

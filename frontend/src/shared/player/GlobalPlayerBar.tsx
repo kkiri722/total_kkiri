@@ -1,13 +1,22 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { useGlobalPlayer, type PlayerSource } from './GlobalPlayerContext';
 
-const SOURCE_LABELS: Record<PlayerSource, string> = {
+const SOURCE_LABELS_KO: Record<PlayerSource, string> = {
   chart: '실시간 차트',
   studio: '스튜디오',
   mastering: '마스터링',
   release: '릴리즈',
   community: '커뮤니티',
+};
+
+const SOURCE_LABELS_EN: Record<PlayerSource, string> = {
+  chart: 'Live Chart',
+  studio: 'Studio',
+  mastering: 'Mastering',
+  release: 'Release',
+  community: 'Community',
 };
 
 function formatTime(sec: number): string {
@@ -146,6 +155,8 @@ function HairlineSlider({
 }
 
 export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolean }) {
+  const { isEn } = useLanguage();
+  const SOURCE_LABELS = isEn ? SOURCE_LABELS_EN : SOURCE_LABELS_KO;
   const {
     current,
     queue,
@@ -182,7 +193,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
 
   return (
     <aside
-      aria-label="KKIRI 글로벌 플레이어"
+      aria-label={isEn ? 'KKIRI Global Player' : 'KKIRI 글로벌 플레이어'}
       className={`fixed bottom-[56px] left-0 right-0 z-40 h-16 border-t border-white/[0.11] bg-[#0a0a0e]/95 shadow-[0_-12px_36px_rgba(0,0,0,0.72)] backdrop-blur-xl transition-[left] duration-150 md:bottom-0 ${
         sidebarCollapsed ? 'md:left-[68px]' : 'md:left-[224px]'
       }`}
@@ -263,10 +274,10 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
               </div>
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-semibold tracking-tight text-zinc-200">
-                  KKIRI 플레이어
+                  {isEn ? 'KKIRI Player' : 'KKIRI 플레이어'}
                 </div>
                 <div className="truncate text-[11px] text-zinc-500">
-                  차트·스튜디오에서 곡을 재생해 보세요
+                  {isEn ? 'Play a track from Charts or Studio' : '차트·스튜디오에서 곡을 재생해 보세요'}
                 </div>
               </div>
             </>
@@ -280,7 +291,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
               type="button"
               onClick={prev}
               disabled={isIdle}
-              aria-label="이전 곡"
+              aria-label={isEn ? 'Previous track' : '이전 곡'}
               className="rounded-full p-1 text-zinc-400 transition hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <SkipBack className="h-3.5 w-3.5" strokeWidth={2} />
@@ -290,7 +301,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
               type="button"
               onClick={toggle}
               disabled={isIdle}
-              aria-label={isPlaying ? '일시정지' : '재생'}
+              aria-label={isPlaying ? (isEn ? 'Pause' : '일시정지') : (isEn ? 'Play' : '재생')}
               className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
                 isIdle
                   ? 'cursor-not-allowed bg-white/[0.08] text-zinc-400 ring-1 ring-white/[0.08]'
@@ -308,7 +319,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
               type="button"
               onClick={next}
               disabled={isIdle || !hasMultiple}
-              aria-label="다음 곡"
+              aria-label={isEn ? 'Next track' : '다음 곡'}
               className="rounded-full p-1 text-zinc-400 transition hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <SkipForward className="h-3.5 w-3.5" strokeWidth={2} />
@@ -325,7 +336,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
               step={0.5}
               disabled={isIdle}
               onChange={seek}
-              ariaLabel="재생 위치"
+              ariaLabel={isEn ? 'Seek position' : '재생 위치'}
               accentGlow={isPlaying}
               className="w-48 lg:w-72"
             />
@@ -340,7 +351,11 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
           <button
             type="button"
             onClick={handleToggleMute}
-            aria-label={volume <= 0 ? '음소거 해제' : '음소거'}
+            aria-label={
+              volume <= 0
+                ? isEn ? 'Unmute' : '음소거 해제'
+                : isEn ? 'Mute' : '음소거'
+            }
             className="rounded-md p-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
           >
             <VolumeIcon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
@@ -350,7 +365,7 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
             max={1}
             step={0.02}
             onChange={setVolume}
-            ariaLabel="볼륨"
+            ariaLabel={isEn ? 'Volume' : '볼륨'}
             className="w-20 lg:w-24"
           />
           {current && (
@@ -359,8 +374,8 @@ export function GlobalPlayerBar({ sidebarCollapsed }: { sidebarCollapsed: boolea
               <button
                 type="button"
                 onClick={clear}
-                title="플레이어 닫기"
-                aria-label="플레이어 닫기"
+                title={isEn ? 'Close player' : '플레이어 닫기'}
+                aria-label={isEn ? 'Close player' : '플레이어 닫기'}
                 className="rounded-md p-1 text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200"
               >
                 <X className="h-4 w-4" strokeWidth={1.8} />
