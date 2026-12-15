@@ -62,7 +62,7 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q5',
     q: 'Q5. 🐚 미션 조개와 일일 무료 패스는 어떻게 모으고 사용하나요?',
-    a: 'KKIRI는 별도 유료 결제 없는 100% 무료 서비스로 운영됩니다. 로그인 시 매일 0시(KST)마다 1곡 분석 10회 · AI 마스터링 1회(1곡 분석 미션 완료 시 +1회 추가) · Deep Coach 1회 무료 패스가 리셋되며, AI 사운드 보정 30초 A/B · AI 마스터링 30초 A/B · 라임 체커는 무제한 무료입니다. 상단 [오늘의 미션]에서 출석(3일 +2 · 7일 +4)과 스튜디오 활동으로 미션 조개를 최대 20개까지 모을 수 있고(지급분별 30일 순차 만료), 조개는 AI 보정 24-bit WAV 저장(🐚 2개) · AI 마스터링 추가 저장(🐚 2개) · Deep Coach 추가 이용(🐚 3개, 일 최대 3회)에 사용됩니다.',
+    a: 'KKIRI는 별도 유료 결제 없는 100% 무료 서비스로 운영됩니다. 로그인 시 매일 0시(KST)마다 1곡 분석 10회 · AI 마스터링 1회(1곡 분석 미션 완료 시 +1회 추가) · Deep Coach 1회 무료 패스와 AI 사운드 보정 30초 A/B(일 6회)가 리셋되며, AI 마스터링 30초 A/B · 라임 체커는 무제한 무료입니다. 상단 [오늘의 미션]에서 출석(3일 +2 · 7일 +4)과 스튜디오 활동으로 미션 조개를 최대 20개까지 모을 수 있고(지급분별 30일 순차 만료), 조개는 AI 보정 24-bit WAV 저장(🐚 2개) · AI 마스터링 추가 저장(🐚 2개) · Deep Coach 추가 이용(🐚 3개, 일 최대 3회)에 사용됩니다.',
   },
 ];
 
@@ -90,7 +90,7 @@ const FAQ_ITEMS_EN = [
   {
     id: 'q5',
     q: 'Q5. How do Daily Passes & 🐚 Mission Shells work?',
-    a: "KKIRI runs 100% free with no paid billing. Every day at 00:00 KST, signed-in accounts receive 10 Single Track Scans, 1 AI Mastering export (+1 bonus via the Track Scan mission), and 1 Deep Coach run. 30s A/B auditions and Rhyme Checker are always unlimited free. Earn up to 20 Mission Shells (30-day rolling FIFO expiry) via attendance streaks (3d +2, 7d +4) and Today's Missions to unlock AI Sound Polish 24-bit WAV (2 🐚), extra AI Mastering exports (2 🐚), and extra Deep Coach runs (3 🐚, max 3/day).",
+    a: "KKIRI runs 100% free with no paid billing. Every day at 00:00 KST, signed-in accounts receive 10 Single Track Scans, 1 AI Mastering export (+1 bonus via the Track Scan mission), 1 Deep Coach run, and 6 AI Sound Polish 30s A/B auditions. AI Mastering 30s A/B and Rhyme Checker are always unlimited free. Earn up to 20 Mission Shells (30-day rolling FIFO expiry) via attendance streaks (3d +2, 7d +4) and Today's Missions to unlock AI Sound Polish 24-bit WAV (2 🐚), extra AI Mastering exports (2 🐚), and extra Deep Coach runs (3 🐚, max 3/day).",
   },
 ];
 
@@ -110,7 +110,7 @@ const GUIDE_STEPS_KO = [
     tab: 'mixing',
     title: 'STEP 2 · AI 사운드 보정 (원클릭 음질 정리)',
     bullets: [
-      '1곡 분석 결과와 연동해 먹먹한 저중역, 보컬 묻힘, 날카로운 치찰음을 3단계 강도(원곡 보존·표준·적극)로 30초 동일 음량 A/B 비교(무료)해 보세요.',
+      '1곡 분석 결과와 연동해 먹먹한 저중역, 보컬 묻힘, 날카로운 치찰음을 3단계 강도(원곡 보존·표준·적극)로 30초 동일 음량 A/B 비교(로그인 일 6회 무료)해 보세요.',
       '마음에 들면 24-bit 무손실 WAV로 저장(🐚 2개)하거나 곧바로 AI 마스터링 단계로 이어서 마무리할 수 있습니다.',
     ],
   },
@@ -150,7 +150,7 @@ const GUIDE_STEPS_EN = [
     tab: 'mixing',
     title: 'STEP 2 · AI Sound Polish (Clean & Clarify)',
     bullets: [
-      'Automatically tame low-mid mud, vocal masking, and harsh sibilance across Preserve, Balanced, and Rescue intensities with free loudness-matched 30s A/B.',
+      'Automatically tame low-mid mud, vocal masking, and harsh sibilance across Preserve, Balanced, and Rescue intensities with loudness-matched 30s A/B (6 free/day signed-in).',
       'Export full-track 24-bit lossless WAV (2 🐚) or send straight into AI Mastering for release loudness.',
     ],
   },
@@ -1223,8 +1223,8 @@ export default function AiStudioRoot({
       setShellToast(
         isLaunchBonus
           ? (langRef.current === 'en'
-              ? `🎉 Launch Bonus! +${added} 🐚 Shells gifted for your first track analysis! (Balance: ${nextTokens})`
-              : `🎉 정식 런칭 선물! 첫 곡 분석 보너스 🐚 조개 +${added}개가 적립됐어요! (보유 ${nextTokens}개)`)
+              ? `Launch Bonus! +${added} 🐚 Shells gifted for your first track analysis! (Balance: ${nextTokens})`
+              : `정식 런칭 선물! 첫 곡 분석 보너스 🐚 조개 +${added}개가 적립됐어요! (보유 ${nextTokens}개)`)
           : (langRef.current === 'en'
               ? `🐚 Daily track analyzed! KKIRI gifted you +1 Shell! (Balance: ${nextTokens})`
               : `🐚 오늘의 첫 곡 분석 완료! 끼리가 조개 +1개를 선물해줬어요! (보유 ${nextTokens}개)`)
@@ -1465,60 +1465,63 @@ export default function AiStudioRoot({
                   ),
                 },
               ]
-            : [
-                {
-                  id: 'single',
-                  label: isEn ? 'Track Scan' : '1곡 분석',
-                  icon: (
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3" />
-                    </svg>
-                  ),
-                },
-                {
-                  id: 'mixing',
-                  label: isEn ? 'AI Mix+Polish' : 'AI 믹스+보정',
-                  icon: (
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M4 21v-7" />
-                      <path d="M4 10V3" />
-                      <path d="M12 21v-9" />
-                      <path d="M12 8V3" />
-                      <path d="M20 21v-5" />
-                      <path d="M20 12V3" />
-                      <circle cx="4" cy="12" r="2" />
-                      <circle cx="12" cy="10" r="2" />
-                      <circle cx="20" cy="14" r="2" />
-                    </svg>
-                  ),
-                },
-                {
-                  id: 'master',
-                  label: isEn ? 'AI Mastering' : 'AI 마스터링',
-                  icon: (
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <line x1="4" y1="21" x2="4" y2="14" />
-                      <line x1="4" y1="10" x2="4" y2="3" />
-                      <line x1="12" y1="21" x2="12" y2="12" />
-                      <line x1="12" y1="8" x2="12" y2="3" />
-                      <line x1="20" y1="21" x2="20" y2="16" />
-                      <line x1="20" y1="12" x2="20" y2="3" />
-                      <line x1="2" y1="14" x2="6" y2="14" />
-                      <line x1="10" y1="8" x2="14" y2="8" />
-                      <line x1="18" y1="16" x2="22" y2="16" />
-                    </svg>
-                  ),
-                },
-              ]
+            : (() => {
+                const isSingleDone = singleStepDone || singleViewStep === 'result';
+                return [
+                  {
+                    id: 'single',
+                    label: isEn ? 'Track Scan' : '1곡 분석',
+                    icon: (
+                      <span style={{ fontSize: '11px', fontWeight: 800, lineHeight: 1 }}>
+                        {isSingleDone && activeStudioTab !== 'single' ? '✓' : '1'}
+                      </span>
+                    ),
+                  },
+                  {
+                    id: 'mixing',
+                    label: isEn ? 'AI Mix+Polish' : 'AI 믹스+보정',
+                    icon: (
+                      <span style={{ fontSize: '11px', fontWeight: 800, lineHeight: 1 }}>2</span>
+                    ),
+                  },
+                  {
+                    id: 'master',
+                    label: isEn ? 'AI Mastering' : 'AI 마스터링',
+                    icon: (
+                      <span style={{ fontSize: '11px', fontWeight: 800, lineHeight: 1 }}>
+                        {masterStepDone && activeStudioTab !== 'master' ? '✓' : '3'}
+                      </span>
+                    ),
+                  },
+                ];
+              })()
           ).map((item) => {
             const active = activeStudioTab === item.id;
+            const handleTabClick = () => {
+              if (hubWorkspace === 'studio') {
+                if (item.id === 'mixing' && activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
+                  handleOpenMixingWithTrack(latestAnalyzedTrack);
+                  return;
+                }
+                if (item.id === 'master' && activeStudioTab === 'single' && prewarmedMaster?.file) {
+                  handleOpenMasterWithTrack({
+                    file: prewarmedMaster.file,
+                    fileName: prewarmedMaster.fileName,
+                    highlightOffset: prewarmedMaster.highlightOffset,
+                    masterPreviewId: prewarmedMaster.masterPreviewId,
+                  });
+                  return;
+                }
+              }
+              setActiveStudioTab(item.id);
+            };
             return (
               <button
                 key={item.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setActiveStudioTab(item.id)}
+                onClick={handleTabClick}
                 className={`studio-folder-tab${active ? ' is-active' : ''}`}
               >
                 <span className="studio-folder-tab-icon">{item.icon}</span>
@@ -1605,41 +1608,8 @@ export default function AiStudioRoot({
 
       <div className={hubEmbedded ? 'studio-folder-frame' : undefined}>
       <div className={hubEmbedded ? 'studio-folder-inner' : undefined}>
-      {hubEmbedded && typeof onNavigateHub === 'function' && ((activeStudioTab === 'single' && singleViewStep === 'result') || pipelinePendingCount > 0) && (
-        <div className="studio-hub-bridge">
-          <div className="studio-hub-bridge-meta">
-            <span className="studio-hub-bridge-badge">다음 단계</span>
-            <span className="studio-hub-bridge-text">
-              {pipelinePendingCount > 0
-                ? '방금 완성한 결과물을 릴리즈·커뮤니티로 바로 보낼 수 있어요.'
-                : 'Deep Coach·마스터링까지 마쳤다면 릴리즈 서류 자동화로 이어갈 수 있어요.'}
-            </span>
-          </div>
-          <div className="studio-hub-bridge-actions">
-            <button
-              type="button"
-              onClick={() => onNavigateHub('/release')}
-              className="studio-hub-bridge-btn"
-            >
-              <span>릴리즈 · 발매</span>
-              {pipelinePendingCount > 0 && (
-                <span className="studio-hub-bridge-count">{pipelinePendingCount}</span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateHub('/community')}
-              className="studio-hub-bridge-btn"
-            >
-              커뮤니티 피드백
-            </button>
-          </div>
-        </div>
-      )}
-      {/* 3단계 핵심 워크플로우 스트립 (단독 앱: 1곡 분석 > 보정 > AI 마스터링 / 허브: 기존 유지) */}
-      {(!hubEmbedded
-        ? ['single', 'mixing', 'master'].includes(activeStudioTab)
-        : (hubWorkspace === 'studio' && ['single', 'master', 'cover'].includes(activeStudioTab))) && (() => {
+      {/* 단독 앱 3단계 핵심 워크플로우 스트립 (허브 스튜디오는 상단 번호 통합 폴더 탭 사용) */}
+      {!hubEmbedded && ['single', 'mixing', 'master'].includes(activeStudioTab) && (() => {
         const isSingleDone = singleStepDone || singleViewStep === 'result';
         return (
           <div
@@ -1656,79 +1626,44 @@ export default function AiStudioRoot({
               <span>{isEn ? 'Analyze' : '1곡 분석'}</span>
             </button>
             <span className="release-flow-sep" aria-hidden="true">›</span>
-            {!hubEmbedded ? (
-              <>
-                <button
-                  type="button"
-                  className={`release-flow-step ${activeStudioTab === 'mixing' ? 'active mixing' : ''}`}
-                  onClick={() => {
-                    if (activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
-                      handleOpenMixingWithTrack(latestAnalyzedTrack);
-                    } else {
-                      setActiveStudioTab('mixing');
-                    }
-                  }}
-                >
-                  <span className="release-flow-num">2</span>
-                  <span>{isEn ? 'Sound Polish' : '사운드 보정'}</span>
-                </button>
-                <span className="release-flow-sep" aria-hidden="true">›</span>
-                <button
-                  type="button"
-                  className={`release-flow-step ${activeStudioTab === 'master' ? 'active master' : masterStepDone ? 'done' : ''}`}
-                  onClick={() => {
-                    if (activeStudioTab === 'single' && prewarmedMaster?.file) {
-                      handleOpenMasterWithTrack({
-                        file: prewarmedMaster.file,
-                        fileName: prewarmedMaster.fileName,
-                        highlightOffset: prewarmedMaster.highlightOffset,
-                        masterPreviewId: prewarmedMaster.masterPreviewId,
-                      });
-                    } else {
-                      setActiveStudioTab('master');
-                    }
-                  }}
-                >
-                  <span className="release-flow-num">{masterStepDone && activeStudioTab !== 'master' ? '✓' : '3'}</span>
-                  <span>{isEn ? 'AI Master' : 'AI 마스터링'}</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className={`release-flow-step ${activeStudioTab === 'master' ? 'active master' : masterStepDone ? 'done' : ''}`}
-                  onClick={() => {
-                    if (activeStudioTab === 'single' && prewarmedMaster?.file) {
-                      handleOpenMasterWithTrack({
-                        file: prewarmedMaster.file,
-                        fileName: prewarmedMaster.fileName,
-                        highlightOffset: prewarmedMaster.highlightOffset,
-                        masterPreviewId: prewarmedMaster.masterPreviewId,
-                      });
-                    } else {
-                      setActiveStudioTab('master');
-                    }
-                  }}
-                >
-                  <span className="release-flow-num">{masterStepDone && activeStudioTab !== 'master' ? '✓' : '2'}</span>
-                  <span>{isEn ? 'AI Master' : 'AI 마스터링'}</span>
-                </button>
-                <span className="release-flow-sep" aria-hidden="true">›</span>
-                <button
-                  type="button"
-                  className={`release-flow-step ${activeStudioTab === 'cover' ? 'active cover' : ''}`}
-                  onClick={() =>
-                    handleOpenCoverWithTrack({
-                      fileName: prewarmedMaster?.fileName || '',
-                    })
-                  }
-                >
-                  <span className="release-flow-num">3</span>
-                  <span>{isEn ? 'Cover Art' : '앨범 커버'}</span>
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              className={`release-flow-step ${activeStudioTab === 'mixing' ? 'active mixing' : ''}`}
+              onClick={() => {
+                if (activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
+                  handleOpenMixingWithTrack(latestAnalyzedTrack);
+                } else {
+                  setActiveStudioTab('mixing');
+                }
+              }}
+            >
+              <span className="release-flow-num">2</span>
+              <span>
+                {hubEmbedded
+                  ? (isEn ? 'AI Mix+Polish' : 'AI 믹스+보정')
+                  : (isEn ? 'Sound Polish' : '사운드 보정')}
+              </span>
+            </button>
+            <span className="release-flow-sep" aria-hidden="true">›</span>
+            <button
+              type="button"
+              className={`release-flow-step ${activeStudioTab === 'master' ? 'active master' : masterStepDone ? 'done' : ''}`}
+              onClick={() => {
+                if (activeStudioTab === 'single' && prewarmedMaster?.file) {
+                  handleOpenMasterWithTrack({
+                    file: prewarmedMaster.file,
+                    fileName: prewarmedMaster.fileName,
+                    highlightOffset: prewarmedMaster.highlightOffset,
+                    masterPreviewId: prewarmedMaster.masterPreviewId,
+                  });
+                } else {
+                  setActiveStudioTab('master');
+                }
+              }}
+            >
+              <span className="release-flow-num">{masterStepDone && activeStudioTab !== 'master' ? '✓' : '3'}</span>
+              <span>{isEn ? 'AI Master' : 'AI 마스터링'}</span>
+            </button>
           </div>
         );
       })()}
@@ -1886,6 +1821,37 @@ export default function AiStudioRoot({
           </>
         );
       })()}
+      {hubEmbedded && typeof onNavigateHub === 'function' && ((activeStudioTab === 'single' && singleViewStep === 'result') || pipelinePendingCount > 0) && (
+        <div className="studio-hub-bridge" style={{ marginTop: '14px', marginBottom: 0 }}>
+          <div className="studio-hub-bridge-meta">
+            <span className="studio-hub-bridge-badge">다음 단계</span>
+            <span className="studio-hub-bridge-text">
+              {pipelinePendingCount > 0
+                ? '방금 완성한 결과물을 릴리즈·커뮤니티로 바로 보낼 수 있어요.'
+                : 'Deep Coach·마스터링까지 마쳤다면 릴리즈 서류 자동화로 이어갈 수 있어요.'}
+            </span>
+          </div>
+          <div className="studio-hub-bridge-actions">
+            <button
+              type="button"
+              onClick={() => onNavigateHub('/release')}
+              className="studio-hub-bridge-btn"
+            >
+              <span>릴리즈 · 발매</span>
+              {pipelinePendingCount > 0 && (
+                <span className="studio-hub-bridge-count">{pipelinePendingCount}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateHub('/community')}
+              className="studio-hub-bridge-btn"
+            >
+              커뮤니티 피드백
+            </button>
+          </div>
+        </div>
+      )}
       </div>
       </div>
 
@@ -2685,7 +2651,7 @@ export default function AiStudioRoot({
                                 closeMyPage();
                               }}
                             >
-                              {isEn ? '🔄 Compare New Mix' : '🔄 수정본 비교'}
+                              {isEn ? 'Compare New Mix' : '수정본 비교'}
                             </button>
                             <button
                               type="button"
@@ -2720,8 +2686,8 @@ export default function AiStudioRoot({
             <div className="kkiri-welcome-eyebrow">WELCOME TO KKIRI STUDIO</div>
             <div className="kkiri-exit-title">
               {isEn
-                ? `Welcome, ${welcomeModal.displayName}! 🎧`
-                : `반가워요, ${welcomeModal.displayName}님! 🎧`}
+                ? `Welcome, ${welcomeModal.displayName}!`
+                : `반가워요, ${welcomeModal.displayName}님!`}
             </div>
             <p className="kkiri-exit-body">
               {isEn
@@ -2733,7 +2699,7 @@ export default function AiStudioRoot({
                 <>
                   <div className="kkiri-welcome-gift-row">
                     <span className="kkiri-welcome-gift-label">
-                      {isEn ? '🎁 Daily Free Pass' : '🎁 매일 무료 패스'}
+                      {isEn ? 'Daily Free Pass' : '매일 무료 패스'}
                     </span>
                     <strong className="kkiri-welcome-gift-val">
                       {isEn
@@ -2756,7 +2722,7 @@ export default function AiStudioRoot({
                 <>
                   <div className="kkiri-welcome-gift-row">
                     <span className="kkiri-welcome-gift-label">
-                      {isEn ? '🎁 Welcome Gift' : '🎁 가입 환영 선물'}
+                      {isEn ? 'Welcome Gift' : '가입 환영 선물'}
                     </span>
                     <strong className="kkiri-welcome-gift-val">
                       {isEn ? `🐚 ${welcomeModal.tokens} Shells credited` : `🐚 조개 ${welcomeModal.tokens}개 지급 완료`}
@@ -2764,7 +2730,7 @@ export default function AiStudioRoot({
                   </div>
                   <div className="kkiri-welcome-gift-row">
                     <span className="kkiri-welcome-gift-label">
-                      {isEn ? '✨ 1st Track Bonus' : '✨ 첫 1곡 분석 선물'}
+                      {isEn ? '1st Track Bonus' : '첫 1곡 분석 선물'}
                     </span>
                     <strong className="kkiri-welcome-gift-val accent">
                       {isEn ? '+6 🐚 more (10 total)' : '첫 곡 분석 시 🐚 +6개 (총 10개)'}
@@ -2796,8 +2762,8 @@ export default function AiStudioRoot({
             </div>
             <div className="kkiri-exit-title">
               {isEn
-                ? 'Wrapping up your studio session already? 🎧'
-                : '프로듀서님, 벌써 스튜디오 퇴근하시나요? 🎧'}
+                ? 'Wrapping up your studio session already?'
+                : '프로듀서님, 벌써 스튜디오 퇴근하시나요?'}
             </div>
             <p className="kkiri-exit-body">
               {isEn

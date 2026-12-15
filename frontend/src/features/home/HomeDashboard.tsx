@@ -54,8 +54,8 @@ const STUDIO_QUICK_TOOLS = [
     titleEn: 'Track Scan',
     badgeKo: '매일 10회 무료',
     badgeEn: '10 Free/Day',
-    descKo: '히트 점수 · 킬링파트 · LUFS 정밀 진단',
-    descEn: 'Hit Score · Hook Finder · LUFS Metering',
+    descKo: '히트 점수 · 킬링파트 · LUFS',
+    descEn: 'Hit Score · Hook · LUFS',
     path: '/studio',
     featured: false,
   },
@@ -63,10 +63,10 @@ const STUDIO_QUICK_TOOLS = [
     id: 'mixing',
     titleKo: 'AI 믹스+보정',
     titleEn: 'AI Mix+Polish',
-    badgeKo: 'NEW · 2트랙 무료',
-    badgeEn: 'NEW · 2-Track',
-    descKo: '보컬+비트 무제한 무료 · 1트랙 빠른 보정',
-    descEn: 'Unlimited Vocal+Beat · 1-Track Polish',
+    badgeKo: '2트랙 무료',
+    badgeEn: '2-Track Free',
+    descKo: '보컬+비트 믹스 · 1트랙 보정',
+    descEn: 'Vocal+Beat Mix · 1-Track Polish',
     path: '/studio?tab=mixing',
     featured: true,
   },
@@ -76,8 +76,8 @@ const STUDIO_QUICK_TOOLS = [
     titleEn: 'AI Mastering',
     badgeKo: 'WAV 일 1회 무료',
     badgeEn: '1 WAV/Day',
-    descKo: '30초 A/B 청취 후 무손실 마스터 추출',
-    descEn: '30s A/B Audition & Lossless WAV Export',
+    descKo: '30초 A/B · 24-bit WAV',
+    descEn: '30s A/B · 24-bit WAV',
     path: '/studio?tab=master',
     featured: false,
   },
@@ -87,8 +87,8 @@ const STUDIO_QUICK_TOOLS = [
     titleEn: 'Rhyme Checker',
     badgeKo: '무제한 무료',
     badgeEn: 'Free',
-    descKo: '실시간 가사 라임 맵 · 다음절 단어 추천',
-    descEn: 'Live Lyric Rhyme Map & Multi-Syllable Ideas',
+    descKo: '가사 라임 맵 · 단어 추천',
+    descEn: 'Rhyme Map · Word Ideas',
     path: '/creative?tab=rhyme',
     featured: false,
   },
@@ -199,13 +199,6 @@ export function HomeDashboard() {
           {/* Left 7 Cols: Pitch Copy + Unclipped Dr. KKIRI */}
           <div className="flex flex-col gap-5 @[560px]/hero:flex-row @[560px]/hero:items-center @[560px]/hero:justify-between @[980px]/hero:col-span-7">
             <div className="min-w-0 flex-1 space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#1ed760]/30 bg-[#1ed760]/10 px-3 py-1 text-[11.5px] font-semibold text-[#4ade80]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
-                <span>
-                  {isEn ? 'AI Sound Studio · Release Hub' : 'AI 사운드 스튜디오 · 릴리즈 통합 허브'}
-                </span>
-              </div>
-
               <div className="space-y-3">
                 <h1 className="break-keep text-[clamp(21px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
                   {isEn ? (
@@ -225,14 +218,14 @@ export function HomeDashboard() {
                 <p className="max-w-lg break-keep text-[13.5px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
                   {isEn ? (
                     <>
-                      <strong className="font-semibold text-white">100% free with no paid billing</strong>{' '}
-                      · Daily passes auto-refill.
+                      <strong className="font-semibold text-white">100% free, no billing</strong> ·{' '}
+                      Daily 10 scans · 1 master · unlimited 2-track mix.
                       <br className="hidden @[640px]/hero:inline" /> Check your demo with studio metering &amp; mix prescriptions.
                     </>
                   ) : (
                     <>
-                      <strong className="font-semibold text-white">유료 결제 없는 100% 무료</strong> ·
-                      매일 이용권 자동 충전.
+                      <strong className="font-semibold text-white">결제 없는 100% 무료</strong> ·
+                      로그인 시 매일 분석 10회 · 마스터링 1회 · 2트랙 믹스 무제한.
                       <br className="hidden @[640px]/hero:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
                       확인하세요.
                     </>

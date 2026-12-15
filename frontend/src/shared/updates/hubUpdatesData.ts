@@ -47,7 +47,7 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
       {
         title: '완성된 1곡 음질 다듬기 (1트랙 보정 · 30초 무료)',
         description:
-          '파일이 1개뿐인 데모나 AI 곡도 괜찮아요. 먹먹함·보컬 묻힘·치찰음을 정리해 30초 무료 비교 후 24-bit WAV 저장(조개 2개)까지 한 번에 끝나요.',
+          '파일이 1개뿐인 데모나 AI 곡도 괜찮아요. 먹먹함·보컬 묻힘·치찰음을 정리해 30초 무료(일 6회) 비교 후 24-bit WAV 저장(조개 2개)까지 한 번에 끝나요.',
       },
       {
         title: '분석 → 보정 → 마스터링, 한 번에 이어서 작업',
@@ -108,9 +108,9 @@ export const HUB_UPDATES_EN: HubUpdateEntry[] = [
           'Drop a vocal stem and beat separately to mix them right inside your browser—zero server upload, zero wait, and zero Shells used.',
       },
       {
-        title: '1-Track Quick Polish (Free 30s A/B · 2 Shells for Full WAV)',
+        title: '1-Track Quick Polish (30s Free 6/Day · 2 Shells for Full WAV)',
         description:
-          'Works on single-file demos or AI tracks too. Clean mud, bring out vocals, tame harshness, audition free 30s A/B, then export 24-bit WAV or send to Mastering.',
+          'Works on single-file demos or AI tracks too. Clean mud, bring out vocals, tame harshness, audition 30s A/B (6 free/day), then export 24-bit WAV or send to Mastering.',
       },
       {
         title: 'Seamless Flow: Scan → Polish → Master',

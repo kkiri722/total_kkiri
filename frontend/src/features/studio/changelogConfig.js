@@ -21,7 +21,7 @@ export const CHANGELOG_CONFIG = {
       title: '먹먹함·보컬 묻힘·치찰음, 이제 터치 한 번으로 바로 보정!',
       desc: '1곡 분석 직후 "처방대로 보정"만 누르면 진단값 그대로 30초 동일 음량 A/B 비교(무료)를 바로 들어볼 수 있어요.',
       details: [
-        '원곡 보존 · 표준 보정 · 적극 보정 3단계 강도로 30초 Before/After A/B 무료 비교',
+        '원곡 보존 · 표준 보정 · 적극 보정 3단계 강도로 30초 Before/After A/B 비교 (로그인 일 6회 무료)',
         '이미 완성된 고음압 음원은 불필요한 왜곡을 막도록 사전 진단으로 자동 보호',
         '24-bit 무손실 WAV 저장(🐚 2개)부터 AI 마스터링 직결까지 한 흐름으로 완성',
       ],
@@ -57,11 +57,11 @@ export const CHANGELOG_CONFIG = {
         text: '별도 유료 결제 없이 매일 1곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 무료(0시 리셋), 출석·미션으로 조개 최대 20개 적립',
       },
       {
-        label: '🔒 미발매 음원 보안',
+        label: '미발매 음원 보안',
         text: '업로드한 오디오는 분석·보정·마스터링 직후 서버에서 즉시 영구 삭제(Zero-Retention)되며 외부 공개·학습에 쓰이지 않습니다.',
       },
       {
-        label: '📁 지원 포맷 & 문의',
+        label: '지원 포맷 & 문의',
         text: '25MB 이하 MP3·WAV·M4A·FLAC 지원 · 이용 가이드·FAQ·1:1 문의는 우측 상단 [마이페이지]에서 확인',
       },
     ],
@@ -82,7 +82,7 @@ export const CHANGELOG_CONFIG_EN = {
       title: 'Tame Mud, Vocal Masking & Sibilance in One Tap!',
       desc: 'Right after analyzing a track, tap "Sound Polish" to audition a free 30s loudness-matched A/B fix calibrated to your diagnosis.',
       details: [
-        'Unlimited free 30s Before/After A/B across Preserve, Balanced, and Rescue intensities',
+        '30s loudness-matched Before/After A/B across Preserve, Balanced, and Rescue intensities (6 free/day signed-in)',
         'Pre-check automatically protects already-mastered tracks from over-processing',
         'Export 24-bit lossless WAV (2 🐚) or send straight into AI Mastering',
       ],
@@ -118,11 +118,11 @@ export const CHANGELOG_CONFIG_EN = {
         text: 'No paid billing — 10 track scans, 1 AI Mastering & 1 Deep Coach free daily (00:00 KST reset), plus up to 20 Shells via Today’s Missions',
       },
       {
-        label: '🔒 Audio Security',
+        label: 'Audio Security',
         text: 'Uploaded demos are permanently deleted from servers immediately after processing (Zero-Retention) and never used for AI training.',
       },
       {
-        label: '📁 Formats & Support',
+        label: 'Formats & Support',
         text: 'Supports MP3, WAV, M4A, FLAC up to 25MB · Full Studio Guide, FAQ & 1:1 Support available in top-right [My Page]',
       },
     ],

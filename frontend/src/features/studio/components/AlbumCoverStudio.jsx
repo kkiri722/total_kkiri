@@ -19,11 +19,11 @@ const API_BASE_URL =
 const PAYWALL_ENABLED = String(import.meta.env.VITE_ENABLE_PAYWALL).toLowerCase() === 'true';
 
 const ART_STYLES = [
-  { id: 'y2k_chrome', label: '3D 크롬/Y2K', emoji: '💿', colors: ['#c7d2fe', '#38bdf8', '#e879f9'] },
-  { id: 'analog_film', label: '아날로그 필름 실사', emoji: '📷', colors: ['#f59e0b', '#b45309', '#78716c'] },
-  { id: 'emotional_anime', label: '감성 일러스트', emoji: '🌙', colors: ['#a78bfa', '#38bdf8', '#f9a8d4'] },
-  { id: 'minimal_typo', label: '미니멀 타이포', emoji: '▫️', colors: ['#f4f4f5', '#18181b', '#1ed760'] },
-  { id: 'dark_cyberpunk', label: '다크 사이버펑크', emoji: '🌆', colors: ['#06b6d4', '#d946ef', '#0f172a'] },
+  { id: 'y2k_chrome', label: '3D 크롬/Y2K', colors: ['#c7d2fe', '#38bdf8', '#e879f9'] },
+  { id: 'analog_film', label: '아날로그 필름 실사', colors: ['#f59e0b', '#b45309', '#78716c'] },
+  { id: 'emotional_anime', label: '감성 일러스트', colors: ['#a78bfa', '#38bdf8', '#f9a8d4'] },
+  { id: 'minimal_typo', label: '미니멀 타이포', colors: ['#f4f4f5', '#18181b', '#1ed760'] },
+  { id: 'dark_cyberpunk', label: '다크 사이버펑크', colors: ['#06b6d4', '#d946ef', '#0f172a'] },
 ];
 
 const ART_STYLES_EN = [
@@ -1345,8 +1345,8 @@ export default function AlbumCoverStudio({
         }}
       >
         {isEn
-          ? '🤖 Generative AI Service Notice: Artwork is created using generative AI. Downloaded PNG files embed AI provenance metadata (IPTC/XMP), and pure AI images may have copyright registration limits.'
-          : '🤖 생성형 AI 사전 고지: 본 스튜디오는 생성형 AI를 활용해 앨범 커버를 제작합니다. 저장 파일에는 AI 생성 식별 메타데이터(IPTC/XMP)가 자동 포함되며, 순수 AI 생성물은 단독 저작권 등록이 제한될 수 있습니다.'}
+          ? 'Generative AI Notice: Artwork is created using generative AI. Downloaded PNG files embed AI provenance metadata (IPTC/XMP), and pure AI images may have copyright registration limits.'
+          : '생성형 AI 사전 고지: 본 스튜디오는 생성형 AI를 활용해 앨범 커버를 제작합니다. 저장 파일에는 AI 생성 식별 메타데이터(IPTC/XMP)가 자동 포함되며, 순수 AI 생성물은 단독 저작권 등록이 제한될 수 있습니다.'}
       </div>
 
       {/* 기존 곡 분석 기록 확인 중 */}
@@ -1783,8 +1783,8 @@ export default function AlbumCoverStudio({
           </div>
           <div style={{ fontSize: '11px', color: '#a1a1aa', marginTop: '-8px', paddingLeft: '2px' }}>
             {isEn
-              ? '✨ Rendered in crisp lossless typography on 3000px export — adjust font style & position freely after generation.'
-              : '✨ 생성 후 결과 화면에서 깨짐 없는 3000px 고화질 폰트·위치·마감 필터를 실시간으로 바꿀 수 있어요.'}
+              ? 'Rendered in crisp lossless typography on 3000px export — adjust font style & position freely after generation.'
+              : '생성 후 결과 화면에서 깨짐 없는 3000px 고화질 폰트·위치·마감 필터를 실시간으로 바꿀 수 있어요.'}
           </div>
 
           <div>

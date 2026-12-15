@@ -319,10 +319,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         googleBtnRef.current.innerHTML = '';
         gsi.renderButton(googleBtnRef.current, {
           type: 'standard',
-          theme: 'filled_black',
+          theme: 'outline',
           size: 'large',
           text: 'continue_with',
-          shape: 'rectangular',
+          shape: 'pill',
           width: 360,
           logo_alignment: 'left',
         });
@@ -649,11 +649,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             <div className="mt-4 rounded-lg border border-white/[0.08] bg-[#18181b] px-3.5 py-2.5 text-[12px] leading-relaxed text-zinc-300">
               {isEn ? (
                 <>
-                  Sign in with your existing <strong>KKIRI AI</strong> account to sync your Shells and studio track history.
+                  Sign in free for daily <strong>10 track scans · 1 AI Mastering · 1 Deep Coach</strong> (shared with existing KKIRI AI accounts).
                 </>
               ) : (
                 <>
-                  기존 <strong>KKIRI AI</strong> 계정으로 바로 로그인하고 내 조개 잔액과 스튜디오 분석 기록을 이어서 사용할 수 있습니다.
+                  로그인하면 매일 <strong>1곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 무료</strong> (기존 KKIRI AI 계정 공용).
                 </>
               )}
             </div>

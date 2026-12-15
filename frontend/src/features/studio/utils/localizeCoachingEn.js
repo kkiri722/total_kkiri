@@ -140,7 +140,7 @@ function inferModuleId(item) {
 function buildModuleMap(m) {
   return {
     M01_MUD_LOW: {
-      category: `🎛️ Low-Mid Mud Cleanup & Melody Clarity (${m.mudHz}Hz · Low ${m.lowSum}%)`,
+      category: `Low-Mid Mud Cleanup & Melody Clarity (${m.mudHz}Hz · Low ${m.lowSum}%)`,
       expected_gain: '+5.8%p',
       delta_badge: `Low Share ${m.lowSum}% (Target 16~42%) · Resonance ${m.mudHz}Hz`,
       ar_summary: `Buildup around ${m.mudHz}Hz in the opening 15s short-form hook is masking vocal melody clarity. Clearing this low-mid fog immediately sharpens hook memorability and commercial punch.`,
@@ -158,7 +158,7 @@ function buildModuleMap(m) {
       ],
     },
     M02_VOCAL_BURIED: {
-      category: `🎤 Lead Vocal Front Placement & Lyric Clarity (Presence ${m.presPct}%)`,
+      category: `Lead Vocal Front Placement & Lyric Clarity (Presence ${m.presPct}%)`,
       expected_gain: '+5.5%p',
       delta_badge: `Vocal Presence ${m.presPct}% (Target 18~40%)`,
       ar_summary: `Listeners latch onto the vocal topline first. Backing instruments around ${m.boxyHz}Hz are currently pushing the vocal half a step back—pulling the lead forward lifts chart potential.`,
@@ -176,7 +176,7 @@ function buildModuleMap(m) {
       ],
     },
     M03_HARSH_HIGH: {
-      category: `⚡ Upper-Mid Harshness (${m.harshHz}Hz) Control & Streaming Comfort`,
+      category: `Upper-Mid Harshness (${m.harshHz}Hz) Control & Streaming Comfort`,
       expected_gain: '+4.2%p',
       delta_badge: `Upper-Mid Share ${m.presPct}% (Target 18~40%) · Peak ${m.harshHz}Hz`,
       ar_summary: `Sharp resonances near ${m.harshHz}Hz can cause ear fatigue at high volume and hurt replay retention. Smoothing the upper mids makes long listening sessions much cleaner.`,
@@ -194,7 +194,7 @@ function buildModuleMap(m) {
       ],
     },
     M04_SIBILANCE: {
-      category: `🐍 Vocal & Cymbal Sibilance (${m.sibHz}Hz) Precision De-Essing`,
+      category: `Vocal & Cymbal Sibilance (${m.sibHz}Hz) Precision De-Essing`,
       expected_gain: '+4.1%p',
       delta_badge: `Sibilance Peak ${m.sibHz}Hz · Air ${m.airPct}% (Target 6~22%)`,
       ar_summary: `Piercing "S/T/Ch" transients around ${m.sibHz}Hz jump out harshly on smartphone speakers. Tightening sibilance instantly elevates vocal polish to commercial release quality.`,
@@ -212,7 +212,7 @@ function buildModuleMap(m) {
       ],
     },
     M05_NARROW_STEREO: {
-      category: `🌌 Wide Stereo Scale Expansion (Current Width ${m.stereoW}%)`,
+      category: `Wide Stereo Scale Expansion (Current Width ${m.stereoW}%)`,
       expected_gain: '+4.5%p',
       delta_badge: `Stereo Width ${m.stereoW}% (Target 24~58%)`,
       ar_summary: `The soundstage sits too close to the center, missing the wide three-dimensional polish of commercial hits. Opening the chorus left-right spread immediately expands the track's perceived size and immersion.`,
@@ -230,7 +230,7 @@ function buildModuleMap(m) {
       ],
     },
     M06_WEAK_TRANSIENT: {
-      category: `🥁 Drum Attack Punch & Short-Form Groove Lift (Kick ${m.kickHz}Hz)`,
+      category: `Drum Attack Punch & Short-Form Groove Lift (Kick ${m.kickHz}Hz)`,
       expected_gain: '+5.2%p',
       delta_badge: `Kick Focus ${m.kickHz}Hz · Your Groove ${m.groovePct}% (Ref ${m.refGroove}%)`,
       ar_summary: `In 15s Reels & TikTok clips, initial drum snap makes listeners nod instantly. Drum transients sit softer than the reference (${m.refGroove}% groove)—sharpening attack will raise viral impact.`,
@@ -248,7 +248,7 @@ function buildModuleMap(m) {
       ],
     },
     M07_OVER_COMPRESSED: {
-      category: `⚠️ Ease Limiter Over-Compression (Crest ${m.crestDb}dB) & Restore Dynamics`,
+      category: `Ease Limiter Over-Compression (Crest ${m.crestDb}dB) & Restore Dynamics`,
       expected_gain: '+3.9%p',
       delta_badge: `Crest Factor ${m.crestDb}dB (Target 7.5~11.5dB)`,
       ar_summary: `Pushing loudness too hard has squashed the waveform, squeezing life and groove out of the mix. Streaming platforms normalize playback anyway—backing off limiting brings back punch and bounce.`,
@@ -266,7 +266,7 @@ function buildModuleMap(m) {
       ],
     },
     M08_UNDER_LOUDNESS: {
-      category: `🎚️ Commercial Chart Loudness Alignment (Yours ${m.loudness}dB vs Ref ${m.refLoud}dB)`,
+      category: `Commercial Chart Loudness Alignment (Yours ${m.loudness}dB vs Ref ${m.refLoud}dB)`,
       expected_gain: '+5.3%p',
       delta_badge: `Loudness ${m.loudness}dB (${m.loudVsRefStr} vs Ref) · Crest ${m.crestDb}dB`,
       ar_summary: `Playing next to a commercial hit (${m.refLoud}dB), your track (${m.loudness}dB) drops in perceived weight like an unmastered demo. Bringing up master density to chart standards restores competitive impact.`,
@@ -284,7 +284,7 @@ function buildModuleMap(m) {
       ],
     },
     M09_GAIN_CEILING: {
-      category: `🔊 Restore Master Output Ceiling (${m.loudness}dB · Density Already Healthy)`,
+      category: `Restore Master Output Ceiling (${m.loudness}dB · Density Already Healthy)`,
       expected_gain: '+3.6%p',
       delta_badge: `Loudness ${m.loudVsRefStr} · Crest ${m.crestDb}dB (Chart Density Match)`,
       ar_summary: `Your mix balance and compression density already match commercial standards—only the final export ceiling sits low. Raising clean output gain brings you to chart volume with zero tonal loss.`,
@@ -302,7 +302,7 @@ function buildModuleMap(m) {
       ],
     },
     M10_FLAT_CHORUS: {
-      category: `📈 Chorus Drop Impact & Dynamic Contrast (${m.dbJumpStr})`,
+      category: `Chorus Drop Impact & Dynamic Contrast (${m.dbJumpStr})`,
       expected_gain: '+5.6%p',
       delta_badge: `Verse (${m.verseDb}dB) → Chorus (${m.chorusDb}dB) Delta ${m.dbJumpStr}`,
       ar_summary: `The energy jump from verse to chorus is too subtle for listeners to feel the main drop. A half-beat silence gap plus wide chorus vocal doubles will ignite the 15s short-form hook.`,
@@ -320,7 +320,7 @@ function buildModuleMap(m) {
       ],
     },
     M11_WEAK_GROOVE: {
-      category: `🕺 ${m.tempo} BPM Rhythm Pocket & Syncopated Bounce Lift (Groove ${m.groovePct}%)`,
+      category: `${m.tempo} BPM Rhythm Pocket & Syncopated Bounce Lift (Groove ${m.groovePct}%)`,
       expected_gain: '+4.3%p',
       delta_badge: `${m.tempo} BPM · Groove ${m.groovePct}% (Ref ${m.refGroove}%)`,
       ar_summary: `Compared to chart tracks (${m.refGroove}% groove), your rhythm sits too straight on the grid. Adding subtle swing and ghost notes gives the beat an addictive head-nod pocket.`,
@@ -338,7 +338,7 @@ function buildModuleMap(m) {
       ],
     },
     M12_SUB_EXCESS: {
-      category: `🔊 Sub-Bass Headroom Control (${m.kickHz}Hz & Below · ${m.subPct}%)`,
+      category: `Sub-Bass Headroom Control (${m.kickHz}Hz & Below · ${m.subPct}%)`,
       expected_gain: '+4.0%p',
       delta_badge: `Sub-Bass (20~90Hz) Share ${m.subPct}% (Target 14~25%)`,
       ar_summary: `Excess sub-bass is eating up limiter headroom, starving vocals and mids of loudness. Trimming invisible sub weight lets the entire track hit harder and cleaner.`,
@@ -356,7 +356,7 @@ function buildModuleMap(m) {
       ],
     },
     M13_AIR_DEFICIENCY: {
-      category: `✨ Top-End Air (10kHz+ · ${m.airPct}%) & Studio Sheen Boost`,
+      category: `Top-End Air (10kHz+ · ${m.airPct}%) & Studio Sheen Boost`,
       expected_gain: '+3.8%p',
       delta_badge: `Top-End Air Share ${m.airPct}% (Target 6.0~14%)`,
       ar_summary: `Lack of top-end breath and cymbal sparkle (${m.airPct}% Air) makes the mix sound slightly veiled. Opening 10kHz+ air instantly adds major-studio clarity and sheen.`,
@@ -374,7 +374,7 @@ function buildModuleMap(m) {
       ],
     },
     M14_INTRO_HOOK: {
-      category: `⏱️ First-5-Second Skip Prevention & Signature Hook (${m.introE}% Intro)`,
+      category: `First-5-Second Skip Prevention & Signature Hook (${m.introE}% Intro)`,
       expected_gain: '+4.4%p',
       delta_badge: `Intro Energy ${m.introE}% → Chorus ${m.chorusE}%`,
       ar_summary: `40% of streaming listeners decide whether to skip within the first 7 seconds. Your intro (${m.introE}%) opens gently—teasing a signature sound or filtered vocal hook in the first 3 seconds protects retention.`,
@@ -393,8 +393,8 @@ function buildModuleMap(m) {
     },
     M15_CHART_READY_STRENGTH: {
       category: m.isInst
-        ? `✅ Instrumental Master Spectrum & ${m.keyName} Balance Solid`
-        : `✅ Commercial Chart Spectrum & ${m.keyName} Master Readiness Solid`,
+        ? `Instrumental Master Spectrum & ${m.keyName} Balance Solid`
+        : `Commercial Chart Spectrum & ${m.keyName} Master Readiness Solid`,
       expected_gain: 'Peak Ready (+2.0%p polish)',
       delta_badge: m.isInst
         ? `Low ${m.lowSum}% · Lead Presence ${m.presPct}% · Crest ${m.crestDb}dB`
@@ -416,7 +416,7 @@ function buildModuleMap(m) {
       ],
     },
     M16_TRUE_PEAK_CLIP: {
-      category: `⚡ Prevent True Peak (${m.tpShortStr}) Inter-Sample Clipping`,
+      category: `Prevent True Peak (${m.tpShortStr}) Inter-Sample Clipping`,
       expected_gain: '+3.7%p',
       delta_badge: `True Peak ${m.tpDbStr} (Target <= -1.0dBTP) · ${m.lufsVal} LUFS`,
       ar_summary: `Your peak reaches ${m.tpDbStr} above 0dBTP, risking harsh high-frequency distortion and AI/limiter grit after Spotify/YouTube AAC & Opus transcoding.`,
@@ -434,7 +434,7 @@ function buildModuleMap(m) {
       ],
     },
     M17_LOW_MONO_PHASE: {
-      category: `🧭 Tighten Sub-120Hz Mono Phase Compatibility (Side ${m.low120Side}%)`,
+      category: `Tighten Sub-120Hz Mono Phase Compatibility (Side ${m.low120Side}%)`,
       expected_gain: '+4.2%p',
       delta_badge: `Sub-120Hz Side ${m.low120Side}% · Low Phase Corr ${m.low120Corr} (Target >=0.75)`,
       ar_summary: `Stereo energy below 120Hz is spreading wide, which can thin out your kick and bass or cause phase cancellation on mono phone and club speakers.`,
@@ -452,7 +452,7 @@ function buildModuleMap(m) {
       ],
     },
     M18_INSTRUMENTAL_POCKET: {
-      category: `🎹 Instrumental (No Vocals) · ${m.pocketOpen ? 'Open Vocal Pocket Ready' : 'Clear 1.2-4.2kHz Pocket Recommended'} (${m.lufsVal} LUFS)`,
+      category: `Instrumental (No Vocals) · ${m.pocketOpen ? 'Open Vocal Pocket Ready' : 'Clear 1.2-4.2kHz Pocket Recommended'} (${m.lufsVal} LUFS)`,
       expected_gain: 'Instrumental Audit',
       delta_badge: `Pocket/Mud ${m.vMudStr} · True Peak ${m.tpShortStr} · ${m.lufsVal} LUFS`,
       ar_summary: m.isInst

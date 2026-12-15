@@ -1119,7 +1119,7 @@ export default function TitleSelector({
         <div className="title-winner-hero">
           <div className="title-winner-top">
             <span className="title-winner-badge">
-              {isEn ? '🏆 #1 RECOMMENDED TITLE' : '🏆 AI 추천 1위 타이틀'}
+              {isEn ? '#1 RECOMMENDED TITLE' : 'AI 추천 1위 타이틀'}
             </span>
             <span className="title-winner-meta">
               {winner.genre} · {winner.tempo} BPM · {winner.keyName}
@@ -1498,13 +1498,13 @@ export default function TitleSelector({
         </div>
         <div className="dropzone-main-text">
           {isEn
-            ? 'Tap to select multiple demo tracks or drag & drop together'
-            : '터치하여 후보 음원 여러 개 선택 또는 한꺼번에 끌어다 놓기'}
+            ? 'Select multiple demo tracks or drag & drop together'
+            : '후보 음원 여러 개 선택 또는 한꺼번에 끌어다 놓기'}
         </div>
         <div className="dropzone-sub-text">
           {isEn
-            ? '2 to 10 tracks (.mp3 / .wav / .m4a · max 6 min, 25MB each)'
-            : '최소 2곡 ~ 최대 10곡 (.mp3 / .wav / .m4a · 곡당 최대 6분, 25MB 이하)'}
+            ? '2–10 tracks · max 6 min, 25MB each · 5 Shells per screening'
+            : '2~10곡 · 곡당 최대 6분, 25MB · 전체 비교 분석 조개 5개'}
         </div>
       </div>
 

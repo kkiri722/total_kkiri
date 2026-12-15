@@ -16,8 +16,8 @@ import {
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'https://kkiri722-kkiri722-hit-backend.hf.space';
-const MASTER_MP3_SHELL_COST = 3;
-const MASTER_WAV_SHELL_COST = 5;
+const MASTER_MP3_SHELL_COST = 2;
+const MASTER_WAV_SHELL_COST = 2;
 
 const STYLE_OPTIONS = [
   {
@@ -896,8 +896,8 @@ export default function MasteringStudio({
         {!file && (
           <p className="lounge-subtitle">
             {isEn
-              ? 'Audition 30s free, then export the full master only when ready.'
-              : '30초 무료 비교 후 마음에 들 때만 풀버전을 저장하세요.'}
+              ? 'Final step for release loudness and tone polish.'
+              : '발매 직전 최종 음압과 질감을 마감하는 마지막 단계입니다.'}
           </p>
         )}
       </div>
@@ -937,19 +937,13 @@ export default function MasteringStudio({
               </svg>
             </div>
             <div className="dropzone-main-text">
-              {isEn ? 'Tap to select a track to master or drag & drop' : '터치하여 마스터링할 음원 선택 또는 끌어다 놓기'}
+              {isEn ? 'Select a track to master or drag & drop' : '마스터링할 음원 선택 또는 끌어다 놓기'}
             </div>
             <div className="dropzone-sub-text">
               {isEn
-                ? '1 track (.mp3 / .wav / .m4a) · Free 30s A/B preview'
-                : '1곡 (.mp3 / .wav / .m4a) · 30초 무료 A/B 미리듣기'}
+                ? 'Free 30s A/B · Full WAV 1 Free/Day (2 Shells extra) · .mp3/.wav/.m4a'
+                : '30초 미리듣기 무료 · 전체 WAV 저장 일 1회 무료(추가 조개 2개) · .mp3/.wav/.m4a'}
             </div>
-          </div>
-
-          <div className="text-center text-[11.5px] text-zinc-500">
-            {isEn
-              ? 'Auto genre matching · Free 30s A/B preview · -1.0 dBTP distribution-safe output'
-              : '장르 자동 맞춤 · 30초 무료 A/B 미리듣기 · -1.0 dBTP 유통사 안전 출력'}
           </div>
         </>
       ) : (
@@ -1410,8 +1404,8 @@ export default function MasteringStudio({
                             >
                               <strong style={{ color: '#e0f2fe', display: 'block', marginBottom: '2px' }}>
                                 {isEn
-                                  ? '⏳ High-precision full-track mastering takes ~20–60s'
-                                  : '⏳ 정밀 마스터링을 위해 약 20~60초 정도 소요돼요'}
+                                  ? 'High-precision full-track mastering takes ~20–60s'
+                                  : '정밀 마스터링을 위해 약 20~60초 정도 소요돼요'}
                               </strong>
                               {isEn
                                 ? `Unlike the 30s preview, KKIRI processes every sample across the full track with True-Peak safe limiting and ${effectiveFormat === 'wav' ? 'lossless 24-bit WAV' : '320kbps MP3'} encoding. It hasn't frozen—please keep this screen open!`

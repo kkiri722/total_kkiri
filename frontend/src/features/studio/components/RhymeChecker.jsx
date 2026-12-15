@@ -622,8 +622,8 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
             </div>
             <p className="lounge-subtitle" style={{ marginTop: '4px', marginBottom: 0 }}>
               {isEn
-                ? 'KKIRI maps your flow and suggests tighter rhyme words.'
-                : 'KKIRI가 운율 흐름을 읽고 더 찰진 라임 단어를 바로 제안해 드려요.'}
+                ? 'Unlimited free · Maps your flow and suggests tighter rhyme words instantly.'
+                : '무제한 무료 · 가사 운율 흐름을 읽고 더 찰진 라임 단어를 바로 제안해 드려요.'}
             </p>
           </div>
 
@@ -1341,8 +1341,8 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 }}
               >
                 {isEn
-                  ? `💡 Bars You Can Upgrade Further (${result.upgrade_spots.length})`
-                  : `💡 더 살려볼 수 있는 마디 보기 (${result.upgrade_spots.length})`}
+                  ? `Bars You Can Upgrade Further (${result.upgrade_spots.length})`
+                  : `더 살려볼 수 있는 마디 보기 (${result.upgrade_spots.length})`}
               </button>
             </div>
           ) : (

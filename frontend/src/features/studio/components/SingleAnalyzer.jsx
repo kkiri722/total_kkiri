@@ -1105,8 +1105,8 @@ export default function SingleAnalyzer({
     } else if (paywallActive && freeCredits <= 0) {
       const ok = window.confirm(
         isEn
-          ? '⚡ Free daily credits reached. Watch a quick promo for +1 analysis credit?'
-          : '⚡ 오늘 무료 분석 횟수를 모두 사용했습니다. 광고 시청으로 무료 분석권 +1회를 충전하시겠습니까?'
+          ? 'Free daily credits reached. Watch a quick promo for +1 analysis credit?'
+          : '오늘 무료 분석 횟수를 모두 사용했습니다. 광고 시청으로 무료 분석권 +1회를 충전하시겠습니까?'
       );
       if (ok && setFreeCredits) setFreeCredits(1);
       return;
@@ -1188,8 +1188,8 @@ export default function SingleAnalyzer({
           return {
             status: 'error',
             detail: isEn
-              ? '⚠️ Audio file is too large (max 25MB). Convert to MP3 and try again!'
-              : '⚠️ 음원 파일 용량이 너무 큽니다(최대 25MB). MP3 포맷으로 가볍게 변환 후 다시 시도해 주세요!',
+              ? 'Audio file is too large (max 25MB). Convert to MP3 and try again!'
+              : '음원 파일 용량이 너무 큽니다(최대 25MB). MP3 포맷으로 가볍게 변환 후 다시 시도해 주세요!',
           };
         }
         if (res.status === 503) {
@@ -1256,7 +1256,7 @@ export default function SingleAnalyzer({
           detected_genre: 'k-pop',
           genre_confidence: 94,
           prediction_tier: 2,
-          prediction_label: '🔥 차트인 유력 · 상위권 포텐셜',
+          prediction_label: '차트인 유력 · 상위권 포텐셜',
           dual_scores: { genre_score: 91.6, global_score: 88.4, trend_bonus: 1.1, chart_updated_at: '최신 차트' },
           dual_brain: {
             final_hit_score: 91.6,
@@ -1299,10 +1299,10 @@ export default function SingleAnalyzer({
           feedback: [
             {
               status: 'good',
-              priority: '✅ 차트 강점 유지',
+              priority: '차트 강점 유지',
               expected_gain: '최상위 밸런스 유지',
               delta_badge: '1위 레퍼런스 [Supernova (aespa)] 대비 음압 +0.0dB · 에너지 +0%p · 그루브 +0%p | 내 곡 -5.4dB',
-              category: '🎚️ [모듈 15] 1위 레퍼런스 [Supernova (aespa)] 부합 스펙트럼 & 마스터 완성도',
+              category: '[모듈 15] 1위 레퍼런스 [Supernova (aespa)] 부합 스펙트럼 & 마스터 완성도',
               ar_summary: '사운드 밀도, 주파수 밸런스, 128BPM 그루브가 상업 차트 기준선에 완벽히 들어와 있습니다. 15초 숏폼 구간을 중심으로 즉시 음원 유통 및 프로모션을 진행하기에 충분한 체급입니다.',
               text: '평균 음압(-5.4dB)과 벌스→코러스 에너지 상승폭(+26%p)이 최신 K-POP 차트 상위 10% 기준에 완벽히 부합합니다.',
               pro_prescription: {
@@ -1319,7 +1319,7 @@ export default function SingleAnalyzer({
           detected_genre: 'indie',
           genre_confidence: 87,
           prediction_tier: 0,
-          prediction_label: '🛠️ 사운드 보강 권장 · 원석 단계',
+          prediction_label: '사운드 보강 권장 · 원석 단계',
           dual_scores: { genre_score: 42.5, global_score: 36.8, trend_bonus: -1.9, chart_updated_at: '최신 차트' },
           dual_brain: {
             final_hit_score: 42.5,
@@ -1360,10 +1360,10 @@ export default function SingleAnalyzer({
           feedback: [
             {
               status: 'warning',
-              priority: '🚨 우선순위 1 · HIGH',
+              priority: '우선순위 1 · HIGH',
               expected_gain: '+6.5%p 상승 기대',
               delta_badge: '1위 레퍼런스 [밤양갱 (비비)] 대비 음압 -4.2dB · 에너지 -7%p · 그루브 -15%p',
-              category: '🎚️ [모듈 08] 상업 차트 표준 음압 확보 (내 곡 -12.4dB vs 레퍼런스 -8.2dB)',
+              category: '[모듈 08] 상업 차트 표준 음압 확보 (내 곡 -12.4dB vs 레퍼런스 -8.2dB)',
               ar_summary: '상업 차트 평균(-8.2dB) 다음에 내 곡(-12.4dB)이 재생되면 볼륨과 체급이 확 줄어들어 데모곡처럼 느껴집니다. 상업 마스터링 음압 기준까지 밀도를 끌어올려야 차트 경쟁력이 생깁니다.',
               text: '레퍼런스 대비 음압이 4.2dB 낮아 플레이리스트 연속 재생 시 소리가 작고 힘없게 들립니다.',
               pro_prescription: {
@@ -1373,10 +1373,10 @@ export default function SingleAnalyzer({
             },
             {
               status: 'warning',
-              priority: '⚠️ 우선순위 2 · HIGH',
+              priority: '우선순위 2 · HIGH',
               expected_gain: '+5.0%p 상승 기대',
               delta_badge: '1위 레퍼런스 [밤양갱 (비비)] 대비 | 현재 Verse→Chorus 상승폭 +6% vs 권장 +15% 이상',
-              category: '📈 [모듈 10] 후렴구(Chorus) 킬링파트 폭발력 & 기승전결 낙차 설계',
+              category: '[모듈 10] 후렴구(Chorus) 킬링파트 폭발력 & 기승전결 낙차 설계',
               ar_summary: '벌스와 후렴의 에너지 차이가 작아 리스너가 여기가 하이라이트라고 느낄 카타르시스가 부족합니다. 후렴 직전 반 박자 정적(Silence)과 좌우 더블링 보컬을 투입해 15초 숏폼 구간을 터뜨려야 합니다.',
               text: '벌스(45%)와 후렴구(51%) 에너지 차이가 작아 킬링파트 임팩트가 약합니다.',
               pro_prescription: {
@@ -1533,14 +1533,14 @@ export default function SingleAnalyzer({
         const releaseRows = [];
         if (rel?.mastering_target) {
           releaseRows.push({
-            label: isEn ? '🎯 Mastering Target: ' : '🎯 마스터링 타겟: ',
+            label: isEn ? 'Mastering Target: ' : '마스터링 타겟: ',
             labelColor: '#4ade80',
             text: String(rel.mastering_target),
           });
         }
         if (rel?.shortform_cut_strategy) {
           releaseRows.push({
-            label: isEn ? '🎬 15s Short-Form: ' : '🎬 15초 숏폼: ',
+            label: isEn ? '15s Short-Form: ' : '15초 숏폼: ',
             labelColor: '#38bdf8',
             text: String(rel.shortform_cut_strategy),
           });
@@ -1617,7 +1617,7 @@ export default function SingleAnalyzer({
       ctx.font = `800 15.5px ${FONT}`;
       ctx.fillText('DUAL-BRAIN AI · SOUND & HIT REPORT', 136, 110);
 
-      const gBadgeText = `✨ ${detectedGenreStr} (${genreConf}%)`;
+      const gBadgeText = `${detectedGenreStr} (${genreConf}%)`;
       ctx.font = `800 17.5px ${FONT}`;
       const gbW = Math.max(166, ctx.measureText(gBadgeText).width + 36);
       roundRect(W - 56 - gbW, 64, gbW, 44, 22, 'rgba(30, 215, 96, 0.16)', 'rgba(30, 215, 96, 0.5)');
@@ -1634,7 +1634,7 @@ export default function SingleAnalyzer({
 
       ctx.fillStyle = tierTheme?.color || '#1ed760';
       ctx.font = `800 19px ${FONT}`;
-      ctx.fillText(tierTheme?.badge || (isEn ? 'AI Analysis Complete' : '🎧 AI 분석 완료'), 58, 206);
+      ctx.fillText(tierTheme?.badge || (isEn ? 'AI Analysis Complete' : 'AI 분석 완료'), 58, 206);
 
       // 4. 듀얼 스코어 카드 2분할
       const cardW = (W - 136) / 2;
@@ -1704,7 +1704,7 @@ export default function SingleAnalyzer({
             ['템포 / 조성', `${f.tempo ?? '-'} BPM`, getKeyName(f.key, f.mode)],
             ['마스터링 음압', loudPrimary, `에너지 ${Math.round((f.energy ?? 0.5) * 100)}%`],
             ['그루브 / 밝기', `${Math.round((f.danceability ?? 0.5) * 100)}%`, `밝기 ${Math.round((f.valence ?? 0.5) * 100)}%`],
-            ['🎯 15초 숏폼 훅', result.viral_hook?.label || '0:45 ~ 1:00', `타율 ${result.viral_hook?.viral_score ?? 80}%`],
+            ['15초 숏폼 훅', result.viral_hook?.label || '0:45 ~ 1:00', `타율 ${result.viral_hook?.viral_score ?? 80}%`],
           ];
       specs.forEach(([lbl, val1, val2], idx) => {
         const bx = 56 + idx * (boxW + 13.3);
@@ -1725,7 +1725,7 @@ export default function SingleAnalyzer({
       ctx.fillStyle = '#1ed760';
       ctx.font = `900 17.5px ${FONT}`;
       ctx.fillText(
-        isEn ? 'AI SOUND DOCTOR · KEY IMPROVEMENT SUMMARY' : '🛠️ AI SOUND DOCTOR · 핵심 개선 포인트 요약',
+        isEn ? 'AI SOUND DOCTOR · KEY IMPROVEMENT SUMMARY' : 'AI SOUND DOCTOR · 핵심 개선 포인트 요약',
         78,
         doctorY + 34
       );
@@ -1737,8 +1737,8 @@ export default function SingleAnalyzer({
         ctx.fillText(
           fitText(
             isEn
-              ? '✅ No urgent sonic bottlenecks detected — release-ready balance.'
-              : '✅ 뚜렷한 음향 결함이 감지되지 않았습니다 (상업 발매 가능 밸런스)',
+              ? 'No urgent sonic bottlenecks detected — release-ready balance.'
+              : '뚜렷한 음향 결함이 감지되지 않았습니다 (상업 발매 가능 밸런스)',
             W - 196
           ),
           98,
@@ -1779,8 +1779,8 @@ export default function SingleAnalyzer({
         ctx.fillText(
           fitText(
             isEn
-              ? '🎧 Timestamps & precision mix/master fixes available via KKIRI Deep Coach'
-              : '🎧 초 단위 직접 청음 & 정밀 믹싱·마스터링 처방은 KKIRI Deep Coach에서 확인하세요',
+              ? 'Timestamps & precision mix/master fixes available via KKIRI Deep Coach'
+              : '초 단위 직접 청음 & 정밀 믹싱·마스터링 처방은 KKIRI Deep Coach에서 확인하세요',
             W - 156
           ),
           78,
@@ -1795,7 +1795,7 @@ export default function SingleAnalyzer({
         ctx.fillStyle = '#c084fc';
         ctx.font = `900 17.5px ${FONT}`;
         ctx.fillText(
-          isEn ? '🎧 KKIRI DEEP COACH · AUDITION REPORT' : '🎧 KKIRI DEEP COACH · 실전 청음 리포트',
+          isEn ? 'KKIRI DEEP COACH · AUDITION REPORT' : 'KKIRI DEEP COACH · 실전 청음 리포트',
           78,
           coachY + 34
         );
@@ -1866,7 +1866,7 @@ export default function SingleAnalyzer({
           ctx.fillStyle = '#a1a1aa';
           ctx.font = `800 13px ${FONT}`;
           ctx.fillText(
-            isEn ? '⏱️ TIMECODE EAR NOTES' : '⏱️ 초 단위 청음 노트',
+            isEn ? 'TIMECODE EAR NOTES' : '초 단위 청음 노트',
             78,
             cy + 15
           );
@@ -1956,7 +1956,7 @@ export default function SingleAnalyzer({
       ctx.font = `900 21.5px ${FONT}`;
       ctx.fillText(
         fitText(
-          isEn ? 'Scan QR for instant AI track analysis!' : '📱 앱 없이 QR 스캔으로 내 곡도 10초 무료 AI 분석!',
+          isEn ? 'Scan QR for instant AI track analysis!' : '앱 없이 QR 스캔으로 내 곡도 10초 무료 AI 분석!',
           W - 290
         ),
         214,
@@ -2013,7 +2013,7 @@ export default function SingleAnalyzer({
   const getTierTheme = (tier) => {
     if (tier === 2) {
       return {
-        badge: isEn ? '🔥 Chart-Ready Hit Potential' : '🔥 차트인 유력 (Hit Potential)',
+        badge: isEn ? 'Chart-Ready Hit Potential' : '차트인 유력 (Hit Potential)',
         color: '#1ed760',
         comment: isEn
           ? 'Strong commercial punch and sonic texture. Recommended as a priority title track.'
@@ -2022,7 +2022,7 @@ export default function SingleAnalyzer({
     }
     if (tier === 1) {
       return {
-        badge: isEn ? '✨ Promising Commercial Track' : '✨ 상업 발매 유망 (Promising Track)',
+        badge: isEn ? 'Promising Commercial Track' : '상업 발매 유망 (Promising Track)',
         color: '#8b5cf6',
         comment: isEn
           ? 'Distinct sonic character with solid specs. Fine-tune with the mix prescriptions below to level up.'
@@ -2030,7 +2030,7 @@ export default function SingleAnalyzer({
       };
     }
     return {
-      badge: isEn ? '🛠️ Mix Rebuild Recommended (Demo Stage)' : '🛠️ 사운드 리빌딩 권장 (Demo Stage)',
+      badge: isEn ? 'Mix Rebuild Recommended (Demo Stage)' : '사운드 리빌딩 권장 (Demo Stage)',
       color: '#a1a1aa',
       comment: isEn
         ? 'Currently sits outside commercial chart benchmarks. Check [AI Sound Doctor] below for priority fixes.'
@@ -2352,7 +2352,7 @@ export default function SingleAnalyzer({
               <div className="pinned-compare-banner">
                 <div className="pinned-compare-left">
                   <span style={{ fontSize: '11px', fontWeight: 850, color: '#1ed760' }}>
-                    {isEn ? '🔄 REVISION COMPARE MODE' : '🔄 수정본 성장 비교 대기 중'}
+                    {isEn ? 'REVISION COMPARE MODE' : '수정본 성장 비교 대기 중'}
                   </span>
                   <span
                     style={{
@@ -2467,13 +2467,13 @@ export default function SingleAnalyzer({
                 </div>
                 <div className="dropzone-main-text">
                   {isEn
-                    ? 'Tap to select an audio file (.mp3 / .wav) or drag & drop here'
-                    : '터치하여 데모 음원(.mp3 / .wav) 선택 또는 마우스로 끌어다 놓기'}
+                    ? 'Select an audio file (.mp3 / .wav) or drag & drop here'
+                    : '분석할 음원(.mp3 / .wav) 선택 또는 끌어다 놓기'}
                 </div>
                 <div className="dropzone-sub-text">
                   {isEn
-                    ? 'Studio Waveform Scan · Up to 6 min / 25MB (.mp3, .wav, .m4a, .flac)'
-                    : '고해상도 파형 스캔 · 최대 6분 / 25MB 이하 (.mp3, .wav, .m4a, .flac)'}
+                    ? 'Max 6 min · 25MB (.mp3, .wav, .m4a, .flac)'
+                    : '최대 6분 · 25MB 이하 (.mp3, .wav, .m4a, .flac)'}
                 </div>
               </>
             )}
@@ -2565,7 +2565,7 @@ export default function SingleAnalyzer({
             }}
           >
             <span style={{ color: '#4ade80', fontWeight: 700 }}>
-              {isEn ? '🔒 Zero-Retention' : '🔒 Zero-Retention'}
+              {isEn ? 'Zero-Retention' : 'Zero-Retention'}
             </span>
             {' · '}
             {isEn
@@ -2578,7 +2578,12 @@ export default function SingleAnalyzer({
             <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '12px', fontWeight: 800 }}>
                 <span>
-                  {isEn ? 'Recent Tracks (Tap to Open Report)' : '최근 분석 트랙 (터치 시 리포트 열기)'}
+                  {isEn ? 'Recent Tracks (Click to Open)' : '최근 분석 트랙 (클릭 시 열기)'}
+                  {!user && (
+                    <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 600, color: '#a1a1aa' }}>
+                      {isEn ? '· This browser only' : '· 이 브라우저 기록'}
+                    </span>
+                  )}
                 </span>
                 {onOpenMyPageTracks ? (
                   <button
@@ -2633,7 +2638,7 @@ export default function SingleAnalyzer({
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                         >
-                          {isEn ? '🔄 Revise' : '🔄 수정본 비교'}
+                          {isEn ? 'Revise' : '수정본 비교'}
                         </button>
                         <div
                           style={{
@@ -2761,7 +2766,7 @@ export default function SingleAnalyzer({
           return (
             <div className="growth-manual-bar">
               <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#bae6fd', whiteSpace: 'nowrap' }}>
-                {isEn ? '📈 Compare' : '📈 이전 곡 비교'}
+                {isEn ? 'Compare' : '이전 곡 비교'}
               </span>
               <select
                 className="growth-compare-select"
@@ -2784,17 +2789,17 @@ export default function SingleAnalyzer({
 
         const badgeText =
           matchSource === 'manual'
-            ? (isEn ? '📌 Selected Comparison' : '📌 직접 선택 비교')
+            ? (isEn ? 'Selected Comparison' : '직접 선택 비교')
             : hasRevisionChecklist
-              ? (isEn ? '🔄 v1 → v2 Mix Revision' : '🔄 v1 → v2 리비전 체크')
+              ? (isEn ? 'v1 → v2 Mix Revision' : 'v1 → v2 리비전 체크')
               : matchSource === 'audio_dna'
-                ? (isEn ? '🧬 Audio Skeleton Match' : '🧬 오디오 골격 자동 매칭')
-                : (isEn ? '📈 AI Auto Growth Match' : '📈 AI 이전 버전 자동 감지');
+                ? (isEn ? 'Audio Skeleton Match' : '오디오 골격 자동 매칭')
+                : (isEn ? 'AI Auto Growth Match' : 'AI 이전 버전 자동 감지');
 
         const deltaClass = growth.overallDelta > 0 ? 'up' : growth.overallDelta < 0 ? 'down' : 'same';
         const overallBadge =
           growth.overallDelta > 0
-            ? (isEn ? `▲ +${growth.overallDelta} pts Growth 🔥` : `▲ +${growth.overallDelta}점 성장! 🔥`)
+            ? (isEn ? `▲ +${growth.overallDelta} pts Growth` : `▲ +${growth.overallDelta}점 성장!`)
             : growth.overallDelta < 0
               ? (isEn ? `▼ ${growth.overallDelta} pts vs. Prev` : `▼ ${growth.overallDelta}점 변동`)
               : (isEn ? '±0.0 pts Steady' : '±0.0점 동일 유지');
@@ -2859,7 +2864,7 @@ export default function SingleAnalyzer({
 
                 <div className="growth-revision-head">
                   <span className="growth-revision-title">
-                    {isEn ? '🎯 Mix Prescription Check' : '🎯 직전 처방 해결 리포트'}
+                    {isEn ? 'Mix Prescription Check' : '직전 처방 해결 리포트'}
                   </span>
                   <span
                     className={`growth-revision-summary ${
@@ -2885,7 +2890,7 @@ export default function SingleAnalyzer({
                       ? (isEn ? '✓ Fixed' : '✓ 해결')
                       : item.improved
                         ? (isEn ? '↗ Better' : '↗ 개선중')
-                        : (isEn ? '⏳ Left' : '⏳ 남음');
+                        : (isEn ? 'Left' : '남음');
                     return (
                       <div key={item.id} className={`growth-revision-row ${stateClass}`}>
                         <span className={`growth-revision-pill ${stateClass}`}>{pillText}</span>
@@ -2913,14 +2918,14 @@ export default function SingleAnalyzer({
                     }}
                   >
                     {isEn
-                      ? `🎛️ Fix remaining ${checklist.remainingCount} in your DAW · Deep Coach (${useUnifiedEconomy ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? 'Free Today' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`
-                      : `🎛️ 남은 ${checklist.remainingCount}건 DAW 노브 처방 받기 · Deep Coach (${useUnifiedEconomy ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? '오늘 무료' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`}
+                      ? `Fix remaining ${checklist.remainingCount} in your DAW · Deep Coach (${useUnifiedEconomy ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? 'Free Today' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`
+                      : `남은 ${checklist.remainingCount}건 DAW 노브 처방 받기 · Deep Coach (${useUnifiedEconomy ? (isHubAdmin ? 'ADMIN' : hubDeepCoachCost === 0 ? '오늘 무료' : `🐚 ${hubDeepCoachCost}`) : `🐚 ${DEEP_COACH_SHELL_COST}`}) →`}
                   </button>
                 ) : (
                   <div className="growth-revision-clear-note">
                     {isEn
-                      ? '🏆 Every prior mix check passed! Ready for AI Mastering & Cover Art below.'
-                      : '🏆 직전 믹스 처방을 모두 해결했어요! 이제 AI 마스터링·앨범 커버로 마무리해 보세요.'}
+                      ? 'Every prior mix check passed! Ready for AI Mastering & Cover Art below.'
+                      : '직전 믹스 처방을 모두 해결했어요! 이제 AI 마스터링·앨범 커버로 마무리해 보세요.'}
                   </div>
                 )}
               </div>
@@ -3124,7 +3129,7 @@ export default function SingleAnalyzer({
               >
                 {isBuiltInSample
                   ? (isEn ? 'Upload My Track' : '내 음원 업로드')
-                  : (isEn ? '📎 Link Audio to Play' : '📎 원음 연결 · 바로 재생')}
+                  : (isEn ? 'Link Audio to Play' : '원음 연결 · 바로 재생')}
               </button>
             </div>
           )}
@@ -3168,7 +3173,7 @@ export default function SingleAnalyzer({
                 </span>
               ) : !isBuiltInSample ? (
                 <span style={{ fontSize: '11.5px', color: '#c4b5fd', fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                  {isEn ? '📎 Link Audio' : '📎 원음 연결'}
+                  {isEn ? 'Link Audio' : '원음 연결'}
                 </span>
               ) : null}
             </div>
@@ -3224,16 +3229,16 @@ export default function SingleAnalyzer({
         >
           {doctorImprovements.length > 0
             ? (isEn
-                ? `🩺 AI Sound Doctor (${doctorImprovements.length})`
-                : `🩺 AI 사운드 닥터 (${doctorImprovements.length})`)
-            : (isEn ? '🩺 AI Sound Doctor' : '🩺 AI 사운드 닥터')}
+                ? `AI Sound Doctor (${doctorImprovements.length})`
+                : `AI 사운드 닥터 (${doctorImprovements.length})`)
+            : (isEn ? 'AI Sound Doctor' : 'AI 사운드 닥터')}
         </button>
         <button
           type="button"
           className={`report-tab-btn ${reportTab === 'dna' ? 'active' : ''}`}
           onClick={() => setReportTab('dna')}
         >
-          {isEn ? '📊 Audio DNA' : '📊 오디오 DNA'}
+          {isEn ? 'Audio DNA' : '오디오 DNA'}
         </button>
       </div>
 
@@ -3984,7 +3989,7 @@ export default function SingleAnalyzer({
           <div className="dna-profile-box">
             <div className="dna-profile-header">
               <div style={{ fontSize: '13px', fontWeight: 850, color: '#fff' }}>
-                {isEn ? '🧬 AUDIO DNA 6-AXIS PROFILE' : '🧬 AUDIO DNA 6대 핵심 프로필'}
+                {isEn ? 'AUDIO DNA 6-AXIS PROFILE' : 'AUDIO DNA 6대 핵심 프로필'}
               </div>
               <div className="dna-meta-chips">
                 <span className="dna-meta-chip">{result.extracted_features.tempo} BPM</span>
@@ -4024,7 +4029,7 @@ export default function SingleAnalyzer({
               className="dna-doctor-invite-btn"
               onClick={openDoctorFromDna}
             >
-              {isEn ? 'Open Sound Doctor →' : '🩺 사운드 닥터 보기 →'}
+              {isEn ? 'Open Sound Doctor →' : '사운드 닥터 보기 →'}
             </button>
           </div>
         </div>

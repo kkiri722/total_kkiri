@@ -170,8 +170,8 @@ export function DailyMissionsModal() {
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-3.5 py-2.5 text-[12px] text-zinc-200">
-              {isAdmin ? (
+            {isAdmin && (
+              <div className="rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-3.5 py-2.5 text-[12px] text-zinc-200">
                 <span>
                   <strong className="text-[#4ade80]">
                     {isEn ? 'ADMIN Account' : 'ADMIN 관리자 계정'}
@@ -180,12 +180,8 @@ export function DailyMissionsModal() {
                     ? ' — Unlimited access to all Studio, Creative, and Release features without pass or Shell deductions.'
                     : '으로 로그인되어 일일 패스·미션 조개 차감 없이 스튜디오 전체 기능을 무제한으로 사용할 수 있습니다.'}
                 </span>
-              ) : isEn ? (
-                "Complete Today's Missions to collect Shells and unlock extra Deep Coach, Title Picker, Cover Studio, Sound Polish, and Mastering runs for free."
-              ) : (
-                '오늘의 미션을 달성해 미션 조개를 모으고, 스튜디오·크리에이티브(Deep Coach · 타이틀 선정 · 앨범 커버 · 마스터링)와 릴리즈 기능을 무료로 활용해 보세요.'
-              )}
-            </div>
+              </div>
+            )}
             {/* Wallet & Expiry Card */}
             <div className="rounded-xl border border-white/[0.08] bg-[#16161b] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">

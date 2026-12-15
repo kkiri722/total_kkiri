@@ -307,7 +307,7 @@ export function HubShell() {
               <div className="min-w-0">
                 <div className="flex items-baseline gap-1.5 truncate text-[13.5px] font-bold tracking-tight text-zinc-100">
                   <span>KKIRI</span>
-                  <span className="font-plug-script text-[19px] font-bold leading-none tracking-normal text-[#1ed760]">
+                  <span className="font-plug-script pr-1 text-[19px] font-bold leading-none tracking-normal text-[#1ed760]">
                     the plug
                   </span>
                 </div>
@@ -420,7 +420,7 @@ export function HubShell() {
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Quiet Chrome Top Bar */}
-        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090b]/90 px-3 backdrop-blur-md sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-1.5 border-b border-white/[0.08] bg-[#09090b]/90 px-2.5 backdrop-blur-md sm:gap-2 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -430,11 +430,11 @@ export function HubShell() {
               <img
                 src="/icon-192.png"
                 alt="KKIRI"
-                className="h-6 w-6 shrink-0 rounded-full border border-[#1ed760]/40 object-cover"
+                className="h-[22px] w-[22px] shrink-0 rounded-full border border-[#1ed760]/40 object-cover sm:h-6 sm:w-6"
               />
-              <span className="flex items-baseline gap-1 whitespace-nowrap text-[13px] font-bold tracking-tight text-zinc-100">
+              <span className="flex items-baseline gap-1 whitespace-nowrap text-[12.5px] font-bold tracking-tight text-zinc-100 sm:text-[13px]">
                 <span>KKIRI</span>
-                <span className="font-plug-script whitespace-nowrap text-[17px] font-bold leading-none tracking-normal text-[#1ed760]">
+                <span className="font-plug-script whitespace-nowrap pr-1.5 text-[16px] font-bold leading-none tracking-normal text-[#1ed760] sm:text-[17px]">
                   the plug
                 </span>
               </span>
@@ -457,7 +457,7 @@ export function HubShell() {
             </div>
           </div>
 
-          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
             {/* Language Switcher: Desktop segmented KR | EN + Mobile 1-tap toggle */}
             <div
               role="group"
@@ -495,9 +495,8 @@ export function HubShell() {
               onClick={toggleLang}
               aria-label={isEn ? 'Switch to Korean' : 'Switch to English'}
               title={isEn ? '한국어로 전환' : 'Switch to English'}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-white/[0.12] bg-[#111114] px-2 py-1.5 text-[11px] font-bold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760] sm:hidden"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-white/[0.12] bg-[#111114] px-2 py-1.5 text-[11px] font-bold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#1ed760] sm:hidden"
             >
-              <Globe className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
               <span>{isEn ? 'KR' : 'EN'}</span>
             </button>
 
@@ -508,17 +507,14 @@ export function HubShell() {
               aria-label={isEn ? "What's New" : '새소식'}
               className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border bg-[#111114] px-2 py-1.5 text-[12px] font-medium transition sm:px-2.5 ${
                 hasUnreadNews
-                  ? 'border-[#1ed760]/45 text-zinc-100 shadow-[0_0_12px_rgba(30,215,96,0.22)] hover:border-[#1ed760]/70 hover:text-white'
+                  ? 'border-[#1ed760]/45 text-zinc-100 hover:border-[#1ed760]/70 hover:text-white'
                   : 'border-white/[0.08] text-zinc-200 hover:border-[#1ed760]/40 hover:text-white'
               }`}
             >
               <Bell className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
               <span className="hidden sm:inline">{isEn ? 'News' : '새소식'}</span>
               {hasUnreadNews && (
-                <span className="relative flex h-2 w-2" aria-hidden="true">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#1ed760] opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#1ed760]" />
-                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
               )}
             </button>
 
@@ -527,10 +523,10 @@ export function HubShell() {
               onClick={openMissionsModal}
               title={isEn ? "Today's Missions & Daily Pass" : '오늘의 미션 & 일일 패스'}
               aria-label={isEn ? "Today's Missions" : '오늘의 미션'}
-              className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:px-2.5"
+              className="relative hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:flex"
             >
               <Gift className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
-              <span className="hidden sm:inline">{isEn ? 'Missions' : '오늘의 미션'}</span>
+              <span>{isEn ? 'Missions' : '오늘의 미션'}</span>
               {user && (economy?.remaining_missions_count ?? 0) > 0 && (
                 <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" />
               )}
@@ -541,11 +537,11 @@ export function HubShell() {
               onClick={openMissionsModal}
               title={
                 isEn
-                  ? 'Mission Shells (max 20 · expires 30 days after earn)'
-                  : '미션 조개 (최대 20개 · 획득일 기준 30일 순차 소멸)'
+                  ? 'Mission Shells & Daily Missions (max 20 · expires 30 days after earn)'
+                  : '미션 조개 · 오늘의 미션 (최대 20개 · 30일 순차 소멸)'
               }
-              aria-label={isEn ? 'Mission Shells' : '미션 조개'}
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
+              aria-label={isEn ? 'Mission Shells & Missions' : '미션 조개 및 오늘의 미션'}
+              className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
             >
               <KkiriShellIcon className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
               {user && (
@@ -554,6 +550,9 @@ export function HubShell() {
                     ? `${economy.mission_shells}/${economy.max_shells ?? 20}`
                     : '0/20'}
                 </span>
+              )}
+              {user && (economy?.remaining_missions_count ?? 0) > 0 && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760] sm:hidden" aria-hidden="true" />
               )}
             </button>
 
@@ -608,11 +607,11 @@ export function HubShell() {
                 </div>
               </>
             ) : (
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   onClick={openAuthModal}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1ed760] px-2.5 py-1.5 text-[12px] font-semibold text-[#09090b] transition hover:brightness-105 sm:px-3"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#1ed760] px-2 py-1.5 text-[11.5px] font-semibold text-[#09090b] transition hover:brightness-105 sm:gap-1.5 sm:px-3 sm:text-[12px]"
                 >
                   <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
                   <span>{isEn ? 'Sign In' : '로그인'}</span>

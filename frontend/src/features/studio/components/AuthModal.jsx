@@ -166,10 +166,10 @@ export default function AuthModal({
         googleBtnRef.current.innerHTML = '';
         window.google.accounts.id.renderButton(googleBtnRef.current, {
           type: 'standard',
-          theme: 'filled_black',
+          theme: 'outline',
           size: 'large',
           text: 'continue_with',
-          shape: 'rectangular',
+          shape: 'pill',
           width: 320,
           logo_alignment: 'left',
         });
@@ -392,7 +392,7 @@ export default function AuthModal({
             </div>
             <div>
               <div className="auth-modal-title">KKIRI AI Sound Producer 멤버십</div>
-              <div className="auth-modal-subtitle">분석 기록 영구 보관 & 월간 출석 체크</div>
+              <div className="auth-modal-subtitle">매일 분석 10회 · 마스터링 1회 · Deep Coach 1회 무료</div>
             </div>
           </div>
           <button type="button" className="auth-close-btn" onClick={onClose}>
@@ -418,7 +418,6 @@ export default function AuthModal({
           disabled={loading}
           style={gsiReady ? { fontSize: '12px', padding: '8px 12px', opacity: 0.85 } : undefined}
         >
-          <span style={{ fontSize: '15px' }}>🌐</span>
           <span>
             {gsiReady
               ? '팝업이 차단된 경우: 브라우저 리다이렉트로 Google 로그인'
@@ -507,10 +506,10 @@ export default function AuthModal({
                 lineHeight: 1.45,
               }}
             >
-              ✅ {noticeMsg}
+              {noticeMsg}
             </div>
           )}
-          {errorMsg && <div className="auth-error-box">⚠️ {errorMsg}</div>}
+          {errorMsg && <div className="auth-error-box">{errorMsg}</div>}
 
           <button
             type="submit"
@@ -519,14 +518,14 @@ export default function AuthModal({
             style={isLoginLocked ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
           >
             {loading
-              ? '⏳ 처리 중...'
+              ? '처리 중...'
               : isLoginLocked
                 ? isEn
-                  ? `🔒 Locked (${formatCountdownText(activeLockRemainingSec, true)})`
-                  : `🔒 로그인 제한 (${formatCountdownText(activeLockRemainingSec, false)} 후 가능)`
+                  ? `Locked (${formatCountdownText(activeLockRemainingSec, true)})`
+                  : `로그인 제한 (${formatCountdownText(activeLockRemainingSec, false)} 후 가능)`
                 : mode === 'signup'
-                  ? '✨ 가입하고 바로 시작하기'
-                  : '🔑 스튜디오 로그인'}
+                  ? '가입하고 바로 시작하기'
+                  : '스튜디오 로그인'}
           </button>
 
           <p style={{ fontSize: '11px', color: '#a1a1aa', textAlign: 'center', lineHeight: 1.5, margin: '6px 0 0' }}>

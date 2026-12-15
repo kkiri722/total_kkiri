@@ -4,7 +4,7 @@ export const API_BASE_URL =
   'https://kkiri722-kkiri722-hit-backend.hf.space';
 
 export const GENRE_LIST = [
-  { value: 'auto', label: '✨ AI 자동 장르 감지 (추천)' },
+  { value: 'auto', label: 'AI 자동 장르 감지 (추천)' },
   { value: 'k-pop', label: 'K-Pop (케이팝)' },
   { value: 'pop', label: 'Pop (글로벌 팝)' },
   { value: 'hip-hop', label: 'Hip-Hop (힙합/랩)' },
@@ -17,7 +17,7 @@ export const GENRE_LIST = [
 ];
 
 export const GENRE_LIST_EN = [
-  { value: 'auto', label: '✨ AI Auto-Detect Genre (Recommended)' },
+  { value: 'auto', label: 'AI Auto-Detect Genre (Recommended)' },
   { value: 'k-pop', label: 'K-Pop' },
   { value: 'pop', label: 'Pop (Global)' },
   { value: 'hip-hop', label: 'Hip-Hop / Rap' },

@@ -1199,9 +1199,9 @@ export default function AiMixingStudio({
           <p className="lounge-subtitle">
             {polishOnly
               ? isEn
-                ? 'Clean mud, vocal masking, and harshness with free 30s loudness-matched A/B.'
-                : '먹먹함·보컬 묻힘·치찰음을 30초 동일 음량 A/B로 무료 비교하고 깔끔하게 정리합니다.'
-              : '1트랙 빠른 보정(30초 비교 무료) 또는 보컬+비트 2트랙 AI 믹스(무제한 무료)를 선택하세요.'}
+                ? 'Fixes mud, vocal masking, and harshness without changing loudness — run before Mastering.'
+                : '음량은 그대로 두고 먹먹함·보컬 묻힘·치찰음만 정리하는 마스터링 전 단계입니다.'
+              : '음질·밸런스를 다듬는 단계입니다. 마스터링 전 먹먹함이나 보컬·비트 밸런스를 먼저 정리하세요.'}
           </p>
         )}
       </div>
@@ -1239,13 +1239,13 @@ export default function AiMixingStudio({
                   <span>1트랙 빠른 보정</span>
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-                  <span>30초 무료(일 6회) ·</span>
+                  <span>30초 무료(일 6회) · WAV 저장</span>
                   <KkiriShellIcon className="h-3 w-3 shrink-0" strokeWidth={2} />
                   <span>2개</span>
                 </span>
               </div>
               <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-300">
-                이미 하나로 합쳐진 곡(AI 생성곡·데모)의 먹먹함, 보컬 묻힘, 치찰음을 빠르게 정리해요.
+                합본 데모·AI곡의 먹먹함·보컬 묻힘·치찰음만 깔끔히 정리해요. (음압 유지 · 마스터링 전 단계)
               </p>
             </div>
             <div className="mt-2.5 text-[11.5px] font-medium text-zinc-400">
@@ -1289,7 +1289,7 @@ export default function AiMixingStudio({
                   <span>2트랙 AI 믹스 (보컬 + 비트)</span>
                 </span>
                 <span className="rounded-full border border-[#1ed760]/50 bg-[#1ed760]/18 px-2.5 py-0.5 text-[11px] font-extrabold text-[#4ade80]">
-                  ★ 무제한 무료 · 가장 확실한 효과
+                  무제한 무료 · 추천
                 </span>
               </div>
               <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-200">
@@ -1314,6 +1314,7 @@ export default function AiMixingStudio({
           >
             <span className="text-[13.5px] font-bold">1트랙 빠른 보정</span>
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-[10.5px] font-bold text-sky-300">
+              <span>WAV 저장</span>
               <KkiriShellIcon className="h-3 w-3 shrink-0" strokeWidth={2} />
               <span>2개</span>
             </span>
@@ -1330,7 +1331,7 @@ export default function AiMixingStudio({
           >
             <span className="text-[13.5px] font-bold">2트랙 AI 믹스 (보컬 + 비트)</span>
             <span className="shrink-0 rounded-full border border-[#1ed760]/45 bg-[#1ed760]/18 px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#4ade80]">
-              ★ 무제한 무료
+              무제한 무료
             </span>
           </button>
         </div>
@@ -1405,10 +1406,10 @@ export default function AiMixingStudio({
                   </svg>
                 </div>
                 <div className="dropzone-main-text">
-                  터치하여 보정할 음원 선택 또는 끌어다 놓기
+                  보정할 음원 선택 또는 끌어다 놓기
                 </div>
                 <div className="dropzone-sub-text">
-                  1곡 (.mp3 / .wav / .m4a / .flac · 최대 6분) · 로그인 시 30초 A/B 일 6회 무료
+                  30초 미리듣기 무료(일 6회) · 전체 WAV 저장 조개 2개 · .mp3/.wav/.m4a/.flac
                 </div>
               </div>
 
