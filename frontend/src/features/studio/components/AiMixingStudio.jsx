@@ -1429,24 +1429,21 @@ export default function AiMixingStudio({
           ) : (
             <div className="space-y-3">
               {/* Top Selected Track Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-3">
-                <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-zinc-400">
-                      <span>선택된 음원</span>
-                      {analysisPayload && (
-                        <span className="rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
-                          1곡 분석 진단 연동
-                        </span>
-                      )}
-                      {user && !isHubAdmin && dailyPreviewRemaining !== null && (
-                        <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-300">
-                          오늘 30초 비교 {dailyPreviewRemaining}/6회 남음
-                        </span>
-                      )}
-                    </div>
-                  <div className="mt-0.5 truncate py-0.5 text-[14px] font-bold leading-[1.55] text-zinc-100" title={file.name}>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-2.5">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span className="truncate py-0.5 text-[14px] font-bold leading-[1.45] text-zinc-100" title={file.name}>
                     {file.name}
-                  </div>
+                  </span>
+                  {analysisPayload && (
+                    <span className="shrink-0 rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
+                      1곡 분석 연동
+                    </span>
+                  )}
+                  {user && !isHubAdmin && dailyPreviewRemaining !== null && (
+                    <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-300">
+                      오늘 비교 {dailyPreviewRemaining}/6회
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -1605,11 +1602,6 @@ export default function AiMixingStudio({
                     <div className="rounded-2xl border border-white/[0.08] bg-[#131319] p-4">
                       <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="text-[12.5px] font-bold text-zinc-200">보정 강도</span>
-                        {recipe.is_instrumental && (
-                          <span className="rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-sky-300">
-                            인스트루멘탈 분기
-                          </span>
-                        )}
                       </div>
                       <div className="space-y-2">
                         {INTENSITY_OPTIONS.map((opt) => {
@@ -1727,9 +1719,6 @@ export default function AiMixingStudio({
                       }
                       if (Number(m?.ab_ref_trim_db || 0) < -0.1) {
                         abBadges.push({ label: `과음압 대칭 트림 ${m.ab_ref_trim_db}dB`, tone: 'amber' });
-                      }
-                      if (recipe.is_instrumental) {
-                        abBadges.push({ label: '인스트루멘탈 분기', tone: 'sky' });
                       }
                       const exportStage =
                         renderElapsedSec < 5 ? 0 : renderElapsedSec < 14 ? 1 : 2;

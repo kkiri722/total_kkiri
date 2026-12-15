@@ -1944,7 +1944,7 @@ export default function SingleAnalyzer({
       roundRect(56, qrY, W - 112, qrH, 18, 'rgba(30, 215, 96, 0.08)', 'rgba(30, 215, 96, 0.35)', 1.5);
       const qrCanvas = document.createElement('canvas');
       const { default: QRCode } = await import('qrcode');
-      await QRCode.toCanvas(qrCanvas, 'https://kkiri-ai.netlify.app', {
+      await QRCode.toCanvas(qrCanvas, 'https://www.kkiriplug.com', {
         width: 116,
         margin: 1,
         color: { dark: '#09090b', light: '#ffffff' },
@@ -1964,7 +1964,7 @@ export default function SingleAnalyzer({
       );
       ctx.fillStyle = '#1ed760';
       ctx.font = `800 17.5px ${FONT}`;
-      ctx.fillText('https://kkiri-ai.netlify.app', 214, qrY + 82);
+      ctx.fillText('https://www.kkiriplug.com', 214, qrY + 82);
       ctx.fillStyle = '#a1a1aa';
       ctx.font = `600 14px ${FONT}`;
       ctx.fillText(

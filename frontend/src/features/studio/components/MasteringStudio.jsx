@@ -950,19 +950,16 @@ export default function MasteringStudio({
         <>
           {/* Top File Bar + Genre Strip */}
           <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-zinc-400">
-                  <span>{isEn ? 'Selected Track' : '선택된 음원'}</span>
-                  {incomingMixHandoff?.already_mixed && (
-                    <span className="rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
-                      AI 믹스+보정 보호 모드 활성
-                    </span>
-                  )}
-                </div>
-                <div className="mt-0.5 truncate py-0.5 text-[14px] font-bold leading-[1.55] text-zinc-100" title={file.name}>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-2.5">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <span className="truncate py-0.5 text-[14px] font-bold leading-[1.45] text-zinc-100" title={file.name}>
                   {file.name}
-                </div>
+                </span>
+                {incomingMixHandoff?.already_mixed && (
+                  <span className="shrink-0 rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
+                    AI 믹스+보정 보호 모드 활성
+                  </span>
+                )}
               </div>
               <button
                 type="button"
