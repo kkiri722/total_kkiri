@@ -115,7 +115,7 @@ MISSION_DEFS: list[dict[str, Any]] = [
         "description": "커뮤니티 오디오 퀴즈 2문항 이상 정답 달성",
         "reward_shells": 1,
         "reward_master_bonus": 0,
-        "action_path": "/community",
+        "action_path": "/community?tab=lounge",
         "cta_label": "퀴즈 풀러 가기",
     },
 ]

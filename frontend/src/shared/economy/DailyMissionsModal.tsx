@@ -87,25 +87,28 @@ export function DailyMissionsModal() {
 
   const handleGoAction = (path: string | null, missionKey?: HubMissionKey) => {
     closeMissionsModal();
+    const resolvedPath =
+      missionKey === 'daily_quiz' && (!path || path === '/community')
+        ? '/community?tab=lounge'
+        : missionKey === 'rhyme_checker' && (!path || path === '/studio')
+          ? '/creative?tab=rhyme'
+          : path;
+
     if (isStandaloneStudio) {
-      if (missionKey === 'rhyme_checker' || path?.includes('tab=rhyme')) {
+      if (missionKey === 'rhyme_checker' || resolvedPath?.includes('tab=rhyme')) {
         window.dispatchEvent(new CustomEvent('kkiri:studio-tab', { detail: 'rhyme' }));
         return;
       }
-      if (path === '/studio') {
+      if (resolvedPath === '/studio') {
         window.dispatchEvent(new CustomEvent('kkiri:studio-tab', { detail: 'single' }));
         return;
       }
-      if (path && (path.startsWith('/community') || path.startsWith('/release'))) {
-        window.open(`https://www.kkiriplug.com${path}`, '_blank', 'noopener,noreferrer');
+      if (resolvedPath && (resolvedPath.startsWith('/community') || resolvedPath.startsWith('/release'))) {
+        window.open(`https://www.kkiriplug.com${resolvedPath}`, '_blank', 'noopener,noreferrer');
         return;
       }
     }
-    if (missionKey === 'rhyme_checker' && (!path || path === '/studio')) {
-      navigate('/creative?tab=rhyme');
-      return;
-    }
-    if (path) navigate(path);
+    if (resolvedPath) navigate(resolvedPath);
   };
 
   return (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -45,6 +45,10 @@ import {
 } from './loungeData';
 
 type CommunityTabId = 'board' | 'lounge' | 'next';
+function parseCommunityTab(raw: string | null): CommunityTabId {
+  if (raw === 'lounge' || raw === 'next' || raw === 'board') return raw;
+  return 'board';
+}
 const LOUNGE_POLL_STORAGE_KEY = 'kkiri_lounge_poll_votes_v1';
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
@@ -232,7 +236,20 @@ export function CommunityView() {
       ),
     [user],
   );
-  const [activeTab, setActiveTab] = useState<CommunityTabId>('board');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = parseCommunityTab(searchParams.get('tab'));
+  const handleSelectTab = useCallback(
+    (tabId: CommunityTabId) => {
+      const next = new URLSearchParams(searchParams);
+      if (tabId === 'board') {
+        next.delete('tab');
+      } else {
+        next.set('tab', tabId);
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
   const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
 
@@ -1072,7 +1089,7 @@ export function CommunityView() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectTab(tab.id)}
               className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
                 isActive
                   ? 'z-10 border-[#25252D] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
@@ -2006,7 +2023,7 @@ export function CommunityView() {
         ) : (
           <AiMixingComingSoon
             onGoBoard={() => {
-              setActiveTab('board');
+              handleSelectTab('board');
               setComposeOpen(true);
             }}
             onGoMixing={() => navigate('/studio?tab=mixing')}
