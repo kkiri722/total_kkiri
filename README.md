@@ -183,6 +183,12 @@
 - **해결:** `deep_coach.py`의 `SupabaseShellGuard.check_quota()`에 `bucket` 파라미터를 도입해 **Gemini 청음 코칭(`deep_coach`: 시간당 20회 / 일일 400회)** 과 **순수 CPU DSP 렌더링(`audio_render`: 시간당 40회 / 일일 800회)** 한도·에러 메시지를 완전히 분리하고, `routers/studio.py` 3개 라우트 모두 관리자(`is_admin_email`)일 때 IP 시간당 한도를 우회(동시 실행 중복 방지 락은 유지)하도록 수정했다.
 - **결과:** `test_audio_limits.py`에 버킷 독립성·429 분리 메시지·ADMIN 우회 단위 테스트를 추가해 검증을 마쳤으며, 한 명의 유저가 코칭·믹싱·마스터링을 반복 테스트하거나 다수 유저가 유입돼도 서로의 쿼터를 갉아먹지 않게 됐다.
 
+### 16. 커뮤니티 글·댓글 수정/삭제, 안전 클릭 링크, UGC·RLS 보안 하드닝 & `[관리자]` 식별·보호 (2026-12-16)
+
+- **문제:** 커뮤니티 게시판에 글 수정 및 댓글 수정/삭제 기능이 없었고 본문·댓글 내 URL을 클릭해 이동할 수 없었다. 또한 이를 단순히 열면 Supabase RLS `UPDATE` 특성상 클라이언트가 `edited_at` 삭제(`(수정됨)` 위조)·블라인드 셀프 해제·`studio_score` 조작을 시도하거나, 본문/댓글에 피싱(`user@evil.com`)·사설 IP 링크 및 주민번호·휴대폰 번호가 노출될 위험이 있었으며, 댓글 신고/블라인드와 관리자(`[관리자]`) 식별·신고/차단 보호도 비어 있었다.
+- **해결:** ① `CommunityView.tsx`에 게시글 수정, 댓글 인라인 수정/삭제, `(수정됨)` 배지, React 기반 안전 링크 파서(`communitySafety.ts` `splitTextWithLinks` — `javascript:`/`data:`/`@` 스푸핑/사설 IP 차단 + 신뢰 음악·공식 도메인 외 이동 시 경고 모달), 주민번호·휴대폰 번호 등록 차단, 댓글 신고 및 차단 유저 댓글 숨김을 구현하고 `hub_routes.py`에 관리자 댓글 삭제(`DELETE /api/hub/community/comments/{comment_id}`)를 추가했다. ② Supabase 마이그레이션 `004`·`005`·`006`으로 댓글 RLS, 서버 강제 `edited_at` 및 보호 컬럼 불변 `BEFORE UPDATE` 트리거, 댓글 3건 자동 블라인드, 그리고 `auth.users` 이메일 기반 서버 자동 스탬핑 `is_admin_author`(`436dus@gmail.com` → 모든 방문자에게 `[관리자]` 표시, 사칭·신고·차단 DB 원천 차단)를 적용했다.
+- **결과:** `communitySafety.test.ts` 단위 테스트(링크 파싱·피싱/IP 차단·개인정보 차단·수정 감지) 포함 프론트엔드 25개 테스트(`npm run check`)와 프로덕션 빌드(`npm run build`)를 모두 통과했고, 편의성과 UGC 법적·DB 보안 무결성을 동시에 확보했다.
+
 ---
 
 ## 로컬 실행 방법

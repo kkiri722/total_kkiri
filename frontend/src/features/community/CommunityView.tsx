@@ -63,6 +63,7 @@ interface CommunityPostRow {
   created_at: string;
   updated_at?: string | null;
   edited_at?: string | null;
+  is_admin_author?: boolean | null;
 }
 
 interface CommunityCommentRow {
@@ -75,6 +76,7 @@ interface CommunityCommentRow {
   created_at: string;
   updated_at?: string | null;
   edited_at?: string | null;
+  is_admin_author?: boolean | null;
 }
 
 const POST_TOPICS: Record<
@@ -217,7 +219,9 @@ export function CommunityView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
   const { economy, completeMission } = useHubEconomy();
-  const isAdmin = Boolean(economy?.is_admin);
+  const isAdmin = Boolean(
+    economy?.is_admin || user?.email?.trim().toLowerCase() === '436dus@gmail.com',
+  );
   const myDisplayName = useMemo(
     () =>
       String(
@@ -408,7 +412,7 @@ export function CommunityView() {
       const primaryPostRes = await supabase
         .from('community_posts')
         .select(
-          'id, user_id, category, title, summary, embed_url, studio_score, lufs_value, status, created_at, updated_at, edited_at',
+          'id, user_id, category, title, summary, embed_url, studio_score, lufs_value, status, created_at, updated_at, edited_at, is_admin_author',
         )
         .eq('status', 'active')
         .order('created_at', { ascending: false })
@@ -479,7 +483,7 @@ export function CommunityView() {
   const visiblePosts = useMemo(
     () =>
       posts.filter((p) => {
-        if (blockedUserIds.includes(p.user_id)) return false;
+        if (!p.is_admin_author && blockedUserIds.includes(p.user_id)) return false;
         if (topicFilter !== 'ALL' && p.category !== topicFilter) return false;
         return true;
       }),
@@ -714,7 +718,9 @@ export function CommunityView() {
     if (!supabase) return;
     const primaryRes = await supabase
       .from('community_comments')
-      .select('id, post_id, user_id, listened_seconds, body, is_helpful, created_at, updated_at, edited_at')
+      .select(
+        'id, post_id, user_id, listened_seconds, body, is_helpful, created_at, updated_at, edited_at, is_admin_author',
+      )
       .eq('post_id', postId)
       .eq('status', 'active')
       .order('created_at', { ascending: true });
@@ -998,7 +1004,11 @@ export function CommunityView() {
       blocked_id: authorId,
     });
     if (error) {
-      toast.error('차단 처리 중 오류가 발생했습니다.');
+      if (error.code === 'P0001' && error.message) {
+        toast.info(error.message);
+      } else {
+        toast.error('차단 처리 중 오류가 발생했습니다.');
+      }
       return;
     }
     setBlockedUserIds((prev) => (prev.includes(authorId) ? prev : [...prev, authorId]));
@@ -1018,13 +1028,17 @@ export function CommunityView() {
       reason: reportReason,
     });
     if (error) {
-      toast.error(
-        error.code === '23505'
-          ? reportTarget.type === 'comment'
-            ? '이미 신고한 댓글입니다.'
-            : '이미 신고한 게시물입니다.'
-          : '신고 접수 중 오류가 발생했습니다.',
-      );
+      if (error.code === 'P0001' && error.message) {
+        toast.info(error.message);
+      } else {
+        toast.error(
+          error.code === '23505'
+            ? reportTarget.type === 'comment'
+              ? '이미 신고한 댓글입니다.'
+              : '이미 신고한 게시물입니다.'
+            : '신고 접수 중 오류가 발생했습니다.',
+        );
+      }
       setReportTarget(null);
       return;
     }
@@ -1131,16 +1145,19 @@ export function CommunityView() {
                 (() => {
                   const rawPostComments = commentsByPost[selectedPost.id] || [];
                   const postComments = rawPostComments.filter(
-                    (c) => !blockedUserIds.includes(c.user_id),
+                    (c) => Boolean(c.is_admin_author) || !blockedUserIds.includes(c.user_id),
                   );
                   const commentCount =
                     commentsByPost[selectedPost.id] !== undefined
                       ? postComments.length
                       : (commentCounts[selectedPost.id] ?? 0);
                   const isMine = user?.id === selectedPost.user_id;
-                  const authorLabel = isMine
-                    ? myDisplayName
-                    : `뮤지션_${selectedPost.user_id.slice(0, 4)}`;
+                  const isPostByAdmin = Boolean(selectedPost.is_admin_author || (isMine && isAdmin));
+                  const authorLabel = isPostByAdmin
+                    ? '[관리자]'
+                    : isMine
+                      ? myDisplayName
+                      : `뮤지션_${selectedPost.user_id.slice(0, 4)}`;
                   const topic = POST_TOPICS[selectedPost.category] ?? POST_TOPICS.DAW;
                   const hasValidLink = Boolean(
                     selectedPost.embed_url &&
@@ -1184,7 +1201,13 @@ export function CommunityView() {
                         </h3>
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-600">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-zinc-800">{authorLabel}</span>
+                            {isPostByAdmin ? (
+                              <span className="rounded border border-emerald-300 bg-emerald-100/80 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                                [관리자]
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-zinc-800">{authorLabel}</span>
+                            )}
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
                               {formatBoardDate(selectedPost.created_at)}
@@ -1232,7 +1255,7 @@ export function CommunityView() {
                                 <span>삭제</span>
                               </button>
                             )}
-                            {!isMine && (
+                            {!isMine && !isPostByAdmin && (
                               <>
                                 <button
                                   type="button"
@@ -1327,6 +1350,7 @@ export function CommunityView() {
                           <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-300/80 bg-[#F3F4F6]">
                             {postComments.map((c) => {
                               const isMyComment = user?.id === c.user_id;
+                              const isCommentByAdmin = Boolean(c.is_admin_author || (isMyComment && isAdmin));
                               const isCommentEdited = isEditedRecord(
                                 c.created_at,
                                 c.edited_at,
@@ -1372,7 +1396,11 @@ export function CommunityView() {
 
                                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
                                     <div className="flex flex-wrap items-center gap-2">
-                                      {c.user_id === selectedPost.user_id ? (
+                                      {isCommentByAdmin ? (
+                                        <span className="rounded border border-emerald-300 bg-emerald-100/80 px-1.5 py-0.5 text-[10.5px] font-bold text-emerald-800">
+                                          [관리자]
+                                        </span>
+                                      ) : c.user_id === selectedPost.user_id ? (
                                         <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                                           작성자
                                         </span>
@@ -1424,7 +1452,7 @@ export function CommunityView() {
                                             삭제
                                           </button>
                                         )}
-                                        {!isMyComment && (
+                                        {!isMyComment && !isCommentByAdmin && (
                                           <button
                                             type="button"
                                             onClick={() =>
@@ -1625,9 +1653,12 @@ export function CommunityView() {
                               ? postComments.length
                               : (commentCounts[post.id] ?? 0);
                           const isMine = user?.id === post.user_id;
-                          const authorLabel = isMine
-                            ? myDisplayName
-                            : `뮤지션_${post.user_id.slice(0, 4)}`;
+                          const isPostByAdmin = Boolean(post.is_admin_author || (isMine && isAdmin));
+                          const authorLabel = isPostByAdmin
+                            ? '[관리자]'
+                            : isMine
+                              ? myDisplayName
+                              : `뮤지션_${post.user_id.slice(0, 4)}`;
                           const topic = POST_TOPICS[post.category] ?? POST_TOPICS.DAW;
                           const hasValidLink = Boolean(
                             post.embed_url && isAllowedCommunityMediaUrl(post.embed_url),
@@ -1674,7 +1705,11 @@ export function CommunityView() {
                                 )}
                               </div>
 
-                              <span className="hidden truncate text-center text-[12px] text-zinc-700 sm:block">
+                              <span
+                                className={`hidden truncate text-center text-[12px] sm:block ${
+                                  isPostByAdmin ? 'font-bold text-emerald-700' : 'text-zinc-700'
+                                }`}
+                              >
                                 {authorLabel}
                               </span>
 
@@ -1685,7 +1720,10 @@ export function CommunityView() {
                               {/* Mobile compact sub-row */}
                               <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-500 sm:hidden">
                                 <span>
-                                  No.{rowNumber} · {authorLabel}
+                                  No.{rowNumber} ·{' '}
+                                  <span className={isPostByAdmin ? 'font-bold text-emerald-700' : ''}>
+                                    {authorLabel}
+                                  </span>
                                 </span>
                                 <span className="tabular-nums">
                                   {formatBoardDate(post.created_at)}
