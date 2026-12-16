@@ -36,13 +36,12 @@ const STEPS: Array<{
   id: WizardStep;
   label: string;
   shortLabel: string;
-  desc: string;
   icon: typeof FolderInput;
 }> = [
-  { id: 1, label: '1. 자료 · 양식 넣기', shortLabel: '1. 자료', desc: '폴더 · 양식 · 메모', icon: FolderInput },
-  { id: 2, label: '2. 핵심 확인', shortLabel: '2. 확인', desc: '기본정보 · 누락 · AI', icon: ClipboardCheck },
-  { id: 3, label: '3. 문서 확인', shortLabel: '3. 문서', desc: '엑셀 · 워드 · 웹복사', icon: FolderOutput },
-  { id: 4, label: '4. 폴더 저장', shortLabel: '4. 저장', desc: '납품 폴더 생성', icon: FolderOutput },
+  { id: 1, label: '1. 자료 · 양식 넣기', shortLabel: '1. 자료', icon: FolderInput },
+  { id: 2, label: '2. 핵심 확인', shortLabel: '2. 확인', icon: ClipboardCheck },
+  { id: 3, label: '3. 문서 확인', shortLabel: '3. 문서', icon: FolderOutput },
+  { id: 4, label: '4. 폴더 저장', shortLabel: '4. 저장', icon: FolderOutput },
 ];
 
 export function StepIndicator({
@@ -126,15 +125,6 @@ export function StepIndicator({
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-[11.5px] font-bold tracking-tight sm:hidden">{st.shortLabel}</span>
                   <span className="hidden text-[13px] font-bold tracking-tight sm:inline">{st.label}</span>
-                  {st.desc && (
-                    <span
-                      className={`hidden lg:inline font-mono-code text-[10px] ${
-                        isActive ? 'text-[#D4D4D8]' : 'text-[#9E9EA8]'
-                      }`}
-                    >
-                      {st.desc}
-                    </span>
-                  )}
                 </div>
               </button>
             );
