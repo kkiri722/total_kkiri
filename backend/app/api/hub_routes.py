@@ -464,3 +464,42 @@ async def admin_delete_community_post(post_id: str, request: Request) -> dict[st
             detail=f"게시글 삭제에 실패했습니다. ({resp.status_code})",
         )
     return {"deleted": True, "post_id": post_id}
+
+
+@hub_router.delete("/community/comments/{comment_id}")
+async def admin_delete_community_comment(comment_id: str, request: Request) -> dict[str, Any]:
+    """Allow configured hub admins (e.g. 436dus@gmail.com) to delete any community comment."""
+    user = await _require_hub_user(request)
+    if not is_admin_email(user.get("email")):
+        raise HTTPException(
+            status_code=403,
+            detail="관리자 계정만 타인의 댓글을 삭제할 수 있습니다.",
+        )
+
+    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not service_role_key:
+        raise HTTPException(
+            status_code=503,
+            detail="서버에 SUPABASE_SERVICE_ROLE_KEY가 설정되지 않아 관리자 삭제를 수행할 수 없습니다.",
+        )
+
+    supabase_url, _ = get_supabase_config()
+    headers = {
+        "apikey": service_role_key,
+        "Prefer": "return=minimal",
+    }
+    if not service_role_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {service_role_key}"
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.delete(
+            f"{supabase_url}/rest/v1/community_comments",
+            params={"id": f"eq.{comment_id}"},
+            headers=headers,
+        )
+    if resp.status_code >= 400:
+        raise HTTPException(
+            status_code=502,
+            detail=f"댓글 삭제에 실패했습니다. ({resp.status_code})",
+        )
+    return {"deleted": True, "comment_id": comment_id}

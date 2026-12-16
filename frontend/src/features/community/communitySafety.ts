@@ -66,11 +66,29 @@ const CONTEXT_SAFE_PATTERNS: RegExp[] = [
   /(?:^|[^a-z])(?:shit|dick|cock)(?:$|[^a-z])/i,
 ];
 
-/** Check post or comment text for profanity, sexual vulgarity, and repeated-character spam. */
+const KOREAN_RRN_RE = /(?:^|[^\d])\d{6}\s*[-–—]\s*[1-4]\d{6}(?:$|[^\d])/;
+const KOREAN_MOBILE_RE = /(?:^|[^\d])01[016789]\s*[-.\s]?\s*\d{3,4}\s*[-.\s]?\s*\d{4}(?:$|[^\d])/;
+
+/** Check post or comment text for profanity, sexual vulgarity, PII, and repeated-character spam. */
 export function checkContentSafety(rawText: string): SafetyResult {
   const text = String(rawText || '').trim();
   if (!text) {
     return { ok: false, reason: '내용을 입력해 주세요.' };
+  }
+
+  if (KOREAN_RRN_RE.test(text)) {
+    return {
+      ok: false,
+      reason: '개인정보 보호를 위해 주민등록번호 등 민감한 식별 정보는 작성할 수 없습니다.',
+    };
+  }
+
+  if (KOREAN_MOBILE_RE.test(text)) {
+    return {
+      ok: false,
+      reason:
+        '개인정보 보호를 위해 휴대폰 번호는 게시글·댓글에 직접 기재할 수 없습니다. (협업 연락은 SNS·오픈채팅 링크를 이용해 주세요.)',
+    };
   }
 
   if (REPEATED_CHAR_SPAM_RE.test(text)) {
@@ -234,4 +252,176 @@ export function isAllowedCommunityMediaUrl(raw: string | null | undefined): bool
   } catch {
     return false;
   }
+}
+
+export type TextSegment =
+  | { type: 'text'; value: string }
+  | { type: 'link'; label: string; href: string };
+
+// Match http(s)://... or www.<host>/... stopping before whitespace, quotes, angle brackets, or Hangul
+const URL_TOKEN_RE = /(?:https?:\/\/|www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+)[^\s<>"'\u3131-\uD79D]*/gi;
+const TRAILING_PUNCT_RE = /[.,!?;:\]}'"]+$/;
+
+function trimTrailingPunctuation(rawToken: string): { clean: string; suffix: string } {
+  let clean = rawToken;
+  let suffix = '';
+
+  while (clean.length > 0) {
+    const m = clean.match(TRAILING_PUNCT_RE);
+    if (m) {
+      const cut = m[0];
+      clean = clean.slice(0, -cut.length);
+      suffix = cut + suffix;
+      continue;
+    }
+    if (clean.endsWith(')')) {
+      const openCount = (clean.match(/\(/g) || []).length;
+      const closeCount = (clean.match(/\)/g) || []).length;
+      if (closeCount > openCount) {
+        clean = clean.slice(0, -1);
+        suffix = ')' + suffix;
+        continue;
+      }
+    }
+    break;
+  }
+
+  return { clean, suffix };
+}
+
+const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+const TRUSTED_LINK_DOMAINS = [
+  'kkiriplug.com',
+  'kkiri-ai.netlify.app',
+  'youtube.com',
+  'youtu.be',
+  'soundcloud.com',
+  'spotify.com',
+  'music.apple.com',
+  'bandcamp.com',
+  'melon.com',
+  'genie.co.kr',
+  'bugs.co.kr',
+  'music-flo.com',
+  'vibe.naver.com',
+  'instagram.com',
+  'x.com',
+  'twitter.com',
+  'tiktok.com',
+  'github.com',
+] as const;
+
+function toSafeHttpHref(candidate: string): string | null {
+  const withScheme = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || !host.includes('.')) return null;
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      IPV4_LITERAL_RE.test(host) ||
+      /^\[.*\]$/.test(host)
+    ) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/** Return true when a validated http(s) URL belongs to a trusted music, official, or major social domain. */
+export function isTrustedCommunityLink(href: string): boolean {
+  try {
+    const parsed = new URL(href);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return TRUSTED_LINK_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  } catch {
+    return false;
+  }
+}
+
+/** Extract normalized lowercase hostname for external link caution dialogs. */
+export function extractLinkHostname(href: string): string {
+  try {
+    return new URL(href).hostname.toLowerCase();
+  } catch {
+    return href;
+  }
+}
+
+/** Split plain text into safe text/link segments so http(s) and www URLs render as clickable links. */
+export function splitTextWithLinks(rawText: string): TextSegment[] {
+  const text = String(rawText ?? '');
+  if (!text) return [];
+
+  const segments: TextSegment[] = [];
+  let cursor = 0;
+  URL_TOKEN_RE.lastIndex = 0;
+
+  let match: RegExpExecArray | null;
+  while ((match = URL_TOKEN_RE.exec(text)) !== null) {
+    const start = match.index;
+    const rawToken = match[0];
+
+    // Skip matches embedded inside another scheme like javascript:https://... or foowww.bar.com
+    if (start > 0) {
+      const prevChar = text[start - 1];
+      if (/[a-z0-9:]/i.test(prevChar)) {
+        continue;
+      }
+    }
+
+    const { clean, suffix } = trimTrailingPunctuation(rawToken);
+    const href = clean ? toSafeHttpHref(clean) : null;
+    if (!href) continue;
+
+    if (start > cursor) {
+      segments.push({ type: 'text', value: text.slice(cursor, start) });
+    }
+    segments.push({ type: 'link', label: clean, href });
+    if (suffix) {
+      segments.push({ type: 'text', value: suffix });
+    }
+    cursor = start + rawToken.length;
+  }
+
+  if (cursor < text.length) {
+    segments.push({ type: 'text', value: text.slice(cursor) });
+  }
+
+  // Merge adjacent plain text segments for cleaner rendering
+  const merged: TextSegment[] = [];
+  for (const seg of segments) {
+    const last = merged[merged.length - 1];
+    if (seg.type === 'text' && last?.type === 'text') {
+      last.value += seg.value;
+    } else {
+      merged.push(seg);
+    }
+  }
+  return merged;
+}
+
+/** Determine whether a community post or comment has been edited after creation. */
+export function isEditedRecord(
+  createdAt: string,
+  editedAt?: string | null,
+  updatedAt?: string | null,
+): boolean {
+  if (editedAt && !Number.isNaN(Date.parse(editedAt))) {
+    return true;
+  }
+  if (!updatedAt) return false;
+  const createdMs = Date.parse(createdAt);
+  const updatedMs = Date.parse(updatedAt);
+  if (Number.isNaN(createdMs) || Number.isNaN(updatedMs)) return false;
+  return updatedMs - createdMs >= 5000;
 }

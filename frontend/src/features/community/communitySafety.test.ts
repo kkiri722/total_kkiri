@@ -2,8 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   checkContentSafety,
   checkRateLimit,
+  extractLinkHostname,
   isAllowedCommunityMediaUrl,
+  isEditedRecord,
+  isTrustedCommunityLink,
   recordRateLimitHit,
+  splitTextWithLinks,
 } from './communitySafety';
 
 describe('communitySafety', () => {
@@ -67,5 +71,78 @@ describe('communitySafety', () => {
     expect(isAllowedCommunityMediaUrl('https://youtu.be/abc123')).toBe(true);
     expect(isAllowedCommunityMediaUrl('javascript:alert(1)')).toBe(false);
     expect(isAllowedCommunityMediaUrl('https://evil-site.example.com/file.mp3')).toBe(false);
+  });
+
+  it('extracts safe http(s) and www links while blocking unsafe schemes and preserving trailing punctuation', () => {
+    expect(splitTextWithLinks('그냥 일반 댓글입니다.')).toEqual([
+      { type: 'text', value: '그냥 일반 댓글입니다.' },
+    ]);
+
+    expect(
+      splitTextWithLinks('참고 링크: https://youtu.be/abc123, 그리고 www.soundcloud.com/artist/demo!'),
+    ).toEqual([
+      { type: 'text', value: '참고 링크: ' },
+      { type: 'link', label: 'https://youtu.be/abc123', href: 'https://youtu.be/abc123' },
+      { type: 'text', value: ', 그리고 ' },
+      {
+        type: 'link',
+        label: 'www.soundcloud.com/artist/demo',
+        href: 'https://www.soundcloud.com/artist/demo',
+      },
+      { type: 'text', value: '!' },
+    ]);
+
+    // Balances parentheses inside URL while stripping surrounding closing paren
+    expect(splitTextWithLinks('(https://en.wikipedia.org/wiki/Audio_(sound)) 들어보세요')).toEqual([
+      { type: 'text', value: '(' },
+      {
+        type: 'link',
+        label: 'https://en.wikipedia.org/wiki/Audio_(sound)',
+        href: 'https://en.wikipedia.org/wiki/Audio_(sound)',
+      },
+      { type: 'text', value: ') 들어보세요' },
+    ]);
+
+    // Korean text immediately following URL must not be eaten into the link
+    expect(splitTextWithLinks('https://kkiriplug.com여기보세요')).toEqual([
+      { type: 'link', label: 'https://kkiriplug.com', href: 'https://kkiriplug.com/' },
+      { type: 'text', value: '여기보세요' },
+    ]);
+
+    // Unsafe schemes remain plain text
+    expect(splitTextWithLinks('javascript:alert(1) data:text/html,<script>')).toEqual([
+      { type: 'text', value: 'javascript:alert(1) data:text/html,<script>' },
+    ]);
+  });
+
+  it('detects edited posts and comments from edited_at or updated_at delta', () => {
+    expect(isEditedRecord('2026-12-16T01:00:00Z', null, '2026-12-16T01:00:01Z')).toBe(false);
+    expect(isEditedRecord('2026-12-16T01:00:00Z', '2026-12-16T01:00:02Z', null)).toBe(true);
+    expect(isEditedRecord('2026-12-16T01:00:00Z', null, '2026-12-16T01:01:00Z')).toBe(true);
+  });
+
+  it('blocks Korean RRN and mobile phone numbers while allowing normal music metadata', () => {
+    expect(checkContentSafety('연락처 010-1234-5678로 주세요').ok).toBe(false);
+    expect(checkContentSafety('전화 010 9876 5432 카톡 가능').ok).toBe(false);
+    expect(checkContentSafety('01012345678 급구').ok).toBe(false);
+    expect(checkContentSafety('주민번호 990101-1234567 확인').ok).toBe(false);
+
+    expect(checkContentSafety('BPM 128, 2026-12-16 녹음본 (01:23 후렴)').ok).toBe(true);
+    expect(checkContentSafety('https://open.spotify.com/track/010123456').ok).toBe(true);
+  });
+
+  it('rejects userinfo spoofing and IP literals and distinguishes trusted vs external domains', () => {
+    expect(splitTextWithLinks('피싱 주의 https://youtube.com@evil-phishing.com/watch')).toEqual([
+      { type: 'text', value: '피싱 주의 https://youtube.com@evil-phishing.com/watch' },
+    ]);
+    expect(splitTextWithLinks('내부 주소 http://192.168.0.1/test 확인')).toEqual([
+      { type: 'text', value: '내부 주소 http://192.168.0.1/test 확인' },
+    ]);
+
+    expect(isTrustedCommunityLink('https://open.spotify.com/track/abc')).toBe(true);
+    expect(isTrustedCommunityLink('https://www.kkiriplug.com/studio')).toBe(true);
+    expect(isTrustedCommunityLink('https://youtube.com.evil.com/watch')).toBe(false);
+    expect(isTrustedCommunityLink('https://unknown-site.xyz/download.zip')).toBe(false);
+    expect(extractLinkHostname('https://Unknown-Site.xyz/a')).toBe('unknown-site.xyz');
   });
 });

@@ -11,6 +11,7 @@ import {
   Link2,
   Lock,
   MessageSquare,
+  Pencil,
   Plus,
   ShieldAlert,
   Shuffle,
@@ -29,8 +30,12 @@ import AiMixingComingSoon from '../studio/components/AiMixingComingSoon';
 import {
   checkContentSafety,
   checkRateLimit,
+  extractLinkHostname,
   isAllowedCommunityMediaUrl,
+  isEditedRecord,
+  isTrustedCommunityLink,
   recordRateLimitHit,
+  splitTextWithLinks,
 } from './communitySafety';
 import {
   getCurrentLoungePoll,
@@ -56,6 +61,8 @@ interface CommunityPostRow {
   lufs_value: number | null;
   status: string;
   created_at: string;
+  updated_at?: string | null;
+  edited_at?: string | null;
 }
 
 interface CommunityCommentRow {
@@ -66,6 +73,8 @@ interface CommunityCommentRow {
   body: string;
   is_helpful: boolean;
   created_at: string;
+  updated_at?: string | null;
+  edited_at?: string | null;
 }
 
 const POST_TOPICS: Record<
@@ -162,6 +171,48 @@ function formatBoardDate(iso: string): string {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function formatBoardDateTime(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${formatBoardDate(iso)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const msg = `${err.code || ''} ${err.message || ''}`.toLowerCase();
+  return err.code === '42703' || msg.includes('does not exist') || msg.includes('schema cache');
+}
+
+function renderTextWithLinks(
+  rawText: string,
+  onUnverifiedLink: (target: { href: string; host: string }) => void,
+) {
+  const segments = splitTextWithLinks(rawText);
+  return segments.map((seg, idx) =>
+    seg.type === 'link' ? (
+      <a
+        key={`lnk-${idx}-${seg.href}`}
+        href={seg.href}
+        target="_blank"
+        rel="ugc nofollow noopener noreferrer"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!isTrustedCommunityLink(seg.href)) {
+            e.preventDefault();
+            onUnverifiedLink({ href: seg.href, host: extractLinkHostname(seg.href) });
+          }
+        }}
+        className="break-all font-medium text-emerald-700 underline decoration-emerald-600/50 underline-offset-2 transition hover:text-emerald-900"
+      >
+        {seg.label}
+      </a>
+    ) : (
+      <span key={`txt-${idx}`}>{seg.value}</span>
+    ),
+  );
+}
+
 export function CommunityView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
@@ -216,8 +267,9 @@ export function CommunityView() {
   const [loading, setLoading] = useState(false);
   const [schemaPending, setSchemaPending] = useState(false);
 
-  // Create Post Modal
+  // Create / Edit Post Modal
   const [composeOpen, setComposeOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<CommunityPostRow | null>(null);
   const [postCategory, setPostCategory] = useState<BoardCategoryId>('DAW');
   const [needsUgcAgreement, setNeedsUgcAgreement] = useState(false);
   const [ugcAgreedCheck, setUgcAgreedCheck] = useState(false);
@@ -231,17 +283,31 @@ export function CommunityView() {
   const [attachHighlight, setAttachHighlight] = useState('');
   const [submittingPost, setSubmittingPost] = useState(false);
 
-  // Expanded Comments
+  // Expanded Comments + Edit/Delete Comment
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, CommunityCommentRow[]>>({});
   const [commentInput, setCommentInput] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState('');
+  const [savingCommentEdit, setSavingCommentEdit] = useState(false);
+  const [deleteCommentTarget, setDeleteCommentTarget] = useState<CommunityCommentRow | null>(null);
+  const [deletingComment, setDeletingComment] = useState(false);
 
-  // Report, Delete & Rules Modals
-  const [reportTarget, setReportTarget] = useState<CommunityPostRow | null>(null);
+  // Report, Delete, External Link & Rules Modals
+  const [reportTarget, setReportTarget] = useState<{
+    type: 'post' | 'comment';
+    id: string;
+    label: string;
+    postId?: string;
+  } | null>(null);
   const [reportReason, setReportReason] = useState('스팸 / 무단 도용 의심');
   const [deleteTarget, setDeleteTarget] = useState<CommunityPostRow | null>(null);
   const [deletingPost, setDeletingPost] = useState(false);
+  const [externalLinkTarget, setExternalLinkTarget] = useState<{
+    href: string;
+    host: string;
+  } | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
 
   // Daily 3-Minute Zero-API Audio Quiz State
@@ -339,14 +405,31 @@ export function CommunityView() {
       }
       setBlockedUserIds(blocked);
 
-      const { data: postRows, error: postErr } = await supabase
+      const primaryPostRes = await supabase
         .from('community_posts')
         .select(
-          'id, user_id, category, title, summary, embed_url, studio_score, lufs_value, status, created_at',
+          'id, user_id, category, title, summary, embed_url, studio_score, lufs_value, status, created_at, updated_at, edited_at',
         )
         .eq('status', 'active')
         .order('created_at', { ascending: false })
         .limit(50);
+
+      let postRows: CommunityPostRow[] | null =
+        (primaryPostRes.data as CommunityPostRow[] | null) ?? null;
+      let postErr = primaryPostRes.error;
+
+      if (postErr && isMissingColumnError(postErr)) {
+        const fallbackPostRes = await supabase
+          .from('community_posts')
+          .select(
+            'id, user_id, category, title, summary, embed_url, studio_score, lufs_value, status, created_at, updated_at',
+          )
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(50);
+        postRows = (fallbackPostRes.data as CommunityPostRow[] | null) ?? null;
+        postErr = fallbackPostRes.error;
+      }
 
       if (postErr) {
         const msg = `${postErr.message || ''} ${postErr.code || ''}`;
@@ -427,7 +510,10 @@ export function CommunityView() {
       setNeedsUgcAgreement(!data);
       setUgcAgreedCheck(Boolean(data));
     }
+    setEditingPost(null);
     setPostCategory(topicFilter === 'ALL' ? 'DAW' : topicFilter);
+    setPostTitle('');
+    setPostSummary('');
     setPostEmbedUrl('');
     setDemoDisclaimerChecked(false);
     setSelectedTrackId('');
@@ -437,17 +523,131 @@ export function CommunityView() {
     setComposeOpen(true);
   };
 
+  const handleOpenEditPost = (post: CommunityPostRow) => {
+    if (!user || user.id !== post.user_id) return;
+    setEditingPost(post);
+    setNeedsUgcAgreement(false);
+    setUgcAgreedCheck(true);
+    setPostCategory(post.category);
+    setPostTitle(post.title);
+    setPostSummary(post.summary);
+    setPostEmbedUrl(post.embed_url ?? '');
+    setDemoDisclaimerChecked(Boolean(post.embed_url));
+    setSelectedTrackId('');
+    setAttachHighlight('');
+    setComposeOpen(true);
+  };
+
   const handleCreatePost = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase || !user) return;
-    if (needsUgcAgreement && !ugcAgreedCheck) {
-      toast.warning('커뮤니티 이용 수칙에 동의해 주세요.');
-      return;
-    }
+
     const title = postTitle.trim();
     const rawSummary = postSummary.trim();
     if (!title || !rawSummary) {
       toast.warning('제목과 내용을 입력해 주세요.');
+      return;
+    }
+
+    const cleanEmbedUrl = postEmbedUrl.trim();
+    if (cleanEmbedUrl && !isAllowedCommunityMediaUrl(cleanEmbedUrl)) {
+      toast.warning('외부 데모 링크는 YouTube 또는 SoundCloud 주소만 등록할 수 있습니다.');
+      return;
+    }
+
+    if (editingPost) {
+      const safety = checkContentSafety(`${title}\n${rawSummary}`);
+      if (!safety.ok) {
+        toast.warning(safety.reason);
+        return;
+      }
+      if (cleanEmbedUrl && !demoDisclaimerChecked) {
+        toast.warning('트랙·링크 공유 시 데모곡 관리 및 책임 안내를 확인해 주세요.');
+        return;
+      }
+
+      const nextEmbedUrl = cleanEmbedUrl || null;
+      if (
+        postCategory === editingPost.category &&
+        title === editingPost.title &&
+        rawSummary === editingPost.summary &&
+        nextEmbedUrl === (editingPost.embed_url ?? null)
+      ) {
+        setComposeOpen(false);
+        setEditingPost(null);
+        toast.info('변경된 내용이 없습니다.');
+        return;
+      }
+
+      setSubmittingPost(true);
+      try {
+        const nowIso = new Date().toISOString();
+        let updateRes = await supabase
+          .from('community_posts')
+          .update({
+            category: postCategory,
+            title,
+            summary: rawSummary,
+            embed_url: nextEmbedUrl,
+            updated_at: nowIso,
+            edited_at: nowIso,
+          })
+          .eq('id', editingPost.id)
+          .eq('user_id', user.id)
+          .select('id');
+
+        if (updateRes.error && isMissingColumnError(updateRes.error)) {
+          updateRes = await supabase
+            .from('community_posts')
+            .update({
+              category: postCategory,
+              title,
+              summary: rawSummary,
+              embed_url: nextEmbedUrl,
+              updated_at: nowIso,
+            })
+            .eq('id', editingPost.id)
+            .eq('user_id', user.id)
+            .select('id');
+        }
+        if (updateRes.error) throw updateRes.error;
+        if (!updateRes.data || updateRes.data.length === 0) {
+          toast.error('게시글 수정 권한이 없거나 대상을 찾을 수 없습니다.');
+          return;
+        }
+
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === editingPost.id
+              ? {
+                  ...p,
+                  category: postCategory,
+                  title,
+                  summary: rawSummary,
+                  embed_url: nextEmbedUrl,
+                  updated_at: nowIso,
+                  edited_at: nowIso,
+                }
+              : p,
+          ),
+        );
+        toast.success('게시글을 수정했습니다.');
+        setComposeOpen(false);
+        setEditingPost(null);
+        setPostTitle('');
+        setPostSummary('');
+        setPostEmbedUrl('');
+        setDemoDisclaimerChecked(false);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : '게시글 수정에 실패했습니다.');
+      } finally {
+        setSubmittingPost(false);
+      }
+      return;
+    }
+
+    if (needsUgcAgreement && !ugcAgreedCheck) {
+      toast.warning('커뮤니티 이용 수칙에 동의해 주세요.');
       return;
     }
     const summary =
@@ -466,11 +666,6 @@ export function CommunityView() {
       return;
     }
 
-    const cleanEmbedUrl = postEmbedUrl.trim();
-    if (cleanEmbedUrl && !isAllowedCommunityMediaUrl(cleanEmbedUrl)) {
-      toast.warning('외부 데모 링크는 YouTube 또는 SoundCloud 주소만 등록할 수 있습니다.');
-      return;
-    }
     if ((cleanEmbedUrl || selectedTrack) && !demoDisclaimerChecked) {
       toast.warning('트랙·링크 공유 시 데모곡 관리 및 책임 안내를 확인해 주세요.');
       return;
@@ -515,26 +710,49 @@ export function CommunityView() {
     }
   };
 
-  const handleToggleComments = async (postId: string) => {
-    setExpandedPostId(postId);
-    setCommentInput('');
+  const fetchCommentsForPost = useCallback(async (postId: string) => {
     if (!supabase) return;
-    const { data, error } = await supabase
+    const primaryRes = await supabase
       .from('community_comments')
-      .select('id, post_id, user_id, listened_seconds, body, is_helpful, created_at')
+      .select('id, post_id, user_id, listened_seconds, body, is_helpful, created_at, updated_at, edited_at')
       .eq('post_id', postId)
       .eq('status', 'active')
       .order('created_at', { ascending: true });
-    if (!error && Array.isArray(data)) {
+
+    let commentData: CommunityCommentRow[] | null =
+      (primaryRes.data as CommunityCommentRow[] | null) ?? null;
+    let commentErr = primaryRes.error;
+
+    if (commentErr && isMissingColumnError(commentErr)) {
+      const fallbackRes = await supabase
+        .from('community_comments')
+        .select('id, post_id, user_id, listened_seconds, body, is_helpful, created_at')
+        .eq('post_id', postId)
+        .eq('status', 'active')
+        .order('created_at', { ascending: true });
+      commentData = (fallbackRes.data as CommunityCommentRow[] | null) ?? null;
+      commentErr = fallbackRes.error;
+    }
+
+    if (!commentErr && Array.isArray(commentData)) {
+      const rows = commentData;
       setCommentsByPost((prev) => ({
         ...prev,
-        [postId]: data as CommunityCommentRow[],
+        [postId]: rows,
       }));
       setCommentCounts((prev) => ({
         ...prev,
-        [postId]: data.length,
+        [postId]: rows.length,
       }));
     }
+  }, []);
+
+  const handleToggleComments = async (postId: string) => {
+    setExpandedPostId(postId);
+    setCommentInput('');
+    setEditingCommentId(null);
+    setEditingCommentBody('');
+    await fetchCommentsForPost(postId);
   };
 
   const handleSubmitComment = async (postId: string) => {
@@ -571,26 +789,146 @@ export function CommunityView() {
       setCommentInput('');
       toast.success('피드백 댓글이 등록되었습니다.');
       void completeMission('community_activity');
-      const { data } = await supabase
-        .from('community_comments')
-        .select('id, post_id, user_id, listened_seconds, body, is_helpful, created_at')
-        .eq('post_id', postId)
-        .eq('status', 'active')
-        .order('created_at', { ascending: true });
-      if (Array.isArray(data)) {
-        setCommentsByPost((prev) => ({
-          ...prev,
-          [postId]: data as CommunityCommentRow[],
-        }));
-        setCommentCounts((prev) => ({
-          ...prev,
-          [postId]: data.length,
-        }));
-      }
+      await fetchCommentsForPost(postId);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '댓글 등록에 실패했습니다.');
     } finally {
       setSubmittingComment(false);
+    }
+  };
+
+  const handleStartEditComment = (comment: CommunityCommentRow) => {
+    if (!user || user.id !== comment.user_id) return;
+    setEditingCommentId(comment.id);
+    setEditingCommentBody(comment.body);
+  };
+
+  const handleCancelEditComment = () => {
+    setEditingCommentId(null);
+    setEditingCommentBody('');
+  };
+
+  const handleSaveCommentEdit = async (postId: string, comment: CommunityCommentRow) => {
+    if (!user || user.id !== comment.user_id || !supabase || savingCommentEdit) return;
+    const body = editingCommentBody.trim();
+    if (body.length < 5) {
+      toast.warning('댓글은 최소 5자 이상 작성해 주세요.');
+      return;
+    }
+    if (body === comment.body) {
+      handleCancelEditComment();
+      toast.info('변경된 내용이 없습니다.');
+      return;
+    }
+    const safety = checkContentSafety(body);
+    if (!safety.ok) {
+      toast.warning(safety.reason);
+      return;
+    }
+
+    setSavingCommentEdit(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const res = await supabase
+        .from('community_comments')
+        .update({
+          body,
+          updated_at: nowIso,
+          edited_at: nowIso,
+        })
+        .eq('id', comment.id)
+        .eq('user_id', user.id)
+        .select('id');
+
+      if (res.error) {
+        if (isMissingColumnError(res.error)) {
+          toast.error('댓글 수정을 위해 Supabase에서 004_community_edit_delete.sql 마이그레이션을 먼저 실행해 주세요.');
+        } else {
+          toast.error(res.error.message || '댓글 수정에 실패했습니다.');
+        }
+        return;
+      }
+      if (!res.data || res.data.length === 0) {
+        toast.error('댓글 수정 권한이 없습니다. (Supabase 004_community_edit_delete.sql RLS 확인 필요)');
+        return;
+      }
+
+      setCommentsByPost((prev) => ({
+        ...prev,
+        [postId]: (prev[postId] || []).map((item) =>
+          item.id === comment.id
+            ? { ...item, body, updated_at: nowIso, edited_at: nowIso }
+            : item,
+        ),
+      }));
+      handleCancelEditComment();
+      toast.success('댓글을 수정했습니다.');
+    } finally {
+      setSavingCommentEdit(false);
+    }
+  };
+
+  const handleDeleteComment = async () => {
+    if (!deleteCommentTarget || !user || deletingComment) return;
+    const commentId = deleteCommentTarget.id;
+    const postId = deleteCommentTarget.post_id;
+    const isMine = deleteCommentTarget.user_id === user.id;
+
+    setDeletingComment(true);
+    try {
+      if (isMine && supabase) {
+        const { data, error } = await supabase
+          .from('community_comments')
+          .delete()
+          .eq('id', commentId)
+          .eq('user_id', user.id)
+          .select('id');
+        if (error) {
+          toast.error('댓글 삭제 중 오류가 발생했습니다.');
+          return;
+        }
+        if (!data || data.length === 0) {
+          toast.error('댓글 삭제 권한이 없습니다. (Supabase 004_community_edit_delete.sql RLS 확인 필요)');
+          return;
+        }
+      } else if (isAdmin) {
+        const token = await getFreshAccessToken();
+        if (!token) {
+          toast.error('관리자 인증 세션을 확인할 수 없습니다.');
+          return;
+        }
+        const res = await fetch(
+          resolveApiUrl(`/api/hub/community/comments/${encodeURIComponent(commentId)}`),
+          {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        );
+        if (!res.ok) {
+          const err = (await res.json().catch(() => null)) as { detail?: string } | null;
+          toast.error(err?.detail || '관리자 댓글 삭제에 실패했습니다.');
+          return;
+        }
+      } else {
+        toast.error('댓글 삭제 권한이 없습니다.');
+        return;
+      }
+
+      setCommentsByPost((prev) => ({
+        ...prev,
+        [postId]: (prev[postId] || []).filter((item) => item.id !== commentId),
+      }));
+      setCommentCounts((prev) => ({
+        ...prev,
+        [postId]: Math.max(0, (prev[postId] ?? 1) - 1),
+      }));
+      if (editingCommentId === commentId) {
+        handleCancelEditComment();
+      }
+      setDeleteCommentTarget(null);
+      toast.success(isAdmin && !isMine ? '관리자 권한으로 댓글을 삭제했습니다.' : '댓글을 삭제했습니다.');
+    } finally {
+      setDeletingComment(false);
     }
   };
 
@@ -675,22 +1013,29 @@ export function CommunityView() {
     if (!supabase || !reportTarget) return;
     const { error } = await supabase.from('community_reports').insert({
       reporter_id: user.id,
-      target_type: 'post',
+      target_type: reportTarget.type,
       target_id: reportTarget.id,
       reason: reportReason,
     });
     if (error) {
       toast.error(
         error.code === '23505'
-          ? '이미 신고한 게시물입니다.'
+          ? reportTarget.type === 'comment'
+            ? '이미 신고한 댓글입니다.'
+            : '이미 신고한 게시물입니다.'
           : '신고 접수 중 오류가 발생했습니다.',
       );
       setReportTarget(null);
       return;
     }
     toast.success('신고가 접수되었습니다. (3명 이상 누적 시 자동 블라인드)');
+    const targetSnapshot = reportTarget;
     setReportTarget(null);
-    await loadBoard();
+    if (targetSnapshot.type === 'comment' && targetSnapshot.postId) {
+      await fetchCommentsForPost(targetSnapshot.postId);
+    } else {
+      await loadBoard();
+    }
   };
 
   return (
@@ -784,7 +1129,10 @@ export function CommunityView() {
               {selectedPost ? (
                 /* Dedicated Article Detail View */
                 (() => {
-                  const postComments = commentsByPost[selectedPost.id] || [];
+                  const rawPostComments = commentsByPost[selectedPost.id] || [];
+                  const postComments = rawPostComments.filter(
+                    (c) => !blockedUserIds.includes(c.user_id),
+                  );
                   const commentCount =
                     commentsByPost[selectedPost.id] !== undefined
                       ? postComments.length
@@ -797,6 +1145,11 @@ export function CommunityView() {
                   const hasValidLink = Boolean(
                     selectedPost.embed_url &&
                       isAllowedCommunityMediaUrl(selectedPost.embed_url),
+                  );
+                  const isPostEdited = isEditedRecord(
+                    selectedPost.created_at,
+                    selectedPost.edited_at,
+                    selectedPost.updated_at,
                   );
                   return (
                     <div className="flex flex-1 flex-col bg-[#F3F4F6]">
@@ -836,6 +1189,20 @@ export function CommunityView() {
                             <span className="tabular-nums">
                               {formatBoardDate(selectedPost.created_at)}
                             </span>
+                            {isPostEdited && (
+                              <span
+                                title={
+                                  formatBoardDateTime(
+                                    selectedPost.edited_at || selectedPost.updated_at,
+                                  )
+                                    ? `수정일: ${formatBoardDateTime(selectedPost.edited_at || selectedPost.updated_at)}`
+                                    : '수정된 게시글'
+                                }
+                                className="text-[11px] text-zinc-400"
+                              >
+                                (수정됨)
+                              </span>
+                            )}
                             <span aria-hidden="true">·</span>
                             <span>
                               댓글 <strong className="font-semibold text-zinc-800">{commentCount}</strong>
@@ -843,6 +1210,17 @@ export function CommunityView() {
                           </div>
 
                           <div className="flex items-center gap-1.5">
+                            {isMine && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditPost(selectedPost)}
+                                title="게시글 수정"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-300 bg-[#F8F9FA] px-2.5 py-1 text-[11.5px] text-zinc-700 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                <span>수정</span>
+                              </button>
+                            )}
                             {(isMine || isAdmin) && (
                               <button
                                 type="button"
@@ -858,7 +1236,13 @@ export function CommunityView() {
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => setReportTarget(selectedPost)}
+                                  onClick={() =>
+                                    setReportTarget({
+                                      type: 'post',
+                                      id: selectedPost.id,
+                                      label: selectedPost.title,
+                                    })
+                                  }
                                   title="신고"
                                   className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-300 bg-[#F8F9FA] px-2.5 py-1 text-[11.5px] text-zinc-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                                 >
@@ -882,8 +1266,8 @@ export function CommunityView() {
 
                       {/* Article Body (Spacious) */}
                       <div className="min-h-[220px] flex-1 space-y-5 px-5 py-6 sm:px-7">
-                        <p className="whitespace-pre-wrap text-[14px] leading-7 text-zinc-800">
-                          {selectedPost.summary}
+                        <p className="whitespace-pre-wrap break-words text-[14px] leading-7 text-zinc-800">
+                          {renderTextWithLinks(selectedPost.summary, setExternalLinkTarget)}
                         </p>
 
                         {(selectedPost.studio_score !== null ||
@@ -941,30 +1325,127 @@ export function CommunityView() {
                           </div>
                         ) : (
                           <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-300/80 bg-[#F3F4F6]">
-                            {postComments.map((c) => (
-                              <li key={c.id} className="px-4 py-3 text-[12.5px] text-zinc-800">
-                                <p className="leading-relaxed">{c.body}</p>
-                                <div className="mt-1.5 flex items-center gap-2 text-[11px] text-zinc-500">
-                                  {c.user_id === selectedPost.user_id ? (
-                                    <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                      작성자
-                                    </span>
+                            {postComments.map((c) => {
+                              const isMyComment = user?.id === c.user_id;
+                              const isCommentEdited = isEditedRecord(
+                                c.created_at,
+                                c.edited_at,
+                                c.updated_at,
+                              );
+                              const isEditingThis = editingCommentId === c.id;
+                              return (
+                                <li key={c.id} className="px-4 py-3 text-[12.5px] text-zinc-800">
+                                  {isEditingThis ? (
+                                    <div className="space-y-2">
+                                      <textarea
+                                        rows={2}
+                                        maxLength={500}
+                                        value={editingCommentBody}
+                                        onChange={(e) => setEditingCommentBody(e.target.value)}
+                                        placeholder="수정할 댓글 내용을 입력하세요... (5자 이상)"
+                                        className="w-full resize-y rounded-lg border border-emerald-500/60 bg-white px-3 py-2 text-[12.5px] leading-relaxed text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                                      />
+                                      <div className="flex items-center justify-end gap-1.5">
+                                        <button
+                                          type="button"
+                                          disabled={savingCommentEdit}
+                                          onClick={handleCancelEditComment}
+                                          className="cursor-pointer rounded-md border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-50"
+                                        >
+                                          취소
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={savingCommentEdit}
+                                          onClick={() => void handleSaveCommentEdit(selectedPost.id, c)}
+                                          className="cursor-pointer rounded-md bg-[#1ed760] px-3 py-1 text-[11px] font-bold text-[#09090b] hover:brightness-105 disabled:opacity-50"
+                                        >
+                                          {savingCommentEdit ? '저장 중...' : '저장'}
+                                        </button>
+                                      </div>
+                                    </div>
                                   ) : (
-                                    <span className="font-medium text-zinc-600">
-                                      뮤지션_{c.user_id.slice(0, 4)}
-                                    </span>
+                                    <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                      {renderTextWithLinks(c.body, setExternalLinkTarget)}
+                                    </p>
                                   )}
-                                  <span className="tabular-nums">
-                                    {formatBoardDate(c.created_at)}
-                                  </span>
-                                  {c.is_helpful && (
-                                    <span className="inline-flex items-center gap-0.5 font-medium text-emerald-700">
-                                      <CheckCircle2 className="h-3 w-3" /> 도움됨 채택
-                                    </span>
-                                  )}
-                                </div>
-                              </li>
-                            ))}
+
+                                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {c.user_id === selectedPost.user_id ? (
+                                        <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                          작성자
+                                        </span>
+                                      ) : (
+                                        <span className="font-medium text-zinc-600">
+                                          뮤지션_{c.user_id.slice(0, 4)}
+                                        </span>
+                                      )}
+                                      <span className="tabular-nums">
+                                        {formatBoardDate(c.created_at)}
+                                      </span>
+                                      {isCommentEdited && (
+                                        <span
+                                          title={
+                                            formatBoardDateTime(c.edited_at || c.updated_at)
+                                              ? `수정일: ${formatBoardDateTime(c.edited_at || c.updated_at)}`
+                                              : '수정된 댓글'
+                                          }
+                                          className="text-[10.5px] text-zinc-400"
+                                        >
+                                          (수정됨)
+                                        </span>
+                                      )}
+                                      {c.is_helpful && (
+                                        <span className="inline-flex items-center gap-0.5 font-medium text-emerald-700">
+                                          <CheckCircle2 className="h-3 w-3" /> 도움됨 채택
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {!isEditingThis && (
+                                      <div className="flex items-center gap-2 text-[11px]">
+                                        {isMyComment && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleStartEditComment(c)}
+                                            className="cursor-pointer text-zinc-500 transition hover:text-zinc-900"
+                                          >
+                                            수정
+                                          </button>
+                                        )}
+                                        {(isMyComment || isAdmin) && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setDeleteCommentTarget(c)}
+                                            title={isAdmin && !isMyComment ? '관리자 권한으로 삭제' : '댓글 삭제'}
+                                            className="cursor-pointer text-zinc-500 transition hover:text-red-600"
+                                          >
+                                            삭제
+                                          </button>
+                                        )}
+                                        {!isMyComment && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setReportTarget({
+                                                type: 'comment',
+                                                id: c.id,
+                                                label: c.body.slice(0, 60),
+                                                postId: selectedPost.id,
+                                              })
+                                            }
+                                            className="cursor-pointer text-zinc-500 transition hover:text-red-600"
+                                          >
+                                            신고
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </li>
+                              );
+                            })}
                           </ul>
                         )}
 
@@ -1173,6 +1654,11 @@ export function CommunityView() {
                                 {commentCount > 0 && (
                                   <span className="shrink-0 text-[12px] font-semibold text-rose-500 tabular-nums">
                                     [{commentCount}]
+                                  </span>
+                                )}
+                                {isEditedRecord(post.created_at, post.edited_at, post.updated_at) && (
+                                  <span className="shrink-0 text-[10.5px] text-zinc-400">
+                                    (수정됨)
                                   </span>
                                 )}
                                 {post.studio_score !== null && (
@@ -1496,14 +1982,21 @@ export function CommunityView() {
           <div className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
               <div>
-                <h3 className="text-[16px] font-semibold text-zinc-100">커뮤니티 글 올리기</h3>
+                <h3 className="text-[16px] font-semibold text-zinc-100">
+                  {editingPost ? '게시글 수정' : '커뮤니티 글 올리기'}
+                </h3>
                 <p className="mt-0.5 text-[12px] text-zinc-400">
-                  주제를 선택하고, 필요하면 스튜디오 분석 기록이나 데모 링크를 함께 올릴 수 있습니다.
+                  {editingPost
+                    ? '수정된 게시글에는 작성일 옆에 (수정됨) 표시가 남습니다.'
+                    : '주제를 선택하고, 필요하면 스튜디오 분석 기록이나 데모 링크를 함께 올릴 수 있습니다.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setComposeOpen(false)}
+                onClick={() => {
+                  setComposeOpen(false);
+                  setEditingPost(null);
+                }}
                 className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
               >
                 <X className="h-4 w-4" />
@@ -1585,7 +2078,8 @@ export function CommunityView() {
                 </p>
               </div>
 
-              {/* Studio Analysis Selector + Emphasized Aspect Chips */}
+              {/* Studio Analysis Selector + Emphasized Aspect Chips (Create mode only) */}
+              {!editingPost && (
               <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#141418] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-[12px] font-semibold text-zinc-200">
@@ -1698,8 +2192,9 @@ export function CommunityView() {
                   </div>
                 )}
               </div>
+              )}
 
-              {(postEmbedUrl.trim().length > 0 || Boolean(selectedTrack)) && (
+              {(postEmbedUrl.trim().length > 0 || (!editingPost && Boolean(selectedTrack))) && (
                 <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-[11.5px] leading-relaxed text-amber-100">
                   <input
                     type="checkbox"
@@ -1739,7 +2234,10 @@ export function CommunityView() {
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setComposeOpen(false)}
+                  onClick={() => {
+                    setComposeOpen(false);
+                    setEditingPost(null);
+                  }}
                   className="rounded-lg border border-white/[0.1] px-3.5 py-2 text-[12.5px] text-zinc-300 hover:bg-white/[0.05]"
                 >
                   취소
@@ -1749,7 +2247,13 @@ export function CommunityView() {
                   disabled={submittingPost}
                   className="rounded-lg bg-[#1ed760] px-4 py-2 text-[12.5px] font-semibold text-[#09090b] disabled:opacity-50"
                 >
-                  {submittingPost ? '등록 중...' : '게시글 등록'}
+                  {editingPost
+                    ? submittingPost
+                      ? '저장 중...'
+                      : '수정 저장'
+                    : submittingPost
+                      ? '등록 중...'
+                      : '게시글 등록'}
                 </button>
               </div>
             </form>
@@ -1761,9 +2265,11 @@ export function CommunityView() {
       {reportTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4">
           <div className="w-full max-w-md rounded-xl border border-white/[0.12] bg-[#111114] p-5">
-            <h3 className="text-[15px] font-semibold text-zinc-100">게시물 신고</h3>
-            <p className="mt-1 text-[12.5px] text-zinc-400">
-              대상: {reportTarget.title} (3건 누적 시 자동 블라인드 처리)
+            <h3 className="text-[15px] font-semibold text-zinc-100">
+              {reportTarget.type === 'comment' ? '댓글 신고' : '게시물 신고'}
+            </h3>
+            <p className="mt-1 line-clamp-2 text-[12.5px] text-zinc-400">
+              대상: {reportTarget.label} (3건 누적 시 자동 블라인드 처리)
             </p>
             <select
               value={reportReason}
@@ -1822,6 +2328,73 @@ export function CommunityView() {
               >
                 {deletingPost ? '삭제 중...' : '삭제하기'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Comment Confirm Modal */}
+      {deleteCommentTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl">
+            <h3 className="text-[15px] font-semibold text-zinc-100">댓글을 삭제하시겠습니까?</h3>
+            <p className="mt-1.5 line-clamp-2 text-[12.5px] text-zinc-400">
+              {deleteCommentTarget.body}
+            </p>
+            <p className="mt-1 text-[11.5px] text-zinc-500">
+              삭제된 댓글은 복구할 수 없습니다.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingComment}
+                onClick={() => setDeleteCommentTarget(null)}
+                className="rounded-lg border border-white/[0.1] px-3 py-1.5 text-[12.5px] text-zinc-300 hover:bg-white/[0.05] disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={deletingComment}
+                onClick={() => void handleDeleteComment()}
+                className="rounded-lg bg-red-500 px-3.5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+              >
+                {deletingComment ? '삭제 중...' : '삭제하기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unverified External Link Caution Modal */}
+      {externalLinkTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl">
+            <h3 className="text-[15px] font-semibold text-zinc-100">외부 사이트로 이동합니다</h3>
+            <p className="mt-2 rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-2 font-mono text-[12px] text-amber-200">
+              이동 도메인: {externalLinkTarget.host}
+            </p>
+            <p className="mt-2.5 text-[12px] leading-relaxed text-zinc-400">
+              공식 음원 플랫폼이 아닌 외부 링크입니다. 출처가 불분명한 파일 다운로드나 로그인·개인정보 입력을 요구하는 페이지에는 각별히 주의하세요.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setExternalLinkTarget(null)}
+                className="cursor-pointer rounded-lg border border-white/[0.1] px-3 py-1.5 text-[12.5px] text-zinc-300 hover:bg-white/[0.05]"
+              >
+                취소
+              </button>
+              <a
+                href={externalLinkTarget.href}
+                target="_blank"
+                rel="ugc nofollow noopener noreferrer"
+                onClick={() => setExternalLinkTarget(null)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-1.5 text-[12.5px] font-semibold text-[#09090b] transition hover:brightness-105"
+              >
+                <span>외부 사이트로 이동</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
             </div>
           </div>
         </div>
@@ -1893,11 +2466,13 @@ export function CommunityView() {
                   </li>
                   <li className="flex items-start gap-2">
                     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
-                    <span>외부 링크는 로그인 회원에게만 열리며, 링크 공개·회수 및 저작권 관리는 작성자 본인 책임입니다.</span>
+                    <span>
+                      본문·댓글 외부 링크의 안전성·저작권 책임은 작성자 본인에게 있으며, 미검증 외부 도메인 이동 시 보안 안내가 표시됩니다. 피싱·불법 링크 및 개인정보(전화번호·주민번호) 노출 게시물은 즉시 숨김 및 제재됩니다.
+                    </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                    <span>신고 3건 누적 시 DB 트리거로 즉시 자동 블라인드 처리</span>
+                    <span>신고 3건 누적 시 DB 트리거로 게시글·댓글 즉시 자동 블라인드 처리</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <UserX className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
