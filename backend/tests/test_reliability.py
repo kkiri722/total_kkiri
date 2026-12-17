@@ -30,7 +30,12 @@ def _resp(status: int, body: dict | None = None) -> httpx.Response:
 
 def _parser(model: str = "model-a") -> LLMMemoParser:
     st = get_settings().model_copy(
-        update={"llm_provider": "gemini", "llm_model": model, "gemini_api_key": "test-key"}
+        update={
+            "llm_provider": "gemini",
+            "llm_model": model,
+            "gemini_api_key": "test-key",
+            "openai_api_key": "",
+        }
     )
     return LLMMemoParser(st)
 

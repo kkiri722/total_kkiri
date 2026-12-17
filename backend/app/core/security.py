@@ -53,9 +53,15 @@ def extract_bearer_token(request: Request) -> str | None:
 class SlidingWindowRateLimiter:
     """Thread-safe sliding window limiter keyed by IP / user ID / device hash."""
 
-    def __init__(self, max_requests: int = 30, window_seconds: int = 60) -> None:
+    def __init__(
+        self,
+        max_requests: int = 30,
+        window_seconds: int = 60,
+        max_buckets: int = 4096,
+    ) -> None:
         self.max_requests = max(1, int(max_requests))
         self.window_seconds = max(1, int(window_seconds))
+        self.max_buckets = max(64, int(max_buckets))
         self._buckets: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
@@ -71,6 +77,12 @@ class SlidingWindowRateLimiter:
                 retry_after = max(1, int(self.window_seconds - (ts - dq[0])) + 1)
                 return False, retry_after
             dq.append(ts)
+            if len(self._buckets) > self.max_buckets:
+                stale_keys = [k for k, v in self._buckets.items() if not v or v[-1] <= cutoff]
+                for k in stale_keys:
+                    self._buckets.pop(k, None)
+                while len(self._buckets) > self.max_buckets:
+                    self._buckets.pop(next(iter(self._buckets)), None)
             return True, 0
 
     def reset(self) -> None:
@@ -190,10 +202,16 @@ async def verify_turnstile_token(token: str | None, remote_ip: str | None = None
 class LoginLockoutTracker:
     """Thread-safe brute-force lockout tracker keyed by email or IP+email."""
 
-    def __init__(self, max_attempts: int = 5, lockout_seconds: int = 600) -> None:
+    def __init__(
+        self,
+        max_attempts: int = 5,
+        lockout_seconds: int = 600,
+        max_entries: int = 4096,
+    ) -> None:
         self.max_attempts = max(1, int(max_attempts))
         self.lockout_seconds = max(1, int(lockout_seconds))
-        self._entries: dict[str, tuple[int, float]] = {}
+        self.max_entries = max(64, int(max_entries))
+        self._entries: dict[str, tuple[int, float, float]] = {}
         self._lock = threading.Lock()
 
     def check(self, key: str, now: float | None = None) -> tuple[bool, int, int]:
@@ -203,11 +221,11 @@ class LoginLockoutTracker:
             entry = self._entries.get(key)
             if not entry:
                 return False, 0, 0
-            count, locked_until = entry
+            count, locked_until, last_seen = entry
             if locked_until > ts:
                 retry_after = max(1, int(locked_until - ts) + (0 if (locked_until - ts).is_integer() else 1))
                 return True, count, retry_after
-            if locked_until > 0.0:
+            if locked_until > 0.0 or (ts - last_seen) > self.lockout_seconds:
                 self._entries.pop(key, None)
                 return False, 0, 0
             return False, count, 0
@@ -219,19 +237,31 @@ class LoginLockoutTracker:
             entry = self._entries.get(key)
             count = 0
             if entry:
-                prev_count, locked_until = entry
+                prev_count, locked_until, last_seen = entry
                 if locked_until > ts:
                     retry_after = max(1, int(locked_until - ts) + (0 if (locked_until - ts).is_integer() else 1))
                     return True, prev_count, retry_after
-                if locked_until == 0.0:
+                if locked_until == 0.0 and (ts - last_seen) <= self.lockout_seconds:
                     count = prev_count
             count += 1
             if count >= self.max_attempts:
                 locked_until = ts + self.lockout_seconds
-                self._entries[key] = (count, locked_until)
-                return True, count, self.lockout_seconds
-            self._entries[key] = (count, 0.0)
-            return False, count, 0
+                self._entries[key] = (count, locked_until, ts)
+                result = (True, count, self.lockout_seconds)
+            else:
+                self._entries[key] = (count, 0.0, ts)
+                result = (False, count, 0)
+            if len(self._entries) > self.max_entries:
+                stale = [
+                    k
+                    for k, (_, lu, seen) in self._entries.items()
+                    if (lu > 0.0 and lu <= ts) or (lu == 0.0 and (ts - seen) > self.lockout_seconds)
+                ]
+                for k in stale:
+                    self._entries.pop(k, None)
+                while len(self._entries) > self.max_entries:
+                    self._entries.pop(next(iter(self._entries)), None)
+            return result
 
     def clear(self, key: str) -> None:
         with self._lock:
@@ -245,6 +275,7 @@ class LoginLockoutTracker:
 _DEFAULT_SUPABASE_URL = "https://jinythhqgbrklnbabklx.supabase.co"
 _DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_5HKAt-NGu7RufucCGEEbLw_A-cblrIq"
 _TOKEN_CACHE_TTL_SEC = 60.0
+_TOKEN_CACHE_MAX_SIZE = 2048
 _TOKEN_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _TOKEN_CACHE_LOCK = threading.Lock()
 
@@ -286,6 +317,12 @@ async def verify_supabase_access_token(token: str | None) -> dict[str, Any] | No
             if not isinstance(user_data, dict) or not user_data.get("id"):
                 return None
             with _TOKEN_CACHE_LOCK:
+                if len(_TOKEN_CACHE) >= _TOKEN_CACHE_MAX_SIZE:
+                    expired = [k for k, v in _TOKEN_CACHE.items() if v[0] <= now]
+                    for k in expired:
+                        _TOKEN_CACHE.pop(k, None)
+                    while len(_TOKEN_CACHE) >= _TOKEN_CACHE_MAX_SIZE:
+                        _TOKEN_CACHE.pop(next(iter(_TOKEN_CACHE)), None)
                 _TOKEN_CACHE[cache_key] = (now + _TOKEN_CACHE_TTL_SEC, user_data)
             return user_data
     except Exception:

@@ -499,11 +499,53 @@ def generate_deep_audio_coaching(
     text_prompt_tokens = max(0, prompt_tokens - audio_tokens)
     output_tokens_billed = cand_tokens + thought_tokens
 
-    if "3.5-flash" in used_model:
+    if "4-carbon" in used_model:
+        # Gemini 4 Carbon: Input $4.00/1M, Output (incl. thoughts) $20.00/1M
+        usd_cost = (prompt_tokens / 1_000_000.0) * 4.00 + (output_tokens_billed / 1_000_000.0) * 20.00
+        krw_cost = round(usd_cost * 1400.0, 2)
+        usage_payload: dict[str, Any] = {
+            "prompt_tokens": prompt_tokens,
+            "audio_tokens": audio_tokens,
+            "text_prompt_tokens": text_prompt_tokens,
+            "candidates_tokens": cand_tokens,
+            "thoughts_tokens": thought_tokens,
+            "total_tokens": total_tokens,
+            "estimated_usd": round(usd_cost, 6),
+            "estimated_krw": krw_cost,
+        }
+    elif "4-neon" in used_model:
+        # Gemini 4 Neon: Input $3.00/1M, Output (incl. thoughts) $15.00/1M
+        usd_cost = (prompt_tokens / 1_000_000.0) * 3.00 + (output_tokens_billed / 1_000_000.0) * 15.00
+        krw_cost = round(usd_cost * 1400.0, 2)
+        usage_payload = {
+            "prompt_tokens": prompt_tokens,
+            "audio_tokens": audio_tokens,
+            "text_prompt_tokens": text_prompt_tokens,
+            "candidates_tokens": cand_tokens,
+            "thoughts_tokens": thought_tokens,
+            "total_tokens": total_tokens,
+            "estimated_usd": round(usd_cost, 6),
+            "estimated_krw": krw_cost,
+        }
+    elif "4-hydrogen" in used_model:
+        # Gemini 4 Hydrogen: Input $1.50/1M, Output (incl. thoughts) $7.50/1M
+        usd_cost = (prompt_tokens / 1_000_000.0) * 1.50 + (output_tokens_billed / 1_000_000.0) * 7.50
+        krw_cost = round(usd_cost * 1400.0, 2)
+        usage_payload = {
+            "prompt_tokens": prompt_tokens,
+            "audio_tokens": audio_tokens,
+            "text_prompt_tokens": text_prompt_tokens,
+            "candidates_tokens": cand_tokens,
+            "thoughts_tokens": thought_tokens,
+            "total_tokens": total_tokens,
+            "estimated_usd": round(usd_cost, 6),
+            "estimated_krw": krw_cost,
+        }
+    elif "3.5-flash" in used_model:
         # Gemini 3.5 Flash: Input $1.50/1M, Output (incl. thoughts) $9.00/1M
         usd_cost = (prompt_tokens / 1_000_000.0) * 1.50 + (output_tokens_billed / 1_000_000.0) * 9.00
         krw_cost = round(usd_cost * 1400.0, 2)
-        usage_payload: dict[str, Any] = {
+        usage_payload = {
             "prompt_tokens": prompt_tokens,
             "audio_tokens": audio_tokens,
             "text_prompt_tokens": text_prompt_tokens,

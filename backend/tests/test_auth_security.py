@@ -9,6 +9,7 @@ from app.core.security import (
     AUTH_RATE_LIMITER,
     LLM_RATE_LIMITER,
     LoginLockoutTracker,
+    SlidingWindowRateLimiter,
 )
 from app.main import app
 
@@ -185,3 +186,26 @@ def test_security_headers_and_session_endpoint(monkeypatch: pytest.MonkeyPatch) 
         "user_id": "user-42",
         "email": "producer@kkiri.app",
     }
+
+
+def test_rate_limiter_and_lockout_evict_stale_entries() -> None:
+    limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=10, max_buckets=64)
+    for i in range(80):
+        allowed, _ = limiter.check(f"old-{i}", now=10.0)
+        assert allowed is True
+    # After window expires, hitting new keys triggers stale eviction and caps bucket count
+    for i in range(20):
+        allowed, _ = limiter.check(f"new-{i}", now=50.0)
+        assert allowed is True
+    assert len(limiter._buckets) <= 64
+    assert "old-0" not in limiter._buckets
+
+    tracker = LoginLockoutTracker(max_attempts=3, lockout_seconds=60, max_entries=64)
+    for i in range(70):
+        tracker.record_failure(f"stale-{i}@example.com", now=10.0)
+    # Unlocked partial failures expire after lockout_seconds
+    assert tracker.check("stale-0@example.com", now=80.0) == (False, 0, 0)
+    for i in range(10):
+        tracker.record_failure(f"active-{i}@example.com", now=80.0)
+    assert len(tracker._entries) <= 64
+    assert "active-0@example.com" in tracker._entries

@@ -178,8 +178,10 @@ class LLMMemoParser(BaseMemoParser):
 
         elif provider == "gemini":
             gemini_handled = False
+            gemini_failed = False
             if self.settings.gemini_api_key:
                 self.llm_attempted = True
+                gemini_handled = True
                 try:
                     release = self._call_gemini(raw_text, target_market, risk_gates)
                     self._post_verify(release, raw_text, lyrics_files)
@@ -189,10 +191,10 @@ class LLMMemoParser(BaseMemoParser):
                         self.last_provider_used = "gemini"
                         return release
                 except Exception as exc:  # noqa: BLE001
+                    gemini_failed = True
                     self.last_error = describe_llm_error(exc)
-                gemini_handled = True
 
-            if self.settings.openai_api_key:
+            if (gemini_failed or not gemini_handled) and self.settings.openai_api_key:
                 self.llm_attempted = True
                 try:
                     release = self._call_openai(raw_text, target_market, risk_gates)

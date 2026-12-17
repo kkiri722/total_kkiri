@@ -380,7 +380,7 @@ def _direct_cover_prompts_with_gemini(
         return None
 
     env_model = (os.environ.get("GEMINI_ART_DIRECTOR_MODEL") or "").strip()
-    candidates_raw = [env_model, "gemini-2.5-flash-lite", "gemini-2.5-flash"]
+    candidates_raw = [env_model, "gemini-3.5-flash-lite", "gemini-4-hydrogen"]
     models: list[str] = []
     for m in candidates_raw:
         if m and m not in models:
@@ -423,20 +423,26 @@ def _direct_cover_prompts_with_gemini(
         f"- Artist (mood inspiration only, NO text in image): {safe_artist_raw or '(independent)'}"
     )
 
-    base_payload = {
-        "contents": [{"parts": [{"text": director_instruction}]}],
-        "generationConfig": {
-            "temperature": 0.75,
-            "maxOutputTokens": 320,
-            "responseMimeType": "application/json",
-            "thinkingConfig": {"thinkingBudget": 0},
-        },
-    }
-
     last_err: Exception | None = None
     for model_name in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-        payload = json.loads(json.dumps(base_payload))
+        gen_config: dict[str, Any] = {
+            "temperature": 0.75,
+            "responseMimeType": "application/json",
+        }
+        if model_name.startswith("gemini-4-"):
+            gen_config["maxOutputTokens"] = 2048
+            gen_config["thinkingConfig"] = {"thinkingLevel": "LOW"}
+        elif model_name.startswith("gemini-3.5-"):
+            gen_config["maxOutputTokens"] = 1024
+            gen_config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+        else:
+            gen_config["maxOutputTokens"] = 512
+            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+        payload: dict[str, Any] = {
+            "contents": [{"parts": [{"text": director_instruction}]}],
+            "generationConfig": gen_config,
+        }
         try:
             resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=7)
         except _urlerr.HTTPError as he:

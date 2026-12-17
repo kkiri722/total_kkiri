@@ -89,8 +89,8 @@ class CoverTests(unittest.TestCase):
             )
 
         self.assertIsNotNone(res)
-        self.assertEqual(set(res.keys()), {"A", "B", "C"})
-        self.assertTrue(captured_urls[0][0].endswith("gemini-2.5-flash:generateContent"))
+        self.assertEqual(set(res.keys()), {"A"})
+        self.assertTrue(captured_urls[0][0].endswith("gemini-3.5-flash-lite:generateContent"))
         self.assertNotIn("BTS", res["A"])
         self.assertIn("contemporary music icon", res["A"])
         self.assertNotIn("blood", res["A"].lower())

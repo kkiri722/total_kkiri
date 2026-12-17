@@ -18,6 +18,14 @@
 /data/live-charts.json
   Cache-Control: public, max-age=300
 
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=3600
+
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=3600
+
 /sw.js
   Cache-Control: no-cache
 

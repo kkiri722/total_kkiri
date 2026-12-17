@@ -113,7 +113,7 @@ MISSION_DEFS: list[dict[str, Any]] = [
         "reward_shells": 1,
         "reward_master_bonus": 0,
         "app_supported": False,
-        "action_path": "/community",
+        "action_path": "/community?tab=lounge",
         "cta_label": "통합웹에서 풀기",
     },
 ]
