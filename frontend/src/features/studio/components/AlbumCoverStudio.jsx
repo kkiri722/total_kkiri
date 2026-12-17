@@ -1332,8 +1332,63 @@ export default function AlbumCoverStudio({
           : '생성형 AI 사전 고지: 본 스튜디오는 생성형 AI를 활용해 앨범 커버를 제작합니다. 저장 파일에는 AI 생성 식별 메타데이터(IPTC/XMP)가 자동 포함되며, 순수 AI 생성물은 단독 저작권 등록이 제한될 수 있습니다.'}
       </div>
 
+      {/* 필수 로그인 게이트: 비로그인 상태에서는 앨범 커버 스튜디오 진입 차단 */}
+      {!loading && !result && !user && (
+        <div
+          className="glass-panel cover-step-card"
+          style={{
+            padding: '28px 22px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: '14px',
+          }}
+        >
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 800,
+              padding: '4px 10px',
+              borderRadius: '999px',
+              color: '#4ade80',
+              background: 'rgba(30, 215, 96, 0.12)',
+              border: '1px solid rgba(30, 215, 96, 0.35)',
+            }}
+          >
+            {isEn ? 'SIGN IN REQUIRED' : '로그인 필요'}
+          </span>
+          <div style={{ fontSize: '18px', fontWeight: 900, color: '#ffffff' }}>
+            {isEn ? 'Sign in to create your album cover' : '로그인 후 앨범 커버를 만들 수 있어요'}
+          </div>
+          <p style={{ maxWidth: '520px', margin: 0, fontSize: '13px', lineHeight: 1.65, color: '#a1a1aa' }}>
+            {isEn
+              ? 'Sign in to craft your custom AI album cover using free Mission Shells (5 shells · 1/day limit). Your analyzed track history syncs automatically once signed in.'
+              : 'AI 앨범 커버 제작은 로그인 후 이용할 수 있는 기능입니다. 무료 회원가입 후 오늘의 미션 조개(5개 · 일 1회)로 바로 제작할 수 있으며, 과거 분석한 곡 기록도 자동으로 연동됩니다.'}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center', marginTop: '4px' }}>
+            <button
+              type="button"
+              onClick={() => onOpenAuth?.()}
+              style={{
+                padding: '11px 22px',
+                borderRadius: '11px',
+                border: 'none',
+                cursor: 'pointer',
+                background: 'linear-gradient(90deg,#1ed760,#16a34a)',
+                color: '#04130a',
+                fontWeight: 900,
+                fontSize: '13.5px',
+              }}
+            >
+              {isEn ? 'Sign In / Sign Up →' : '로그인하고 시작하기 →'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 기존 곡 분석 기록 확인 중 */}
-      {!loading && !result && historyLoading && !hasAnalyzedTrack && (
+      {!loading && !result && user && historyLoading && !hasAnalyzedTrack && (
         <div
           className="glass-panel"
           style={{
@@ -1348,7 +1403,7 @@ export default function AlbumCoverStudio({
       )}
 
       {/* 필수 곡 분석 게이트: 과거 분석 이력이 0건일 때 */}
-      {!loading && !result && !historyLoading && !hasAnalyzedTrack && (
+      {!loading && !result && user && !historyLoading && !hasAnalyzedTrack && (
         <div
           className="glass-panel cover-step-card"
           style={{
@@ -1404,30 +1459,12 @@ export default function AlbumCoverStudio({
             >
               {isEn ? 'Go to 1-Track Analysis →' : '1곡 분석하러 가기 →'}
             </button>
-            {!user && onOpenAuth && (
-              <button
-                type="button"
-                onClick={() => onOpenAuth()}
-                style={{
-                  padding: '11px 16px',
-                  borderRadius: '11px',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  background: 'rgba(255,255,255,0.05)',
-                  color: '#e4e4e7',
-                  fontWeight: 700,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                }}
-              >
-                {isEn ? 'Sign in to load analyzed tracks' : '로그인하고 기존 분석 기록 불러오기'}
-              </button>
-            )}
           </div>
         </div>
       )}
 
-      {/* 단계형 위자드 진행 바 (분석 곡 존재 시에만 표시 · 순차 잠금) */}
-      {!loading && !result && hasAnalyzedTrack && (
+      {/* 단계형 위자드 진행 바 (로그인 + 분석 곡 존재 시에만 표시 · 순차 잠금) */}
+      {!loading && !result && user && hasAnalyzedTrack && (
         <div className="glass-panel cover-wizard-bar">
           <div className="cover-wizard-steps">
             {wizardSteps.map((st) => {
@@ -1469,8 +1506,8 @@ export default function AlbumCoverStudio({
         </div>
       )}
 
-      {/* STEP 1: 분석 곡 선택 + 타겟 차트 감성 기준 선택 (카드 클릭 시 즉시 STEP 2 이동) */}
-      {!loading && !result && hasAnalyzedTrack && wizardStep === 1 && (
+      {/* STEP 1: 분석 곡 선택 + 타겟 차트 감성 기준 선택 */}
+      {!loading && !result && user && hasAnalyzedTrack && wizardStep === 1 && (
         <div className="glass-panel cover-step-card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '11px', background: 'rgba(30,215,96,0.06)', border: '1px solid rgba(30,215,96,0.28)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1671,7 +1708,7 @@ export default function AlbumCoverStudio({
       )}
 
       {/* STEP 2: 스타일 · 타이틀 · 장면 통합 설정 */}
-      {!loading && !result && hasAnalyzedTrack && wizardStep === 2 && (
+      {!loading && !result && user && hasAnalyzedTrack && wizardStep === 2 && (
         <div className="glass-panel cover-step-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '4px' }}>
@@ -1866,7 +1903,7 @@ export default function AlbumCoverStudio({
       )}
 
       {/* STEP 3: 최종 요약 확인 · 시그니처 팔레트 프리뷰 · 생성 실행 */}
-      {!loading && !result && hasAnalyzedTrack && wizardStep === 3 && (
+      {!loading && !result && user && hasAnalyzedTrack && wizardStep === 3 && (
         <div className="glass-panel cover-step-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '4px' }}>
