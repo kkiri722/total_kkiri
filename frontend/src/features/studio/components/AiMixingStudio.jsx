@@ -1065,6 +1065,7 @@ export default function AiMixingStudio({
         onOpenMasterWithTrack?.({
           file: mixedFile,
           fileName: outName,
+          originalFileName: analysisPayload?.file_name || file.name,
           highlightOffset,
           mixHandoff: handoffObj,
         });
@@ -1134,6 +1135,7 @@ export default function AiMixingStudio({
         onOpenMasterWithTrack?.({
           file: mixedFile,
           fileName: outName,
+          originalFileName: vocalFile?.name || beatFile?.name || outName,
           highlightOffset: twoTrackPreview?.previewStartSec ?? null,
           mixHandoff: fullRes.mixHandoff || { already_mixed: true, flow: '2track' },
         });

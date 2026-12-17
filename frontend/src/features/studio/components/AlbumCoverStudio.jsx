@@ -161,6 +161,13 @@ function recommendStyle(genre, valence, energy) {
   return valence >= 0.55 ? 'y2k_chrome' : 'emotional_anime';
 }
 
+function stripKkiriExportSuffix(rawName) {
+  return String(rawName || '')
+    .replace(/\.[^.]+$/, '')
+    .replace(/_KKIRI_(?:2TRACK_MIX|(?:POLISH|MIX|MASTER)(?:_[a-z0-9]+)?)$/i, '')
+    .trim();
+}
+
 function buildTracksFromSources(analysisHistory = null) {
   const tracks = [];
   const seen = new Set();
@@ -825,8 +832,7 @@ export default function AlbumCoverStudio({
         if (incomingGenre) setSelectedGenre(incomingGenre);
         const fallbackTitle =
           incomingTitle ||
-          String(incomingTrack?.fileName || '')
-            .replace(/\.[^.]+$/, '')
+          stripKkiriExportSuffix(incomingTrack?.fileName)
             .replace(/[_]+/g, ' ')
             .trim();
         if (fallbackTitle && (!title || title === lastAutoTitleRef.current)) {
@@ -849,7 +855,7 @@ export default function AlbumCoverStudio({
       return;
     }
 
-    const cleanStem = (v) => String(v || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().toLowerCase();
+    const cleanStem = (v) => stripKkiriExportSuffix(v).replace(/[_]+/g, ' ').trim().toLowerCase();
     const targetName = cleanStem(incomingTrack?.fileName || incomingTitle);
     const matched = targetName
       ? freshTracks.find((t) => cleanStem(t.name) === targetName || t.name.toLowerCase() === String(incomingTrack?.fileName || '').toLowerCase()) || freshTracks[0]
@@ -864,7 +870,7 @@ export default function AlbumCoverStudio({
       }
       const nextAutoTitle =
         incomingTitle ||
-        matched.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+        stripKkiriExportSuffix(matched.name).replace(/[_]+/g, ' ').trim();
       if (nextAutoTitle && (!title || title === lastAutoTitleRef.current)) {
         lastAutoTitleRef.current = nextAutoTitle;
         setTitle(nextAutoTitle);

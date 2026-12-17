@@ -1,3 +1,15 @@
+const GENRE_LUFS_TARGETS = {
+  edm: -7.0,
+  'k-pop': -7.8,
+  rock: -8.0,
+  pop: -8.5,
+  'hip-hop': -8.2,
+  'r-n-b': -9.5,
+  indie: -10.0,
+  acoustic: -12.0,
+  jazz: -13.0,
+};
+
 function extractMetrics(result) {
   const feat = result?.extracted_features || {};
   const sp = feat?.spectral_profile || {};
@@ -39,7 +51,6 @@ function extractMetrics(result) {
 
   const refLoud = Number(topRef?.raw_loudness ?? -7.5);
   const refGroove = Math.round(Number(topRef?.raw_danceability ?? 72));
-  const loudVsRef = Number((loudness - refLoud).toFixed(1));
 
   const sm = result?.studio_metering || feat?.studio_metering || {};
   const ls = sm?.loudness_standard || {};
@@ -47,6 +58,13 @@ function extractMetrics(result) {
   const spPhase = sm?.stereo_phase || {};
   const mx = sm?.mix_separation_proxy || {};
   const lufsVal = Number(Number(ls.integrated_lufs ?? loudness).toFixed(1));
+  const genreKey = String(result?.detected_genre || result?.genre || 'pop').trim().toLowerCase();
+  const genreUpper = genreKey.toUpperCase();
+  const chartLoud = Number(result?.chart_benchmark?.loudness ?? -8.5);
+  const targetLufs = Number((GENRE_LUFS_TARGETS[genreKey] ?? (Number.isFinite(chartLoud) ? chartLoud : -8.5)).toFixed(1));
+  const loudVsTarget = Number((lufsVal - targetLufs).toFixed(1));
+  const loudVsTargetStr = `${loudVsTarget >= 0 ? '+' : ''}${loudVsTarget.toFixed(1)} LU`;
+  const loudVsRef = Number((lufsVal - refLoud).toFixed(1));
   const tpDb = Number(Number(tpInfo.true_peak_dbtp ?? -1.0).toFixed(2));
   const phaseCorr = Number(Number(spPhase.phase_correlation ?? 0.75).toFixed(2));
   const low120Side = Number(Number(spPhase.low_120hz_side_pct ?? 10.0).toFixed(1));
@@ -58,7 +76,11 @@ function extractMetrics(result) {
 
   return {
     tempo: Math.round(tempo),
-    loudness: Number(loudness.toFixed(1)),
+    loudness: lufsVal,
+    genreUpper,
+    targetLufs,
+    loudVsTarget,
+    loudVsTargetStr,
     keyName,
     energyPct,
     groovePct,
@@ -89,10 +111,10 @@ function extractMetrics(result) {
     refLoud: Number(refLoud.toFixed(1)),
     refGroove,
     loudVsRef,
-    loudVsRefStr: `${loudVsRef >= 0 ? '+' : ''}${loudVsRef.toFixed(1)}dB`,
-    absLoudGap: Math.abs(loudVsRef).toFixed(1),
-    gainBoost1: Math.min(5.5, Math.abs(loudVsRef) * 0.8).toFixed(1),
-    gainBoost2: Math.min(4.5, Math.abs(loudVsRef) * 0.85).toFixed(1),
+    loudVsRefStr: `${loudVsRef >= 0 ? '+' : ''}${loudVsRef.toFixed(1)} LU`,
+    absLoudGap: Math.abs(loudVsTarget).toFixed(1),
+    gainBoost1: Math.min(5.5, Math.abs(loudVsTarget) * 0.8).toFixed(1),
+    gainBoost2: Math.min(4.5, Math.abs(loudVsTarget) * 0.85).toFixed(1),
     clickHz: Math.max(1800, harshHz - 600),
     mobilePresHz: Math.max(1800, harshHz - 500),
     narrowTargetW: Math.max(18, stereoW - 12),
@@ -266,39 +288,39 @@ function buildModuleMap(m) {
       ],
     },
     M08_UNDER_LOUDNESS: {
-      category: `Commercial Chart Loudness Alignment (Yours ${m.loudness}dB vs Ref ${m.refLoud}dB)`,
+      category: `Commercial Chart Loudness Alignment (Yours ${m.lufsVal} LUFS vs Target ${m.targetLufs} LUFS)`,
       expected_gain: '+5.3%p',
-      delta_badge: `Loudness ${m.loudness}dB (${m.loudVsRefStr} vs Ref) · Crest ${m.crestDb}dB`,
-      ar_summary: `Playing next to a commercial hit (${m.refLoud}dB), your track (${m.loudness}dB) drops in perceived weight like an unmastered demo. Bringing up master density to chart standards restores competitive impact.`,
+      delta_badge: `Loudness ${m.lufsVal} LUFS (${m.loudVsTargetStr} vs ${m.genreUpper} Target) · Crest ${m.crestDb}dB`,
+      ar_summary: `Compared to the ${m.genreUpper} commercial target (${m.targetLufs} LUFS), your track (${m.lufsVal} LUFS) drops in perceived weight like an unmastered demo. Bringing up master density to chart standards restores competitive impact.`,
       daw_presets: {
         logic: `Studio VCA Comp (2:1, 30ms Atk, ${m.scReleaseMs}ms Rel, 2dB GR) -> Adaptive Limiter +${m.gainBoost1}dB @ -1.0dBTP`,
         cubase: `Tube Comp (2:1, 2dB Glue GR) -> Maximizer Modern Mode +${m.gainBoost1}dB -> Out -1.0dBTP`,
-        ableton: `Glue Comp (2:1, Soft Clip ON, 2dB GR) -> Limiter Gain +${m.gainBoost1}dB, Ceiling -1.0dB`,
+        ableton: `Glue Comp (2:1, Soft Clip ON, 2dB GR) -> Limiter Gain +${m.gainBoost1}dB, Ceiling -1.0dBTP`,
         fl: `Fruity Soft Clipper (-2dB peaks) -> Maximus Master Band +${m.gainBoost1}dB gain @ -1.0dBTP ceiling`,
-        free: `Klanghelm MJUC jr. (2dB glue GR) -> LoudMax (Free) push +${m.gainBoost1}dB toward ${m.refLoud}dB @ -1.0dB`,
+        free: `Klanghelm MJUC jr. (2dB glue GR) -> LoudMax (Free) push +${m.gainBoost1}dB toward ${m.targetLufs} LUFS @ -1.0dBTP`,
       },
       steps: [
         `Clipper + Limiter 2-Stage Chain: Shave 2.0dB transient peaks with a soft clipper, then push limiter +${m.gainBoost1}dB.`,
         `Master Bus Glue: Compress master bus gently (Ratio 2:1, Attack 30ms, Release ${m.scReleaseMs}ms) for ~2.0dB glue.`,
-        `Target Alignment: Lock True Peak ceiling at -1.0dBTP while matching density near ${m.refLoud}dB.`,
+        `Target Alignment: Lock True Peak ceiling at -1.0dBTP while matching density near ${m.targetLufs} LUFS.`,
       ],
     },
     M09_GAIN_CEILING: {
-      category: `Restore Master Output Ceiling (${m.loudness}dB · Density Already Healthy)`,
+      category: `Restore Master Output Ceiling (${m.lufsVal} LUFS · Density Already Healthy)`,
       expected_gain: '+3.6%p',
-      delta_badge: `Loudness ${m.loudVsRefStr} · Crest ${m.crestDb}dB (Chart Density Match)`,
+      delta_badge: `Loudness ${m.loudVsTargetStr} · Crest ${m.crestDb}dB (Chart Density Match)`,
       ar_summary: `Your mix balance and compression density already match commercial standards—only the final export ceiling sits low. Raising clean output gain brings you to chart volume with zero tonal loss.`,
       daw_presets: {
         logic: `Adaptive Limiter: Boost Output Gain +${m.gainBoost2}dB with -1.0dBTP ceiling + Channel EQ ${m.mudHz}Hz -1.5dB`,
-        cubase: `Maximizer: Raise clean output +${m.gainBoost2}dB toward ${m.refLoud}dB @ -1.0dBTP`,
+        cubase: `Maximizer: Raise clean output +${m.gainBoost2}dB toward ${m.targetLufs} LUFS @ -1.0dBTP`,
         ableton: `Limiter: Increase Gain +${m.gainBoost2}dB, Ceiling -1.0dBTP, Lookahead 3ms`,
         fl: `Maximus: Raise clean Post Gain +${m.gainBoost2}dB while keeping True Peak Ceiling at -1.0dBTP`,
-        free: `LoudMax (Free): Lower Threshold by ${m.gainBoost2}dB with ISP ON and Output -1.0dB`,
+        free: `LoudMax (Free): Lower Threshold by ${m.gainBoost2}dB with ISP ON and Output -1.0dBTP`,
       },
       steps: [
         `Clean Gain Recovery: Push final limiter Output/Gain by +${m.gainBoost2}dB without adding extra compression.`,
         `Low-End Headroom Guard: Gently dip ${m.mudHz}Hz (-1.5dB) so added gain doesn't distort.`,
-        `A/B Level Match: Compare against ${m.refLoud}dB chart loudness while holding True Peak at -1.0dBTP.`,
+        `A/B Level Match: Compare against ${m.targetLufs} LUFS chart loudness while holding True Peak at -1.0dBTP.`,
       ],
     },
     M10_FLAT_CHORUS: {
@@ -419,7 +441,9 @@ function buildModuleMap(m) {
       category: `Prevent True Peak (${m.tpShortStr}) Inter-Sample Clipping`,
       expected_gain: '+3.7%p',
       delta_badge: `True Peak ${m.tpDbStr} (Target <= -1.0dBTP) · ${m.lufsVal} LUFS`,
-      ar_summary: `Your peak reaches ${m.tpDbStr} above 0dBTP, risking harsh high-frequency distortion and AI/limiter grit after Spotify/YouTube AAC & Opus transcoding.`,
+      ar_summary: m.tpDb > 0
+        ? `Your peak reaches ${m.tpDbStr} above 0dBTP, risking harsh high-frequency distortion and AI/limiter grit after Spotify/YouTube AAC & Opus transcoding.`
+        : `Your peak sits at ${m.tpDbStr} above the -1.0dBTP streaming safety ceiling (near 0dBTP), risking inter-sample distortion after Spotify/YouTube AAC & Opus transcoding.`,
       daw_presets: {
         logic: `Adaptive Limiter: Set Out Ceiling to -1.0dBTP with True Peak Detection ON`,
         cubase: `Maximizer: Set Output -1.0dBTP + Soft Clip 1.2dB before final limiter`,
@@ -471,7 +495,7 @@ function buildModuleMap(m) {
         m.pocketOpen
           ? `Adding Vocals: Your center vocal pocket is already open—keep ${m.boxyHz}Hz clean so vocals sit forward effortlessly.`
           : `Adding Vocals: Dynamically dip center synths/guitars by -1.8 to -2.5dB across 1.2-4.2kHz to make room for a topline.`,
-        `Standalone Release: Align loudness (${m.lufsVal} LUFS) toward ${m.refLoud}dB reference and cap True Peak (${m.tpDbStr}) at -1.0dBTP.`,
+        `Standalone Release: Align loudness (${m.lufsVal} LUFS) toward ${m.targetLufs} LUFS target and cap True Peak (${m.tpDbStr}) at -1.0dBTP.`,
         `Low-End & Hook Check: Keep sub-120Hz mono (${m.low120Side}% side) and emphasize the 15s highlight transition.`,
       ],
     },

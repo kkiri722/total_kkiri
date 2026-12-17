@@ -128,7 +128,7 @@ def generate_sound_doctor(
     drop_jump = chorus_e - verse_e
     db_jump = round(chorus_db - verse_db, 1)
 
-    # 15종 음향·구조 진단 모듈 (severity 점수가 높은 TOP 3를 동적 선별)
+    # 18종 음향·구조·스튜디오(pro_dsp) 진단 모듈 (severity 점수가 높은 TOP 3를 동적 선별)
     modules = []
 
     # [M01] 중저역 부밍/마스킹 (mud_low) - 5-Band/48kHz 밀도비/Tonal Corridor 통합
@@ -341,8 +341,8 @@ def generate_sound_doctor(
 
     # [M08] 마스터링 음압 미달 & 가믹스 헤드룸 (통합 LUFS 및 장르 표준 기준 사용)
     sev_underloud = (
-        (-2.0 - loud_vs_target) * 4.5 + (crest_db - 11.2) * 2.5
-        if (loud_vs_target < -2.0 and crest_db >= 11.2)
+        (-2.5 - loud_vs_target) * 4.5 + (crest_db - 11.2) * 2.5
+        if (loud_vs_target < -2.5 and crest_db >= 11.2)
         else -10.0
     )
     modules.append((sev_underloud, {
@@ -536,7 +536,11 @@ def generate_sound_doctor(
         "ar_summary": (
             f"MP3 변환 오버슈트를 포함해 최대 피크가 {tp_db:+.2f}dBTP로 높게 잡혔습니다. 유통 납품용 24-bit WAV 마스터는 리미터 실링을 -1.0dBTP로 맞춰야 스트리밍 코덱 왜곡이 없습니다."
             if eff_lossy
-            else f"현재 최대 피크가 {tp_db:+.2f}dBTP로 0dBTP를 초과해 스포티파이·유튜브 AAC/Opus 인코딩 변환 시 고역이 찢어지거나 거친 디지털 왜곡(AI/리미터 클리핑)이 발생할 수 있습니다."
+            else (
+                f"현재 최대 피크가 {tp_db:+.2f}dBTP로 0dBTP를 초과해 스포티파이·유튜브 AAC/Opus 인코딩 변환 시 고역이 찢어지거나 거친 디지털 왜곡(AI/리미터 클리핑)이 발생할 수 있습니다."
+                if tp_db > 0.0
+                else f"현재 최대 피크가 {tp_db:+.2f}dBTP로 스트리밍 안전 기준(-1.0dBTP)을 넘어 0dBTP에 육박합니다. 스포티파이·유튜브 AAC/Opus 인코딩 변환 시 인터샘플 클리핑 왜곡이 발생할 수 있습니다."
+            )
         ),
         "text": (
             f"4x 오버샘플링 계측 결과 True Peak가 {tp_db:+.2f}dBTP로 측정되었습니다. (MP3 변환 오버슈트 포함 · 최종 WAV 기준 -1.0dBTP 권장)"
@@ -628,7 +632,7 @@ def generate_sound_doctor(
                 if not pocket_open
                 else f"보컬 추가 시: 현재 센터 포켓 여유가 양호하므로 리드 멜로디와 {boxy_hz}Hz 대역만 살짝 겹치지 않게 정리"
             ),
-            "step2": f"단독 BGM/인스트 발매 시: {ref_loud}dB 기준 대비 음압({lufs_val} LUFS)과 True Peak({tp_db:+.2f}dBTP → -1.0dBTP) 정렬",
+            "step2": f"단독 BGM/인스트 발매 시: {genre_target_lufs} LUFS 기준 대비 음압({lufs_val} LUFS)과 True Peak({tp_db:+.2f}dBTP → -1.0dBTP) 정렬",
             "step3": f"저역·공간 점검: 120Hz 이하 Side({low_120_side}%) 모노 유지 및 15초 하이라이트 구간 전환 임팩트 강조"
         }
     }))
@@ -690,6 +694,17 @@ class _SafeFormatDict(dict):
         return f"{{{key}}}"
 
 
+def _format_kb_tree(node, fmt_vars: _SafeFormatDict):
+    """Recursively format KB decision tree templates without mutating DOCTOR_KB."""
+    if isinstance(node, str):
+        return node.format_map(fmt_vars)
+    if isinstance(node, list):
+        return [_format_kb_tree(item, fmt_vars) for item in node]
+    if isinstance(node, dict):
+        return {k: _format_kb_tree(v, fmt_vars) for k, v in node.items()}
+    return node
+
+
 def build_doctor_qa_context(
     audio_feats: dict,
     detected_genre: str,
@@ -699,6 +714,8 @@ def build_doctor_qa_context(
     engine_a_score: float,
     engine_b_score: float,
     viral_hook: dict | None = None,
+    final_score: float | None = None,
+    vocal_match: dict | None = None,
 ) -> dict:
     """DOCTOR_KB 기반 O(1) 선택지형 챗봇 컨텍스트(doctor_qa_context) 조립."""
     kb_benchmarks = DOCTOR_KB.get("genre_benchmarks", {})
@@ -713,17 +730,30 @@ def build_doctor_qa_context(
     tempo = max(60.0, float(audio_feats.get("tempo", 120.0)))
     sm_ctx = audio_feats.get("studio_metering") or {}
     ls_ctx = sm_ctx.get("loudness_standard") or {}
+    tp_ctx = sm_ctx.get("true_peak") or {}
+    sp_ctx = sm_ctx.get("stereo_phase") or {}
+    mx_ctx = sm_ctx.get("mix_separation_proxy") or {}
     loudness = float(ls_ctx.get("integrated_lufs", audio_feats.get("loudness", -8.5)))
     target_lufs = float(GENRE_LUFS_TARGETS.get(genre_key, bench.get("target_lufs", chart_target.get("loudness", -8.5))))
     lufs_delta = round(loudness - target_lufs, 1)
     gain_needed = round(max(0.5, target_lufs - loudness), 1)
+    eff_final_score = round(
+        float(final_score if final_score is not None else (engine_a_score * 0.55 + engine_b_score * 0.45)),
+        1,
+    )
 
     peak_freq = int(spec.get("mud_peak_hz", 235))
+    boxy_hz = int(spec.get("boxy_peak_hz", 460))
     harsh_hz = int(spec.get("harsh_peak_hz", 3350))
     sib_hz = int(spec.get("sibilance_peak_hz", 6800))
     kick_hz = int(spec.get("kick_fund_hz", 62))
     crest_db = round(float(spec.get("crest_factor_db", 9.5)), 1)
     stereo_w = int(spec.get("stereo_width_pct", 32))
+    tp_db = f"{float(tp_ctx.get('true_peak_dbtp', -1.0)):+.2f}"
+    low_120_side = round(float(sp_ctx.get("low_120hz_side_pct", 10.0)), 1)
+    low_120_corr = f"{float(sp_ctx.get('low_120hz_phase_corr', 0.85)):.2f}"
+    phase_corr = f"{float(sp_ctx.get('phase_correlation', 0.75)):.2f}"
+    v_mud_db = f"{float(mx_ctx.get('vocal_to_mud_db', 0.0)):+.1f}"
 
     sc_release_ms = int(round((60000.0 / tempo) / 4.0))
     predelay_ms = int(round((60000.0 / tempo) / 8.0))
@@ -737,9 +767,16 @@ def build_doctor_qa_context(
 
     variables = {
         "top_issue": top_issue_title,
+        "top_defect_title": top_issue_title,
+        "expected_gain": top_fb.get("expected_gain", "+4.5%p"),
         "peak_freq": peak_freq,
+        "boxy_hz": boxy_hz,
         "ref_song": ref_song,
         "ref_title": ref_song,
+        "ref_delta_str": top_fb.get("ref_delta_summary") or f"음압 {lufs_delta:+.1f} LUFS",
+        "final_score": eff_final_score,
+        "engine_a": round(float(engine_a_score), 1),
+        "engine_b": round(float(engine_b_score), 1),
         "engine_a_score": round(float(engine_a_score), 1),
         "engine_b_score": round(float(engine_b_score), 1),
         "lufs_delta": lufs_delta,
@@ -752,11 +789,22 @@ def build_doctor_qa_context(
         "target_lufs": target_lufs,
         "current_lufs": round(loudness, 1),
         "gain_needed": gain_needed,
+        "sub_pct": round(float(spec.get("sub_pct", 18.0)), 1),
+        "low_mud_pct": round(float(spec.get("low_mud_pct", 28.0)), 1),
+        "presence_pct": round(float(spec.get("presence_pct", 20.0)), 1),
         "harsh_hz": harsh_hz,
         "sib_hz": sib_hz,
         "kick_hz": kick_hz,
         "crest_db": crest_db,
+        "tp_db": tp_db,
+        "low_120_side": low_120_side,
+        "low_120_corr": low_120_corr,
+        "phase_corr": phase_corr,
+        "v_mud_db": v_mud_db,
+        "daw_name": "주력 DAW",
+        "vocal_tone": (vocal_match or {}).get("tone") or "트렌디 팝/R&B 보컬",
         "viral_label": viral_label,
+        "viral_score": int(round(float((viral_hook or {}).get("viral_score", 82)))),
         "tempo": int(round(tempo)),
         "energy": int(round(float(audio_feats.get("energy", 0.65)) * 100)),
         "groove": int(round(float(audio_feats.get("danceability", 0.65)) * 100)),
@@ -790,16 +838,18 @@ def build_doctor_qa_context(
             "daw_presets": formatted_presets,
         })
 
-    if engine_a_score >= 72.0 and engine_b_score >= 72.0:
+    if (engine_a_score >= 74.0 and engine_b_score >= 70.0) or (engine_a_score >= 72.0 and engine_b_score >= 72.0):
         pb_key = "both_high"
-    elif engine_a_score - engine_b_score >= 8.0:
+    elif engine_a_score - engine_b_score >= 8.0 or (engine_a_score >= 74.0 and engine_b_score < 70.0):
         pb_key = "high_a_low_b"
-    elif engine_b_score - engine_a_score >= 8.0:
+    elif engine_b_score - engine_a_score >= 8.0 or (engine_a_score < 74.0 and engine_b_score >= 72.0):
         pb_key = "low_a_high_b"
+    elif engine_a_score >= 58.0 or engine_b_score >= 58.0:
+        pb_key = "balanced_growth"
     else:
         pb_key = "both_low"
 
-    raw_pb = kb_playbooks.get(pb_key, {})
+    raw_pb = kb_playbooks.get(pb_key) or kb_playbooks.get("both_low", {})
     ar_strategy = {
         "playbook_id": pb_key,
         "title": raw_pb.get("title", ""),
@@ -808,11 +858,20 @@ def build_doctor_qa_context(
         "promotion_tip": str(raw_pb.get("promotion_tip", "")).format_map(fmt_vars),
     }
 
+    variables["root_cause"] = (
+        matched_defects[0]["root_cause"]
+        if matched_defects
+        else (top_fb.get("text") or spotlight_issue["one_line_summary"])
+    )
+    variables["playbook_title"] = ar_strategy["title"]
+    variables["playbook_diagnosis"] = ar_strategy["diagnosis"]
+    formatted_tree = _format_kb_tree(kb_tree, _SafeFormatDict(variables))
+
     return {
         "spotlight_issue": spotlight_issue,
         "urgent_summary": spotlight_issue["one_line_summary"],
         "variables": variables,
         "matched_defects": matched_defects,
         "ar_strategy": ar_strategy,
-        "decision_tree": kb_tree,
+        "decision_tree": formatted_tree,
     }

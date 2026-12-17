@@ -258,6 +258,10 @@ export default function AiStudioRoot({
   const activeStudioTab = hubEmbedded
     ? (hubWorkspace === 'creative' ? creativeSubTab : studioSubTab)
     : standaloneTab;
+  const activeStudioTabRef = useRef(activeStudioTab);
+  useEffect(() => {
+    activeStudioTabRef.current = activeStudioTab;
+  }, [activeStudioTab]);
   const [visitedTabs, setVisitedTabs] = useState(() => ({
     single: true,
     ...(hubEmbedded ? { title: true } : {}),
@@ -360,6 +364,9 @@ export default function AiStudioRoot({
       prewarmAbortRef.current.abort();
       prewarmAbortRef.current = null;
     }
+    setPrewarmedMaster((prev) =>
+      prev && prev.status === 'loading' ? { ...prev, status: 'idle' } : prev
+    );
   };
 
   useEffect(() => {
@@ -410,6 +417,12 @@ export default function AiStudioRoot({
 
     prewarmTimerRef.current = setTimeout(async () => {
       prewarmTimerRef.current = null;
+      if (activeStudioTabRef.current !== 'single') {
+        setPrewarmedMaster((prev) =>
+          prev?.fileKey === fileKey && prev.status === 'loading' ? { ...prev, status: 'idle' } : prev
+        );
+        return;
+      }
       const ctrl = new AbortController();
       prewarmAbortRef.current = ctrl;
 
@@ -447,7 +460,12 @@ export default function AiStudioRoot({
             : prev
         );
       } catch (err) {
-        if (err?.name === 'AbortError') return;
+        if (err?.name === 'AbortError') {
+          setPrewarmedMaster((prev) =>
+            prev?.fileKey === fileKey && prev.status === 'loading' ? { ...prev, status: 'idle' } : prev
+          );
+          return;
+        }
         setPrewarmedMaster((prev) =>
           prev?.fileKey === fileKey ? { ...prev, status: 'error' } : prev
         );
@@ -456,7 +474,7 @@ export default function AiStudioRoot({
           prewarmAbortRef.current = null;
         }
       }
-    }, 900);
+    }, 2000);
   };
 
   const handleOpenMasterWithTrack = (trackPayload) => {

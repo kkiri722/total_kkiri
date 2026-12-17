@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -512,3 +514,60 @@ def test_deep_coach_prompt_grounding_and_jargon_sanitization():
     cleaned_ko = deep_coach._humanize_jargon("plr_db 10.2, hi_mid_2000_6000_db -4.5", lang="ko")
     assert "plr_db" not in cleaned_ko
     assert "hi_mid_2000_6000_db" not in cleaned_ko
+
+
+def test_sound_doctor_kb_parity_and_bugfixes():
+    kb_path = _BACKEND_DIR / "doctor_qa_kb.json"
+    kb_raw = kb_path.read_text(encoding="utf-8")
+    assert "dBFS" not in kb_raw
+    kb = json.loads(kb_raw)
+
+    expected_dynamic_ids = {f"M{idx:02d}_" for idx in range(1, 19)}
+    kb_keys = set(kb.get("defect_modules", {}).keys())
+    for prefix in expected_dynamic_ids:
+        assert any(k.startswith(prefix) for k in kb_keys), f"Missing KB module for {prefix}"
+
+    y = _synthesize_commercial_stereo(target_lufs=-9.0, peak_ceiling_db=-1.0)
+    b = _build_analysis_bundle(y, genre="k-pop", clap_raw_score=70.0)
+
+    # 1) Balanced 60-71.9 track must route to balanced_growth, NOT both_low
+    qa_ctx = sound_doctor.build_doctor_qa_context(
+        audio_feats=b["audio_feats"],
+        detected_genre="k-pop",
+        chart_target={"loudness": -7.8},
+        feedback_list=b["feedback"],
+        similar_tracks=[],
+        engine_a_score=70.5,
+        engine_b_score=69.0,
+        final_score=69.8,
+        vocal_match={"tone": "에어리 팔세토"},
+    )
+    assert qa_ctx["ar_strategy"]["playbook_id"] == "balanced_growth"
+    assert not re.findall(r"\{[a-z0-9_]+\}", json.dumps(qa_ctx, ensure_ascii=False))
+
+    # 2) True demo (<58 / <58) still routes to both_low
+    qa_low = sound_doctor.build_doctor_qa_context(
+        audio_feats=b["audio_feats"],
+        detected_genre="k-pop",
+        chart_target={"loudness": -7.8},
+        feedback_list=b["feedback"],
+        similar_tracks=[],
+        engine_a_score=52.0,
+        engine_b_score=50.0,
+    )
+    assert qa_low["ar_strategy"]["playbook_id"] == "both_low"
+
+    # 3) M16 at -0.05 dBTP on WAV triggers without claiming it exceeded 0dBTP
+    b["metering"]["true_peak"]["true_peak_dbtp"] = -0.05
+    fb_near_zero = sound_doctor.generate_sound_doctor(
+        b["audio_feats"],
+        [{"name": "Intro", "energy": 55, "loudness": -10.0}, {"name": "Verse", "energy": 65, "loudness": -9.0}, {"name": "Chorus", "energy": 82, "loudness": -8.0}, {"name": "Outro", "energy": 52, "loudness": -10.5}],
+        "k-pop",
+        {"loudness": -7.8, "bpm": 120, "energy": 0.74, "danceability": 0.72},
+        studio_metering=b["metering"],
+        is_lossy=False,
+        final_score=70.0,
+    )
+    m16 = next((x for x in fb_near_zero if x.get("module_id") == "M16_TRUE_PEAK_CLIP"), None)
+    assert m16 is not None
+    assert "0dBTP를 초과" not in m16["ar_summary"]

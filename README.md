@@ -18,7 +18,7 @@
 
 | 구분 | 내용 |
 |---|---|
-| 개발 기간 | 2026-11-11 ~ 2026-12-15 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
+| 개발 기간 | 2026-11-11 ~ 2026-12-17 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
 | 커밋 | 160개+ (`total_kkiri` 70개+ · `KKIRIAI` 93개+) |
 | 개발 인원 | 1인 개발 (`kkiri722`) |
 | 메인 웹 / AI 백엔드 | https://www.kkiriplug.com/ · https://kkiri722-kkiri722-hit-backend.hf.space |
@@ -30,7 +30,7 @@
 |---|---|
 | 홈 | 닥터 끼리 히어로 · 1곡 진단 예시 · 스튜디오 4종 퀵패널 · 릴리즈 4단계 · 차트 TOP 10 · `[새소식]` · `KR \| EN` 글로벌 토글 (비한국어 브라우저 전환 안내 · `?lang=en` 직링크) |
 | 스튜디오 | `1곡 분석`(차트 점수 · 음향 계측 · Sound Doctor · Deep Coach) · `AI 믹스+보정`(1트랙 보정 · 보컬+비트 2트랙 믹스) · `AI 마스터링`(WAV 24-bit 무손실 단독) |
-| 크리에이티브 | `타이틀 선정`(단일 타이틀 점수 · 후보곡 비교 · 트랙순서 SVG 서사) · `라임 체커`(가사·라임 보조) · `앨범 커버`(분석 곡 DNA 연동 · 4단계 순차 위자드 · 3000×3000 + 9:16) |
+| 크리에이티브 | `타이틀 선정`(단일 타이틀 점수 · 후보곡 비교 · 트랙순서 SVG 서사) · `라임 체커`(가사·라임 보조) · `앨범 커버`(분석 곡 DNA 연동 · 3단계 순차 위자드 · 3000×3000 + 9:16) |
 | 릴리즈·발매 | 유통사 제출 서류(XLSX·DOCX)·DDEX ZIP·납품 폴더 자동 생성 4단계 도구 (자료 투입 → 확인 → 검수 → 저장) |
 | 커뮤니티 | 게시판(`피드백` · `AI` · `협업`, 외부 링크 전용) + 라운지(`120문항 3분 퀴즈` · `오늘의 영감 뽑기` · `뮤지션 1클릭 투표`) |
 | 플레이어 · 경제 | 하단 전역 플레이어 + 웹·단독 앱 통합 일일 무료 패스 · 출석·미션 조개(상한 20개, 30일 FIFO 만료) |
@@ -55,7 +55,7 @@
 
 73,975곡 차트 데이터 기반 **엔진 A(`CatBoostRegressor`, 장르 상위 15% 정확도 77.99%)** 55%와 **엔진 B v4(`scoring_engine.py`, 48kHz Pro DSP 계측 78% + LAION-CLAP 22%)** 45%를 합산해 점수를 낸다. (타이틀 선정은 편곡·대중성 중심 `75:25`)
 
-- **Sound Doctor (`sound_doctor.py`):** 21개 진단 모듈(`doctor_qa_kb.json`)로 저역 먹먹함·보컬 묻힘·치찰음·True Peak 클리핑·모노 위상을 계측해 1위 유사 히트곡과의 차이 기준으로 처방 (보컬/인스트루멘탈 자동 분기)
+- **Sound Doctor (`sound_doctor.py`):** 동적 18종 · 지식 뱅크 24종(`doctor_qa_kb.json`)으로 저역 먹먹함·보컬 묻힘·치찰음·True Peak 클리핑·모노 위상을 계측해 1위 유사 히트곡과의 차이 기준으로 처방 (보컬/인스트루멘탈 자동 분기)
 - **Deep Coach:** 36초 하이라이트 오디오와 실측 수치를 Gemini Audio로 보내 6종 DAW(범용, Logic, Ableton, FL, Cubase, 무료 플러그인)별 실전 노브 수치를 안내 (로그인 시 매일 1회 조개 무관 무료)
 
 ### 2. AI 믹스+보정 (듀얼 워크플로우 · 정식 오픈)
@@ -75,7 +75,7 @@
 
 - **타이틀 선정:** 후보곡 2~10곡을 동시 2곡 배치(`skip_master_cache=1`)로 비교해 단일 타이틀 점수, 다른 곡 대비 강점, **추천 트랙순서 SVG 에너지 서사**를 제시
 - **라임 체커 (가사·라임 보조 도구):** 한국어 7대 음운 변동 규칙과 영어 CMU ARPAbet G2P를 결합해 16마디 모음 운율 맵을 시각화하고, 어미 반복(`~했어/~됐어`)을 거르는 Stem-First 규칙으로 빈칸 추천 단어를 제안 (무료)
-- **앨범 커버:** 15,824곡 커버 DB의 TF-IDF 장르 컬러 통계 + Gemini 아트 디렉터로 1장 정밀 생성 후 `3000×3000` · `9:16` PNG 마감 (`trainedAlgorithmicMedia` XMP 메타데이터 삽입). 계정별 `analysis_history` 동기화를 기반으로 **1곡 분석 선행 필수 게이트**와 **1→4단계 순차 잠금**을 적용해 곡 DNA 설정 없이 바로 건너뛰어 생성하지 않도록 보호한다
+- **앨범 커버:** 15,824곡 커버 DB의 TF-IDF 장르 컬러 통계 + Gemini 아트 디렉터로 1장 정밀 생성 후 `3000×3000` · `9:16` PNG 마감 (`trainedAlgorithmicMedia` XMP 메타데이터 삽입). 계정별 `analysis_history` 동기화를 기반으로 **1곡 분석 선행 필수 게이트**와 **1→3단계 순차 잠금**을 적용해 곡 DNA 설정 없이 바로 건너뛰어 생성하지 않도록 보호한다
 
 ### 5. 릴리즈·발매 컴파일러
 
@@ -188,6 +188,12 @@
 - **문제:** 커뮤니티 게시판에 글 수정 및 댓글 수정/삭제 기능이 없었고 본문·댓글 내 URL을 클릭해 이동할 수 없었다. 또한 이를 단순히 열면 Supabase RLS `UPDATE` 특성상 클라이언트가 `edited_at` 삭제(`(수정됨)` 위조)·블라인드 셀프 해제·`studio_score` 조작을 시도하거나, 본문/댓글에 피싱(`user@evil.com`)·사설 IP 링크 및 주민번호·휴대폰 번호가 노출될 위험이 있었으며, 댓글 신고/블라인드와 관리자(`[관리자]`) 식별·신고/차단 보호도 비어 있었다.
 - **해결:** ① `CommunityView.tsx`에 게시글 수정, 댓글 인라인 수정/삭제, `(수정됨)` 배지, React 기반 안전 링크 파서(`communitySafety.ts` `splitTextWithLinks` — `javascript:`/`data:`/`@` 스푸핑/사설 IP 차단 + 신뢰 음악·공식 도메인 외 이동 시 경고 모달), 주민번호·휴대폰 번호 등록 차단, 댓글 신고 및 차단 유저 댓글 숨김을 구현하고 `hub_routes.py`에 관리자 댓글 삭제(`DELETE /api/hub/community/comments/{comment_id}`)를 추가했다. ② Supabase 마이그레이션 `004`·`005`·`006`으로 댓글 RLS, 서버 강제 `edited_at` 및 보호 컬럼 불변 `BEFORE UPDATE` 트리거, 댓글 3건 자동 블라인드, 그리고 `auth.users` 이메일 기반 서버 자동 스탬핑 `is_admin_author`(`436dus@gmail.com` → 모든 방문자에게 `[관리자]` 표시, 사칭·신고·차단 DB 원천 차단)를 적용했다.
 - **결과:** `communitySafety.test.ts` 단위 테스트(링크 파싱·피싱/IP 차단·개인정보 차단·수정 감지) 포함 프론트엔드 25개 테스트(`npm run check`)와 프로덕션 빌드(`npm run build`)를 모두 통과했고, 편의성과 UGC 법적·DB 보안 무결성을 동시에 확보했다.
+
+### 17. 동적 진단 엔진·지식 뱅크 정합성 정비 및 스튜디오 3단계 파이프라인 이탈·무한 로딩 해결 (2026-12-17)
+
+- **문제:** 동적 진단 엔진(`sound_doctor.py`)은 `M01`~`M18` 18종을 생성하는데 정적 지식 뱅크(`doctor_qa_kb.json`)에는 `M16`~`M18`이 비어 있었고, `60~71.9점` 밸런스 트랙이 `both_low`(데모 스케치) 플레이북으로 오분류되거나 `-0.09~0.00 dBTP` 구간에서 `"0dBTP 초과"` 모순 문구, `dBFS` 단위 오기, `genre_benchmarks` LUFS 괴리, 한·영(`localizeCoachingEn.js`) 음압 기준 불일치가 공존했다. 또한 스튜디오 실동선에서는 `1곡 분석` 직후 `2. AI 믹스+보정`으로 이동 시 취소된 마스터링 예열 상태가 `'loading'`에 고착돼 `3. AI 마스터링` 진입 시 무한 로딩에 걸릴 수 있었고, 보정·마스터링 파일명 접미사(`_KKIRI_POLISH_*` 등) 때문에 `앨범 커버` 매칭이 어긋나거나 마스터링 `Standard` 완료본(`-10.0 LUFS`)이 재분석에서 다시 `음압 미달(M08)` 경고를 받는 문제가 확인됐다.
+- **해결:** ① `doctor_qa_kb.json`에 `M16`~`M18`과 `balanced_growth` 플레이북을 추가하고 `dBFS → LUFS` 단위·장르 타겟(`GENRE_LUFS_TARGETS`)·`_format_kb_tree()` 비변이 템플릿 치환·영문 `integrated_lufs` 연동을 한 번에 맞췄으며, `M16` 문구를 `tp_db > 0.0`과 `-1.0 dBTP 안전 실링 초과`로 분리했다. ② `AiStudioRoot.jsx`의 `cancelMasterPrewarm()`/`AbortError` 시 `'idle'` 즉시 복구 + `2000ms` 탭 가드 예열 및 `MasteringStudio.jsx`의 `masterPreviewId` 캐시 시딩으로 무한 로딩·중복 업로드를 차단했고, `originalFileName` 전달과 `AlbumCoverStudio.jsx` `stripKkiriExportSuffix()`로 보정·마스터링 파일의 커버 DNA·제목 매칭을 보장했다. ③ `X-KKIRI-Hub-Consumed: 1` 명시 헤더 및 `main.py` CORS 허용으로 도메인 무관 패스 이중 차감을 원천 봉쇄하고, 마스터링 `Standard` UI 라벨(`-10.0 LUFS`)과 `sound_doctor.py` `M08` 가믹스 임계치(`-2.5 LU`)를 통일하는 한편, `SingleAnalyzer.jsx`의 Deep Coach 카드 설명을 1순위 결함과 동적으로 연결해 전환 흐름을 매끄럽게 다듬었다.
+- **결과:** 신규 회귀 테스트(`test_sound_doctor_kb_parity_and_bugfixes`, `localizeCoachingEn.test.js`) 포함 AI 백엔드 14/14(`test_analysis_commercial_validity.py` · `test_mastering.py`)와 프론트엔드 27/27(`npm run check`) 및 프로덕션 빌드(`npm run build`)를 모두 오류 없이 통과했다.
 
 ---
 

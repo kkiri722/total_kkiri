@@ -79,7 +79,7 @@ app.add_middleware(
     allow_origin_regex=r"^https://([a-z0-9-]+\.)?kkiri-?plug\.pages\.dev$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "Accept", "Origin", "X-KKIRI-Device"],
+    allow_headers=["Content-Type", "Authorization", "Accept", "Origin", "X-KKIRI-Device", "X-KKIRI-Hub-Consumed"],
     expose_headers=[
         "Content-Disposition",
         "X-KKIRI-Master-Metrics",
@@ -1128,6 +1128,8 @@ async def predict_hit(
             engine_a_score=engine_a_score,
             engine_b_score=engine_b_score,
             viral_hook=viral_hook,
+            final_score=final_genre_score,
+            vocal_match=vocal_match,
         )
 
         daily_reward = None

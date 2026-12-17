@@ -896,6 +896,7 @@ export default function SingleAnalyzer({
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,
+          ...(useUnifiedEconomy && hubConsumed ? { 'X-KKIRI-Hub-Consumed': '1' } : {}),
         },
         body: formData,
       });
@@ -1166,6 +1167,9 @@ export default function SingleAnalyzer({
     const deviceId = getOrCreateKkiriDeviceId();
     if (deviceId) {
       headers['X-KKIRI-Device'] = deviceId;
+    }
+    if (useUnifiedEconomy && hubConsumePromise) {
+      headers['X-KKIRI-Hub-Consumed'] = '1';
     }
     if (supabase && user) {
       try {
@@ -3465,6 +3469,11 @@ export default function SingleAnalyzer({
                     ? 'three-col'
                     : 'two-col'
                   : '';
+                const topCoachTopic = String(doctorImprovements[0]?.line || '')
+                  .replace(/^[^\p{L}\p{N}]+/u, '')
+                  .replace(/\s*\([^)]*\)\s*$/, '')
+                  .split(/\s+&\s+/)[0]
+                  .trim();
                 return (
                 <div className="doctor-next-section">
                   <div className="doctor-next-label">
@@ -3481,9 +3490,13 @@ export default function SingleAnalyzer({
                         {isEn ? 'Timestamp & Knob Prescriptions' : '초 단위 정밀 처방전'}
                       </h4>
                       <p className="doctor-next-desc">
-                        {isEn
-                          ? 'See exact 0:00 problem moments and EQ, Comp & Limiter settings to dial yourself.'
-                          : '문제 타임코드와 EQ·컴프·리미터 실전 수치를 바로 확인합니다.'}
+                        {topCoachTopic
+                          ? (isEn
+                              ? `Pinpoints the exact 0:00 moments behind "${topCoachTopic}" and dials in DAW EQ, Comp & Limiter settings.`
+                              : `위에서 잡힌 ‘${topCoachTopic}’ 포인트가 몇 초(0:00) 구간에서 걸리는지 직접 청음해 EQ·컴프·리미터 수치를 짚어드립니다.`)
+                          : (isEn
+                              ? 'See exact 0:00 problem moments and EQ, Comp & Limiter settings to dial yourself.'
+                              : '문제 타임코드와 EQ·컴프·리미터 실전 수치를 바로 확인합니다.')}
                       </p>
 
                       {deepCoachError && (

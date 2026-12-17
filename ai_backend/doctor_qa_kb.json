@@ -5,8 +5,8 @@
   "genre_benchmarks": {
     "k-pop": {
       "label": "K-Pop",
-      "target_lufs": -6.5,
-      "lufs_range": "-7.5 ~ -5.5 LUFS",
+      "target_lufs": -7.8,
+      "lufs_range": "-9.0 ~ -6.8 LUFS",
       "crest_factor_db": 7.8,
       "bpm_range": "120 ~ 136 BPM",
       "stereo_width_pct": 38,
@@ -21,8 +21,8 @@
     },
     "pop": {
       "label": "Pop",
-      "target_lufs": -7.2,
-      "lufs_range": "-8.5 ~ -6.5 LUFS",
+      "target_lufs": -8.5,
+      "lufs_range": "-9.8 ~ -7.2 LUFS",
       "crest_factor_db": 8.5,
       "bpm_range": "104 ~ 124 BPM",
       "stereo_width_pct": 35,
@@ -37,8 +37,8 @@
     },
     "hip-hop": {
       "label": "Hip-Hop / Rap",
-      "target_lufs": -7.0,
-      "lufs_range": "-8.5 ~ -6.0 LUFS",
+      "target_lufs": -8.2,
+      "lufs_range": "-9.5 ~ -7.0 LUFS",
       "crest_factor_db": 8.2,
       "bpm_range": "85 ~ 110 BPM",
       "stereo_width_pct": 30,
@@ -53,8 +53,8 @@
     },
     "r-n-b": {
       "label": "R&B / Soul",
-      "target_lufs": -8.4,
-      "lufs_range": "-9.5 ~ -7.2 LUFS",
+      "target_lufs": -9.5,
+      "lufs_range": "-10.8 ~ -8.2 LUFS",
       "crest_factor_db": 9.4,
       "bpm_range": "78 ~ 105 BPM",
       "stereo_width_pct": 34,
@@ -69,8 +69,8 @@
     },
     "rock": {
       "label": "Rock / Band",
-      "target_lufs": -6.8,
-      "lufs_range": "-8.0 ~ -5.8 LUFS",
+      "target_lufs": -8.0,
+      "lufs_range": "-9.2 ~ -7.0 LUFS",
       "crest_factor_db": 8.0,
       "bpm_range": "112 ~ 145 BPM",
       "stereo_width_pct": 36,
@@ -85,8 +85,8 @@
     },
     "edm": {
       "label": "EDM / Dance",
-      "target_lufs": -5.8,
-      "lufs_range": "-6.8 ~ -4.8 LUFS",
+      "target_lufs": -7.0,
+      "lufs_range": "-8.2 ~ -6.0 LUFS",
       "crest_factor_db": 7.0,
       "bpm_range": "122 ~ 134 BPM",
       "stereo_width_pct": 42,
@@ -101,8 +101,8 @@
     },
     "indie": {
       "label": "Indie Pop / Folk",
-      "target_lufs": -9.2,
-      "lufs_range": "-10.5 ~ -8.0 LUFS",
+      "target_lufs": -10.0,
+      "lufs_range": "-11.5 ~ -8.8 LUFS",
       "crest_factor_db": 10.2,
       "bpm_range": "92 ~ 122 BPM",
       "stereo_width_pct": 33,
@@ -117,8 +117,8 @@
     },
     "acoustic": {
       "label": "Acoustic / Ballad",
-      "target_lufs": -11.0,
-      "lufs_range": "-12.5 ~ -9.5 LUFS",
+      "target_lufs": -12.0,
+      "lufs_range": "-13.5 ~ -10.5 LUFS",
       "crest_factor_db": 11.5,
       "bpm_range": "72 ~ 108 BPM",
       "stereo_width_pct": 30,
@@ -133,8 +133,8 @@
     },
     "jazz": {
       "label": "Jazz / Groove",
-      "target_lufs": -12.5,
-      "lufs_range": "-14.0 ~ -10.5 LUFS",
+      "target_lufs": -13.0,
+      "lufs_range": "-14.5 ~ -11.5 LUFS",
       "crest_factor_db": 12.8,
       "bpm_range": "85 ~ 120 BPM",
       "stereo_width_pct": 32,
@@ -149,8 +149,8 @@
     },
     "default": {
       "label": "Commercial Standard",
-      "target_lufs": -7.5,
-      "lufs_range": "-8.5 ~ -6.5 LUFS",
+      "target_lufs": -8.5,
+      "lufs_range": "-9.8 ~ -7.2 LUFS",
       "crest_factor_db": 8.8,
       "bpm_range": "100 ~ 128 BPM",
       "stereo_width_pct": 35,
@@ -161,7 +161,7 @@
         "presence_pct": 26.0,
         "air_pct": 13.0
       },
-      "mastering_note": "스트리밍 플랫폼 라우드니스 노멀라이제이션(-14 LUFS) 환경에서도 펀치감이 무너지지 않도록 -7.5 LUFS 내외와 -1.0dBTP 마진을 권장합니다."
+      "mastering_note": "스트리밍 플랫폼 라우드니스 노멀라이제이션(-14 LUFS) 환경에서도 펀치감이 무너지지 않도록 -8.5 LUFS 내외와 -1.0dBTP 마진을 권장합니다."
     }
   },
   "defect_modules": {
@@ -274,7 +274,7 @@
       "module_id": "M08_UNDER_LOUDNESS",
       "title": "상업 차트 표준 음압 미달 (가믹스 단계)",
       "severity_category": "Mastering / Loudness",
-      "root_cause": "현재 음압({current_lufs} dBFS)이 타겟 장르 기준({target_lufs} dBFS)보다 {gain_needed}dB 낮아 마스터링 체급이 부족합니다.",
+      "root_cause": "현재 음압({current_lufs} LUFS)이 타겟 장르 기준({target_lufs} LUFS)보다 {gain_needed}dB 낮아 마스터링 체급이 부족합니다.",
       "listening_impact": "플레이리스트에서 앞뒤 상업 곡들과 이어 들었을 때 볼륨이 현저히 작고 힘이 없어 보입니다.",
       "expected_gain": "+6.5%p",
       "daw_presets": {
@@ -379,7 +379,7 @@
       "module_id": "M15_CHART_READY_STRENGTH",
       "title": "상업 차트 스펙트럼 & 마스터 완성도 우수",
       "severity_category": "Strength / Release Ready",
-      "root_cause": "5-Band 주파수 밸런스, 음압({current_lufs} dBFS), 트랜지언트 및 기승전결 낙차가 타겟 차트 상위권 기준에 부합합니다.",
+      "root_cause": "5-Band 주파수 밸런스, 음압({current_lufs} LUFS), 트랜지언트 및 기승전결 낙차가 타겟 차트 상위권 기준에 부합합니다.",
       "listening_impact": "대형 시스템과 모바일 스피커 모두에서 균형 잡힌 사운드를 들려주어 즉시 유통 가능한 체급입니다.",
       "expected_gain": "최상위 밸런스 유지",
       "daw_presets": {
@@ -388,6 +388,51 @@
         "ableton": "최종 점검: Utility Bass Mono 95Hz ON + Limiter Ceiling -1.0dBTP(Dither Triangular) 마스터 익스포트",
         "fl": "최종 점검: Maximus Master Ceiling -1.0dBTP 고정 + 32-point Sinc 리샘플링으로 무손실 WAV 렌더링",
         "free": "최종 점검: Youlean Loudness Meter 2 (무료)로 True Peak -1.0dBTP 이하 검증 후 음원 유통사 납품"
+      }
+    },
+    "M16_TRUE_PEAK_CLIP": {
+      "module_id": "M16_TRUE_PEAK_CLIP",
+      "title": "True Peak 인터샘플 클리핑 위험 및 스트리밍 실링 초과",
+      "severity_category": "Mastering / True Peak",
+      "root_cause": "4x 오버샘플링 계측 결과 True Peak가 {tp_db}dBTP로 스트리밍 안전 기준(-1.0dBTP)을 초과했습니다.",
+      "listening_impact": "스포티파이·유튜브·애플뮤직의 AAC/Opus 손실 인코딩 변환 시 고역이 찢어지거나 거친 디지털 클리핑 왜곡이 발생할 수 있습니다.",
+      "expected_gain": "+3.7%p",
+      "daw_presets": {
+        "logic": "Adaptive Limiter: Out Ceiling -1.0dBTP 고정 + True Peak Detection ON(오버샘플링), 앞단 Soft Clipper로 순간 피크 1.2dB 분산",
+        "cubase": "Maximizer / Brickwall Limiter: Output -1.0dBTP, Oversampling ON으로 인터샘플 피크 차단 및 {current_lufs} LUFS 보존",
+        "ableton": "Limiter: Ceiling -1.0dB 설정 + 앞단 Saturator Soft Clip으로 스네어/하이햇 피크 정리 후 통합 음압 유지",
+        "fl": "Maximus: Master Band Ceiling -1.0dBTP + 4x Oversampling 활성화, 과도한 피크는 Fruity Soft Clipper로 1차 감쇄",
+        "free": "LoudMax + Youlean Loudness Meter 2 (무료): ISP(Inter-Sample Peak) ON, Output -1.0dB 고정 후 True Peak ≤ -1.0dBTP 최종 검수"
+      }
+    },
+    "M17_LOW_MONO_PHASE": {
+      "module_id": "M17_LOW_MONO_PHASE",
+      "title": "120Hz 이하 저역 스테레오 위상 번짐 및 모노 호환성 저하",
+      "severity_category": "Stereo / Phase",
+      "root_cause": "120Hz 이하 저역 Side 비중이 {low_120_side}%, 저역 위상 상관계수가 {low_120_corr}(전체 {phase_corr})로 저역 에너지가 좌우로 분산되었습니다.",
+      "listening_impact": "스마트폰 모노 스피커나 클럽 PA 시스템에서 재생할 때 킥({kick_hz}Hz)과 베이스가 얇아지거나 위상 상쇄로 힘이 빠집니다.",
+      "expected_gain": "+4.2%p",
+      "daw_presets": {
+        "logic": "Direction Mixer + Channel EQ(Side Only): 110~120Hz 이하 Side 성분 100% Mono 컷 + 베이스·킥 리버브/코러스 150Hz HPF 적용",
+        "cubase": "Frequency 2 (M/S Mode): Side 채널 115Hz 이하 Low-Cut 24dB/oct + Imager Band 1(20~120Hz) Width 0% 고정",
+        "ableton": "Utility: Bass Mono ON (120Hz 설정) + EQ Eight M/S 모드에서 Side 115Hz 이하 로우컷으로 저역 위상 안정화",
+        "fl": "Maximus: Low Band(20~120Hz) Stereo Separation 노브를 100% Merged(Mono)로 돌려 킥·서브베이스 중심축 고정",
+        "free": "iZotope Ozone Imager 2 + TDR Nova (무료): Side 채널 120Hz 이하 HPF 컷 및 Band 1 Width -100%로 완벽한 저역 모노 호환 확보"
+      }
+    },
+    "M18_INSTRUMENTAL_POCKET": {
+      "module_id": "M18_INSTRUMENTAL_POCKET",
+      "title": "인스트루멘탈(보컬 미검출) · 탑라인 포켓 및 마스터 정렬 가이드",
+      "severity_category": "Instrumental / Arrangement",
+      "root_cause": "보컬이 감지되지 않은 인스트루멘탈/비트 트랙 기준, 통합 음압 {current_lufs} LUFS · 포켓 대 저역비 {v_mud_db}dB · 중역 {boxy_hz}Hz 밀도를 기준으로 점검했습니다.",
+      "listening_impact": "향후 보컬/랩을 얹을 경우 센터 1.2~4.2kHz 포켓 여유가 확보되어야 가사가 묻히지 않고, 단독 BGM 발매 시에는 장르 표준({target_lufs} LUFS) 정렬이 중요합니다.",
+      "expected_gain": "탑라인·발매 최적화",
+      "daw_presets": {
+        "logic": "보컬 추가 시 Channel EQ(Mid): 리드 버스 {boxy_hz}Hz·2.5kHz -2.0dB 포켓 정리 | 단독 발매 시 Target {target_lufs} LUFS · -1.0dBTP 정렬",
+        "cubase": "Frequency 2 (M/S): 센터 1.2~4.2kHz 리드 대역 다이나믹 EQ -2.0dB 여유 확보 + Maximizer Output -1.0dBTP 정렬",
+        "ableton": "EQ Eight (Mid/Side): Mid {boxy_hz}Hz -1.8dB 포켓 확보, 패드/서브 리드 65% 좌우 패닝 + Limiter Ceiling -1.0dBTP",
+        "fl": "Fruity Parametric EQ 2: 반주 중역({boxy_hz}Hz) 및 2.8kHz -2.0dB 디핑해 탑라인 공간 확보 + 120Hz 이하 저역 모노 고정",
+        "free": "TDR Nova (무료): 센터 1.5~3.8kHz 대역 Dynamic EQ -2.0dB로 보컬 진입 공간 확보 + Youlean으로 {target_lufs} LUFS·-1.0dBTP 검증"
       }
     },
     "mud_low": {
@@ -524,6 +569,18 @@
       ],
       "promotion_tip": "발매 D-7부터 15초 훅 구간을 활용한 챌린지/비하인드 숏폼을 집중 배포해 발매 첫 주 초동 스트리밍을 극대화하세요."
     },
+    "balanced_growth": {
+      "id": "balanced_growth",
+      "title": "✨ 유망 밸런스 · 디테일 튜닝형 (상업 발매권 진입 · 한 끗 폴리싱 권장)",
+      "condition": "engine_a >= 58 or engine_b >= 58",
+      "diagnosis": "작곡·편곡 구조(좌뇌 {engine_a_score}점)와 사운드 밸런스(우뇌 {engine_b_score}점)가 전반적으로 안정적인 균형을 이루고 있으며, 핵심 결함 1~2가지만 다듬으면 상업 차트 경쟁력이 크게 올라갑니다.",
+      "action_plan": [
+        "1) 1순위 개선 포인트인 [{top_issue}] 처방만 집중 보정해 마스킹을 걷어내세요.",
+        "2) {peak_freq}Hz 중저역 여유를 확보한 뒤 장르 표준 음압({target_lufs} LUFS)과 -1.0dBTP 실링을 맞추세요.",
+        "3) 15초 하이라이트 구간({viral_label})의 보컬·리드 전면 전달력을 최종 점검한 뒤 발매를 진행하세요."
+      ],
+      "promotion_tip": "기초 체급이 안정적인 트랙이므로 디테일 믹스 폴리싱 후 15초 하이라이트 클립 중심의 숏폼·플레이리스트 피칭에 바로 활용하기 좋습니다."
+    },
     "both_low": {
       "id": "both_low",
       "title": "🛠️ 리빌딩 로드맵형 (엔진 A & B 동시 보강 권장)",
@@ -613,7 +670,7 @@
       "q1_c_loudness": {
         "question": "타겟 장르 기준 음압({target_lufs} LUFS)까지 키우는 법은?",
         "module_ref": "M08_UNDER_LOUDNESS",
-        "answer_template": "현재 음압은 {current_lufs} dBFS로 기준({target_lufs} dBFS) 대비 {gain_needed}dB 여유가 있습니다. 버스 컴프레서(-2dB GR) 후 리미터 게인을 올려 -1.0dBTP 마진으로 마무리하세요.",
+        "answer_template": "현재 음압은 {current_lufs} LUFS로 기준({target_lufs} LUFS) 대비 {gain_needed}dB 여유가 있습니다. 버스 컴프레서(-2dB GR) 후 리미터 게인을 올려 -1.0dBTP 마진으로 마무리하세요.",
         "next_options": [
           "q2_c_limiter_tp",
           "q1_a_low_mud",
@@ -622,7 +679,7 @@
       },
       "q2_daw_fix": {
         "question": "내 DAW 환경에 맞춘 실전 플러그인·노브 세팅을 알려줘!",
-        "answer_template": "선택하신 {daw_name} 기본/추천 플러그인 체인입니다. EQ → Comp → Limiter → Space 순서로 현재 곡 스펙({tempo} BPM, {current_lufs}dB)에 맞춰 세팅하세요.",
+        "answer_template": "선택하신 {daw_name} 기본/추천 플러그인 체인입니다. EQ → Comp → Limiter → Space 순서로 현재 곡 스펙({tempo} BPM, {current_lufs} LUFS)에 맞춰 세팅하세요.",
         "next_options": [
           "q2_a_eq_chain",
           "q2_b_comp_glue",
