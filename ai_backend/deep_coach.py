@@ -416,7 +416,7 @@ def generate_deep_audio_coaching(
         ],
         "generationConfig": {
             "temperature": 0.35,
-            "maxOutputTokens": 6144,
+            "maxOutputTokens": 32768,
             "responseMimeType": "application/json",
             "thinkingConfig": {"thinkingLevel": "MEDIUM"},
         },
