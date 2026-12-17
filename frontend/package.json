@@ -9,6 +9,7 @@
     "check": "tsc -b && npm run check:jsx && npm run test",
     "build": "tsc -b && npm run check:jsx && vite build",
     "test": "vitest run src",
+    "test:e2e": "node scripts/build-e2e.mjs && playwright test",
     "preview": "vite preview --host 127.0.0.1 --port 5173"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "wavesurfer.js": "^8.0.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.1.4",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

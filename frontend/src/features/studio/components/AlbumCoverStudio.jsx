@@ -161,7 +161,7 @@ function recommendStyle(genre, valence, energy) {
   return valence >= 0.55 ? 'y2k_chrome' : 'emotional_anime';
 }
 
-function stripKkiriExportSuffix(rawName) {
+export function stripKkiriExportSuffix(rawName) {
   return String(rawName || '')
     .replace(/\.[^.]+$/, '')
     .replace(/_KKIRI_(?:2TRACK_MIX|(?:POLISH|MIX|MASTER)(?:_[a-z0-9]+)?)$/i, '')

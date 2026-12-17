@@ -420,8 +420,9 @@ export function Step1DropAll({
               {!hasArtistSources ? (
                 <div className="flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#22C55E]/40 bg-[#101014] px-4 py-5 text-center sm:py-6">
                   <img
-                    src="/assets/kkiri-release-drop.webp"
+                    src="/assets/folderkkiri.webp"
                     alt="KKIRI"
+                    decoding="async"
                     className="h-20 w-20 object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)] sm:h-24 sm:w-24"
                   />
                   <p className="mt-2.5 text-sm font-extrabold text-[#F2F6FC] sm:text-base">
@@ -463,8 +464,9 @@ export function Step1DropAll({
                   <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-dashed border-[#22C55E]/45 bg-[#101014] px-3.5 py-2.5">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <img
-                        src="/assets/kkiri-release-drop.webp"
+                        src="/assets/folderkkiri.webp"
                         alt="KKIRI"
+                        decoding="async"
                         className="h-11 w-11 shrink-0 object-contain"
                       />
                       <div className="min-w-0">

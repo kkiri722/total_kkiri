@@ -9,7 +9,11 @@ __pycache__/
 # Node / Frontend
 node_modules/
 dist/
+dist-studio/
 dist-ssr/
+test-results/
+playwright-report/
+blob-report/
 *.local
 
 # Env & secrets
@@ -30,8 +34,8 @@ ai_backend/data/
 *.sqlite3
 
 # Internal strategy docs & raw third-party assets (keep local only)
-assets/
-test/
+/assets/
+/test/
 aimix_research.md
 KKIRI_PORTFOLIO_ROADMAP.md
 KKIRI_UNIFIED_ARCHITECTURE_GUIDE.md

@@ -2,11 +2,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from app.parser.rule_parser import RuleMemoParser
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+_BAKKIRI_ASSETS_READY = (
+    (ROOT_DIR / "assets" / "4. 곡 소개및 크레딧.txt").exists()
+    and (ROOT_DIR / "assets" / "5. 곡 가사 폴더-20261203T041512Z-1-001" / "5. 곡 가사 폴더").exists()
+)
 
 
+@pytest.mark.skipif(not _BAKKIRI_ASSETS_READY, reason="private local assets fixture not present in repo")
 def test_parse_real_bakkiri_credits_and_lyrics():
     credit_path = ROOT_DIR / "assets" / "4. 곡 소개및 크레딧.txt"
     raw_text = credit_path.read_text(encoding="utf-8")

@@ -5,11 +5,24 @@ import io
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+_BAKKIRI_E2E_READY = (
+    (ROOT_DIR / "assets" / "4. 곡 소개및 크레딧.txt").exists()
+    and (ROOT_DIR / "assets" / "5. 곡 가사 폴더-20261203T041512Z-1-001" / "5. 곡 가사 폴더").exists()
+    and (
+        ROOT_DIR
+        / "assets"
+        / "1. 디지털릴리즈양식 (엑셀 국내,해외)-20261203T041510Z-1-001"
+        / "1. 디지털릴리즈양식 (엑셀 국내,해외)"
+        / "1. 바끼리 - HELL of the scream (국내).xlsx"
+    ).exists()
+)
 client = TestClient(app)
 
 
@@ -28,6 +41,7 @@ def test_health_and_presets():
     assert dl.content.startswith(b"PK")
 
 
+@pytest.mark.skipif(not _BAKKIRI_E2E_READY, reason="private local assets fixture not present in repo")
 def test_end_to_end_parse_inspect_compile_and_exports():
     raw_memo = (ROOT_DIR / "assets" / "4. 곡 소개및 크레딧.txt").read_text(encoding="utf-8")
     lyrics_dir = ROOT_DIR / "assets" / "5. 곡 가사 폴더-20261203T041512Z-1-001" / "5. 곡 가사 폴더"

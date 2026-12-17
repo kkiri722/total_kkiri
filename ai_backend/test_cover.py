@@ -214,7 +214,7 @@ class CoverTests(unittest.TestCase):
             )
 
         self.assertEqual(len(gen_calls), 1)
-        self.assertEqual(res["edition_mode"], "single_master_client_editions")
+        self.assertEqual(res["edition_mode"], "single_master")
         self.assertTrue(res["ai_metadata_embedded"])
         self.assertEqual(len(res["covers"]), 1)
         self.assertEqual(res["covers"][0]["id"], "A")

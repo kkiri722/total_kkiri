@@ -10,7 +10,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  verify:
+    name: Pre-Deploy Ruff & Pytest Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend dependencies and Ruff
+        run: pip install --quiet -r backend/requirements.txt ruff
+
+      - name: Run Ruff static linter
+        run: ruff check backend
+
+      - name: Run backend pytest suite
+        working-directory: backend
+        run: pytest -q
+
   sync-hf:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

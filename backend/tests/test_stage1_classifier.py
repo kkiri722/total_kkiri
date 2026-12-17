@@ -4,6 +4,8 @@ import base64
 import time
 from pathlib import Path
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app.compiler.char_ngram_matcher import match_header_char_ngram
@@ -14,6 +16,19 @@ from app.main import app
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 ASSETS_DIR = ROOT_DIR / "assets"
+_314_DIR = ASSETS_DIR / "[3.14] 음원 유통 정보 포맷 & 앨범소개 서식 (1)" / "1. [필수]발매자료"
+_CANDID_DIR = ASSETS_DIR / "캔디드뮤직_필수서류 양식"
+_SONY_FORMS_DIR = (
+    ASSETS_DIR
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)-20261203T041510Z-1-001"
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)"
+)
+_REAL_ASSETS_READY = _314_DIR.exists() and _CANDID_DIR.exists() and _SONY_FORMS_DIR.exists()
+_MESSY_FOLDERS_READY = (
+    (ROOT_DIR / "test" / "01_민수_새벽산책_최종최종").exists()
+    and (ROOT_DIR / "test" / "캔디드제출_새벽밴드_EP").exists()
+    and (ROOT_DIR / "test" / "낯선유통사_테스트_루나(LUNA)").exists()
+)
 
 
 def test_char_ngram_matcher_zero_llm_speed_and_accuracy():
@@ -51,6 +66,7 @@ def test_unseen_variant_csv_maps_100pct_without_llm():
     assert p.table_col_mappings[7] == "tracks[].duration"
 
 
+@pytest.mark.skipif(not _REAL_ASSETS_READY, reason="private local assets fixture not present in repo")
 def test_structural_template_classifier_on_real_assets():
     p_314_ex = (
         ASSETS_DIR
@@ -98,6 +114,7 @@ def test_structural_template_classifier_on_real_assets():
     assert r_filled.empty_ratio < 0.4
 
 
+@pytest.mark.skipif(not _REAL_ASSETS_READY, reason="private local assets fixture not present in repo")
 def test_api_classify_templates_batch():
     p_314_ex = (
         ASSETS_DIR
@@ -126,6 +143,7 @@ def test_api_classify_templates_batch():
     assert roles == ["EXAMPLE_TEMPLATE", "TARGET_TEMPLATE", "SOURCE_SHEET"]
 
 
+@pytest.mark.skipif(not _MESSY_FOLDERS_READY, reason="private local test fixture folders not present in repo")
 def test_parse_all_three_messy_test_folders_end_to_end():
     from app.parser.rule_parser import RuleMemoParser
     from app.qa.engine import QARuleEngine

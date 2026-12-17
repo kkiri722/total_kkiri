@@ -6,6 +6,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app.compiler.docx_compiler import compile_docx_preview_and_bytes
@@ -19,6 +21,31 @@ from tests.test_ooxml_compiler import _build_bakkiri_release
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 ASSETS_DIR = ROOT_DIR / "assets"
+_314_XLSX = (
+    ASSETS_DIR
+    / "[3.14] 음원 유통 정보 포맷 & 앨범소개 서식 (1)"
+    / "1. [필수]발매자료"
+    / "1. 발매정보"
+    / "2. [발매정보]아티스트명_앨범명.xlsx"
+)
+_CANDID_XLSX = ASSETS_DIR / "캔디드뮤직_필수서류 양식" / "캔디드뮤직_트랙리스트.xlsx"
+_CANDID_ESS_DOCX = ASSETS_DIR / "캔디드뮤직_필수서류 양식" / "캔디드뮤직_음원발매 필수서류.docx"
+_CANDID_NEW_DOCX = ASSETS_DIR / "캔디드뮤직_필수서류 양식" / "캔디드뮤직_아티스트 신규등록.docx"
+_314_CONTRACT_DOCX = (
+    ASSETS_DIR
+    / "[3.14] 음원 유통 정보 포맷 & 앨범소개 서식 (1)"
+    / "1. [필수]발매자료"
+    / "7. 계약서"
+    / "발매년도_발매월_발매일_표준_아티스트명_앨범명.docx"
+)
+_BAKKIRI_CREDIT = ROOT_DIR / "assets" / "4. 곡 소개및 크레딧.txt"
+_SONY_KR_FILLED = (
+    ASSETS_DIR
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)-20261203T041510Z-1-001"
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)"
+    / "1. 바끼리 - HELL of the scream (국내).xlsx"
+)
+_SORA_EP_MEMO = ROOT_DIR / "test" / "04_소라_유리창_EP_제출본" / "앨범정리_보도자료_크레딧.txt"
 
 
 def _docx_all_text(docx_bytes: bytes) -> str:
@@ -31,6 +58,10 @@ def _docx_all_text(docx_bytes: bytes) -> str:
     )
 
 
+@pytest.mark.skipif(
+    not (_314_XLSX.exists() and _BAKKIRI_CREDIT.exists()),
+    reason="private local assets fixture not present in repo",
+)
 def test_universal_314_paired_row_excel_expansion_and_participants():
     xlsx_path = (
         ASSETS_DIR
@@ -88,6 +119,10 @@ def test_universal_314_paired_row_excel_expansion_and_participants():
     assert s1.cells["J35"].value == "신규"
 
 
+@pytest.mark.skipif(
+    not (_CANDID_XLSX.exists() and _BAKKIRI_CREDIT.exists()),
+    reason="private local assets fixture not present in repo",
+)
 def test_universal_candid_dual_table_excel():
     xlsx_path = ASSETS_DIR / "캔디드뮤직_필수서류 양식" / "캔디드뮤직_트랙리스트.xlsx"
     wb = read_template_bytes(xlsx_path.read_bytes(), xlsx_path.name)
@@ -116,6 +151,10 @@ def test_universal_candid_dual_table_excel():
     assert s1.cells["I12"].value == "X"
 
 
+@pytest.mark.skipif(
+    not (_CANDID_ESS_DOCX.exists() and _CANDID_NEW_DOCX.exists() and _BAKKIRI_CREDIT.exists()),
+    reason="private local assets fixture not present in repo",
+)
 def test_universal_candid_essential_and_new_artist_docx():
     rel = _build_bakkiri_release()
     rel.album.title_en.value = "HELL of the scream"
@@ -152,6 +191,10 @@ def test_universal_candid_essential_and_new_artist_docx():
     assert "BAKKIRI bio text" in txt2
 
 
+@pytest.mark.skipif(
+    not (_314_CONTRACT_DOCX.exists() and _BAKKIRI_CREDIT.exists()),
+    reason="private local assets fixture not present in repo",
+)
 def test_universal_314_contract_docx_and_api_e2e():
     rel = _build_bakkiri_release()
     contract_path = (
@@ -219,6 +262,10 @@ def test_qa_sns_url_in_melon_field_triggers_error():
     assert any(i.rule_id == "ART-06" and i.severity == "ERROR" for i in issues)
 
 
+@pytest.mark.skipif(
+    not (_SONY_KR_FILLED.exists() and _SORA_EP_MEMO.exists()),
+    reason="private local assets/test fixture not present in repo",
+)
 def test_overwriting_already_filled_8track_sheet_with_4track_ep_clears_leftovers():
     from app.parser.rule_parser import RuleMemoParser
 

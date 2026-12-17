@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 import httpx
+from rapidfuzz import fuzz
 
 from app.compiler.char_ngram_matcher import match_header_char_ngram
 from app.compiler.ooxml_reader import (

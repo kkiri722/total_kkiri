@@ -10,7 +10,33 @@ on:
   workflow_dispatch:
 
 jobs:
+  verify:
+    name: Pre-Deploy Ruff, Compile & Contract Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GitHub repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight CI dependencies and Ruff
+        run: pip install --quiet -r ai_backend/requirements-ci.txt ruff
+
+      - name: Run Ruff static linter
+        run: ruff check ai_backend
+
+      - name: Check Python syntax
+        run: python -m py_compile ai_backend/*.py ai_backend/routers/*.py
+
+      - name: Run ai_backend unit & contract tests
+        working-directory: ai_backend
+        run: pytest -q
+
   sync-ai-to-hf:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout GitHub repo
@@ -70,6 +96,8 @@ jobs:
                   ".pytest_cache/**",
                   ".venv/**",
                   "venv/**",
+                  "requirements-ci.txt",
+                  "test_*.py",
                   "dev_*.py",
                   ".DS_Store",
               ],

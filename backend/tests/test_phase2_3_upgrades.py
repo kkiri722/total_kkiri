@@ -4,6 +4,7 @@ import json
 import zipfile
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.compiler.char_ngram_matcher import match_header_char_ngram
@@ -14,6 +15,15 @@ from app.parser.rule_parser import RuleMemoParser
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 ASSETS_DIR = ROOT_DIR / "assets"
+_CANDID_DOCX = ASSETS_DIR / "캔디드뮤직_필수서류 양식" / "캔디드뮤직_음원발매 필수서류.docx"
+_CANDID_XLSX = ASSETS_DIR / "캔디드뮤직_필수서류 양식" / "캔디드뮤직_트랙리스트.xlsx"
+_314_XLSX = (
+    ASSETS_DIR
+    / "[3.14] 음원 유통 정보 포맷 & 앨범소개 서식 (1)"
+    / "1. [필수]발매자료"
+    / "1. 발매정보"
+    / "2. [발매정보]아티스트명_앨범명.xlsx"
+)
 
 
 def test_rapidfuzz_boosted_header_matcher_with_safety_guards():
@@ -65,6 +75,7 @@ def test_xlsx_style_and_col_width_hints_extracted():
     assert any(c.is_bold or c.bg_hex is not None for c in sh.cells.values())
 
 
+@pytest.mark.skipif(not _CANDID_DOCX.exists(), reason="private local assets fixture not present in repo")
 def test_api_export_batch_zip_with_xlsx_and_docx():
     p_xlsx, _ = get_preset_bytes("sony_kr")
     p_docx = (ASSETS_DIR / "캔디드뮤직_필수서류 양식" / "캔디드뮤직_음원발매 필수서류.docx").read_bytes()
@@ -114,6 +125,7 @@ def test_api_export_batch_zip_with_xlsx_and_docx():
         assert all(item["status"] == "OK" for item in manifest)
 
 
+@pytest.mark.skipif(not _314_XLSX.exists(), reason="private local assets fixture not present in repo")
 def test_paired_row_english_title_mapped_key_distinct():
     from app.compiler.layout_mapper import analyze_workbook
     from app.compiler.ooxml_patcher import build_cell_assignments
@@ -145,6 +157,7 @@ def test_paired_row_english_title_mapped_key_distinct():
     assert writes["G19"][0] == "Jijeo"
 
 
+@pytest.mark.skipif(not _314_XLSX.exists(), reason="private local assets fixture not present in repo")
 def test_patched_314_xlsx_preserves_ignorable_xmlns_and_no_non_anchor_writes():
     import re
     import xml.etree.ElementTree as ET
@@ -192,6 +205,7 @@ def test_patched_314_xlsx_preserves_ignorable_xmlns_and_no_non_anchor_writes():
                 assert c_el.find("m:is", ns) is None, f"Non-anchor {c_el.attrib['r']} has <is>"
 
 
+@pytest.mark.skipif(not _CANDID_XLSX.exists(), reason="private local assets fixture not present in repo")
 def test_global_dual_table_english_auto_localization():
     from app.compiler.layout_mapper import analyze_workbook
     from app.compiler.ooxml_patcher import patch_xlsx_bytes

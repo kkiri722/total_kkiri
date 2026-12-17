@@ -4,6 +4,8 @@ import io
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from app.compiler.layout_mapper import analyze_workbook
 from app.compiler.ooxml_patcher import export_csv_bytes, patch_xlsx_bytes
 from app.compiler.ooxml_reader import read_template_bytes
@@ -12,6 +14,24 @@ from app.parser.rule_parser import RuleMemoParser
 from app.schemas.release import TrackMetadata
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+_SONY_FORMS_DIR = (
+    ROOT_DIR
+    / "assets"
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)-20261203T041510Z-1-001"
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)"
+)
+_BAKKIRI_ASSETS_READY = (
+    (ROOT_DIR / "assets" / "4. 곡 소개및 크레딧.txt").exists()
+    and (ROOT_DIR / "assets" / "5. 곡 가사 폴더-20261203T041512Z-1-001" / "5. 곡 가사 폴더").exists()
+)
+_skip_bakkiri_assets = pytest.mark.skipif(
+    not _BAKKIRI_ASSETS_READY,
+    reason="private local assets fixture not present in repo",
+)
+_skip_sony_forms = pytest.mark.skipif(
+    not _SONY_FORMS_DIR.exists(),
+    reason="private local Sony forms fixture not present in repo",
+)
 
 
 def _build_bakkiri_release():
@@ -28,6 +48,7 @@ def _build_bakkiri_release():
     return rel
 
 
+@_skip_sony_forms
 def test_real_sony_templates_layout_detection():
     forms_dir = ROOT_DIR / "assets" / "1. 디지털릴리즈양식 (엑셀 국내,해외)-20261203T041510Z-1-001" / "1. 디지털릴리즈양식 (엑셀 국내,해외)"
     kr_wb = read_template_bytes((forms_dir / "1. 바끼리 - HELL of the scream (국내).xlsx").read_bytes())
@@ -50,6 +71,7 @@ def test_real_sony_templates_layout_detection():
     assert gl_plans[0].table_col_mappings[4] == "tracks[].title_kr"
 
 
+@_skip_bakkiri_assets
 def test_lossless_patch_sony_kr_preserves_media_styles_and_patches_values():
     raw_preset, _ = get_preset_bytes("sony_kr")
     wb = read_template_bytes(raw_preset, "sony_kr_preset.xlsx")
@@ -81,6 +103,7 @@ def test_lossless_patch_sony_kr_preserves_media_styles_and_patches_values():
     assert "삶은 지옥 같다" in s1.cells["B33"].value
 
 
+@_skip_bakkiri_assets
 def test_dynamic_row_expansion_shifts_footer_and_merges():
     raw_preset, _ = get_preset_bytes("sony_kr")
     wb = read_template_bytes(raw_preset)
@@ -107,6 +130,7 @@ def test_dynamic_row_expansion_shifts_footer_and_merges():
     assert "B36:J49" in s1.merged_ranges
 
 
+@_skip_bakkiri_assets
 def test_standard_preset_cross_sheet_dv_grounding_and_formula_and_calcchain():
     raw_preset, _ = get_preset_bytes("standard")
     wb = read_template_bytes(raw_preset)
@@ -126,6 +150,7 @@ def test_standard_preset_cross_sheet_dv_grounding_and_formula_and_calcchain():
     assert re_wb.sheets[0].cells["H2"].value == "랩·힙합"
 
 
+@_skip_bakkiri_assets
 def test_calc_chain_removal_and_formula_protection():
     # Inject a formula cell + xl/calcChain.xml into standard preset and verify removal + protection
     raw_preset, _ = get_preset_bytes("standard")
@@ -170,6 +195,7 @@ def test_calc_chain_removal_and_formula_protection():
     assert re_wb.sheets[0].cells["R2"].formula == 'IF(B2=1,"Y","N")'
 
 
+@_skip_bakkiri_assets
 def test_csv_export_bom_and_xls_disguised_csv_detection():
     rel = _build_bakkiri_release()
     kr_csv = export_csv_bytes(rel, target_market="KR")
@@ -184,6 +210,7 @@ def test_csv_export_bom_and_xls_disguised_csv_detection():
     assert wb_csv.sheets[0].cells["C1"].value == "Album Title"
 
 
+@_skip_bakkiri_assets
 def test_new_distributor_presets_riak_mipi_and_orchard():
     rel = _build_bakkiri_release()
     rel.album.album_type.value = "Album"
@@ -224,6 +251,7 @@ def test_new_distributor_presets_riak_mipi_and_orchard():
     assert re_orch.sheets[0].cells["L7"].value == "CNBA trapboy"
 
 
+@_skip_bakkiri_assets
 def test_tier_c_gemini_header_mapping_and_auto_sanitizer(monkeypatch, tmp_path):
     import json
     import types
@@ -294,6 +322,7 @@ def test_tier_c_gemini_header_mapping_and_auto_sanitizer(monkeypatch, tmp_path):
     assert cached_plans[0].table_col_mappings[3] == "tracks[].primary_artists"
 
 
+@_skip_bakkiri_assets
 def test_standard_preset_compile_preview_includes_all_track_rows() -> None:
     """Header-only flat templates (standard preset) must include written track rows in SheetPreview."""
     from fastapi.testclient import TestClient

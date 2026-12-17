@@ -1,0 +1,9 @@
+fastapi
+httpx
+pytest
+python-multipart
+numpy
+scipy
+soundfile
+librosa
+Pillow

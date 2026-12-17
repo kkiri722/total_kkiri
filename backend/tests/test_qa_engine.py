@@ -3,6 +3,8 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
+import pytest
+
 from app.compiler.ooxml_reader import read_template_bytes
 from app.qa.engine import QARuleEngine
 from app.schemas.qa import AudioFileQAReport, CoverArtQAReport, LocalMediaQAReport
@@ -15,6 +17,12 @@ from app.schemas.release import (
 )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+_SONY_FORMS_DIR = (
+    ROOT_DIR
+    / "assets"
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)-20261203T041510Z-1-001"
+    / "1. 디지털릴리즈양식 (엑셀 국내,해외)"
+)
 
 
 def _ef(val):
@@ -240,6 +248,7 @@ def test_all_39_rules_trigger_appropriately():
     assert not missing, f"Rules not triggered: {missing}"
 
 
+@pytest.mark.skipif(not _SONY_FORMS_DIR.exists(), reason="private local Sony forms fixture not present in repo")
 def test_real_bakkiri_sony_sheets_qa_findings():
     """Verify QA engine catches the real-world errors in BAKKIRI's actual Sony KR & Global sheets."""
     forms_dir = ROOT_DIR / "assets" / "1. 디지털릴리즈양식 (엑셀 국내,해외)-20261203T041510Z-1-001" / "1. 디지털릴리즈양식 (엑셀 국내,해외)"
