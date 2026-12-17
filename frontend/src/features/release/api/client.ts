@@ -24,13 +24,36 @@ export function resolveApiUrl(path: string): string {
   return API_BASE_URL ? `${API_BASE_URL}${normalizedPath}` : normalizedPath;
 }
 
+function extractApiErrorMessage(errText: string, status: number): string {
+  const raw = (errText || '').trim();
+  if (!raw) return `HTTP ${status}`;
+  try {
+    const parsed = JSON.parse(raw) as { detail?: unknown; message?: unknown };
+    if (typeof parsed.detail === 'string' && parsed.detail.trim()) {
+      return parsed.detail.trim();
+    }
+    if (Array.isArray(parsed.detail) && parsed.detail.length > 0) {
+      const first = parsed.detail[0] as { msg?: unknown };
+      if (first && typeof first.msg === 'string' && first.msg.trim()) {
+        return first.msg.trim();
+      }
+    }
+    if (typeof parsed.message === 'string' && parsed.message.trim()) {
+      return parsed.message.trim();
+    }
+  } catch {
+    // non-JSON body
+  }
+  return raw;
+}
+
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     if (res.status === 503) {
       throw new Error('HTTP 503: 접속자가 몰려 순서대로 처리 중이에요! 잠시만 기다려 주세요.');
     }
     const errText = await res.text();
-    throw new Error(errText || `HTTP ${res.status}`);
+    throw new Error(extractApiErrorMessage(errText, res.status));
   }
   return res.json() as Promise<T>;
 }
@@ -175,7 +198,7 @@ export async function exportFile(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error((await res.text()) || `Export ${kind} failed`);
+    throw new Error(extractApiErrorMessage(await res.text(), res.status));
   }
   return res.blob();
 }
@@ -192,7 +215,7 @@ export async function exportBatchZip(payload: {
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error((await res.text()) || 'Batch ZIP export failed');
+    throw new Error(extractApiErrorMessage(await res.text(), res.status));
   }
   return res.blob();
 }

@@ -94,7 +94,7 @@ _KO_EN_HINTS = {
 
 def _sanitize_safety_only(text: str) -> str:
     """실존 아티스트명 및 선정적·폭력적 단어만 안전 치환하며 한국어 문장은 그대로 보존한다."""
-    t = (text or "").strip()[:220]
+    t = (text or "").strip()[:360]
     for name in _ARTIST_BLOCKLIST:
         pat = (r"\b" + _re.escape(name) + r"\b") if name.isascii() else _re.escape(name)
         t = _re.sub(pat, "contemporary music icon", t, flags=_re.IGNORECASE)
@@ -108,7 +108,7 @@ def _sanitize_safety_only(text: str) -> str:
 
 
 def _sanitize_text(text: str) -> str:
-    t = _sanitize_safety_only(text)[:200]
+    t = _sanitize_safety_only(text)[:360]
     for ko, en in _KO_EN_HINTS.items():
         t = t.replace(ko, en)
     return _re.sub(r"\s+", " ", t).strip()
@@ -256,16 +256,22 @@ def _chart_mood_keywords(genre: str, market: str = "kr") -> list:
 
 
 _GENRE_BASE_MOOD = {
-    "k-pop": "glossy pastel-to-neon palette, centered hero object, trendy idol-era album look",
+    "k-pop": "glossy pastel-to-neon palette, centered sculptural object focal point, trendy K-chart high-concept sleeve look",
     "pop": "vivid color blocking, clean centered composition, modern pop cover",
     "hip-hop": "high contrast, gritty street texture, bold off-center composition",
-    "r-n-b": "moody warm light, soft shadows, intimate close framing",
+    "r-n-b": "moody warm light, soft shadows, intimate stillness framing",
     "indie-pop": "dreamy soft focus, muted pastels, handmade texture",
     "edm": "electric neon beams, kinetic light trails, dark background with glowing center",
     "rock": "raw grain, dramatic lighting, strong diagonal composition",
     "acoustic": "warm natural light, wood and fabric textures, calm still life",
     "singer-songwriter": "quiet intimate scene, soft window light, film-like melancholy",
 }
+
+_PERSON_REQUEST_RE = _re.compile(
+    r"(인물|사람|소녀|소년|여성|남성|여자|남자|아이돌|얼굴|실루엣|캐릭터|가수|밴드|모델|커플|"
+    r"\b(?:person|people|human|girl|boy|woman|man|portrait|face|silhouette|character|idol|singer|band|model|couple)\b)",
+    _re.I,
+)
 
 
 def _palette_from_dna(genre: str, valence: float, energy: float, acousticness: float, art_style: str) -> dict:
@@ -333,12 +339,17 @@ def _build_prompts(genre, valence, energy, acousticness, tempo, user_prompt, art
     style_desc = _ART_STYLES.get(art_style, _ART_STYLES["y2k_chrome"])
     visual_mood = _describe_audio_visual_mood(valence, energy, acousticness, tempo)
     subject_clause = f"featuring {safe_user} as the unmistakable visual focal point" if safe_user else "featuring a singular iconic symbolic centerpiece"
+    subject_guard = (
+        ""
+        if _PERSON_REQUEST_RE.search(user_prompt or "")
+        else "Focus strictly on symbolic objects, sculptural still-life, spaces, or atmospheric scenery — NO people, NO human faces, NO idol portraits."
+    )
     typo_space = (
         "Compose with clean, uncluttered visual breathing room along the lower or upper edge for clean overlay typography."
         if typography
         else ""
     )
-    tail = f"{typo_space} {_ART_GUARD_TAIL}".strip()
+    tail = f"{subject_guard} {typo_space} {_ART_GUARD_TAIL}".strip()
 
     a = (
         f"Commercial flagship {genre} album artwork {subject_clause}, crafted in {style_desc}. "
@@ -400,6 +411,11 @@ def _direct_cover_prompts_with_gemini(
         if typography
         else "Balance composition across the full square frame with no margin gaps."
     )
+    portrait_rule = (
+        "Honour the requested person/character naturally as the artistic subject."
+        if _PERSON_REQUEST_RE.search(safe_user_raw)
+        else "Focus strictly on symbolic objects, sculptural still-life, architecture, or atmospheric scenery — NO human faces, NO people, NO idol portraits."
+    )
 
     director_instruction = (
         "You are an elite commercial music album cover art director. Return ONLY a strict JSON object with a single key \"A\".\n"
@@ -407,11 +423,12 @@ def _direct_cover_prompts_with_gemini(
         "exact physical subject/scene, camera lens/medium, lighting setup, color palette, surface texture, and spatial composition "
         "for a flagship hero shot with unmistakable focal readability even at tiny streaming thumbnail size.\n"
         "Requirements:\n"
-        "1) Translate and visually elevate any Korean scene/keywords faithfully into rich visual imagery.\n"
+        "1) Translate and faithfully place EVERY object, environment, and lighting detail from User Scene Motif as the #1 hero centerpiece.\n"
         "2) Use the song title/artist ONLY for subtle poetic thematic atmosphere—NEVER instruct the image generator to draw, spell, or render ANY text, letters, numbers, or logos.\n"
-        "3) Honor BOTH the chosen Art Style AND User Scene Motif.\n"
+        "3) Honor BOTH the User Scene Motif (highest priority) AND the chosen Art Style.\n"
         "4) Avoid generic music buzzwords like BPM numbers, abstract adjectives, split collages, borders, or plastic CGI clichés.\n"
-        f"5) {breathing_rule}\n\n"
+        f"5) {portrait_rule}\n"
+        f"6) {breathing_rule}\n\n"
         f"Brief:\n"
         f"- Market: {market_desc}\n"
         f"- Genre: {genre}\n"
@@ -854,7 +871,7 @@ def generate_cover(
             covers = [
                 {
                     "id": v["id"],
-                    "label": v["label"],
+                    "label": "마스터 앨범 아트워크",
                     "image": _mock_cover_svg(
                         v["id"],
                         pal["colors"],
@@ -870,7 +887,7 @@ def generate_cover(
                     "source": "mock",
                     "prompt": v["prompt"],
                 }
-                for v in variants
+                for v in variants[:1]
             ]
             all_mock = True
 
@@ -891,7 +908,7 @@ def generate_cover(
         resp_payload = {
             "status": "success",
             "mode": "mock" if all_mock else (provider or "mock"),
-            "edition_mode": "mock_3" if all_mock else "single_master_client_editions",
+            "edition_mode": "mock_1" if all_mock else "single_master",
             "ai_metadata_embedded": not all_mock,
             "art_directed": art_directed,
             "typography_mode": "canvas",

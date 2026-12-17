@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import os
 import random
+import re
 from typing import Any
 
 import httpx
@@ -277,6 +278,153 @@ async def refund_hub_pass(req: RefundPassRequest, request: Request) -> dict[str,
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
+_COVER_ART_STYLES: dict[str, str] = {
+    "y2k_chrome": (
+        "sculptural liquid-metal 3D chrome and frosted translucent glass object study, "
+        "high-fashion studio macro lighting, iridescent holographic caustic reflections, "
+        "tactile metallic surfaces, vibrant editorial color grading"
+    ),
+    "analog_film": (
+        "authentic Kodak Portra 400 35mm medium-format film photograph, Leica 50mm f/1.4 shallow depth of field, "
+        "organic silver-halide film grain, gentle warm halation around highlights, candid lived-in atmosphere, "
+        "natural editorial color palette"
+    ),
+    "emotional_anime": (
+        "theatrical hand-painted anime cinema still, luminous twilight sky, painterly brush textures, "
+        "delicate rim lighting and atmospheric volumetric dust, rich emotional color depth, fine illustration detail"
+    ),
+    "minimal_typo": (
+        "high-concept Swiss gallery fine-art sleeve photography, single sculpted focal object isolated against "
+        "expansive tactile paper or matte stone negative space, crisp directional museum lighting, bold silhouette"
+    ),
+    "dark_cyberpunk": (
+        "anamorphic widescreen moody neon cinema still, rain-slicked asphalt reflections, volumetric fog, "
+        "deep crushed shadows contrasting electric cyan and magenta rim light, authentic filmic grain"
+    ),
+}
+
+_COVER_GENRE_MOODS: dict[str, str] = {
+    "k-pop": "glossy pastel-to-neon palette, centered iconic sculptural object, trendy K-chart high-concept sleeve aesthetic",
+    "pop": "vivid color blocking, clean centered composition, modern pop album sleeve",
+    "hip-hop": "high contrast, gritty street texture, bold architectural off-center composition",
+    "r-n-b": "moody warm ambient light, soft shadows, tactile nocturnal still-life framing",
+    "indie-pop": "dreamy soft focus, muted pastels, handmade tactile artwork texture",
+    "edm": "electric neon beams, kinetic light trails, dark void with glowing sculptural center",
+    "rock": "raw analog grain, dramatic directional lighting, strong diagonal composition",
+    "acoustic": "warm natural window light, wood and organic fabric textures, calm minimal still life",
+    "singer-songwriter": "quiet intimate interior scene, soft daylight, poetic film-like stillness",
+}
+
+_COVER_ARTIST_BLOCKLIST = (
+    "bts", "blackpink", "newjeans", "aespa", "ive", "twice", "iu", "taylor swift", "drake", "beyonce",
+    "방탄소년단", "블랙핑크", "뉴진스", "에스파", "아이브", "트와이스", "아이유", "지드래곤",
+)
+
+_PERSON_REQUEST_RE = re.compile(
+    r"(인물|사람|소녀|소년|여성|남성|여자|남자|아이돌|얼굴|실루엣|캐릭터|가수|밴드|모델|커플|"
+    r"\b(?:person|people|human|girl|boy|woman|man|portrait|face|silhouette|character|idol|singer|band|model|couple)\b)",
+    re.I,
+)
+
+
+def _describe_cover_audio_dna(valence: float, energy: float, acousticness: float, tempo: float) -> str:
+    mood = (
+        "radiant uplifting golden warmth"
+        if valence >= 0.65
+        else "twilight bittersweet urban poise"
+        if valence >= 0.4
+        else "deep introspective nocturnal melancholy"
+    )
+    motion = (
+        "kinetic blurred light motion and bold diagonal dynamism"
+        if (energy >= 0.7 or tempo >= 126)
+        else "poised editorial stillness with subtle atmospheric drift"
+        if energy < 0.45
+        else "balanced studio depth and crisp focus"
+    )
+    material = (
+        "tactile organic paper, weathered wood and soft natural daylight"
+        if acousticness >= 0.55
+        else "sleek glass, brushed metal and specular studio reflections"
+        if acousticness < 0.25
+        else "layered analog grain with refined studio highlights"
+    )
+    return f"{mood}; {motion}; {material}"
+
+
+def _build_hub_cover_prompt(
+    *,
+    genre: str,
+    album_title: str,
+    artist_name: str,
+    art_style: str,
+    user_prompt: str,
+    market: str,
+    include_typography: bool,
+    valence: float = 0.68,
+    energy: float = 0.78,
+    acousticness: float = 0.15,
+    tempo: float = 122.0,
+) -> str:
+    norm_genre = (genre or "pop").strip().lower()
+    style_desc = _COVER_ART_STYLES.get(art_style, _COVER_ART_STYLES["y2k_chrome"])
+    genre_mood = _COVER_GENRE_MOODS.get(norm_genre, _COVER_GENRE_MOODS["pop"])
+    audio_mood = _describe_cover_audio_dna(valence, energy, acousticness, tempo)
+    market_norm = (market or "KR").strip().upper()
+    market_desc = (
+        "Korean streaming charts (Melon/Genie/FLO) high-impact thumbnail readability"
+        if market_norm == "KR"
+        else "Global Billboard/Spotify/Apple Music editorial sleeve aesthetic"
+    )
+
+    clean_user = (user_prompt or "").strip()[:360]
+    for name in _COVER_ARTIST_BLOCKLIST:
+        pat = (r"\b" + re.escape(name) + r"\b") if name.isascii() else re.escape(name)
+        clean_user = re.sub(pat, "contemporary music motif", clean_user, flags=re.IGNORECASE)
+
+    if _PERSON_REQUEST_RE.search(clean_user):
+        subject_rule = "Honor the requested human/character figure naturally as the artistic subject."
+    else:
+        subject_rule = (
+            "Subject rule: Focus strictly on symbolic objects, sculptural still-life, architectural spaces, "
+            "or atmospheric scenery — NO people, NO human faces, NO idol portraits."
+        )
+
+    if clean_user:
+        primary_scene_block = (
+            f"PRIMARY USER SUBJECT & SCENE (MUST FOLLOW FAITHFULLY — highest priority): {clean_user}\n"
+            "Interpret any Korean description faithfully and depict EVERY requested object, environment, and lighting detail as the unmistakable hero centerpiece.\n"
+        )
+    else:
+        primary_scene_block = (
+            "Primary subject: a singular iconic symbolic object and atmospheric environment matching the sonic mood.\n"
+        )
+
+    breathing_rule = (
+        "Reserve clean, uncluttered negative space along the lower or upper edge for external overlay typography."
+        if include_typography
+        else "Fill the 1:1 square frame cleanly edge-to-edge."
+    )
+    title_hint = (album_title or "").strip()[:40]
+    artist_hint = (artist_name or "").strip()[:30]
+    theme_hint = ""
+    if title_hint or artist_hint:
+        theme_hint = f"Subtle poetic theme inspiration (do NOT draw as text): {title_hint or '-'} / {artist_hint or '-'}.\n"
+
+    return (
+        f"Design a cohesive 1:1 square music album cover artwork.\n"
+        f"{primary_scene_block}"
+        f"Visual style ({art_style or 'y2k_chrome'}): {style_desc}.\n"
+        f"Genre & market: {norm_genre} ({genre_mood}; {market_desc}).\n"
+        f"Sonic visual mood: {audio_mood}.\n"
+        f"{theme_hint}"
+        f"{subject_rule}\n"
+        f"{breathing_rule}\n"
+        "Full-bleed 1:1 square commercial sleeve, no borders, no frames, no split panels, no collage.\n"
+        "STRICT: Absolutely NO text, NO letters, NO words, NO numbers, NO logos, NO watermark anywhere in the image."
+    )
+
+
 def _call_gemini_single_cover(
     *,
     genre: str,
@@ -286,6 +434,10 @@ def _call_gemini_single_cover(
     user_prompt: str,
     market: str,
     include_typography: bool,
+    valence: float = 0.68,
+    energy: float = 0.78,
+    acousticness: float = 0.15,
+    tempo: float = 122.0,
 ) -> tuple[str, str]:
     """Generate 1 album cover image via Gemini Image model; returns (data_uri, model_used)."""
     settings = get_settings()
@@ -300,18 +452,18 @@ def _call_gemini_single_cover(
         if m and m not in models:
             models.append(m)
 
-    title_hint = (album_title or "Untitled Release").strip()
-    artist_hint = (artist_name or "KKIRI Artist").strip()
-    typo_instruction = (
-        f"Subtly integrate clean album typography reading '{title_hint}' and '{artist_hint}'."
-        if include_typography and album_title.strip()
-        else "NO text, NO letters, NO watermark, pure artwork only."
-    )
-    prompt = (
-        f"Design a cohesive 1:1 square music album cover artwork.\n"
-        f"Genre mood: {genre or 'pop'} | Market aesthetic: {market or 'KR'} | Visual style: {art_style or 'analog_film'}.\n"
-        f"{typo_instruction}\n"
-        f"Creative direction: {user_prompt.strip() or 'Atmospheric studio lighting, high editorial contrast, streaming-ready composition.'}"
+    prompt = _build_hub_cover_prompt(
+        genre=genre,
+        album_title=album_title,
+        artist_name=artist_name,
+        art_style=art_style,
+        user_prompt=user_prompt,
+        market=market,
+        include_typography=include_typography,
+        valence=valence,
+        energy=energy,
+        acousticness=acousticness,
+        tempo=tempo,
     )
 
     headers = {"x-goog-api-key": api_key}
@@ -378,6 +530,10 @@ async def generate_hub_single_cover(
     art_style: str = Form(default="analog_film"),
     market: str = Form(default="KR"),
     include_typography: str = Form(default="false"),
+    valence: float = Form(default=0.68),
+    energy: float = Form(default=0.78),
+    acousticness: float = Form(default=0.15),
+    tempo: float = Form(default=122.0),
 ) -> dict[str, Any]:
     """Generate 1 AI cover image (capped at 1/day, costs 5 mission shells) under 7-layer defense."""
     user = await _require_hub_user(request)
@@ -419,6 +575,10 @@ async def generate_hub_single_cover(
                 user_prompt=user_prompt,
                 market=market,
                 include_typography=include_typography.strip().lower() == "true",
+                valence=valence,
+                energy=energy,
+                acousticness=acousticness,
+                tempo=tempo,
             )
         except Exception as exc:
             HUB_ECONOMY.refund_feature(uid, "album_cover", COVER_SHELL_COST, is_admin=admin_user)
@@ -442,7 +602,7 @@ async def generate_hub_single_cover(
             "covers": [
                 {
                     "id": "A",
-                    "label": "시안 A · 차트 트렌드 풀샷",
+                    "label": "마스터 앨범 아트워크",
                     "image": data_uri,
                     "concept": user_prompt.strip() or f"{genre} · {art_style}",
                     "is_ai_generated": True,

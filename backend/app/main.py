@@ -9,6 +9,7 @@ from app.api.auth_routes import auth_router
 from app.api.hub_routes import hub_router
 from app.api.routes import router
 from app.config import get_settings
+from app.parser.llm_adapter import llm_enabled
 
 settings = get_settings()
 
@@ -72,4 +73,5 @@ def health() -> dict[str, str | bool]:
         "version": s.app_version,
         "llm_provider": s.llm_provider,
         "llm_configured": configured,
+        "llm_enabled": llm_enabled(),
     }

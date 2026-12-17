@@ -547,7 +547,52 @@ export async function scanReleaseFiles(
       continue;
     }
 
-    if (/\.(flp|als|ptx|logicx|cpr|rpp|psd|ai|pdf|mp4|mov|zip)$/.test(low)) {
+    if (/\.(zip|rar|7z|tar|gz)$/.test(low)) {
+      const reason = '끼리 안내: 압축 파일은 먼저 압축을 풀고 폴더째 넣어주세요!';
+      pushIgnored({ filename: name, reason });
+      pushClassified({
+        id,
+        filename: name,
+        relativePath,
+        role: 'IGNORED',
+        predictedRole: 'IGNORED',
+        confidence: 1,
+        reason,
+      });
+      continue;
+    }
+
+    if (/\.(hwp|hwpx|doc|pages|numbers|odt|ods)$/.test(low)) {
+      const reason = '끼리 안내: 엑셀(.xlsx) 또는 워드(.docx) 형식으로 저장해 올려주세요!';
+      pushIgnored({ filename: name, reason });
+      pushClassified({
+        id,
+        filename: name,
+        relativePath,
+        role: 'IGNORED',
+        predictedRole: 'IGNORED',
+        confidence: 1,
+        reason,
+      });
+      continue;
+    }
+
+    if (low.endsWith('.pdf')) {
+      const reason = '끼리 안내: PDF는 칸을 채울 수 없어요. 원본 .xlsx/.docx 양식이나 텍스트 메모로 넣어주세요!';
+      pushIgnored({ filename: name, reason });
+      pushClassified({
+        id,
+        filename: name,
+        relativePath,
+        role: 'IGNORED',
+        predictedRole: 'IGNORED',
+        confidence: 1,
+        reason,
+      });
+      continue;
+    }
+
+    if (/\.(flp|als|ptx|logicx|cpr|rpp|psd|ai|mp4|mov)$/.test(low)) {
       const reason = 'DAW 프로젝트/비대상 파일 제외';
       pushIgnored({ filename: name, reason });
       pushClassified({
@@ -666,6 +711,59 @@ export async function scanReleaseFiles(
         reason: heur.reason,
         base64: b64,
         format: fmt,
+      });
+      continue;
+    }
+
+    if (low.endsWith('.xls')) {
+      const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const isOle =
+        head.length >= 4 &&
+        head[0] === 0xd0 &&
+        head[1] === 0xcf &&
+        head[2] === 0x11 &&
+        head[3] === 0xe0;
+      if (isOle || head.includes(0)) {
+        const reason = '끼리 안내: 구버전 .xls 파일이에요. 엑셀에서 .xlsx로 다시 저장해 주세요!';
+        pushIgnored({ filename: name, reason });
+        pushClassified({
+          id,
+          filename: name,
+          relativePath,
+          role: 'IGNORED',
+          predictedRole: 'IGNORED',
+          confidence: 1,
+          reason,
+        });
+        continue;
+      }
+      const text = decodeTextBuffer(await file.arrayBuffer());
+      const structured = csvToStructuredMemo(text);
+      if (!structured) {
+        const reason = '앨범/크레딧과 무관한 시트 제외';
+        pushIgnored({ filename: name, reason });
+        pushClassified({
+          id,
+          filename: name,
+          relativePath,
+          role: 'IGNORED',
+          predictedRole: 'IGNORED',
+          confidence: 0.95,
+          reason,
+        });
+        continue;
+      }
+      memoChunks.push(structured);
+      if (!memoFiles.includes(name)) memoFiles.push(name);
+      pushClassified({
+        id,
+        filename: name,
+        relativePath,
+        role: 'ALBUM_MEMO',
+        predictedRole: 'ALBUM_MEMO',
+        confidence: 0.9,
+        reason: 'CSV 호환 .xls 발매 시트 텍스트 파싱',
+        textContent: structured,
       });
       continue;
     }

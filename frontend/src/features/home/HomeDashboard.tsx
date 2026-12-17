@@ -275,48 +275,64 @@ export function HomeDashboard() {
   };
 
   return (
-    <div className="@container/home mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-5 px-3 pb-8 pt-4 sm:px-5">
+    <div className="kkiri-home-wrap @container/home mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-4 px-3 pb-8 pt-3 sm:gap-5 sm:px-5 sm:pt-4">
       {/* 1. Hero Section: Clear Studio & Release Identity + Dr. KKIRI + Sample Card */}
-      <section className="@container/hero relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-[#101c15] via-[#101014] to-[#121218] p-5 shadow-[0_16px_48px_rgba(0,0,0,0.45)] sm:p-7 @[1040px]/home:p-8">
+      <section className="kkiri-home-hero @container/hero relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-[#101c15] via-[#101014] to-[#121218] p-4 shadow-[0_16px_48px_rgba(0,0,0,0.45)] sm:p-6 @[1040px]/home:p-7">
         <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#1ed760]/12 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 right-10 h-64 w-64 rounded-full bg-[#8b5cf6]/10 blur-3xl" />
 
-        <div className="relative grid grid-cols-1 items-center gap-6 @[980px]/hero:grid-cols-12 @[980px]/hero:gap-7">
+        <div className="kkiri-home-hero-grid relative grid grid-cols-1 items-center gap-4 @[980px]/hero:grid-cols-12 @[980px]/hero:gap-7">
           {/* Left 7 Cols: Pitch Copy + Unclipped Dr. KKIRI */}
-          <div className="flex flex-col gap-5 @[560px]/hero:flex-row @[560px]/hero:items-center @[560px]/hero:justify-between @[980px]/hero:col-span-7">
-            <div className="min-w-0 flex-1 space-y-5">
-              <div className="space-y-3">
-                <h1 className="break-keep text-[clamp(21px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
-                  {isEn ? (
-                    <>
-                      Chart-calibrated audio
-                      <br />
-                      <span className="text-[#1ed760]">analysis &amp; mix fixes</span>
-                    </>
-                  ) : (
-                    <>
-                      데모부터 완성곡까지, 차트 기준으로
-                      <br />
-                      정밀 <span className="text-[#1ed760]">분석·처방해 드립니다</span>
-                    </>
-                  )}
-                </h1>
-                <p className="max-w-lg break-keep text-[13.5px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
-                  {isEn ? (
-                    <>
-                      <strong className="font-semibold text-white">100% free, no billing</strong> ·{' '}
-                      Daily 10 scans · 1 master · unlimited 2-track mix.
-                      <br className="hidden @[640px]/hero:inline" /> Check your demo with studio metering &amp; mix prescriptions.
-                    </>
-                  ) : (
-                    <>
-                      <strong className="font-semibold text-white">결제 없는 100% 무료</strong> ·
-                      로그인 시 매일 분석 10회 · 마스터링 1회 · 2트랙 믹스 무제한.
-                      <br className="hidden @[640px]/hero:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
-                      확인하세요.
-                    </>
-                  )}
-                </p>
+          <div className="flex flex-col gap-4 @[560px]/hero:flex-row @[560px]/hero:items-center @[560px]/hero:justify-between @[980px]/hero:col-span-7">
+            <div className="min-w-0 flex-1 space-y-3.5 sm:space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-2 sm:space-y-3">
+                  <h1 className="break-keep text-[clamp(20px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
+                    {isEn ? (
+                      <>
+                        Chart-calibrated audio
+                        <br />
+                        <span className="text-[#1ed760]">analysis &amp; mix fixes</span>
+                      </>
+                    ) : (
+                      <>
+                        데모부터 완성곡까지, 차트 기준으로
+                        <br />
+                        정밀 <span className="text-[#1ed760]">분석·처방해 드립니다</span>
+                      </>
+                    )}
+                  </h1>
+                  <p className="max-w-lg break-keep text-[13px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
+                    {isEn ? (
+                      <>
+                        <strong className="font-semibold text-white">100% free, no billing</strong> ·{' '}
+                        Daily 10 scans · 1 master · unlimited 2-track mix.
+                        <br className="hidden @[640px]/hero:inline" /> Check your demo with studio metering &amp; mix prescriptions.
+                      </>
+                    ) : (
+                      <>
+                        <strong className="font-semibold text-white">결제 없는 100% 무료</strong> ·
+                        로그인 시 매일 분석 10회 · 마스터링 1회 · 2트랙 믹스 무제한.
+                        <br className="hidden @[640px]/hero:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
+                        확인하세요.
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* Compact Mobile Mascot beside Headline (keeps A/B card above the fold) */}
+                <div className="relative shrink-0 select-none @[560px]/hero:hidden">
+                  <div className="pointer-events-none absolute inset-1 rounded-full bg-gradient-to-tr from-[#1ed760]/25 to-[#8b5cf6]/25 blur-xl" />
+                  <img
+                    src="/assets/kkiri-doctor.webp"
+                    alt={isEn ? 'Dr. KKIRI Audio Diagnostic Mascot' : '사운드 정밀 검진 끼리'}
+                    width={80}
+                    height={80}
+                    decoding="async"
+                    fetchPriority="high"
+                    className="relative h-[78px] w-[78px] object-contain drop-shadow-[0_10px_20px_rgba(30,215,96,0.24)]"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -357,8 +373,8 @@ export function HomeDashboard() {
               </div>
             </div>
 
-            {/* Dr. KKIRI Mascot (Transparent, Unclipped) */}
-            <div className="relative mx-auto shrink-0 select-none @[560px]/hero:mx-0">
+            {/* Dr. KKIRI Mascot (Transparent, Unclipped — Desktop & Tablet) */}
+            <div className="relative mx-auto hidden shrink-0 select-none @[560px]/hero:mx-0 @[560px]/hero:block">
               <div className="pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-[#1ed760]/25 to-[#8b5cf6]/25 blur-2xl" />
               <img
                 src="/assets/kkiri-doctor.webp"
@@ -367,14 +383,14 @@ export function HomeDashboard() {
                 height={248}
                 decoding="async"
                 fetchPriority="high"
-                className="relative h-[156px] w-[156px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[180px] @[640px]/hero:w-[180px] @[1140px]/hero:h-[216px] @[1140px]/hero:w-[216px] @[1320px]/hero:h-[248px] @[1320px]/hero:w-[248px]"
+                className="kkiri-home-mascot relative h-[156px] w-[156px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[180px] @[640px]/hero:w-[180px] @[1140px]/hero:h-[216px] @[1140px]/hero:w-[216px] @[1320px]/hero:h-[248px] @[1320px]/hero:w-[248px]"
               />
             </div>
           </div>
 
           {/* Right 5 Cols: Real Live Before / After Demo Showcase */}
           <div className="@[980px]/hero:col-span-5">
-            <div className="rounded-2xl border border-white/[0.11] bg-[#121216]/95 p-4 shadow-2xl sm:p-5">
+            <div className="kkiri-home-ab-card rounded-2xl border border-white/[0.11] bg-[#121216]/95 p-3.5 shadow-2xl sm:p-5">
               {/* Demo Track Header + Play Button */}
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -413,7 +429,7 @@ export function HomeDashboard() {
                     </div>
                   </div>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#1ed760]/35 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+                <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#1ed760]/35 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80] min-[430px]:inline-flex">
                   {isHeroDemoPlaying && (
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#1ed760]" />
                   )}

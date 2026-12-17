@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import zipfile
 from pathlib import Path
@@ -127,3 +128,68 @@ def test_end_to_end_parse_inspect_compile_and_exports():
         assert "release_flat.csv" in names
         assert "credits.txt" in names
         assert "qa_report.json" in names
+
+
+def test_unsupported_or_malformed_templates_return_friendly_400():
+    # 1. Plain ZIP archive
+    z_buf = io.BytesIO()
+    with zipfile.ZipFile(z_buf, "w") as z:
+        z.writestr("hello.txt", "inside zip archive")
+    r_zip = client.post(
+        "/api/inspect-template",
+        files={"file": ("archive.zip", z_buf.getvalue(), "application/zip")},
+    )
+    assert r_zip.status_code == 400
+    assert "압축" in r_zip.json()["detail"]
+
+    # 2. HWPX ZIP container
+    hwpx_buf = io.BytesIO()
+    with zipfile.ZipFile(hwpx_buf, "w") as z:
+        z.writestr("Contents/header.xml", "<hh:head/>")
+    r_hwpx = client.post(
+        "/api/inspect-template",
+        files={"file": ("doc.hwpx", hwpx_buf.getvalue(), "application/octet-stream")},
+    )
+    assert r_hwpx.status_code == 400
+    assert "한글" in r_hwpx.json()["detail"]
+
+    # 3. Binary audio WAV
+    wav_bytes = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 32
+    r_wav = client.post(
+        "/api/inspect-template",
+        files={"file": ("song.wav", wav_bytes, "audio/wav")},
+    )
+    assert r_wav.status_code == 400
+    assert "아티스트 자료" in r_wav.json()["detail"]
+
+    # 4. PDF signature
+    r_pdf = client.post(
+        "/api/inspect-template",
+        files={"file": ("sheet.pdf", b"%PDF-1.7\n...", "application/pdf")},
+    )
+    assert r_pdf.status_code == 400
+    assert "PDF" in r_pdf.json()["detail"]
+
+    # 5. OLE binary (.xls / .doc)
+    r_ole = client.post(
+        "/api/inspect-template",
+        files={"file": ("old.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64, "application/vnd.ms-excel")},
+    )
+    assert r_ole.status_code == 400
+    assert ".xlsx" in r_ole.json()["detail"]
+
+    # 6. Corrupted .xlsx via /api/compile-sheet
+    r_comp = client.post(
+        "/api/compile-sheet",
+        json={
+            "release": {
+                "album": {"title_kr": {"value": "테스트", "mode": "EXPLICIT"}},
+                "tracks": [],
+            },
+            "target_market": "KR",
+            "template_base64": base64.b64encode(b"PK\x03\x04corrupted-zip-data").decode("ascii"),
+            "template_filename": "broken.xlsx",
+        },
+    )
+    assert r_comp.status_code == 400
+    assert "끼리" in r_comp.json()["detail"]

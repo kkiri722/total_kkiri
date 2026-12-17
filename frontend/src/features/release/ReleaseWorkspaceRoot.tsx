@@ -701,14 +701,42 @@ export function App() {
     setQuickMeta(nextMeta);
 
     if (!suppressToast) {
-      showToast(
-        scanned.duplicateAudioGroups.length > 0
-          ? `중복 마스터 후보 ${scanned.duplicateAudioGroups.length}곡 감지됨 — 아래에서 최종본을 선택해 주세요.`
-          : replacedSample
-            ? '샘플 자료를 비우고 새 앨범 자료로 교체했어요!'
-            : `자료 추가됨: 음원 ${scanned.audioReports.length}곡 · 커버 ${scanned.coverReport ? '1장' : '0장'} · 가사 ${Object.keys(scanned.lyricsFiles).length}곡 · 빈 양식 ${nextTemplates.length}개`,
-        'ok'
-      );
+      const hasUsable =
+        scanned.audioReports.length > 0 ||
+        Boolean(scanned.coverReport) ||
+        Object.keys(scanned.lyricsFiles).length > 0 ||
+        Boolean(scanned.memoText.trim()) ||
+        nextTemplates.length > 0;
+
+      if (!hasUsable && entries.length > 0) {
+        const names = entries.map((e) => e.file.name.toLowerCase());
+        if (names.some((n) => /\.(zip|rar|7z|tar|gz)$/.test(n))) {
+          showToast(
+            '앗, 압축 파일(.zip) 통째로는 바로 열 수 없어요! 압축을 먼저 풀고 폴더째 올려주시면 끼리가 바로 정리해 드릴게요!'
+          );
+        } else if (names.some((n) => /\.(hwp|hwpx|doc|xls|pages|numbers|odt|ods)$/.test(n))) {
+          showToast(
+            '한글(.hwp)·구버전 엑셀(.xls)·워드(.doc) 파일은 바로 편집하기 어려워요! .xlsx나 .docx로 저장해 올려주시면 끼리가 바로 채워드릴게요!'
+          );
+        } else if (names.some((n) => n.endsWith('.pdf'))) {
+          showToast(
+            'PDF는 글자가 고정되어 있어 양식 칸을 채울 수 없어요! 원본 엑셀(.xlsx)·워드(.docx) 양식이나 텍스트 메모를 올려주세요!'
+          );
+        } else {
+          showToast(
+            '끼리가 사용할 수 있는 음원(WAV/FLAC)·커버·가사·텍스트 메모나 빈 양식(.xlsx/.docx)을 찾지 못했어요! 파일 구성을 한 번 확인해 주세요.'
+          );
+        }
+      } else {
+        showToast(
+          scanned.duplicateAudioGroups.length > 0
+            ? `중복 마스터 후보 ${scanned.duplicateAudioGroups.length}곡 감지됨 — 아래에서 최종본을 선택해 주세요.`
+            : replacedSample
+              ? '샘플 자료를 비우고 새 앨범 자료로 교체했어요!'
+              : `자료 추가됨: 음원 ${scanned.audioReports.length}곡 · 커버 ${scanned.coverReport ? '1장' : '0장'} · 가사 ${Object.keys(scanned.lyricsFiles).length}곡 · 빈 양식 ${nextTemplates.length}개`,
+          'ok'
+        );
+      }
     }
   };
 
@@ -2029,16 +2057,91 @@ export function App() {
   };
 
   const handleAddTemplatesOnStep2 = async (filesInput: FileList | File[]) => {
-    const fileArr = Array.from(filesInput).filter((f) =>
-      /\.(xlsx|xls|csv|docx)$/i.test(f.name)
-    );
-    if (fileArr.length === 0) {
-      showToast('.xlsx, .docx 또는 .csv 양식 파일만 선택할 수 있습니다.');
+    const allFiles = Array.from(filesInput);
+    const validFiles: File[] = [];
+    let firstWarning: string | null = null;
+    const setWarning = (msg: string) => {
+      if (!firstWarning) firstWarning = msg;
+    };
+
+    for (const file of allFiles) {
+      const low = file.name.toLowerCase();
+      if (/\.(zip|rar|7z|tar|gz)$/.test(low)) {
+        setWarning(
+          '앗, 압축 파일(.zip)은 통째로 열 수 없어요! 압축을 먼저 풀고 안에 있는 엑셀(.xlsx)이나 워드(.docx) 양식을 올려주시면 끼리가 바로 채워드릴게요!'
+        );
+        continue;
+      }
+      if (/\.(hwp|hwpx|doc|pages|numbers|odt|ods)$/.test(low)) {
+        setWarning(
+          '한글(.hwp)·구버전 워드(.doc) 문서는 끼리가 바로 편집할 수 없어요! 엑셀(.xlsx)이나 워드(.docx)로 다시 저장해서 올려주세요!'
+        );
+        continue;
+      }
+      if (low.endsWith('.pdf')) {
+        setWarning(
+          'PDF 문서는 글자가 고정되어 있어서 끼리가 칸을 채울 수 없어요! 유통사에서 받은 원본 엑셀(.xlsx)이나 워드(.docx) 양식을 올려주세요!'
+        );
+        continue;
+      }
+      if (/\.(wav|flac|mp3|m4a|aac|ogg|jpg|jpeg|png|gif|webp)$/.test(low)) {
+        setWarning(
+          '음원·커버 파일은 왼쪽 [아티스트 자료] 칸에 놓아주시면 끼리가 규격 검수를 도와드릴게요! 오른쪽 양식 칸에는 .xlsx, .docx, .csv 문서만 올려주세요.'
+        );
+        continue;
+      }
+      if (low.endsWith('.xls')) {
+        const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+        const isOle =
+          head.length >= 4 &&
+          head[0] === 0xd0 &&
+          head[1] === 0xcf &&
+          head[2] === 0x11 &&
+          head[3] === 0xe0;
+        if (isOle || head.includes(0)) {
+          setWarning(
+            '구버전 엑셀(.xls) 파일은 끼리가 바로 편집할 수 없어요! 엑셀에서 [다른 이름으로 저장 → .xlsx]로 바꾼 뒤 올려주시면 바로 채워드릴게요!'
+          );
+          continue;
+        }
+        validFiles.push(file);
+        continue;
+      }
+      if (low.endsWith('.xlsx') || low.endsWith('.docx')) {
+        const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+        if (head.length < 2 || head[0] !== 0x50 || head[1] !== 0x4b) {
+          setWarning(
+            '끼리가 양식 파일을 열지 못했어요! 파일이 손상되었거나 확장자만 바뀐 파일일 수 있으니 엑셀(.xlsx)·워드(.docx)에서 다시 저장해 올려주세요!'
+          );
+          continue;
+        }
+        validFiles.push(file);
+        continue;
+      }
+      if (low.endsWith('.csv')) {
+        const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+        const isUtf16 =
+          head.length >= 2 &&
+          ((head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff));
+        if (!isUtf16 && head.includes(0)) {
+          setWarning(
+            '끼리가 양식 파일을 읽지 못했어요! 올바른 .xlsx, .docx 또는 .csv 양식 파일을 올려주세요.'
+          );
+          continue;
+        }
+        validFiles.push(file);
+        continue;
+      }
+      setWarning('유통사 빈 양식은 .xlsx, .docx 또는 .csv 파일만 지원해요! 파일 형식을 확인해 주세요.');
+    }
+
+    if (firstWarning && validFiles.length === 0) {
+      showToast(firstWarning);
       return;
     }
 
     const newItems: DetectedTemplateItem[] = [];
-    for (const file of fileArr) {
+    for (const file of validFiles) {
       const b64 = await fileToBase64(file);
       const fmt: 'xlsx' | 'docx' = file.name.toLowerCase().endsWith('.docx') ? 'docx' : 'xlsx';
       await saveRecentTemplate({ filename: file.name, base64: b64 });
@@ -2057,7 +2160,11 @@ export function App() {
       for (const n of newItems) byName.set(n.filename, n);
       return Array.from(byName.values());
     });
-    showToast(`${newItems.length}개 양식이 채워질 문서 목록에 추가되었습니다.`, 'ok');
+    if (firstWarning) {
+      showToast(`${newItems.length}개 양식이 추가되었어요! (지원되지 않는 일부 파일은 건너뛰었어요)`, 'ok');
+    } else {
+      showToast(`${newItems.length}개 양식이 채워질 문서 목록에 추가되었습니다.`, 'ok');
+    }
   };
 
   const handleRemoveTemplateOnStep2 = (filename: string) => {

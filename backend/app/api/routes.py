@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import threading
 import time
+import zipfile
 from typing import Literal, Optional
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
@@ -150,11 +154,14 @@ def _load_template(
         try:
             raw = base64.b64decode(template_base64)
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Invalid template_base64: {exc}") from exc
+            raise HTTPException(
+                status_code=400,
+                detail="양식 파일 데이터를 읽지 못했어요. 파일을 다시 선택해 올려주세요!",
+            ) from exc
         fname = template_filename or "uploaded_template.xlsx"
         try:
             return read_template_bytes(raw, fname), fname
-        except ValueError as exc:
+        except (ValueError, zipfile.BadZipFile) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     pid = preset_id or "sony_kr"
@@ -185,15 +192,104 @@ def download_preset(preset_id: str) -> Response:
 
 @router.post("/api/parse-memo", response_model=ParseMemoResponse)
 def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
-    if req.use_llm is not True or not llm_enabled():
-        parser = LLMMemoParser()
-        release = parser.parse(
-            raw_text=req.raw_memo,
-            lyrics_files=req.lyrics_files,
-            target_market=req.target_market,
-            risk_gates=req.risk_gates,
-            force_rule=True,
-        )
+    try:
+        if req.use_llm is not True or not llm_enabled():
+            parser = LLMMemoParser()
+            release = parser.parse(
+                raw_text=req.raw_memo,
+                lyrics_files=req.lyrics_files,
+                target_market=req.target_market,
+                risk_gates=req.risk_gates,
+                force_rule=True,
+            )
+            return _finalize_parse_response(
+                req,
+                release,
+                parser_used=parser.last_provider_used,
+                llm_attempted=parser.llm_attempted,
+                llm_error=parser.last_error,
+                llm_model=parser.last_model_used,
+            )
+
+        cache_key = _memo_cache_key(req)
+        cached = _get_cached_memo_release(cache_key)
+        if cached is not None:
+            cached_release, provider, model_used = cached
+            cached_release.risk_gates = req.risk_gates
+            return _finalize_parse_response(
+                req,
+                cached_release,
+                parser_used=provider,
+                llm_attempted=False,
+                llm_model=model_used,
+                cache_hit=True,
+            )
+
+        rule_release: Optional[CanonicalRelease] = None
+        if not req.force_llm:
+            rule_release = RuleMemoParser().parse(
+                raw_text=req.raw_memo,
+                lyrics_files=req.lyrics_files,
+                target_market=req.target_market,
+                risk_gates=req.risk_gates,
+            )
+            if not should_escalate_to_llm(req.raw_memo, rule_release):
+                return _finalize_parse_response(
+                    req,
+                    rule_release,
+                    parser_used="rule",
+                    llm_attempted=False,
+                )
+
+        if HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
+            fallback_release = rule_release or RuleMemoParser().parse(
+                raw_text=req.raw_memo,
+                lyrics_files=req.lyrics_files,
+                target_market=req.target_market,
+                risk_gates=req.risk_gates,
+            )
+            return _finalize_parse_response(
+                req,
+                fallback_release,
+                parser_used="rule",
+                llm_attempted=True,
+                llm_error="오늘의 무료 AI 쿼터가 마감되어 간이 분석 결과를 표시합니다.",
+            )
+
+        client_ip = get_client_ip(request)
+        allowed, retry_after = LLM_RATE_LIMITER.check(f"llm:{client_ip}")
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"AI 파싱 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+            )
+
+        lock_key = f"memo:{client_ip}"
+        with HUB_INFLIGHT_LOCK.guard(lock_key) as acquired:
+            if not acquired:
+                raise HTTPException(
+                    status_code=429,
+                    detail="이미 AI 분석이 진행 중입니다. 잠시 후 다시 시도해 주세요.",
+                )
+            parser = LLMMemoParser()
+            release = parser.parse(
+                raw_text=req.raw_memo,
+                lyrics_files=req.lyrics_files,
+                target_market=req.target_market,
+                risk_gates=req.risk_gates,
+                force_rule=False,
+                hybrid=False,
+            )
+            if parser.llm_attempted:
+                HUB_CIRCUIT_BREAKER.record_spend(0.0005)
+            if parser.last_provider_used in ("gemini", "openai"):
+                _set_cached_memo_release(
+                    cache_key,
+                    release,
+                    parser.last_provider_used,
+                    parser.last_model_used,
+                )
+
         return _finalize_parse_response(
             req,
             release,
@@ -202,94 +298,26 @@ def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
             llm_error=parser.last_error,
             llm_model=parser.last_model_used,
         )
-
-    cache_key = _memo_cache_key(req)
-    cached = _get_cached_memo_release(cache_key)
-    if cached is not None:
-        cached_release, provider, model_used = cached
-        cached_release.risk_gates = req.risk_gates
-        return _finalize_parse_response(
-            req,
-            cached_release,
-            parser_used=provider,
-            llm_attempted=False,
-            llm_model=model_used,
-            cache_hit=True,
-        )
-
-    rule_release: Optional[CanonicalRelease] = None
-    if not req.force_llm:
-        rule_release = RuleMemoParser().parse(
-            raw_text=req.raw_memo,
-            lyrics_files=req.lyrics_files,
-            target_market=req.target_market,
-            risk_gates=req.risk_gates,
-        )
-        if not should_escalate_to_llm(req.raw_memo, rule_release):
-            return _finalize_parse_response(
-                req,
-                rule_release,
-                parser_used="rule",
-                llm_attempted=False,
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Unexpected failure in /api/parse-memo: %s", exc)
+        try:
+            fallback_release = RuleMemoParser().parse(
+                raw_text=req.raw_memo,
+                lyrics_files=req.lyrics_files,
+                target_market=req.target_market,
+                risk_gates=req.risk_gates,
             )
-
-    if HUB_CIRCUIT_BREAKER.status()["state"] == "halted":
-        fallback_release = rule_release or RuleMemoParser().parse(
-            raw_text=req.raw_memo,
-            lyrics_files=req.lyrics_files,
-            target_market=req.target_market,
-            risk_gates=req.risk_gates,
-        )
+        except Exception:
+            fallback_release = CanonicalRelease(raw_memo=req.raw_memo, risk_gates=req.risk_gates)
         return _finalize_parse_response(
             req,
             fallback_release,
             parser_used="rule",
             llm_attempted=True,
-            llm_error="오늘의 무료 AI 쿼터가 마감되어 간이 분석 결과를 표시합니다.",
+            llm_error="끼리가 메모를 분석하던 중 일시적인 오류가 생겨 기본 규칙 분석으로 먼저 정리했어요!",
         )
-
-    client_ip = get_client_ip(request)
-    allowed, retry_after = LLM_RATE_LIMITER.check(f"llm:{client_ip}")
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"AI 파싱 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
-        )
-
-    lock_key = f"memo:{client_ip}"
-    with HUB_INFLIGHT_LOCK.guard(lock_key) as acquired:
-        if not acquired:
-            raise HTTPException(
-                status_code=429,
-                detail="이미 AI 분석이 진행 중입니다. 잠시 후 다시 시도해 주세요.",
-            )
-        parser = LLMMemoParser()
-        release = parser.parse(
-            raw_text=req.raw_memo,
-            lyrics_files=req.lyrics_files,
-            target_market=req.target_market,
-            risk_gates=req.risk_gates,
-            force_rule=False,
-            hybrid=False,
-        )
-        if parser.llm_attempted:
-            HUB_CIRCUIT_BREAKER.record_spend(0.0005)
-        if parser.last_provider_used in ("gemini", "openai"):
-            _set_cached_memo_release(
-                cache_key,
-                release,
-                parser.last_provider_used,
-                parser.last_model_used,
-            )
-
-    return _finalize_parse_response(
-        req,
-        release,
-        parser_used=parser.last_provider_used,
-        llm_attempted=parser.llm_attempted,
-        llm_error=parser.last_error,
-        llm_model=parser.last_model_used,
-    )
 
 
 @router.post("/api/validate", response_model=ValidateResponse)
@@ -338,7 +366,7 @@ async def inspect_template(
         fname = file.filename or "template.xlsx"
         try:
             wb = read_template_bytes(raw, fname)
-        except ValueError as exc:
+        except (ValueError, zipfile.BadZipFile) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     else:
         pid = preset_id or preset_id_form or "sony_kr"
@@ -348,22 +376,25 @@ async def inspect_template(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         wb = read_template_bytes(raw, fname)
 
-    if wb.file_format == "docx":
-        previews, _, _ = compile_docx_preview_and_bytes(wb, CanonicalRelease())
-        return TemplateInspection(
-            filename=fname,
-            file_format="docx",
-            template_fingerprint=wb.template_fingerprint,
-            sheet_names=[s.name for s in wb.sheets],
-            sheets=previews,
-            matched_from_cache=False,
-        )
+    try:
+        if wb.file_format == "docx":
+            previews, _, _ = compile_docx_preview_and_bytes(wb, CanonicalRelease())
+            return TemplateInspection(
+                filename=fname,
+                file_format="docx",
+                template_fingerprint=wb.template_fingerprint,
+                sheet_names=[s.name for s in wb.sheets],
+                sheets=previews,
+                matched_from_cache=False,
+            )
 
-    plans = analyze_workbook(
-        wb,
-        allow_llm=_can_use_tier_c_llm(request, is_custom_upload=(file is not None)),
-    )
-    previews, _ = build_sheet_previews(wb, plans)
+        plans = analyze_workbook(
+            wb,
+            allow_llm=_can_use_tier_c_llm(request, is_custom_upload=(file is not None)),
+        )
+        previews, _ = build_sheet_previews(wb, plans)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     matched_cache = any(p.matched_from_cache for p in plans)
     return TemplateInspection(
         filename=fname,
@@ -381,76 +412,79 @@ def compile_sheet(req: CompileSheetRequest, request: Request) -> CompileSheetRes
     apply_precision_gate(req.release, req.media_report)
     cards = build_web_portal_copy_cards(req.release, req.target_market)
 
-    if wb.file_format == "docx":
+    try:
+        if wb.file_format == "docx":
+            issues, summary = _qa_engine.run(
+                req.release,
+                target_market=req.target_market,
+                media_report=req.media_report,
+            )
+            previews, patched_docx, warnings = compile_docx_preview_and_bytes(
+                wb,
+                req.release,
+                target_market=req.target_market,
+                cell_overrides=req.cell_overrides,
+                issues=issues,
+            )
+            return CompileSheetResponse(
+                template_fingerprint=wb.template_fingerprint,
+                file_format="docx",
+                layout_type="MULTI_TABLE",
+                sheets=previews,
+                qa_issues=issues,
+                qa_summary=summary,
+                web_portal_cards=cards,
+                patched_docx_base64=base64.b64encode(patched_docx).decode("ascii"),
+                warnings=warnings,
+            )
+
+        fp_store = FingerprintStore()
+        plans = analyze_workbook(
+            wb,
+            column_overrides=req.column_overrides,
+            fingerprint_store=fp_store,
+            allow_llm=_can_use_tier_c_llm(request, is_custom_upload=bool(req.template_base64)),
+        )
+        if req.save_fingerprint_mapping and req.column_overrides:
+            fp_store.save(wb.template_fingerprint, req.column_overrides)
+
+        # First pass previews to discover any DataValidation violations
+        _, dv_violations = build_sheet_previews(
+            wb,
+            plans,
+            release=req.release,
+            issues=[],
+            target_market=req.target_market,
+            cell_overrides=req.cell_overrides,
+        )
         issues, summary = _qa_engine.run(
             req.release,
             target_market=req.target_market,
             media_report=req.media_report,
+            template_meta={"data_validation_violations": dv_violations},
         )
-        previews, patched_docx, warnings = compile_docx_preview_and_bytes(
+        previews, _ = build_sheet_previews(
             wb,
-            req.release,
+            plans,
+            release=req.release,
+            issues=issues,
             target_market=req.target_market,
             cell_overrides=req.cell_overrides,
-            issues=issues,
         )
-        return CompileSheetResponse(
-            template_fingerprint=wb.template_fingerprint,
-            file_format="docx",
-            layout_type="MULTI_TABLE",
-            sheets=previews,
-            qa_issues=issues,
-            qa_summary=summary,
-            web_portal_cards=cards,
-            patched_docx_base64=base64.b64encode(patched_docx).decode("ascii"),
-            warnings=warnings,
+        auto_fixed_cells = sum(
+            1 for s in previews for c in s.cells if c.severity == "AUTO_FIXED"
         )
+        summary.auto_fixed_count = auto_fixed_cells
 
-    fp_store = FingerprintStore()
-    plans = analyze_workbook(
-        wb,
-        column_overrides=req.column_overrides,
-        fingerprint_store=fp_store,
-        allow_llm=_can_use_tier_c_llm(request, is_custom_upload=bool(req.template_base64)),
-    )
-    if req.save_fingerprint_mapping and req.column_overrides:
-        fp_store.save(wb.template_fingerprint, req.column_overrides)
-
-    # First pass previews to discover any DataValidation violations
-    _, dv_violations = build_sheet_previews(
-        wb,
-        plans,
-        release=req.release,
-        issues=[],
-        target_market=req.target_market,
-        cell_overrides=req.cell_overrides,
-    )
-    issues, summary = _qa_engine.run(
-        req.release,
-        target_market=req.target_market,
-        media_report=req.media_report,
-        template_meta={"data_validation_violations": dv_violations},
-    )
-    previews, _ = build_sheet_previews(
-        wb,
-        plans,
-        release=req.release,
-        issues=issues,
-        target_market=req.target_market,
-        cell_overrides=req.cell_overrides,
-    )
-    auto_fixed_cells = sum(
-        1 for s in previews for c in s.cells if c.severity == "AUTO_FIXED"
-    )
-    summary.auto_fixed_count = auto_fixed_cells
-
-    patched_b64: Optional[str] = None
-    warnings: list[str] = []
-    if wb.file_format == "xlsx":
-        patched_bytes, _, warnings = patch_xlsx_bytes(
-            wb, plans, req.release, req.target_market, req.cell_overrides
-        )
-        patched_b64 = base64.b64encode(patched_bytes).decode("ascii")
+        patched_b64: Optional[str] = None
+        warnings: list[str] = []
+        if wb.file_format == "xlsx":
+            patched_bytes, _, warnings = patch_xlsx_bytes(
+                wb, plans, req.release, req.target_market, req.cell_overrides
+            )
+            patched_b64 = base64.b64encode(patched_bytes).decode("ascii")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     primary_layout = previews[0].layout_type if previews else "UNKNOWN"
 

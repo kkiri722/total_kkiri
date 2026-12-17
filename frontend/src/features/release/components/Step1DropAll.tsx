@@ -214,7 +214,7 @@ export function Step1DropAll({
           aria-label="유통사 빈 양식 추가"
           type="file"
           multiple
-          accept=".xlsx,.xls,.csv,.docx"
+          accept=".xlsx,.csv,.docx"
           className="hidden"
           onChange={(e) => {
             if (e.target.files && e.target.files.length > 0) {

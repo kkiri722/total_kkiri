@@ -25,12 +25,20 @@ _LLM_REQUEST_TIMEOUT_SEC = 28.0
 
 
 def llm_enabled() -> bool:
-    """External LLM calls are OFF by default (Zero-LLM mode). Opt in with KKIRI_ENABLE_LLM=1."""
+    """Auto-enable LLM when a provider API key is configured, unless explicitly disabled or under pytest."""
     val = os.environ.get("KKIRI_ENABLE_LLM")
-    if val is None and ENV_FILE.exists():
+    if val is None and ENV_FILE.exists() and not os.environ.get("PYTEST_CURRENT_TEST"):
         load_dotenv(ENV_FILE, override=False)
-        val = os.environ.get("KKIRI_ENABLE_LLM", "")
-    return (val or "").strip() == "1"
+        val = os.environ.get("KKIRI_ENABLE_LLM")
+    if val is not None and val.strip() != "":
+        return val.strip().lower() in ("1", "true", "yes", "on")
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    s = get_settings()
+    return (
+        (s.llm_provider == "gemini" and bool(s.gemini_api_key))
+        or (s.llm_provider == "openai" and bool(s.openai_api_key))
+    )
 
 
 def should_escalate_to_llm(raw_text: str, rule_release: CanonicalRelease) -> bool:

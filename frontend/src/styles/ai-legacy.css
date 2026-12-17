@@ -506,7 +506,7 @@
   background: rgba(255, 255, 255, 0.08);
   border-radius: 999px;
   overflow: hidden;
-  margin-bottom: 18px;
+  margin: 0 auto 18px;
 }
 
 .loading-step-fill {
@@ -522,6 +522,7 @@
 .stepper-checklist {
   width: 100%;
   max-width: 380px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4900,7 +4901,7 @@
 
 .cover-wizard-steps {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   width: 100%;
 }

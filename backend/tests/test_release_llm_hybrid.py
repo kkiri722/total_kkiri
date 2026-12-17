@@ -248,3 +248,23 @@ def test_gemini_failure_falls_back_to_openai_when_key_present(
     assert parser.last_error is None
     assert seen_models == ["gpt-6-luna"]
     assert rel.album.title_kr.value == "새벽 공원"
+
+
+def test_llm_enabled_auto_activates_in_production_and_respects_explicit_disable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.parser.llm_adapter import llm_enabled
+
+    # Under pytest with KKIRI_ENABLE_LLM unset -> stays disabled for test safety
+    monkeypatch.delenv("KKIRI_ENABLE_LLM", raising=False)
+    assert llm_enabled() is False
+
+    # Outside pytest (production runtime) with Gemini key configured -> auto-enabled!
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("KKIRI_LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fake-gemini-key")
+    assert llm_enabled() is True
+
+    # Explicit opt-out overrides auto-enable
+    monkeypatch.setenv("KKIRI_ENABLE_LLM", "0")
+    assert llm_enabled() is False

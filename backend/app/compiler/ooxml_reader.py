@@ -5,6 +5,7 @@ import hashlib
 import io
 import re
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Any, Literal, Optional
@@ -94,28 +95,91 @@ class ParsedWorkbook:
 
 
 def detect_file_format(raw_bytes: bytes, filename: str = "") -> Literal["xlsx", "csv", "docx"]:
-    if raw_bytes.startswith(b"PK\x03\x04") or raw_bytes.startswith(b"PK\x05\x06"):
+    low_name = (filename or "").lower()
+    if not raw_bytes or not raw_bytes.strip():
+        raise ValueError(
+            "끼리가 열어봤는데 비어 있는 파일이에요! 유통사 빈 양식(.xlsx, .docx, .csv)을 확인한 뒤 다시 올려주세요."
+        )
+
+    if raw_bytes.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")):
         try:
             with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as z:
                 names_low = {n.lower() for n in z.namelist()}
-                if "word/document.xml" in names_low:
-                    return "docx"
-                if "xl/workbook.xml" in names_low:
-                    return "xlsx"
-        except Exception:
-            pass
-        if filename.lower().endswith(".docx"):
+        except (zipfile.BadZipFile, OSError, zlib.error) as exc:
+            raise ValueError(
+                "끼리가 양식 파일을 열지 못했어요! 파일이 손상되었을 수 있으니 엑셀(.xlsx)이나 워드(.docx)에서 다시 저장해 올려주세요."
+            ) from exc
+
+        if "word/document.xml" in names_low:
             return "docx"
-        return "xlsx"
+        if "xl/workbook.xml" in names_low:
+            return "xlsx"
+        if "contents/header.xml" in names_low or low_name.endswith(".hwpx"):
+            raise ValueError(
+                "한글(.hwpx) 문서는 끼리가 바로 칸을 채울 수 없어요! 워드(.docx)나 엑셀(.xlsx) 양식으로 저장해서 올려주시면 끼리가 바로 정리해 드릴게요!"
+            )
+        if (
+            "content.xml" in names_low
+            or any(n.startswith("index/") or n == "index.zip" for n in names_low)
+            or low_name.endswith((".pages", ".numbers", ".odt", ".ods"))
+        ):
+            raise ValueError(
+                "이 문서 형식은 끼리가 바로 편집할 수 없어요! 엑셀(.xlsx), 워드(.docx), 또는 .csv 형식으로 내보내기 한 뒤 올려주세요!"
+            )
+        raise ValueError(
+            "앗, 압축 파일(.zip) 통째로는 양식 칸에서 바로 읽을 수 없어요! 압축을 먼저 풀고 안에 있는 엑셀(.xlsx)·워드(.docx) 양식이나 폴더를 올려주시면 끼리가 바로 채워드릴게요!"
+        )
+
     if raw_bytes.startswith(b"\xd0\xcf\x11\xe0"):
         raise ValueError(
-            "구버전 바이너리 .xls/.doc(OLE) 파일입니다. .xlsx 또는 .docx로 저장한 뒤 업로드해 주세요."
+            "구버전 엑셀(.xls)·워드(.doc)·한글(.hwp) 또는 암호가 걸린 문서는 끼리가 바로 편집할 수 없어요! 암호를 해제하고 [다른 이름으로 저장 → .xlsx 또는 .docx]로 바꾼 뒤 올려주시면 끼리가 바로 채워드릴게요!"
         )
-    # Check if text/CSV (including .xls-disguised CSV!)
+
+    if raw_bytes.startswith((b"Rar!\x1a\x07", b"7z\xbc\xaf\x27\x1c")) or low_name.endswith(
+        (".zip", ".rar", ".7z", ".tar", ".gz")
+    ):
+        raise ValueError(
+            "앗, 압축 파일 통째로는 양식 칸에서 바로 읽을 수 없어요! 압축을 먼저 풀고 안에 있는 엑셀(.xlsx)·워드(.docx) 양식이나 폴더를 올려주시면 끼리가 바로 채워드릴게요!"
+        )
+
+    if raw_bytes.startswith(b"%PDF") or low_name.endswith(".pdf"):
+        raise ValueError(
+            "PDF 문서는 글자가 고정되어 있어서 끼리가 양식 칸을 채울 수 없어요! 유통사에서 받은 원본 엑셀(.xlsx)이나 워드(.docx) 파일을 올려주시면 바로 작성해 드릴게요!"
+        )
+
+    if (
+        raw_bytes.startswith(
+            (b"RIFF", b"fLaC", b"ID3", b"OggS", b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a")
+        )
+        or raw_bytes[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")
+    ):
+        raise ValueError(
+            "음원이나 커버 이미지는 양식 칸이 아니라 왼쪽 [아티스트 자료] 칸에 놓아주시면 끼리가 규격 검수를 도와드릴게요! 양식 칸에는 .xlsx, .docx, .csv 문서만 올려주세요."
+        )
+
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "csv"
+
+    if b"\x00" in raw_bytes[:4096]:
+        raise ValueError(
+            "끼리가 읽을 수 없는 바이너리 파일 형식이에요! 유통사 제출용 엑셀(.xlsx), 워드(.docx), 또는 .csv 양식 파일을 올려주세요."
+        )
+
+    if low_name.endswith((".xlsx", ".docx")):
+        raise ValueError(
+            "끼리가 양식 파일을 열지 못했어요! 올바른 엑셀(.xlsx) 또는 워드(.docx) 파일인지 확인하고 다시 저장해 올려주세요."
+        )
+
+    # Plain-text CSV (including .xls-disguised CSV exports)
     return "csv"
 
 
 def decode_csv_bytes(raw_bytes: bytes) -> str:
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw_bytes.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
     for enc in ("utf-8-sig", "utf-8", "cp949", "euc-kr"):
         try:
             return raw_bytes.decode(enc)
@@ -126,12 +190,19 @@ def decode_csv_bytes(raw_bytes: bytes) -> str:
 
 def read_template_bytes(raw_bytes: bytes, filename: str = "template.xlsx") -> ParsedWorkbook:
     fmt = detect_file_format(raw_bytes, filename)
-    if fmt == "csv":
-        return _read_csv_workbook(raw_bytes)
-    if fmt == "docx":
-        from app.compiler.docx_compiler import read_docx_workbook
-        return read_docx_workbook(raw_bytes)
-    return _read_xlsx_workbook(raw_bytes)
+    try:
+        if fmt == "csv":
+            return _read_csv_workbook(raw_bytes)
+        if fmt == "docx":
+            from app.compiler.docx_compiler import read_docx_workbook
+            return read_docx_workbook(raw_bytes)
+        return _read_xlsx_workbook(raw_bytes)
+    except ValueError:
+        raise
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, csv.Error, UnicodeError, IndexError, OSError, zlib.error) as exc:
+        raise ValueError(
+            "끼리가 문서 구조를 읽는 중 막혔어요! 엑셀(.xlsx)이나 워드(.docx)에서 [다른 이름으로 저장]으로 한 번 다시 저장해 올려주시면 깔끔하게 읽을 수 있어요."
+        ) from exc
 
 
 def _read_csv_workbook(raw_bytes: bytes) -> ParsedWorkbook:
@@ -315,7 +386,10 @@ def _read_xlsx_workbook(raw_bytes: bytes) -> ParsedWorkbook:
 
                     val_str = ""
                     if t_attr == "s" and v_el is not None and v_el.text is not None:
-                        idx = int(v_el.text)
+                        try:
+                            idx = int(v_el.text.strip())
+                        except ValueError:
+                            idx = -1
                         val_str = shared_strings[idx] if 0 <= idx < len(shared_strings) else ""
                     elif t_attr == "inlineStr" and is_el is not None:
                         val_str = "".join(t.text or "" for t in is_el.findall(".//m:t", NS))
@@ -383,6 +457,11 @@ def _read_xlsx_workbook(raw_bytes: bytes) -> ParsedWorkbook:
                 if options:
                     for token in sqref.split():
                         psheet.data_validations[token] = options
+
+        if not sheets:
+            raise ValueError(
+                "엑셀 파일 안에 데이터를 채울 일반 시트가 보이지 않아요! 빈 유통 양식 시트가 들어 있는 .xlsx 파일을 올려주세요."
+            )
 
         fp = _compute_fingerprint(sheets)
         return ParsedWorkbook(

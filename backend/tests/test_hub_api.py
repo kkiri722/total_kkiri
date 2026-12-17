@@ -95,3 +95,51 @@ def test_quiz_bank_120_and_40_day_non_repeating() -> None:
 
     assert len(cycle_ids) == 120
     assert len(set(cycle_ids)) == 120
+
+
+def test_hub_cover_prompt_guards_against_unrequested_portraits() -> None:
+    from app.api.hub_routes import _build_hub_cover_prompt
+
+    obj_prompt = _build_hub_cover_prompt(
+        genre="k-pop",
+        album_title="Midnight Chrome",
+        artist_name="KKIRI",
+        art_style="y2k_chrome",
+        user_prompt="",
+        market="KR",
+        include_typography=True,
+        valence=0.72,
+        energy=0.84,
+        acousticness=0.12,
+        tempo=128.0,
+    )
+    assert "NO people, NO human faces" in obj_prompt
+    assert "liquid-metal 3D chrome" in obj_prompt
+    assert "NO text" in obj_prompt
+
+    person_prompt = _build_hub_cover_prompt(
+        genre="k-pop",
+        album_title="Rainy Night",
+        artist_name="KKIRI",
+        art_style="analog_film",
+        user_prompt="비 오는 밤 우산 쓴 소녀",
+        market="KR",
+        include_typography=False,
+    )
+    assert "NO people, NO human faces" not in person_prompt
+    assert "PRIMARY USER SUBJECT & SCENE" in person_prompt
+    assert "비 오는 밤 우산 쓴 소녀" in person_prompt
+
+    long_scene = "빗방울이 맺힌 어두운 차창 너머로 흐릿하게 번지는 도심 네온사인 야경과 투명 크리스탈 카세트테이프, " * 3
+    long_prompt = _build_hub_cover_prompt(
+        genre="r-n-b",
+        album_title="Late Night",
+        artist_name="KKIRI",
+        art_style="dark_cyberpunk",
+        user_prompt=long_scene,
+        market="GLOBAL",
+        include_typography=True,
+    )
+    assert "PRIMARY USER SUBJECT & SCENE" in long_prompt
+    assert "투명 크리스탈 카세트테이프" in long_prompt
+    assert long_prompt.count("투명 크리스탈 카세트테이프") == 3
