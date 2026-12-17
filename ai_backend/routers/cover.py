@@ -650,7 +650,7 @@ def _generate_real_image(provider: str, key: str, prompt: str) -> str:
             raise RuntimeError("replicate: empty output")
         return _download_as_data_uri(out)
     if provider == "google":
-        model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
+        model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-nano-banana-2.1")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
@@ -813,20 +813,33 @@ def generate_cover(
             # 비용 최적화: 실제 이미지 생성 API는 대표 컨셉(시안 A) 1장만 호출하고,
             # B/C 변형 에디션은 클라이언트 Canvas(블러 액자 · 차트 듀오톤 클로즈업)에서 생성한다.
             primary = variants[0]
+            used_provider = provider
             try:
                 image = _generate_real_image(provider, key, primary["prompt"])
             except Exception as e:
-                print(f"[generate-cover] {provider} 실패: {e}")
-                raise HTTPException(
-                    status_code=503,
-                    detail="AI 앨범 커버 생성 서버 연결이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요. (조개는 차감되지 않았습니다.)",
-                )
+                openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+                if provider == "google" and openai_key:
+                    try:
+                        image = _generate_real_image("openai", openai_key, primary["prompt"])
+                        used_provider = "openai"
+                    except Exception as oe:
+                        print(f"[generate-cover] {provider} 및 openai 폴백 실패: {e} / {oe}")
+                        raise HTTPException(
+                            status_code=503,
+                            detail="AI 앨범 커버 생성 서버 연결이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요. (조개는 차감되지 않았습니다.)",
+                        )
+                else:
+                    print(f"[generate-cover] {provider} 실패: {e}")
+                    raise HTTPException(
+                        status_code=503,
+                        detail="AI 앨범 커버 생성 서버 연결이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요. (조개는 차감되지 않았습니다.)",
+                    )
             covers = [
                 {
                     "id": primary["id"],
                     "label": primary["label"],
                     "image": image,
-                    "source": provider,
+                    "source": used_provider,
                     "prompt": primary["prompt"],
                 }
             ]

@@ -210,3 +210,41 @@ def test_hybrid_parser_direct_helper(monkeypatch: pytest.MonkeyPatch) -> None:
     assert parser.llm_attempted is False
     assert called is False
     assert rel.album.title_kr.value == "테스트"
+
+
+def test_gemini_failure_falls_back_to_openai_when_key_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_models: list[str] = []
+
+    def fail_gemini(self, raw_text: str, target_market: str, risk_gates: RiskGates | None):
+        raise RuntimeError("gemini temporary outage")
+
+    def fake_openai(self, raw_text: str, target_market: str, risk_gates: RiskGates | None):
+        model = self._resolve_openai_model()
+        seen_models.append(model)
+        self.last_model_used = model
+        return _fake_gemini_release(raw_text)
+
+    monkeypatch.setattr(LLMMemoParser, "_call_gemini", fail_gemini)
+    monkeypatch.setattr(LLMMemoParser, "_call_openai", fake_openai)
+
+    parser = LLMMemoParser(
+        settings=Settings(
+            llm_provider="gemini",
+            llm_model="gemini-4-hydrogen",
+            gemini_api_key="test-gemini-key",
+            openai_api_key="test-openai-key",
+        )
+    )
+    messy_memo = (
+        "야 이번 달 말에 낼 신곡 제목은 새벽 공원이고 "
+        "우리가 녹음한 데모는 첫걸음이야 길동이가 가사 다 씀"
+    )
+    rel = parser.parse(messy_memo, hybrid=True)
+    assert parser.llm_attempted is True
+    assert parser.last_provider_used == "openai"
+    assert parser.last_model_used == "gpt-6-luna"
+    assert parser.last_error is None
+    assert seen_models == ["gpt-6-luna"]
+    assert rel.album.title_kr.value == "새벽 공원"

@@ -146,7 +146,7 @@ def _load_runtime_config() -> dict[str, str]:
 
     return {
         "gemini_api_key": _pick("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-        "gemini_audio_model": _pick("GEMINI_AUDIO_MODEL") or "gemini-3.5-flash",
+        "gemini_audio_model": _pick("GEMINI_AUDIO_MODEL") or "gemini-4-hydrogen",
         "supabase_url": (
             _pick("SUPABASE_URL", "VITE_SUPABASE_URL")
             or "https://jinythhqgbrklnbabklx.supabase.co"

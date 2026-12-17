@@ -290,12 +290,13 @@ def _call_gemini_single_cover(
     """Generate 1 album cover image via Gemini Image model; returns (data_uri, model_used)."""
     settings = get_settings()
     api_key = settings.gemini_api_key or os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    openai_key = settings.openai_api_key or os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key and not openai_key:
         raise RuntimeError("GEMINI_API_KEY가 설정되지 않았습니다.")
 
-    configured = os.getenv("GEMINI_IMAGE_MODEL", "").strip() or "gemini-3.1-flash-image"
+    configured = os.getenv("GEMINI_IMAGE_MODEL", "").strip() or "gemini-nano-banana-2.1"
     models: list[str] = []
-    for m in [configured, "gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
+    for m in [configured, "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]:
         if m and m not in models:
             models.append(m)
 
@@ -316,31 +317,54 @@ def _call_gemini_single_cover(
     headers = {"x-goog-api-key": api_key}
     last_err: Exception | None = None
     with httpx.Client(timeout=45.0) as client:
-        for model in models:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            body = {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseModalities": ["IMAGE"]},
-            }
+        if api_key:
+            for model in models:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                body = {
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"responseModalities": ["IMAGE"]},
+                }
+                try:
+                    resp = client.post(url, headers=headers, json=body)
+                    if resp.status_code == 404 and model != models[-1]:
+                        continue
+                    resp.raise_for_status()
+                    data = resp.json()
+                    parts = data["candidates"][0]["content"]["parts"]
+                    for part in parts:
+                        inline = part.get("inlineData") or part.get("inline_data")
+                        if isinstance(inline, dict) and inline.get("data"):
+                            mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
+                            return f"data:{mime};base64,{inline['data']}", model
+                    last_err = RuntimeError("Gemini 이미지 응답이 비어 있습니다.")
+                except httpx.HTTPStatusError as exc:
+                    last_err = exc
+                    if exc.response.status_code in (401, 403):
+                        break
+                except Exception as exc:  # noqa: BLE001
+                    last_err = exc
+
+        if openai_key:
+            openai_img_model = os.getenv("OPENAI_IMAGE_MODEL", "").strip() or "gpt-image-1"
             try:
-                resp = client.post(url, headers=headers, json=body)
-                if resp.status_code == 404 and model != models[-1]:
-                    continue
+                resp = client.post(
+                    "https://api.openai.com/v1/images/generations",
+                    headers={"Authorization": f"Bearer {openai_key}"},
+                    json={
+                        "model": openai_img_model,
+                        "prompt": prompt,
+                        "size": "1024x1024",
+                        "n": 1,
+                    },
+                )
                 resp.raise_for_status()
                 data = resp.json()
-                parts = data["candidates"][0]["content"]["parts"]
-                for part in parts:
-                    inline = part.get("inlineData") or part.get("inline_data")
-                    if isinstance(inline, dict) and inline.get("data"):
-                        mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
-                        return f"data:{mime};base64,{inline['data']}", model
-                last_err = RuntimeError("Gemini 이미지 응답이 비어 있습니다.")
-            except httpx.HTTPStatusError as exc:
-                last_err = exc
-                if exc.response.status_code in (401, 403):
-                    break
+                item = (data.get("data") or [{}])[0]
+                if item.get("b64_json"):
+                    return f"data:image/png;base64,{item['b64_json']}", openai_img_model
             except Exception as exc:  # noqa: BLE001
                 last_err = exc
+
     raise last_err or RuntimeError("앨범 커버 생성에 실패했습니다.")
 
 

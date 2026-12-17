@@ -19,6 +19,7 @@ class Settings(BaseModel):
     app_version: str = "0.1.0"
     llm_provider: Literal["none", "openai", "gemini"] = "none"
     llm_model: str = ""
+    openai_model: str = ""
     openai_api_key: str = ""
     gemini_api_key: str = ""
     fingerprint_store_path: Path = DATA_DIR / "template_fingerprints.json"
@@ -43,6 +44,7 @@ def get_settings() -> Settings:
     return Settings(
         llm_provider=provider_raw,  # type: ignore[arg-type]
         llm_model=os.getenv("KKIRI_LLM_MODEL", "").strip(),
+        openai_model=os.getenv("OPENAI_MODEL", "").strip(),
         openai_api_key=_clean_key(os.getenv("OPENAI_API_KEY", "")),
         gemini_api_key=_clean_key(os.getenv("GEMINI_API_KEY", "")),
         fingerprint_store_path=(

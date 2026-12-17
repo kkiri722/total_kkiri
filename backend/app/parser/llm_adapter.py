@@ -19,6 +19,7 @@ _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 # 기본 모델 및 장애 시 폴백 순서 (설정 모델 → 아래 순서, 중복 제외)
 _GEMINI_DEFAULT_MODEL = "gemini-4-hydrogen"
 _GEMINI_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+_OPENAI_DEFAULT_MODEL = "gpt-6-luna"
 _LLM_DEADLINE_SEC = 45.0
 _LLM_REQUEST_TIMEOUT_SEC = 28.0
 
@@ -120,6 +121,17 @@ class LLMMemoParser(BaseMemoParser):
     def _is_empty_release(release: CanonicalRelease) -> bool:
         return not release.tracks and not (release.album.title_kr.value or release.album.title_en.value)
 
+    def _resolve_openai_model(self) -> str:
+        if self.settings.openai_model:
+            return self.settings.openai_model
+        if (
+            self.settings.llm_provider == "openai"
+            and self.settings.llm_model
+            and not self.settings.llm_model.startswith("gemini-")
+        ):
+            return self.settings.llm_model
+        return _OPENAI_DEFAULT_MODEL
+
     def parse(
         self,
         raw_text: str,
@@ -159,25 +171,46 @@ class LLMMemoParser(BaseMemoParser):
                     self.last_error = "AI가 앨범·곡 정보를 찾지 못함"
                 else:
                     self.last_provider_used = "openai"
-                    self.last_model_used = self.settings.llm_model or "gpt-4o-mini"
+                    self.last_model_used = self.last_model_used or self._resolve_openai_model()
                     return release
             except Exception as exc:  # noqa: BLE001
                 self.last_error = describe_llm_error(exc)
 
-        elif provider == "gemini" and self.settings.gemini_api_key:
-            self.llm_attempted = True
-            try:
-                release = self._call_gemini(raw_text, target_market, risk_gates)
-                self._post_verify(release, raw_text, lyrics_files)
-                if self._is_empty_release(release):
-                    self.last_error = "AI가 앨범·곡 정보를 찾지 못함"
-                else:
-                    self.last_provider_used = "gemini"
-                    return release
-            except Exception as exc:  # noqa: BLE001
-                self.last_error = describe_llm_error(exc)
+        elif provider == "gemini":
+            gemini_handled = False
+            if self.settings.gemini_api_key:
+                self.llm_attempted = True
+                try:
+                    release = self._call_gemini(raw_text, target_market, risk_gates)
+                    self._post_verify(release, raw_text, lyrics_files)
+                    if self._is_empty_release(release):
+                        self.last_error = "AI가 앨범·곡 정보를 찾지 못함"
+                    else:
+                        self.last_provider_used = "gemini"
+                        return release
+                except Exception as exc:  # noqa: BLE001
+                    self.last_error = describe_llm_error(exc)
+                gemini_handled = True
 
-        elif provider in ("openai", "gemini"):
+            if self.settings.openai_api_key:
+                self.llm_attempted = True
+                try:
+                    release = self._call_openai(raw_text, target_market, risk_gates)
+                    self._post_verify(release, raw_text, lyrics_files)
+                    if self._is_empty_release(release):
+                        if not self.last_error:
+                            self.last_error = "AI가 앨범·곡 정보를 찾지 못함"
+                    else:
+                        self.last_provider_used = "openai"
+                        self.last_error = None
+                        self.last_model_used = self.last_model_used or self._resolve_openai_model()
+                        return release
+                except Exception as exc:  # noqa: BLE001
+                    self.last_error = describe_llm_error(exc)
+            elif not gemini_handled:
+                self.last_error = "API 키가 설정되지 않았습니다"
+
+        elif provider == "openai":
             self.last_error = "API 키가 설정되지 않았습니다"
 
         self.last_provider_used = "rule"
@@ -238,11 +271,10 @@ class LLMMemoParser(BaseMemoParser):
         target_market: TargetMarket,
         risk_gates: Optional[RiskGates],
     ) -> CanonicalRelease:
-        model = self.settings.llm_model or "gpt-4o-mini"
+        model = self._resolve_openai_model()
         schema = CanonicalRelease.model_json_schema()
-        payload = {
+        payload: dict[str, object] = {
             "model": model,
-            "temperature": 0,
             "messages": [
                 {"role": "system", "content": "You are a precision music release metadata extractor."},
                 {"role": "user", "content": self._build_prompt(raw_text, target_market)},
@@ -255,6 +287,8 @@ class LLMMemoParser(BaseMemoParser):
                 },
             },
         }
+        if not model.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+            payload["temperature"] = 0
         headers = {"Authorization": f"Bearer {self.settings.openai_api_key}"}
         with httpx.Client(timeout=30.0) as client:
             resp = client.post("https://api.openai.com/v1/chat/completions", json=payload, headers=headers)
@@ -262,6 +296,7 @@ class LLMMemoParser(BaseMemoParser):
             data = resp.json()
         content = data["choices"][0]["message"]["content"]
         release = CanonicalRelease.model_validate_json(content)
+        self.last_model_used = model
         if risk_gates:
             release.risk_gates = risk_gates
         release.raw_memo = raw_text
