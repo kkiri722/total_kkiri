@@ -734,14 +734,6 @@ export default function TitleSelector({
   };
 
   const handleRequestBatchAnalysis = () => {
-    if (files.length < 2) {
-      alert(
-        isEn
-          ? 'Please drop at least 2 tracks to run a multi-track title comparison!'
-          : '타이틀곡 선정을 위해 최소 2곡 이상의 음원 파일을 올려주세요!'
-      );
-      return;
-    }
     if (!user) {
       setShellError(
         useUnifiedEconomy
@@ -773,6 +765,14 @@ export default function TitleSelector({
           featureName: isEn ? 'Multi-Track Title Picker' : '타이틀곡 선정',
         });
       }
+      return;
+    }
+    if (files.length < 2) {
+      alert(
+        isEn
+          ? 'Please drop at least 2 tracks to run a multi-track title comparison!'
+          : '타이틀곡 선정을 위해 최소 2곡 이상의 음원 파일을 올려주세요!'
+      );
       return;
     }
     setShellError('');
@@ -1675,13 +1675,13 @@ export default function TitleSelector({
               {useUnifiedEconomy
                 ? isEn
                   ? `Need ${Math.max(1, effectiveCost - Number(shellTokens))} more (${shellTokens}/${effectiveCost})`
-                  : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 부족 (보유 ${shellTokens}/${effectiveCost})`
+                  : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 더 필요 (필요 ${effectiveCost}개)`
                 : isEn
                   ? `Low Shells · ${shellTokens} left`
                   : `조개 충전 필요 · 보유 ${shellTokens}`}
             </span>
             <span className="btn-shell-badge muted">
-              {useUnifiedEconomy ? (isEn ? 'Earn via Missions' : '미션으로 모으기') : `🐚 ${effectiveCost}`}
+              {useUnifiedEconomy ? (isEn ? 'Earn via Missions' : '무료 미션 적립') : `🐚 ${effectiveCost}`}
             </span>
           </>
         ) : (

@@ -410,7 +410,7 @@ export function DailyMissionsModal() {
               ) : (
                 <>
                   • <strong className="text-zinc-200">일일 패스</strong>(1곡 분석 10회 · 마스터링 1회 · Deep Coach 1회)는 매일 00:00(KST) 초기화됩니다.
-                  <br />• <strong className="text-zinc-200">미션 조개</strong>는 최대 {maxShells}개까지 적립되며, <strong className="text-zinc-200">지급일로부터 30일이 지난 지급분부터 순차 자동 소멸</strong>됩니다(사용 시 만료 임박분 우선 차감). Deep Coach 추가 3조개(일 최대 3회), 타이틀 선정 5조개, 앨범 커버 1장 생성 5조개(일 최대 1회)가 차감됩니다.
+                  <br />• <strong className="text-zinc-200">미션 조개</strong>(결제 없는 무료 적립 포인트)는 최대 {maxShells}개까지 적립되며, <strong className="text-zinc-200">지급일로부터 30일이 지난 지급분부터 순차 자동 소멸</strong>됩니다(사용 시 만료 임박분 우선 차감). 사용처: 1트랙 보정 WAV 2 · 마스터링 추가 2 · Deep Coach 추가 3(일 3회) · 타이틀 선정 5 · 앨범 커버 5(일 1회).
                 </>
               )}
             </div>

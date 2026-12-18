@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from './shared/auth/AuthContext';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { HubEconomyProvider } from './shared/economy/HubEconomyContext';
+import { DailyMissionsModal } from './shared/economy/DailyMissionsModal';
 import { LanguageProvider } from './shared/i18n/LanguageContext';
 import { StudioPipelineProvider } from './shared/pipeline/StudioPipelineContext';
 import { GlobalPlayerProvider } from './shared/player/GlobalPlayerContext';
@@ -49,6 +50,7 @@ export default function App() {
                 <BrowserRouter>
                   <HubEconomyProvider>
                     {toaster}
+                    <DailyMissionsModal />
                     <Suspense
                       fallback={
                         <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
@@ -77,6 +79,7 @@ export default function App() {
               <BrowserRouter>
                 <HubEconomyProvider>
                   {toaster}
+                  <DailyMissionsModal />
                   <Suspense
                     fallback={
                       <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">

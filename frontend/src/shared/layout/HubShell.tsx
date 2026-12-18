@@ -505,7 +505,7 @@ export function HubShell() {
               onClick={() => setWhatsNewOpen(true)}
               title={isEn ? "KKIRI What's New & Updates" : 'KKIRI 새소식 및 업데이트 안내'}
               aria-label={isEn ? "What's New" : '새소식'}
-              className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border bg-[#111114] px-2 py-1.5 text-[12px] font-medium transition sm:px-2.5 ${
+              className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border bg-[#111114] px-2 py-1.5 text-[12px] font-medium transition sm:px-2.5 ${
                 hasUnreadNews
                   ? 'border-[#1ed760]/45 text-zinc-100 hover:border-[#1ed760]/70 hover:text-white'
                   : 'border-white/[0.08] text-zinc-200 hover:border-[#1ed760]/40 hover:text-white'
@@ -523,7 +523,7 @@ export function HubShell() {
               onClick={openMissionsModal}
               title={isEn ? "Today's Missions & Daily Pass" : '오늘의 미션 & 일일 패스'}
               aria-label={isEn ? "Today's Missions" : '오늘의 미션'}
-              className="relative hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:flex"
+              className="relative hidden shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2.5 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 hover:text-white sm:flex"
             >
               <Gift className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
               <span>{isEn ? 'Missions' : '오늘의 미션'}</span>
@@ -541,7 +541,7 @@ export function HubShell() {
                   : '미션 조개 · 오늘의 미션 (최대 20개 · 30일 순차 소멸)'
               }
               aria-label={isEn ? 'Mission Shells & Missions' : '미션 조개 및 오늘의 미션'}
-              className="relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
+              className="relative flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#111114] px-2 py-1.5 text-[12px] font-medium text-zinc-200 transition hover:border-[#1ed760]/40 sm:px-2.5"
             >
               <KkiriShellIcon className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
               {user && (

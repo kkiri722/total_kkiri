@@ -795,18 +795,8 @@ export default function SingleAnalyzer({
       }
       return;
     }
-    const activeAudioFile = (file instanceof File ? file : latestFileRef.current);
-    if (!(activeAudioFile instanceof File)) {
-      if (isBuiltInSample) {
-        setViewStep('input');
-        return;
-      }
-      reattachIntentRef.current = 'deep_coach';
-      reattachFileInputRef.current?.click();
-      return;
-    }
     if (useUnifiedEconomy) {
-      if (deepCoachDailyRemaining <= 0) {
+      if (!isHubAdmin && deepCoachDailyRemaining <= 0) {
         setDeepCoachError(
           isEn
             ? 'Deep Coach is limited to 3 runs per day. Resets at 00:00 KST.'
@@ -814,7 +804,7 @@ export default function SingleAnalyzer({
         );
         return;
       }
-      if (hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost) {
+      if (!isHubAdmin && hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost) {
         setDeepCoachError(
           isEn
             ? `Not enough Shells (current 🐚 ${shellTokens} / needed 🐚 ${hubDeepCoachCost} · earn more in Today's Missions).`
@@ -823,10 +813,7 @@ export default function SingleAnalyzer({
         openMissionsModal();
         return;
       }
-      setDeepCoachConfirmOpen(true);
-      return;
-    }
-    if (Number(shellTokens) < DEEP_COACH_SHELL_COST) {
+    } else if (Number(shellTokens) < DEEP_COACH_SHELL_COST) {
       setDeepCoachError(
         isEn
           ? `Not enough Shells (Current: 🐚 ${shellTokens}, Required: 🐚 ${DEEP_COACH_SHELL_COST}).`
@@ -836,6 +823,16 @@ export default function SingleAnalyzer({
         requiredShells: DEEP_COACH_SHELL_COST,
         featureName: 'Deep Coach',
       });
+      return;
+    }
+    const activeAudioFile = (file instanceof File ? file : latestFileRef.current);
+    if (!(activeAudioFile instanceof File)) {
+      if (isBuiltInSample) {
+        setViewStep('input');
+        return;
+      }
+      reattachIntentRef.current = 'deep_coach';
+      reattachFileInputRef.current?.click();
       return;
     }
     setDeepCoachConfirmOpen(true);

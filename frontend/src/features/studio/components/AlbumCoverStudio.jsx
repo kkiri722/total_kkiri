@@ -2070,13 +2070,13 @@ export default function AlbumCoverStudio({
                     {useUnifiedEconomy
                       ? isEn
                         ? `Need ${Math.max(1, effectiveCost - Number(shellTokens))} more (${shellTokens}/${effectiveCost})`
-                        : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 부족 (보유 ${shellTokens}/${effectiveCost})`
+                        : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 더 필요 (필요 ${effectiveCost}개)`
                       : isEn
                         ? `Low Shells · ${shellTokens} left`
                         : `조개 충전 필요 · 보유 ${shellTokens}`}
                   </span>
                   <span className="btn-shell-badge muted">
-                    {useUnifiedEconomy ? (isEn ? 'Earn via Missions' : '미션으로 모으기') : `🐚 ${effectiveCost}`}
+                    {useUnifiedEconomy ? (isEn ? 'Earn via Missions' : '무료 미션 적립') : `🐚 ${effectiveCost}`}
                   </span>
                 </>
               ) : (

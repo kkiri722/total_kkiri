@@ -12,7 +12,6 @@ import { resolveApiUrl } from '../../features/release/api/client';
 import { useAuth } from '../auth/AuthContext';
 import { getFreshAccessToken } from '../auth/supabaseClient';
 import { trackEvent } from '../analytics/ga4';
-import { DailyMissionsModal } from './DailyMissionsModal';
 
 export type HubFeatureKey =
   | 'single_analysis'
@@ -204,6 +203,9 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
   const expiryNotifiedRef = useRef<string | null>(null);
   const autoAttendKeyRef = useRef<string | null>(null);
 
+  const openMissionsModal = useCallback(() => setMissionsOpen(true), []);
+  const closeMissionsModal = useCallback(() => setMissionsOpen(false), []);
+
   const applyEconomyPayload = useCallback((next: HubEconomyStatus) => {
     setEconomy(next);
   }, []);
@@ -388,8 +390,8 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
         economy,
         loading,
         missionsOpen,
-        openMissionsModal: () => setMissionsOpen(true),
-        closeMissionsModal: () => setMissionsOpen(false),
+        openMissionsModal,
+        closeMissionsModal,
         refreshEconomy,
         applyEconomyPayload,
         completeMission,
@@ -398,7 +400,6 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      <DailyMissionsModal />
     </HubEconomyContext.Provider>
   );
 }

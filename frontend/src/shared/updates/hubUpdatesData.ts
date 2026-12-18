@@ -40,19 +40,19 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
       '곡을 올리면 먼저 음질을 체크해서, 이미 깔끔한 곡이나 마스터링만 하면 되는 곡은 억지로 건드리지 않고 바로 알려드려요.',
     highlights: [
       {
-        title: '보컬 + 비트 합치기 (2트랙 믹스 · 무제한 무료)',
+        title: 'AI 믹스+보정 (2트랙 무제한 무료 · 1트랙 30초 무료)',
         description:
-          '보컬 파일과 비트(MR)를 따로 올리면 브라우저에서 바로 자연스럽게 합쳐줘요. 대기 시간도, 조개 차감도 없이 무제한 무료입니다.',
+          '보컬+비트(MR) 2트랙 믹스는 브라우저에서 조개 차감 없이 무제한 무료로 합칠 수 있어요. 파일 1개뿐인 데모나 AI 곡도 30초 무료(일 6회) 비교 후 24-bit WAV 저장(조개 2개)까지 한 번에 끝납니다.',
       },
       {
-        title: '완성된 1곡 음질 다듬기 (1트랙 보정 · 30초 무료)',
+        title: '스튜디오 편의성 개선',
         description:
-          '파일이 1개뿐인 데모나 AI 곡도 괜찮아요. 먹먹함·보컬 묻힘·치찰음을 정리해 30초 무료(일 6회) 비교 후 24-bit WAV 저장(조개 2개)까지 한 번에 끝나요.',
+          '1곡 분석 → AI 믹스+보정 → 마스터링 흐름이 끊기지 않도록 곡 자동 전달과 음압 기준을 다듬었어요. 좌우 한눈에 보는 스튜디오 화면과 커뮤니티 글·댓글 수정·삭제 기능도 함께 개선했습니다.',
       },
       {
-        title: '분석 → 보정 → 마스터링, 한 번에 이어서 작업',
+        title: '앨범 커버 · 릴리즈 작업 개선',
         description:
-          '1곡 분석이 끝나면 다른 탭으로 옮겨도 곡이 자동으로 넘어옵니다. 좌우 한눈에 보는 새 스튜디오 화면에서 바로 비교해 보세요.',
+          '앨범 커버 제작을 3단계(곡 선택 → 스타일·장면 → 생성)로 간소화하고 장면 프롬프트 반영을 강화했어요. 릴리즈 1단계는 박스 클릭 업로드와 비양식 파일 안내, AI 메모 자동 분석을 지원합니다.',
       },
     ],
   },
@@ -103,19 +103,19 @@ export const HUB_UPDATES_EN: HubUpdateEntry[] = [
       '1-Track Polish checks your loudness and tonal balance first—if a mix is already clean or only needs mastering, we let you know right away instead of hurting it.',
     highlights: [
       {
-        title: 'Vocal + Beat 2-Track AI Mix (Unlimited Free)',
+        title: 'AI Mix+Polish (Unlimited 2-Track · Free 30s 1-Track)',
         description:
-          'Drop a vocal stem and beat separately to mix them right inside your browser—zero server upload, zero wait, and zero Shells used.',
+          'Mix vocal + beat stems in your browser with zero wait and zero Shells. Single-file demos and AI tracks can also audition 30s A/B polish (6 free/day) and export 24-bit WAV (2 Shells).',
       },
       {
-        title: '1-Track Quick Polish (30s Free 6/Day · 2 Shells for Full WAV)',
+        title: 'Smoother Studio & Community Workflow',
         description:
-          'Works on single-file demos or AI tracks too. Clean mud, bring out vocals, tame harshness, audition 30s A/B (6 free/day), then export 24-bit WAV or send to Mastering.',
+          'Refined Scan → Polish → Master audio handoff and loudness consistency in the side-by-side studio console, plus post and comment edit/delete support in Community.',
       },
       {
-        title: 'Seamless Flow: Scan → Polish → Master',
+        title: 'Streamlined Cover Art & Release Prep',
         description:
-          'Once a track is analyzed, switching studio tabs carries your audio over automatically in our new side-by-side waveform console.',
+          'Simplified Album Cover Studio into 3 steps (Track → Style & Scene → Generate) with stronger scene prompt guidance, and upgraded Release Step 1 with click-to-upload dropzones, friendly file-type guidance, and automatic AI memo parsing.',
       },
     ],
   },
