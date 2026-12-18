@@ -154,6 +154,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         studio_metering_json: str = Form(""),
         spectral_profile_json: str = Form("{}"),
         is_instrumental: str = Form(""),
+        sound_doctor_json: str = Form(""),
+        final_score: str = Form(""),
         authorization: str | None = Header(default=None),
     ):
         bearer = extract_bearer_token(authorization)
@@ -244,6 +246,24 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 "spectral_profile": spec_prof if isinstance(spec_prof, dict) else {},
             }
 
+            parsed_doctor_items = None
+            if sound_doctor_json:
+                try:
+                    cand_sd = json.loads(sound_doctor_json)
+                    if isinstance(cand_sd, list):
+                        parsed_doctor_items = cand_sd
+                except Exception:
+                    parsed_doctor_items = None
+
+            parsed_final_score = None
+            if final_score != "":
+                try:
+                    fs_cand = float(final_score)
+                    if 0.0 <= fs_cand <= 100.0:
+                        parsed_final_score = fs_cand
+                except Exception:
+                    parsed_final_score = None
+
             coach_res = generate_deep_audio_coaching(
                 mp3_bytes=mp3_bytes,
                 clip_dur=clip_dur,
@@ -252,6 +272,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 context_info=context_info,
                 daw_id=daw_id,
                 lang=lang,
+                sound_doctor_items=parsed_doctor_items,
+                final_score=parsed_final_score,
             )
 
             if delegated_hub:

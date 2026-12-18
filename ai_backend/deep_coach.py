@@ -30,6 +30,7 @@ from deep_coach_support import (
     _resolve_ffmpeg_binary,
     slice_highlight_mp3_bytes,
 )
+from deep_coach_verifier import build_deep_coach_anchor, verify_and_repair_coaching
 from scoring_engine import evaluate_tonal_corridor, is_lossy_filename
 
 
@@ -40,6 +41,7 @@ def _build_coaching_prompt(
     clip_dur: float,
     daw_id: str,
     lang: str,
+    anchor: dict[str, Any] | None = None,
 ) -> str:
     daw_desc = _DAW_LABELS.get(daw_id, _DAW_LABELS["universal"])
     is_instrumental = bool(context_info.get("is_instrumental", False))
@@ -55,6 +57,25 @@ def _build_coaching_prompt(
     if not isinstance(tonal_corridor, dict) and isinstance(tonal_pink, dict):
         tonal_corridor = evaluate_tonal_corridor(tonal_pink, detected_genre.lower(), is_lossy=source_is_lossy)
 
+    if anchor is None:
+        anchor = build_deep_coach_anchor(
+            metering=metering,
+            context_info=context_info,
+            lang=lang,
+        )
+
+    compact_slots = [
+        {
+            "slot_index": s["slot_index"],
+            "slot_id": s["slot_id"],
+            "slot_role": s["slot_role"],
+            "title": s["title"],
+            "measured_fact": s["measured_fact"],
+            "reference_direction": s["reference_direction"],
+        }
+        for s in anchor.get("anchor_slots", [])
+    ]
+
     facts_payload = {
         "track_title_hint": file_name_hint,
         "detected_genre": detected_genre,
@@ -64,6 +85,11 @@ def _build_coaching_prompt(
         "key_name": context_info.get("key_name"),
         "highlight_clip_start_sec_in_song": round(highlight_offset, 1),
         "highlight_clip_duration_sec": round(clip_dur, 1),
+        "sound_doctor_anchor": {
+            "coaching_mode": anchor.get("coaching_mode"),
+            "final_score": anchor.get("final_score"),
+            "slots": compact_slots,
+        },
         "studio_metering": {
             "loudness_standard": metering.get("loudness_standard"),
             "true_peak": metering.get("true_peak"),
@@ -142,21 +168,48 @@ def _build_coaching_prompt(
         "`daw_prescriptions` MUST have exactly 3 items ordered strictly from Priority 1 (most urgent sonic fix) -> Priority 2 -> Priority 3.\n\n"
     )
 
+    coaching_mode = str(anchor.get("coaching_mode") or "fix")
+    if coaching_mode == "keep_and_shine":
+        mode_contract = (
+            "SOUND DOCTOR ANCHOR & MODE CONTRACT (`coaching_mode = keep_and_shine` — CHART-READY MASTER):\n"
+            "- The 1-track Sound Doctor ALREADY passed this track as balanced & release-ready. NEVER invent fake flaws or static EQ cuts!\n"
+            "- `headline` & `ear_audit`: dissect why the vocal/lead, groove, and hook already work well in the audio, and explicitly name what to PRESERVE untouched.\n"
+            "- `timecode_notes`: use ONLY `KILLING_PART` and `ARRANGEMENT_TIP` tags (DO NOT emit `MIX_BOTTLENECK`).\n"
+            "- `daw_prescriptions` MUST match `sound_doctor_anchor.slots[0..2]` 1-to-1:\n"
+            "  * Slot 0 (`KS1_TONAL_PRESERVE`): confirm tonal balance is solid and instruct keeping Master EQ bypassed (NO static EQ cuts).\n"
+            "  * Slot 1 (`KS2_CHORUS_AUTOMATION`): offer an optional 1% chorus-only spatial/width automation tip based on what you hear.\n"
+            "  * Slot 2 (`KS3_EXPORT_GUARD`): verify `-1.0 dBTP` limiter ceiling & 24-bit/48kHz WAV export readiness.\n"
+        )
+    elif coaching_mode == "polish":
+        mode_contract = (
+            "SOUND DOCTOR ANCHOR & MODE CONTRACT (`coaching_mode = polish` — HIGH-SCORING TRACK):\n"
+            "- First acknowledge that the overall mix is already strong and commercial-leaning.\n"
+            "- `daw_prescriptions[0..2]` MUST follow `sound_doctor_anchor.slots[0..2]` in exact order (`slot_index` 0 -> 1 -> 2), without switching topics.\n"
+            "- Keep `gentle_polish` moves subtle (`±0.5 to ±1.8 dB` max), and keep `preserve_and_export` slots non-destructive.\n"
+        )
+    else:
+        mode_contract = (
+            "SOUND DOCTOR ANCHOR & MODE CONTRACT (`coaching_mode = fix`):\n"
+            "- `daw_prescriptions[0..2]` MUST match `sound_doctor_anchor.slots[0..2]` in exact priority order (`slot_index` 0 -> 1 -> 2). NEVER replace an anchored slot with an unrelated issue.\n"
+            "- Quote `measured_fact` accurately from each slot's measured numbers, and use the attached audio to explain WHERE/HOW you hear each issue in the mix.\n"
+        )
+
     rx_rule = (
-        "4. For `daw_prescriptions`, order strictly by urgency (Priority 1 = biggest fix -> Priority 2 -> Priority 3). "
+        "4. For `daw_prescriptions`, strictly align items 0..2 with `sound_doctor_anchor.slots[0..2]`. "
         "In `plugin_and_knob`, give a beginner-friendly studio step with ONLY the 2–3 essential numeric settings (Hz, dB, Q, or Ceiling dBTP) plus a short plain-language explanation—avoid overwhelming micro-knobs. "
         "In `daw_plugins`, translate the EXACT same 2–3 essential numbers into clear stock/free plugin steps for all 5 keys (`logic`, `ableton`, `fl`, `cubase`, `free`).\n"
         if daw_id == "universal"
-        else f"4. For `daw_prescriptions`, order strictly by urgency (Priority 1 -> Priority 2 -> Priority 3), give a beginner-friendly step tailored for `{daw_desc}` in `plugin_and_knob` using only 2–3 essential numeric settings, and populate `daw_plugins` (`logic`, `ableton`, `fl`, `cubase`, `free`) with identical essential settings.\n"
+        else f"4. For `daw_prescriptions`, strictly align items 0..2 with `sound_doctor_anchor.slots[0..2]`, give a beginner-friendly step tailored for `{daw_desc}` in `plugin_and_knob` using only 2–3 essential numeric settings, and populate `daw_plugins` (`logic`, `ableton`, `fl`, `cubase`, `free`) with identical essential settings.\n"
     )
     return (
         "You are a friendly, practical music producer & mixing mentor coaching an independent artist.\n"
         "Assume the artist is NOT a veteran mastering engineer—keep explanations clear, warm, encouraging, and jargon-light, "
         "while staying grounded in the exact audio clip and calibrated DSP measurements below.\n\n"
+        f"{mode_contract}\n"
         "STRICT ACCURACY & CLARITY RULES:\n"
         "1. NEVER invent or guess LUFS, dBTP, Phase Correlation, BPM, or Hz measurements that contradict the JSON facts below. "
         "Quote accurate numbers from `studio_metering` or `spectral_profile`, but ALWAYS write them in human-friendly words (NEVER copy raw JSON snake_case field names).\n"
-        "2. Ground `daw_prescriptions` in real measured deviations: prioritize bands marked `\"HIGH\"` or `\"LOW\"` in `tonal_corridor` (and `recommended_dsp_hints`), `sibilance_vs_vocal_db > 2.2`, `low_120hz_side_pct > 15`, `vocal_to_mud_db < -2.2`, or clearly audible balance issues in the audio. NEVER invent EQ problems for frequency bands marked `\"OK\"`.\n"
+        "2. Ground `daw_prescriptions` in `sound_doctor_anchor.slots` and real measured deviations: prioritize bands marked `\"HIGH\"` or `\"LOW\"` in `tonal_corridor` (and `recommended_dsp_hints`), `sibilance_vs_vocal_db > 2.2`, `low_120hz_side_pct > 15`, `vocal_to_mud_db < -2.2`, or clearly audible balance issues in the audio. NEVER invent EQ problems for frequency bands marked `\"OK\"`.\n"
         "3. SAFE DAW KNOB GUARDRAILS (so the user's mix genuinely improves when they apply your steps): keep Master / Stereo Bus EQ adjustments within safe surgical bounds (`±1.0 to ±3.0 dB` max; never suggest destructive ±5–6dB master EQ cuts/boosts), and explicitly specify whether each edit targets an individual Track/Bus (Vocal / Bass / Synth Bus) or Master Bus Mid/Side channel.\n"
         "4. FORMAT-AWARE TRUE PEAK RULE: if `source_is_lossy` is `true` and `integrated_lufs >= -9.5` and `true_peak_dbtp <= 2.4`, do NOT waste Priority 1 of `daw_prescriptions` on MP3 codec inter-sample overshoot; mention `-1.0 dBTP` WAV export safety inside `release_action.mastering_target` instead.\n"
         "5. Use your ears on the attached audio for what numbers cannot hear: vocal tone/emotion, "
@@ -367,6 +420,38 @@ def _validate_and_normalize_coaching_json(
     }
 
 
+def _post_gemini_with_400_fallback(
+    api_key: str,
+    model_name: str,
+    payload: dict[str, Any],
+    timeout_sec: float,
+) -> dict[str, Any]:
+    """Post to Gemini API, stripping thinkingConfig / responseSchema on HTTP 400 compatibility rejections."""
+    try:
+        return _post_gemini_generate(api_key, model_name, payload, timeout_sec=timeout_sec)
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            raise
+        err_body = ""
+        try:
+            err_body = e.read().decode("utf-8", errors="ignore")
+        except Exception:
+            pass
+        low_body = err_body.lower()
+        gen_cfg = dict(payload.get("generationConfig") or {})
+        stripped = False
+        if "thinking" in low_body and "thinkingConfig" in gen_cfg:
+            gen_cfg.pop("thinkingConfig", None)
+            stripped = True
+        if ("schema" in low_body or "response_schema" in low_body or "responseschema" in low_body) and "responseSchema" in gen_cfg:
+            gen_cfg.pop("responseSchema", None)
+            stripped = True
+        if not stripped:
+            raise
+        retry_payload = {**payload, "generationConfig": gen_cfg}
+        return _post_gemini_generate(api_key, model_name, retry_payload, timeout_sec=timeout_sec)
+
+
 def generate_deep_audio_coaching(
     mp3_bytes: bytes,
     clip_dur: float,
@@ -375,8 +460,10 @@ def generate_deep_audio_coaching(
     context_info: dict[str, Any],
     daw_id: str = "universal",
     lang: str = "ko",
+    sound_doctor_items: list[dict[str, Any]] | None = None,
+    final_score: float | None = None,
 ) -> dict[str, Any]:
-    """Call Gemini Flash Audio API with fast failover, JSON validation & cost tracking."""
+    """Call Gemini Flash Audio API with Sound Doctor anchoring, fast failover, 3-stage verification & cost tracking."""
     cfg = _load_runtime_config()
     api_key = cfg["gemini_api_key"]
     if not api_key:
@@ -390,6 +477,14 @@ def generate_deep_audio_coaching(
     lang_norm = "en" if str(lang).lower().startswith("en") else "ko"
     daw_norm = daw_id if daw_id in _DAW_LABELS else "universal"
 
+    anchor = build_deep_coach_anchor(
+        metering=metering,
+        context_info=context_info,
+        sound_doctor_items=sound_doctor_items,
+        final_score=final_score,
+        lang=lang_norm,
+    )
+
     prompt = _build_coaching_prompt(
         metering=metering,
         context_info=context_info,
@@ -397,6 +492,7 @@ def generate_deep_audio_coaching(
         clip_dur=clip_dur,
         daw_id=daw_norm,
         lang=lang_norm,
+        anchor=anchor,
     )
 
     b64_mp3 = base64.b64encode(mp3_bytes).decode("ascii")
@@ -415,10 +511,11 @@ def generate_deep_audio_coaching(
             }
         ],
         "generationConfig": {
-            "temperature": 0.35,
-            "maxOutputTokens": 32768,
+            "temperature": 0.3,
+            "maxOutputTokens": 4096,
             "responseMimeType": "application/json",
-            "thinkingConfig": {"thinkingLevel": "MEDIUM"},
+            "responseSchema": _RESPONSE_SCHEMA,
+            "thinkingConfig": {"thinkingLevel": "LOW"},
         },
     }
 
@@ -430,7 +527,7 @@ def generate_deep_audio_coaching(
     for m_idx, model_name in enumerate(candidate_models):
         payload = json.loads(json.dumps(base_payload))
         try:
-            raw_resp = _post_gemini_generate(api_key, model_name, payload, timeout_sec=42.0)
+            raw_resp = _post_gemini_with_400_fallback(api_key, model_name, payload, timeout_sec=42.0)
             used_model = model_name
             break
         except urllib.error.HTTPError as e:
@@ -439,15 +536,7 @@ def generate_deep_audio_coaching(
                 err_body = e.read().decode("utf-8", errors="ignore")
             except Exception:
                 pass
-            if e.code == 400 and "thinking" in err_body.lower():
-                payload["generationConfig"].pop("thinkingConfig", None)
-                try:
-                    raw_resp = _post_gemini_generate(api_key, model_name, payload, timeout_sec=42.0)
-                    used_model = model_name
-                    break
-                except Exception as retry_err:
-                    last_err = retry_err
-            elif e.code in (429, 500, 502, 503, 504) and m_idx < len(candidate_models) - 1:
+            if e.code in (429, 500, 502, 503, 504) and m_idx < len(candidate_models) - 1:
                 last_err = RuntimeError(f"{model_name} HTTP {e.code}: {err_body[:200]}")
                 continue
             else:
@@ -460,8 +549,6 @@ def generate_deep_audio_coaching(
 
     if raw_resp is None:
         raise RuntimeError(f"All Gemini candidate models failed: {last_err}")
-
-    latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
     candidates = raw_resp.get("candidates") or []
     if not candidates:
@@ -483,11 +570,88 @@ def generate_deep_audio_coaching(
         lang=lang_norm,
     )
 
+    extra_prompt_tokens = 0
+    extra_cand_tokens = 0
+    extra_thought_tokens = 0
+
+    def _text_only_micro_patch(
+        rx_list: list[dict[str, Any]],
+        bad_indices: list[int],
+        anchor_ref: dict[str, Any],
+    ) -> list[dict[str, Any]] | None:
+        nonlocal extra_prompt_tokens, extra_cand_tokens, extra_thought_tokens
+        if (time.perf_counter() - t0) >= 20.0:
+            return None
+
+        target_slots = [
+            {
+                "slot_index": idx,
+                "slot_id": anchor_ref["anchor_slots"][idx]["slot_id"],
+                "slot_role": anchor_ref["anchor_slots"][idx]["slot_role"],
+                "measured_fact": anchor_ref["anchor_slots"][idx]["measured_fact"],
+                "required_direction": anchor_ref["anchor_slots"][idx]["reference_direction"],
+                "current_rx": rx_list[idx],
+            }
+            for idx in bad_indices
+            if idx < len(anchor_ref.get("anchor_slots", [])) and idx < len(rx_list)
+        ]
+        if not target_slots:
+            return None
+
+        patch_prompt = (
+            f"Fix ONLY the contradicted slots in `daw_prescriptions` (lang={lang_norm}). "
+            "Return JSON `{\"daw_prescriptions\": [ ...3 items... ]}` where each contradicted slot strictly follows `required_direction` and `measured_fact`, keeps EQ within ±3.0 dB (or untouched in keep_and_shine), and preserves all 5 `daw_plugins` keys (`logic`, `ableton`, `fl`, `cubase`, `free`).\n"
+            f"SLOTS_TO_FIX: {json.dumps(target_slots, ensure_ascii=False)}\n"
+            f"FULL_RX_LIST: {json.dumps(rx_list, ensure_ascii=False)}"
+        )
+        patch_payload: dict[str, Any] = {
+            "contents": [{"parts": [{"text": patch_prompt}]}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "maxOutputTokens": 2048,
+                "responseMimeType": "application/json",
+                "thinkingConfig": {"thinkingLevel": "LOW"},
+            },
+        }
+        patch_resp = _post_gemini_with_400_fallback(api_key, used_model, patch_payload, timeout_sec=10.0)
+        p_usage = patch_resp.get("usageMetadata") or {}
+        extra_prompt_tokens += int(p_usage.get("promptTokenCount") or 0)
+        extra_cand_tokens += int(p_usage.get("candidatesTokenCount") or 0)
+        extra_thought_tokens += int(p_usage.get("thoughtsTokenCount") or 0)
+
+        p_cands = patch_resp.get("candidates") or []
+        if not p_cands:
+            return None
+        p_parts = p_cands[0].get("content", {}).get("parts", [])
+        p_text = "".join(
+            p.get("text", "") for p in p_parts if isinstance(p, dict) and not p.get("thought")
+        ).strip()
+        if not p_text:
+            return None
+        if p_text.startswith("```"):
+            p_text = p_text.strip("`").lstrip("json").strip()
+        parsed_patch = json.loads(p_text)
+        patched_list = parsed_patch.get("daw_prescriptions") if isinstance(parsed_patch, dict) else None
+        return patched_list if isinstance(patched_list, list) else None
+
+    coaching_obj, verification_meta = verify_and_repair_coaching(
+        coaching_obj=coaching_obj,
+        anchor=anchor,
+        metering=metering,
+        context_info=context_info,
+        lang=lang_norm,
+        text_repair_fn=_text_only_micro_patch,
+    )
+
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+
     usage = raw_resp.get("usageMetadata") or {}
-    prompt_tokens = int(usage.get("promptTokenCount") or 0)
-    cand_tokens = int(usage.get("candidatesTokenCount") or 0)
-    thought_tokens = int(usage.get("thoughtsTokenCount") or 0)
-    total_tokens = int(usage.get("totalTokenCount") or (prompt_tokens + cand_tokens + thought_tokens))
+    prompt_tokens = int(usage.get("promptTokenCount") or 0) + extra_prompt_tokens
+    cand_tokens = int(usage.get("candidatesTokenCount") or 0) + extra_cand_tokens
+    thought_tokens = int(usage.get("thoughtsTokenCount") or 0) + extra_thought_tokens
+    total_tokens = int(usage.get("totalTokenCount") or 0) + extra_prompt_tokens + extra_cand_tokens + extra_thought_tokens
+    if total_tokens <= 0:
+        total_tokens = prompt_tokens + cand_tokens + thought_tokens
 
     audio_tokens = None
     for detail in usage.get("promptTokensDetails") or []:
@@ -580,6 +744,7 @@ def generate_deep_audio_coaching(
         "latency_ms": latency_ms,
         "audio_payload_kb": round(len(mp3_bytes) / 1024.0, 1),
         "coaching": coaching_obj,
+        "verification": verification_meta,
         "usage": usage_payload,
     }
 
@@ -598,6 +763,8 @@ __all__ = [
     "_post_gemini_generate",
     "_resolve_ffmpeg_binary",
     "_validate_and_normalize_coaching_json",
+    "build_deep_coach_anchor",
     "generate_deep_audio_coaching",
     "slice_highlight_mp3_bytes",
+    "verify_and_repair_coaching",
 ]

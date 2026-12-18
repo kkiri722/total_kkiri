@@ -18,7 +18,7 @@
 
 | 구분 | 내용 |
 |---|---|
-| 개발 기간 | 2026-11-11 ~ 2026-12-17 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
+| 개발 기간 | 2026-11-11 ~ 2026-12-18 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
 | 커밋 | 160개+ (`total_kkiri` 70개+ · `KKIRIAI` 93개+) |
 | 개발 인원 | 1인 개발 (`kkiri722`) |
 | 메인 웹 / AI 백엔드 | https://www.kkiriplug.com/ · https://kkiri722-kkiri722-hit-backend.hf.space |
@@ -56,7 +56,7 @@
 73,975곡 차트 데이터 기반 **엔진 A(`CatBoostRegressor`, 장르 상위 15% 정확도 77.99%)** 55%와 **엔진 B v4(`scoring_engine.py`, 48kHz Pro DSP 계측 78% + LAION-CLAP 22%)** 45%를 합산해 점수를 낸다. (타이틀 선정은 편곡·대중성 중심 `75:25`)
 
 - **Sound Doctor (`sound_doctor.py`):** 동적 18종 · 지식 뱅크 24종(`doctor_qa_kb.json`)으로 저역 먹먹함·보컬 묻힘·치찰음·True Peak 클리핑·모노 위상을 계측해 1위 유사 히트곡과의 차이 기준으로 처방 (보컬/인스트루멘탈 자동 분기)
-- **Deep Coach:** 36초 하이라이트 오디오와 실측 수치를 Gemini Audio로 보내 6종 DAW(범용, Logic, Ableton, FL, Cubase, 무료 플러그인)별 실전 노브 수치를 안내 (로그인 시 매일 1회 조개 무관 무료)
+- **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** 1곡 분석의 `Sound Doctor` 상위 3개 모듈(`M01~M18`)과 `doctor_qa_kb.json` 근거를 고정 앵커로 직결해 우선순위·실측 모순을 차단하고, 트랙 완성도에 따라 `Fix`(결함 교정) · `Polish`(고득점 미세 튜닝) · `Keep & Shine`(완성곡 EQ 컷 금지 및 `-1.0 dBTP` 출고 가이드) 3모드로 자동 전환한다. `responseSchema` + `thinkingLevel: LOW` 추론 경량화와 `<1ms` 실측 수치 스냅/클램핑 → 오디오 제외 텍스트 1회 패치 → `DOCTOR_KB` 무오류 폴백의 3단 검증 루프를 거쳐 6종 DAW별 노브 수치를 안내 (로그인 시 매일 1회 조개 무관 무료)
 
 ### 2. AI 믹스+보정 (듀얼 워크플로우 · 정식 오픈)
 
@@ -194,6 +194,12 @@
 - **문제:** 동적 진단 엔진(`sound_doctor.py`)은 `M01`~`M18` 18종을 생성하는데 정적 지식 뱅크(`doctor_qa_kb.json`)에는 `M16`~`M18`이 비어 있었고, `60~71.9점` 밸런스 트랙이 `both_low`(데모 스케치) 플레이북으로 오분류되거나 `-0.09~0.00 dBTP` 구간에서 `"0dBTP 초과"` 모순 문구, `dBFS` 단위 오기, `genre_benchmarks` LUFS 괴리, 한·영(`localizeCoachingEn.js`) 음압 기준 불일치가 공존했다. 또한 스튜디오 실동선에서는 `1곡 분석` 직후 `2. AI 믹스+보정`으로 이동 시 취소된 마스터링 예열 상태가 `'loading'`에 고착돼 `3. AI 마스터링` 진입 시 무한 로딩에 걸릴 수 있었고, 보정·마스터링 파일명 접미사(`_KKIRI_POLISH_*` 등) 때문에 `앨범 커버` 매칭이 어긋나거나 마스터링 `Standard` 완료본(`-10.0 LUFS`)이 재분석에서 다시 `음압 미달(M08)` 경고를 받는 문제가 확인됐다.
 - **해결:** ① `doctor_qa_kb.json`에 `M16`~`M18`과 `balanced_growth` 플레이북을 추가하고 `dBFS → LUFS` 단위·장르 타겟(`GENRE_LUFS_TARGETS`)·`_format_kb_tree()` 비변이 템플릿 치환·영문 `integrated_lufs` 연동을 한 번에 맞췄으며, `M16` 문구를 `tp_db > 0.0`과 `-1.0 dBTP 안전 실링 초과`로 분리했다. ② `AiStudioRoot.jsx`의 `cancelMasterPrewarm()`/`AbortError` 시 `'idle'` 즉시 복구 + `2000ms` 탭 가드 예열 및 `MasteringStudio.jsx`의 `masterPreviewId` 캐시 시딩으로 무한 로딩·중복 업로드를 차단했고, `originalFileName` 전달과 `AlbumCoverStudio.jsx` `stripKkiriExportSuffix()`로 보정·마스터링 파일의 커버 DNA·제목 매칭을 보장했다. ③ `X-KKIRI-Hub-Consumed: 1` 명시 헤더 및 `main.py` CORS 허용으로 도메인 무관 패스 이중 차감을 원천 봉쇄하고, 마스터링 `Standard` UI 라벨(`-10.0 LUFS`)과 `sound_doctor.py` `M08` 가믹스 임계치(`-2.5 LU`)를 통일하는 한편, `SingleAnalyzer.jsx`의 Deep Coach 카드 설명을 1순위 결함과 동적으로 연결해 전환 흐름을 매끄럽게 다듬었다.
 - **결과:** 신규 회귀 테스트(`test_sound_doctor_kb_parity_and_bugfixes`, `localizeCoachingEn.test.js`) 포함 AI 백엔드 14/14(`test_analysis_commercial_validity.py` · `test_mastering.py`)와 프론트엔드 27/27(`npm run check`) 및 프로덕션 빌드(`npm run build`)를 모두 오류 없이 통과했다.
+
+### 18. 1곡 분석(Sound Doctor) ↔ Deep Coach 진단 불일치·완성곡 과보정 차단 및 초경량 3단 수치 검증 루프 (2026-12-18)
+
+- **문제:** `1곡 분석`은 이미 `sound_doctor.py`(M01~M18)와 `doctor_qa_kb.json`(24종)으로 우선순위·심각도·DAW 프리셋을 산출하지만, 프론트엔드가 Deep Coach 호출 시 이를 전달하지 않아 Gemini Audio가 매번 결함 3개를 단독 재추론하면서 1차·2차 진단 우선순위가 어긋나는 문제가 있었다. 특히 `CHART READY` 완성곡(및 마스터링 완료본)까지 억지로 단점 3개와 EQ 컷을 지어내는 과보정 위험이 컸다. 그렇다고 무거운 외부 그래프 프레임워크나 36초 오디오 전체 재생성 루프를 단순 도입하면 동기 HTTP 타임아웃(25~50초+)과 멀티모달 API 원가 2배 폭증이 발생하는 구조적 딜레마가 있었다.
+- **설계 판단 & 해결:** 외부 패키지·메모리 추가(`0개`/`0MB`) 없이 정확도와 응답 속도를 동시에 잡기 위해 **"추론 다이어트 + 결정론적 검증 우선 + 오디오 제외 부분 패치"** 아키텍처(`deep_coach_verifier.py`)를 채택했다. ① `SingleAnalyzer.jsx`가 `sound_doctor_json` 요약과 `final_score`를 옵션 필드로 전달하고, 미전달 구버전 클라이언트는 서버가 `<2ms` 내에 자동 복원한다. ② 트랙 상태에 따라 `fix` · `polish`(76점+/tip 전용 `±0.5~1.8dB`) · `keep_and_shine`(완성곡 정적 EQ 컷 금지 · 1% 후렴 오토메이션 · `-1.0 dBTP` WAV 출고 가이드 + `MIX_BOTTLENECK` 태그 차단) 3모드로 프롬프트와 UI 라벨/공유 카드를 자동 전환한다. ③ `generationConfig`에 `_RESPONSE_SCHEMA` 정식 연결·`thinkingLevel: LOW`·`maxOutputTokens: 4096`(HTTP 400 호환 폴백 포함)을 적용해 기본 추론 지연을 단축했다. ④ 응답 직후 **1단 `<1ms` 결정론적 실측 스냅·안전 EQ 클램핑**(스포티파이 `-14 LUFS` 노멀라이제이션·목표 음압 오탐 분리) → **2단 부호 역전 등 모순 시에만 오디오 제외(Text-Only) 1회 마이크로 패치** → **3단 `DOCTOR_KB` 0ms 무오류 폴백**의 3단 검증 파이프라인을 연결했다.
+- **결과:** 의존성과 메모리 부담 없이 기본 추론 지연을 낮추면서도 1곡 분석 ↔ Deep Coach 간 진단·수치·톤 일관성을 확보했고, 신규 테스트(`test_deep_coach_verification.py` 5건 및 `test_pipeline_contracts.py` 모듈 커버리지 계약 포함) 기준 AI 백엔드 37/37(`test_deep_coach_verification.py` · `test_pipeline_contracts.py` · `test_analysis_commercial_validity.py` · `test_audio_limits.py` · `test_hub_economy.py`)과 프론트엔드 30/30(`npm run check`) 및 프로덕션 빌드(`npm run build`)를 모두 오류 없이 통과했다.
 
 ---
 

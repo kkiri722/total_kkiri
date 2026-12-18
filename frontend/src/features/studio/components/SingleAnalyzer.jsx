@@ -875,6 +875,26 @@ export default function SingleAnalyzer({
       }
 
       const activeMeter = result?.studio_metering || result?.extracted_features?.studio_metering || {};
+      const rawDoctorList = Array.isArray(result?.ai_sound_doctor)
+        ? result.ai_sound_doctor
+        : (Array.isArray(result?.feedback) ? result.feedback : []);
+      const compactDoctor = rawDoctorList
+        .filter((item) => item && typeof item === 'object' && item.module_id)
+        .slice(0, 3)
+        .map((item) => ({
+          module_id: String(item.module_id || ''),
+          status: String(item.status || ''),
+          priority: String(item.priority || ''),
+          category: String(item.category || ''),
+          delta_badge: String(item.delta_badge || ''),
+          ref_track: String(item.ref_track || ''),
+          ref_delta_summary: String(item.ref_delta_summary || ''),
+        }));
+      const rawFinalScore = Number(
+        result?.dual_scores?.genre_score ??
+          result?.dual_brain?.final_hit_score ??
+          result?.final_score
+      );
       const formData = new FormData();
       formData.append('file', activeAudioFile);
       formData.append('daw_id', 'universal');
@@ -888,6 +908,12 @@ export default function SingleAnalyzer({
       formData.append('studio_metering_json', JSON.stringify(activeMeter));
       formData.append('spectral_profile_json', JSON.stringify(result?.extracted_features?.spectral_profile || {}));
       formData.append('is_instrumental', result?.is_instrumental ? 'true' : 'false');
+      if (compactDoctor.length > 0) {
+        formData.append('sound_doctor_json', JSON.stringify(compactDoctor));
+      }
+      if (Number.isFinite(rawFinalScore)) {
+        formData.append('final_score', String(rawFinalScore));
+      }
 
       const res = await fetch(`${API_BASE_URL}/api/deep-coach`, {
         method: 'POST',
@@ -1511,6 +1537,7 @@ export default function SingleAnalyzer({
         const headlineLines = wrapLines(activeCoaching.headline || '', W - 188, 2);
         const headlineBoxH = headlineLines.length > 0 ? 22 + headlineLines.length * 24 : 0;
 
+        const shareCoachMode = activeCoaching.coaching_mode || 'fix';
         ctx.font = `700 13.5px ${FONT}`;
         const rxCards = (Array.isArray(activeCoaching.daw_prescriptions) ? activeCoaching.daw_prescriptions : [])
           .slice(0, 3)
@@ -1518,8 +1545,14 @@ export default function SingleAnalyzer({
             const knobText = resolveCoachDawKnob(rx, selectedCoachDaw, isEn);
             const knobLines = wrapLines(knobText, W - 188, 2);
             const cardH = 44 + Math.max(1, knobLines.length) * 20;
+            const prioLabel =
+              shareCoachMode === 'keep_and_shine'
+                ? (isEn ? `CHECK ${idx + 1}` : `체크 ${idx + 1}`)
+                : shareCoachMode === 'polish'
+                  ? (isEn ? `TIP ${idx + 1}` : `디테일 ${idx + 1}`)
+                  : (isEn ? `STEP ${idx + 1}` : `${idx + 1}순위`);
             return {
-              prioLabel: isEn ? `STEP ${idx + 1}` : `${idx + 1}순위`,
+              prioLabel,
               target: String(rx?.target_element || ''),
               fact: String(rx?.measured_fact || ''),
               knobLines,
@@ -2049,6 +2082,15 @@ export default function SingleAnalyzer({
   const doctorGoodSummary = result ? buildDoctorGoodSummary(result, lang) : null;
   const activeDeepCoach = result?.deep_coach_by_lang?.[lang] || result?.deep_coach || null;
   const coaching = activeDeepCoach?.coaching || null;
+  const isChartReadyTrack = Boolean(doctorGoodSummary && doctorImprovements.length === 0);
+  const rawFeedbackList = Array.isArray(result?.feedback) ? result.feedback : [];
+  const nonGoodFeedbackItems = rawFeedbackList.filter((it) => it && it.status !== 'good');
+  const isGentlePolishTrack =
+    !isChartReadyTrack &&
+    nonGoodFeedbackItems.length > 0 &&
+    nonGoodFeedbackItems.every((it) => it.status === 'tip');
+  const effectiveCoachMode =
+    coaching?.coaching_mode || (isChartReadyTrack ? 'keep_and_shine' : isGentlePolishTrack ? 'polish' : 'fix');
   const deepCoachTagLabels = {
     KILLING_PART: isEn ? 'KILLING PART' : '킬링 파트',
     MIX_BOTTLENECK: isEn ? 'MIX BOTTLENECK' : '믹싱 병목',
@@ -3387,13 +3429,33 @@ export default function SingleAnalyzer({
                 const coachSteps = isEn
                   ? [
                       { pill: '1. Audition', status: 'Listening closely to your highlight balance...' },
-                      { pill: '2. Diagnose', status: 'Pinpointing muddy spots and exact 0:00 moments...' },
-                      { pill: '3. Prescribe', status: 'Writing easy step-by-step fixes for your DAW...' },
+                      {
+                        pill: isChartReadyTrack ? '2. Highlights' : '2. Diagnose',
+                        status: isChartReadyTrack
+                          ? 'Pinpointing killing-part timestamps and strengths to keep...'
+                          : 'Pinpointing muddy spots and exact 0:00 moments...',
+                      },
+                      {
+                        pill: isChartReadyTrack ? '3. Release Guide' : '3. Prescribe',
+                        status: isChartReadyTrack
+                          ? 'Preparing your pre-release polish & export checklist...'
+                          : 'Writing easy step-by-step fixes for your DAW...',
+                      },
                     ]
                   : [
                       { pill: '1. 하이라이트 청음', status: '하이라이트 구간을 직접 들으며 밸런스를 살피고 있어요...' },
-                      { pill: '2. 문제 구간 진단', status: '보컬·저음 뭉침과 귀에 걸리는 타임코드를 찾고 있어요...' },
-                      { pill: '3. 쉬운 처방 작성', status: '내 DAW에 맞춰 쉽게 따라 할 처방전을 정리하고 있어요...' },
+                      {
+                        pill: isChartReadyTrack ? '2. 강점 구간 탐색' : '2. 문제 구간 진단',
+                        status: isChartReadyTrack
+                          ? '킬링파트 타임코드와 꼭 지켜야 할 강점 밸런스를 짚고 있어요...'
+                          : '보컬·저음 뭉침과 귀에 걸리는 타임코드를 찾고 있어요...',
+                      },
+                      {
+                        pill: isChartReadyTrack ? '3. 출고 가이드 작성' : '3. 쉬운 처방 작성',
+                        status: isChartReadyTrack
+                          ? '발매 직전 마스터 보존·출고 가이드를 정리하고 있어요...'
+                          : '내 DAW에 맞춰 쉽게 따라 할 처방전을 정리하고 있어요...',
+                      },
                     ];
                 const activeCoachStep = coachSteps[Math.min(deepCoachLoadStep, coachSteps.length - 1)];
                 return (
@@ -3474,26 +3536,36 @@ export default function SingleAnalyzer({
                 return (
                 <div className="doctor-next-section">
                   <div className="doctor-next-label">
-                    {isEn ? 'NEXT STEP · HOW WOULD YOU LIKE TO FIX IT?' : '다음 단계 · 어떻게 개선할까요?'}
+                    {isChartReadyTrack
+                      ? (isEn ? 'NEXT STEP · LOCK IN YOUR MASTER & RELEASE' : '다음 단계 · 마스터 완성도 굳히기 & 발매 준비')
+                      : (isEn ? 'NEXT STEP · HOW WOULD YOU LIKE TO FIX IT?' : '다음 단계 · 어떻게 개선할까요?')}
                   </div>
 
                   <div className={`doctor-next-grid ${gridColCls}`}>
                     {/* 선택지 1: 직접 믹싱 (Deep Coach) */}
                     <div className="doctor-next-card coach">
                       <div className="doctor-next-eyebrow coach">
-                        {isEn ? 'MANUAL MIX · DAW KNOBS' : '직접 믹싱 · DAW 처방'}
+                        {isChartReadyTrack
+                          ? (isEn ? 'MASTER POLISH · RELEASE CHECK' : '마스터 보존 · 1% 디테일')
+                          : (isEn ? 'MANUAL MIX · DAW KNOBS' : '직접 믹싱 · DAW 처방')}
                       </div>
                       <h4 className="doctor-next-title">
-                        {isEn ? 'Timestamp & Knob Prescriptions' : '초 단위 정밀 처방전'}
+                        {isChartReadyTrack
+                          ? (isEn ? 'Timestamp Highlights & Release Polish' : '초 단위 강점 청음 & 출고 가이드')
+                          : (isEn ? 'Timestamp & Knob Prescriptions' : '초 단위 정밀 처방전')}
                       </h4>
                       <p className="doctor-next-desc">
                         {topCoachTopic
                           ? (isEn
                               ? `Pinpoints the exact 0:00 moments behind "${topCoachTopic}" and dials in DAW EQ, Comp & Limiter settings.`
                               : `위에서 잡힌 ‘${topCoachTopic}’ 포인트가 몇 초(0:00) 구간에서 걸리는지 직접 청음해 EQ·컴프·리미터 수치를 짚어드립니다.`)
-                          : (isEn
-                              ? 'See exact 0:00 problem moments and EQ, Comp & Limiter settings to dial yourself.'
-                              : '문제 타임코드와 EQ·컴프·리미터 실전 수치를 바로 확인합니다.')}
+                          : isChartReadyTrack
+                            ? (isEn
+                                ? 'Lock in your strong tonal balance with 0:00 killing-part cues and streaming export checks.'
+                                : '현재 좋은 밸런스를 지키는 보존 기준과 킬링파트 0:00 연출·스트리밍 출고 수치를 확인합니다.')
+                            : (isEn
+                                ? 'See exact 0:00 problem moments and EQ, Comp & Limiter settings to dial yourself.'
+                                : '문제 타임코드와 EQ·컴프·리미터 실전 수치를 바로 확인합니다.')}
                       </p>
 
                       {deepCoachError && (
@@ -3672,7 +3744,11 @@ export default function SingleAnalyzer({
                         className={`deep-coach-subtab-btn ${coachSubTab === 'rx' ? 'active' : ''}`}
                         onClick={() => setCoachSubTab('rx')}
                       >
-                        {isEn ? 'DAW Fixes' : '실전 처방'}
+                        {effectiveCoachMode === 'keep_and_shine'
+                          ? (isEn ? 'Polish Guide' : '마무리 가이드')
+                          : effectiveCoachMode === 'polish'
+                            ? (isEn ? 'Fine Polish' : '디테일 튜닝')
+                            : (isEn ? 'DAW Fixes' : '실전 처방')}
                         {Array.isArray(coaching.daw_prescriptions) && coaching.daw_prescriptions.length > 0 && (
                           <span> ({coaching.daw_prescriptions.length})</span>
                         )}
@@ -3749,7 +3825,11 @@ export default function SingleAnalyzer({
                                 <div className="deep-coach-note-text">{note.comment}</div>
                                 {note.action_fix && (
                                   <div className="deep-coach-note-fix">
-                                    <strong>{isEn ? 'Prescription: ' : '즉시 처방: '}</strong>
+                                    <strong>
+                                      {note.tag === 'KILLING_PART' || effectiveCoachMode === 'keep_and_shine'
+                                        ? (isEn ? 'Pro Tip: ' : '활용 팁: ')
+                                        : (isEn ? 'Prescription: ' : '즉시 처방: ')}
+                                    </strong>
                                     <span>{note.action_fix}</span>
                                   </div>
                                 )}
@@ -3763,7 +3843,17 @@ export default function SingleAnalyzer({
                     {coachSubTab === 'rx' && Array.isArray(coaching.daw_prescriptions) && coaching.daw_prescriptions.length > 0 && (
                       <div className="deep-coach-section">
                         <div className="deep-coach-sec-title">
-                          {isEn ? '3-Step Easy Mix Fixes (Pick Your DAW)' : '쉽게 따라 하는 3단계 사운드 처방 (내 DAW 선택)'}
+                          {effectiveCoachMode === 'keep_and_shine'
+                            ? (isEn
+                                ? '3-Step Master Preservation & Release Guide (Pick Your DAW)'
+                                : '발매 직전 3단계 마스터 보존 & 출고 가이드 (내 DAW 선택)')
+                            : effectiveCoachMode === 'polish'
+                              ? (isEn
+                                  ? '3-Step Optional Micro-Polish Guide (Pick Your DAW)'
+                                  : '완성도를 높이는 3단계 선택 디테일 튜닝 (내 DAW 선택)')
+                              : (isEn
+                                  ? '3-Step Easy Mix Fixes (Pick Your DAW)'
+                                  : '쉽게 따라 하는 3단계 사운드 처방 (내 DAW 선택)')}
                         </div>
                         <div className="deep-coach-daw-bar" role="tablist" aria-label="DAW Selector">
                           {COACH_DAW_OPTIONS.map((opt) => (
@@ -3783,7 +3873,11 @@ export default function SingleAnalyzer({
                               <div className="deep-coach-rx-head">
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                   <span className="deep-coach-rx-prio">
-                                    {isEn ? `STEP ${rIdx + 1}` : `${rIdx + 1}순위`}
+                                    {effectiveCoachMode === 'keep_and_shine'
+                                      ? (isEn ? `CHECK ${rIdx + 1}` : `체크 ${rIdx + 1}`)
+                                      : effectiveCoachMode === 'polish'
+                                        ? (isEn ? `TIP ${rIdx + 1}` : `디테일 ${rIdx + 1}`)
+                                        : (isEn ? `STEP ${rIdx + 1}` : `${rIdx + 1}순위`)}
                                   </span>
                                   <span className="deep-coach-rx-target">{rx.target_element}</span>
                                 </div>

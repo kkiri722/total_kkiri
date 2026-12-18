@@ -23,6 +23,7 @@ if str(AI_DIR) not in sys.path:
     sys.path.insert(0, str(AI_DIR))
 
 import deep_coach  # noqa: E402
+import deep_coach_verifier  # noqa: E402
 import mastering_engine  # noqa: E402
 import pro_dsp  # noqa: E402
 import scoring_engine  # noqa: E402
@@ -202,5 +203,15 @@ def test_deep_coach_split_exports_intact() -> None:
         "slice_highlight_mp3_bytes",
         "_load_runtime_config",
         "_build_coaching_prompt",
+        "build_deep_coach_anchor",
+        "verify_and_repair_coaching",
     ):
         assert hasattr(deep_coach, attr), f"deep_coach missing expected symbol: {attr}"
+
+
+def test_deep_coach_verifier_covers_all_sound_doctor_modules() -> None:
+    kb = json.loads((AI_DIR / "doctor_qa_kb.json").read_text(encoding="utf-8"))
+    kb_modules = {k for k in (kb.get("defect_modules") or {}).keys() if re.match(r"^M\d{2}_", k)}
+    assert len(kb_modules) >= 18
+    missing = sorted(kb_modules - set(deep_coach_verifier._MODULE_SPECS.keys()))
+    assert not missing, f"deep_coach_verifier._MODULE_SPECS missing Sound Doctor modules: {missing}"
