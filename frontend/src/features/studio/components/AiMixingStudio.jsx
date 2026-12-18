@@ -1133,10 +1133,15 @@ export default function AiMixingStudio({
 
       const stem = (vocalFile?.name || beatFile?.name || 'kkiri_mix').replace(/\.[^.]+$/, '');
       const outName = `${stem}_KKIRI_2TRACK_MIX.wav`;
+      const outBitDepth = fullRes.metrics?.bitDepth ?? 24;
 
       if (forMastering) {
         const mixedFile = new File([fullRes.wavBlob], outName, { type: 'audio/wav' });
-        toast.success('보컬+비트 2트랙 AI 믹스 완료! 2트랙 보호 모드로 AI 마스터링에 연결합니다.');
+        toast.success(
+          outBitDepth === 16
+            ? '보컬+비트 2트랙 믹스 완료! 4분 30초 이상 대용량 곡이라 80MB 업로드 제한에 맞춰 16-bit WAV(TPDF 디더링)로 AI 마스터링에 연결합니다.'
+            : '보컬+비트 2트랙 AI 믹스 완료! 2트랙 보호 모드로 AI 마스터링에 연결합니다.'
+        );
         onOpenMasterWithTrack?.({
           file: mixedFile,
           fileName: outName,
@@ -1158,7 +1163,11 @@ export default function AiMixingStudio({
       document.body.appendChild(a);
       a.click();
       a.remove();
-      toast.success('보컬+비트 2트랙 믹스 WAV 저장이 시작되었습니다.');
+      toast.success(
+        outBitDepth === 16
+          ? '4분 30초 이상 대용량 곡이라 16-bit WAV(TPDF 디더링)로 자동 저장이 시작되었습니다.'
+          : '24-bit WAV 2트랙 믹스 저장이 시작되었습니다.'
+      );
     } catch (err) {
       setTwoTrackRenderError(err?.message || '2트랙 풀트랙 렌더링 중 오류가 발생했습니다.');
     } finally {
@@ -2377,13 +2386,20 @@ export default function AiMixingStudio({
                         )}
 
                       {/* Mode 2 Export Dock */}
+                      {(() => {
+                        const isOversize16Bit =
+                          twoTrackDownload?.metrics?.bitDepth === 16 ||
+                          Boolean(vocalBuffer && vocalBuffer.duration > 270);
+                        return (
                       <div className="space-y-3 rounded-2xl border border-[#1ed760]/25 bg-gradient-to-b from-[#1ed760]/[0.06] to-[#131319] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-zinc-300">
                           <span>
                             <strong className="text-[#4ade80]">2트랙 AI 믹스 WAV 저장</strong>은 브라우저 로컬 무료 · 서버 전송 없음
                           </span>
                           <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
-                            Zero-Upload · 24-bit WAV
+                            {isOversize16Bit
+                              ? 'Zero-Upload · 16-bit WAV (대용량 자동 조정)'
+                              : 'Zero-Upload · 24-bit WAV'}
                           </span>
                         </div>
 
@@ -2402,7 +2418,9 @@ export default function AiMixingStudio({
                           >
                             {twoTrackRenderLoading === 'wav'
                               ? '풀트랙 2트랙 믹스 WAV 렌더링 중...'
-                              : '풀트랙 24-bit WAV 저장 (무료)'}
+                              : isOversize16Bit
+                                ? '풀트랙 16-bit WAV 저장 (대용량 자동 조정 · 무료)'
+                                : '풀트랙 24-bit WAV 저장 (무료)'}
                           </button>
                           {onOpenMasterWithTrack && (
                             <button
@@ -2468,6 +2486,8 @@ export default function AiMixingStudio({
                           </div>
                         )}
                       </div>
+                        );
+                      })()}
                     </>
                   )}
                 </div>

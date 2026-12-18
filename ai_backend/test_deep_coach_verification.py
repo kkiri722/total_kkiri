@@ -504,3 +504,209 @@ def test_generate_deep_audio_coaching_optimized_payload_and_text_patch() -> None
     assert res["usage"]["total_tokens"] == 2120
     assert res["coaching"]["coaching_mode"] == "fix"
     assert "-2.5dB" in res["coaching"]["daw_prescriptions"][0]["plugin_and_knob"]
+
+
+def test_deep_fields_normalization_and_stage1_metric_snap() -> None:
+    metering = _sample_metering(lufs=-9.1, tp=-1.02)
+    ctx = _sample_context()
+    anchor = deep_coach_verifier.build_deep_coach_anchor(
+        metering=metering,
+        context_info=ctx,
+        sound_doctor_items=[
+            {"module_id": "M01_MUD_LOW", "status": "warning"},
+            {"module_id": "M08_UNDER_LOUDNESS", "status": "warning"},
+            {"module_id": "M16_TRUE_PEAK_CLIP", "status": "warning"},
+        ],
+        final_score=64.0,
+        lang="ko",
+    )
+
+    rich_raw = {
+        "headline": "현재 통합 음압 -15.0 LUFS 상태에서 후렴 보컬 임팩트가 좋습니다.",
+        "producer_directing": {
+            "title": "후렴 직전 반박자 뮤트 드롭",
+            "moment_sec": 12,
+            "observation": "현재 통합 음압 -14.8 LUFS 구간에서 low_mud_pct가 높아 반주가 보컬을 살짝 누릅니다.",
+            "studio_move": "후렴 진입 직전 0.5박자 동안 드럼과 패드를 뮤트해 보컬 첫 단어가 꽂히게 만드세요.",
+        },
+        "ear_audit": {
+            "vocal_tone_and_diction": "호흡감이 좋습니다 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "킥과 베이스가 단단합니다 → 프로듀서 제안: 유지",
+            "hook_memorability": "후렴 멜로디가 귀에 꽂힙니다 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {"clip_sec": 2, "tag": "ARRANGEMENT_TIP", "comment": "도입 패드", "action_fix": "유지"},
+            {"clip_sec": 8, "tag": "MIX_BOTTLENECK", "comment": "저역 뭉침", "action_fix": "컷"},
+            {"clip_sec": 14, "tag": "KILLING_PART", "comment": "후렴 폭발", "action_fix": "더블링"},
+            {"clip_sec": 24, "tag": "KILLING_PART", "comment": "브리지 전환", "action_fix": "딜레이 스로우"},
+        ],
+        "daw_prescriptions": [
+            {
+                **_sample_rx(
+                    title="보컬을 가리는 저음 정리",
+                    fact="중저역 공명 225Hz",
+                    knob="1) 반주 버스 225Hz -2.5dB (Q 2.0) → 2) 보컬 1176 Ratio 4:1, GR -3.0dB",
+                ),
+                "audio_cue": "현재 통합 음압 -15.0 LUFS 후렴에서 low_mud_pct 때문에 보컬 자음이 묻힙니다.",
+                "ear_check": "모노 전환 시 보컬 자음이 또렷하면 완료입니다.",
+                "daw_plugins": {
+                    "logic": "1) 반주 버스 Channel EQ 225Hz -6.0dB (Q 1.8) → 2) 보컬 Compressor Ratio 4:1, Attack 15ms, GR -3.0dB",
+                    "ableton": "1) EQ Eight 225Hz -2.5dB → 2) Glue Compressor GR -3.0dB",
+                    "fl": "1) Fruity Parametric EQ 2 225Hz -2.5dB → 2) Fruity Limiter Soft Clipper +2.0dB",
+                    "cubase": "1) Frequency 2 225Hz -2.5dB → 2) VintageCompressor Ratio 4:1",
+                    "free": "1) TDR Nova 225Hz -2.5dB → 2) Kotelnikov GR -3.0dB",
+                },
+            },
+            {
+                **_sample_rx(
+                    title="상업 음압 확보",
+                    fact="현재 평균 음압 -9.1 LUFS",
+                    knob="1) Soft Clipper +2.0dB 피크 정리 → 2) Limiter Input Gain +4.5dB, Ceiling -1.0 dBTP",
+                ),
+                "audio_cue": "후렴 드롭 직전 음압 여유가 넉넉합니다.",
+                "ear_check": "A/B 볼륨 매칭 후 찌그러짐이 없으면 완료입니다.",
+                "daw_plugins": {
+                    "logic": "1) Phat FX Soft Clipper +2.0dB → 2) Adaptive Limiter Input Gain +4.5dB, Out Ceiling -1.0 dBTP",
+                    "ableton": "1) Saturator Soft Clipper +2.0dB → 2) Limiter Gain +4.5dB, Ceiling -1.0 dBTP",
+                    "fl": "1) Fruity Soft Clipper +2.0dB → 2) Maximus Input Gain +4.5dB, Ceiling -1.0 dBTP",
+                    "cubase": "1) Magneto Drive +2.0dB → 2) Maximizer Input Gain +4.5dB, Ceiling -1.0 dBTP",
+                    "free": "1) GClip Soft Clipper +2.0dB → 2) LoudMax Input Gain +4.5dB, Ceiling -1.0 dBTP",
+                },
+            },
+            {
+                **_sample_rx(
+                    title="최대 피크 보호",
+                    fact="최대 피크 -1.02 dBTP",
+                    knob="1) 리미터 4x 오버샘플링 ON → 2) Ceiling -1.0 dBTP 고정",
+                ),
+                "audio_cue": "스네어와 킥이 동시에 터지는 0:14 피크가 높습니다.",
+                "ear_check": "트루피크 미터가 -1.0 dBTP 아래에 머물면 완료입니다.",
+            },
+        ],
+        "release_action": {
+            "mastering_target": "-1.0 dBTP, 24bit/48kHz WAV",
+            "shortform_cut_strategy": "0:14부터 15초",
+        },
+    }
+
+    normalized = deep_coach._validate_and_normalize_coaching_json(
+        rich_raw, highlight_offset=20.0, clip_dur=36.0, lang="ko"
+    )
+    assert len(normalized["timecode_notes"]) == 4
+    assert normalized["producer_directing"]["song_sec"] == 32.0
+    assert normalized["producer_directing"]["time_label"] == "0:32"
+    assert "low_mud_pct" not in normalized["producer_directing"]["observation"]
+    assert "low_mud_pct" not in normalized["daw_prescriptions"][0]["audio_cue"]
+
+    repaired, meta = deep_coach_verifier.verify_and_repair_coaching(
+        coaching_obj=normalized,
+        anchor=anchor,
+        metering=metering,
+        context_info=ctx,
+        lang="ko",
+    )
+    assert meta["kb_fallback_slots"] == []
+    # Stage 1 snapped wrong current LUFS inside producer_directing & audio_cue
+    assert "-9.1 LUFS" in repaired["producer_directing"]["observation"]
+    assert "-9.1 LUFS" in repaired["daw_prescriptions"][0]["audio_cue"]
+    # Unsafe EQ -6.0dB clamped to -3.0dB, while GR -3.0dB, Soft Clipper +2.0dB, Input Gain +4.5dB preserved
+    logic_chain0 = repaired["daw_prescriptions"][0]["daw_plugins"]["logic"]
+    assert "-3.0dB" in logic_chain0
+    assert "-6.0dB" not in logic_chain0
+    assert "GR -3.0dB" in logic_chain0
+    assert "Soft Clipper +2.0dB" in repaired["daw_prescriptions"][1]["daw_plugins"]["logic"]
+    assert "Input Gain +4.5dB" in repaired["daw_prescriptions"][1]["daw_plugins"]["logic"]
+
+    # Backwards compatibility: payload omitting new deep fields validates & verifies cleanly
+    legacy_raw = {
+        "headline": "현재 통합 음압 -9.1 LUFS 상태입니다.",
+        "ear_audit": rich_raw["ear_audit"],
+        "timecode_notes": rich_raw["timecode_notes"][:2],
+        "daw_prescriptions": [
+            _sample_rx(title="저음 정리", fact="중저역 공명 225Hz", knob="Channel EQ: 225Hz -2.5dB"),
+            _sample_rx(title="음압 확보", fact="현재 평균 음압 -9.1 LUFS", knob="Limiter Input Gain +3.0dB"),
+            _sample_rx(title="피크 보호", fact="최대 피크 -1.02 dBTP", knob="Limiter Ceiling -1.0 dBTP"),
+        ],
+        "release_action": rich_raw["release_action"],
+    }
+    legacy_norm = deep_coach._validate_and_normalize_coaching_json(
+        legacy_raw, highlight_offset=0.0, clip_dur=36.0, lang="ko"
+    )
+    assert "producer_directing" not in legacy_norm
+    assert legacy_norm["daw_prescriptions"][0]["audio_cue"] == ""
+    assert legacy_norm["daw_prescriptions"][0]["ear_check"] == ""
+    legacy_repaired, legacy_meta = deep_coach_verifier.verify_and_repair_coaching(
+        coaching_obj=legacy_norm,
+        anchor=anchor,
+        metering=metering,
+        context_info=ctx,
+        lang="ko",
+    )
+    assert legacy_meta["kb_fallback_slots"] == []
+    assert len(legacy_repaired["daw_prescriptions"]) == 3
+
+
+def test_stage2_patch_preserves_audio_cue_and_ear_check() -> None:
+    metering = _sample_metering(lufs=-9.5, tp=-1.0)
+    ctx = _sample_context(is_instrumental=False)
+    anchor = deep_coach_verifier.build_deep_coach_anchor(
+        metering=metering,
+        context_info=ctx,
+        sound_doctor_items=[
+            {"module_id": "M01_MUD_LOW", "status": "warning"},
+            {"module_id": "M04_SIBILANCE", "status": "warning"},
+            {"module_id": "M16_TRUE_PEAK_CLIP", "status": "warning"},
+        ],
+        final_score=62.0,
+        lang="ko",
+    )
+
+    coaching = {
+        "headline": "처방 안내",
+        "ear_audit": {
+            "vocal_tone_and_diction": "좋아요 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "좋아요 → 프로듀서 제안: 유지",
+            "hook_memorability": "좋아요 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {"clip_sec": 2, "song_sec": 2.0, "time_label": "0:02", "tag": "MIX_BOTTLENECK", "comment": "뭉침", "action_fix": "컷"},
+            {"clip_sec": 14, "song_sec": 14.0, "time_label": "0:14", "tag": "KILLING_PART", "comment": "훅", "action_fix": "유지"},
+        ],
+        "daw_prescriptions": [
+            {
+                **_sample_rx(
+                    title="저음 부스트",
+                    fact="중저역 공명 225Hz",
+                    knob="Channel EQ: 225Hz +3.0dB 부스트로 저음을 키우세요",
+                ),
+                "audio_cue": "0:08 후렴 첫 마디에서 저역 패드가 보컬을 가립니다.",
+                "ear_check": "모노 체크 시 보컬 가슴 울림만 남고 멍함은 사라져야 합니다.",
+            },
+            _sample_rx(title="치찰음 정리", fact="치찰음 피크 6700Hz", knob="DeEsser 2: 6700Hz -3.0dB 감쇄"),
+            _sample_rx(title="트루피크 제어", fact="최대 피크 -1.00 dBTP", knob="Adaptive Limiter Out Ceiling -1.0 dBTP"),
+        ],
+        "release_action": {"mastering_target": "-1.0 dBTP", "shortform_cut_strategy": "0:14"},
+    }
+
+    def _mock_repair_minimal(rx_list, bad_indices, _anchor):
+        assert bad_indices == [0]
+        patched = list(rx_list)
+        patched[0] = _sample_rx(
+            title="저음 뭉침 정리",
+            fact="중저역 공명 225Hz",
+            knob="Channel EQ: 225Hz -2.5dB (Q 2.2) 컷",
+        )
+        return patched
+
+    fixed, meta = deep_coach_verifier.verify_and_repair_coaching(
+        coaching_obj=coaching,
+        anchor=anchor,
+        metering=metering,
+        context_info=ctx,
+        lang="ko",
+        text_repair_fn=_mock_repair_minimal,
+    )
+    assert meta["text_patch_applied"] is True
+    assert meta["kb_fallback_slots"] == []
+    assert fixed["daw_prescriptions"][0]["audio_cue"] == "0:08 후렴 첫 마디에서 저역 패드가 보컬을 가립니다."
+    assert fixed["daw_prescriptions"][0]["ear_check"] == "모노 체크 시 보컬 가슴 울림만 남고 멍함은 사라져야 합니다."

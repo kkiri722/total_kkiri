@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.security import DailySpendCircuitBreaker, HUB_RATE_LIMITER, SlidingWindowRateLimiter
@@ -143,3 +144,97 @@ def test_hub_cover_prompt_guards_against_unrequested_portraits() -> None:
     assert "PRIMARY USER SUBJECT & SCENE" in long_prompt
     assert "투명 크리스탈 카세트테이프" in long_prompt
     assert long_prompt.count("투명 크리스탈 카세트테이프") == 3
+
+
+def test_hub_cover_auto_direction_jazz_and_signature_colors() -> None:
+    from app.api.hub_routes import _build_hub_cover_prompt
+
+    prompt = _build_hub_cover_prompt(
+        genre="jazz",
+        album_title="Midnight Brass",
+        artist_name="KKIRI",
+        art_style="auto",
+        user_prompt="비 오는 재즈바 유리잔",
+        market="KR",
+        include_typography=True,
+        signature_colors=["#8C6239", "#2B3A4A", "#D4A373"],
+    )
+    assert "Visual direction mode (auto)" in prompt
+    assert "liquid-metal 3D chrome" not in prompt
+    assert "Blue Note" in prompt
+    assert "#8C6239" in prompt
+    assert "#2B3A4A" in prompt
+    assert "#D4A373" in prompt
+
+
+def test_hub_cover_nano_banana_3_fallback_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    import types
+    import httpx
+    from app.api import hub_routes
+
+    tiny_png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC"
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.delenv("GEMINI_IMAGE_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(
+        hub_routes,
+        "get_settings",
+        lambda: types.SimpleNamespace(gemini_api_key="fake-gemini-key", openai_api_key=""),
+    )
+
+    called_urls: list[str] = []
+    seen_bodies: list[dict] = []
+
+    class _FakeResponse:
+        def __init__(self, status_code: int, body: dict) -> None:
+            self.status_code = status_code
+            self._body = body
+
+        def json(self) -> dict:
+            return self._body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                req = httpx.Request("POST", "https://example.com")
+                resp = httpx.Response(self.status_code, request=req)
+                raise httpx.HTTPStatusError("err", request=req, response=resp)
+
+    def _fake_post(self, url: str, headers=None, json=None):
+        called_urls.append(url)
+        seen_bodies.append(json)
+        if "gemini-nano-banana-3:" in url:
+            return _FakeResponse(404, {"error": {"message": "not found"}})
+        return _FakeResponse(
+            200,
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"inlineData": {"mimeType": "image/png", "data": tiny_png_b64}}
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+
+    data_uri, model_used = hub_routes._call_gemini_single_cover(
+        genre="jazz",
+        album_title="Midnight Brass",
+        artist_name="KKIRI",
+        art_style="auto",
+        user_prompt="비 오는 재즈바 유리잔",
+        market="KR",
+        include_typography=True,
+        signature_colors=["#8C6239", "#2B3A4A", "#D4A373"],
+    )
+
+    assert len(called_urls) == 2
+    assert "gemini-nano-banana-3:generateContent" in called_urls[0]
+    assert "gemini-nano-banana-2.1:generateContent" in called_urls[1]
+    assert seen_bodies[0]["generationConfig"]["imageConfig"]["aspectRatio"] == "1:1"
+    assert model_used == "gemini-nano-banana-2.1"
+    assert data_uri.startswith(("data:image/jpeg;base64,", "data:image/png;base64,"))

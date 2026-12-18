@@ -647,13 +647,22 @@ def _build_fallback_rx(
     kb_defects = DOCTOR_KB.get("defect_modules") or {}
     kb_mod = kb_defects.get(slot_id) or {}
 
+    default_ear_check_en = (
+        "Loudness-match Before/After and toggle Mono—when only the bottleneck clears up without thinning the groove, you are done."
+    )
+    default_ear_check_ko = (
+        "처리 전/후 볼륨을 동일하게 맞춘 A/B 비교와 모노(Mono) 체크에서 문제 대역만 깔끔히 정리되고 그루브가 살아있으면 완료입니다."
+    )
+
     if lang == "en":
         tmpl = _SLOT_FALLBACK_EN.get(slot_id) or _SLOT_FALLBACK_EN["KS1_TONAL_PRESERVE"]
         return {
             "target_element": str(tmpl["target_element"]).format_map(fmt),
             "measured_fact": canonical_fact,
+            "audio_cue": "",
             "why_and_effect": str(tmpl["why_and_effect"]).format_map(fmt),
             "plugin_and_knob": str(tmpl["plugin_and_knob"]).format_map(fmt),
+            "ear_check": default_ear_check_en,
             "daw_plugins": {
                 k: str(v).format_map(fmt)
                 for k, v in (tmpl.get("daw_plugins") or {}).items()
@@ -666,8 +675,10 @@ def _build_fallback_rx(
         return {
             "target_element": str(tmpl["target_element"]).format_map(fmt),
             "measured_fact": canonical_fact,
+            "audio_cue": "",
             "why_and_effect": str(tmpl["why_and_effect"]).format_map(fmt),
             "plugin_and_knob": str(tmpl["plugin_and_knob"]).format_map(fmt),
+            "ear_check": default_ear_check_ko,
             "daw_plugins": {
                 k: str(v).format_map(fmt)
                 for k, v in (tmpl.get("daw_plugins") or {}).items()
@@ -691,8 +702,10 @@ def _build_fallback_rx(
     return {
         "target_element": title,
         "measured_fact": canonical_fact,
+        "audio_cue": "",
         "why_and_effect": why_text,
         "plugin_and_knob": plugin_knob,
+        "ear_check": default_ear_check_ko,
         "daw_plugins": daw_plugins,
     }
 
@@ -973,6 +986,7 @@ def _is_measured_fact_consistent(
 _NON_EQ_DB_CONTEXT_RE = re.compile(
     r"(?:Threshold|스레숄드|GR|감쇄량|Gain\s*Reduction|Ratio|Ceiling|실링|"
     r"Output|Input\s*Gain|Post\s*Gain|Pre-?Gain|입력\s*게인|출력\s*게인|"
+    r"Drive|Soft\s*Clip(?:per)?|Clip(?:per)?|클리퍼|Make-?up|메이크업|Range|Dry/Wet|Send|샌드|"
     r"dB/oct|dBTP|dBFS|Crest|크레스트|LU)\s*[:=]?\s*$",
     re.IGNORECASE,
 )
@@ -1169,11 +1183,12 @@ def verify_and_repair_coaching(
             if idx >= len(slots):
                 break
             slot = slots[idx]
-            if rx.get("why_and_effect"):
-                rx["why_and_effect"], c = _snap_explicit_current_metrics(
-                    str(rx["why_and_effect"]), current_lufs, tp_val
-                )
-                snapped_metrics += c
+            for narrative_key in ("why_and_effect", "audio_cue", "ear_check"):
+                if rx.get(narrative_key):
+                    rx[narrative_key], c = _snap_explicit_current_metrics(
+                        str(rx[narrative_key]), current_lufs, tp_val
+                    )
+                    snapped_metrics += c
 
             if not _is_measured_fact_consistent(str(rx.get("measured_fact") or ""), slot, vars_dict):
                 rx["measured_fact"] = slot["measured_fact"]
@@ -1198,6 +1213,12 @@ def verify_and_repair_coaching(
     # Stage 1 on narrative fields
     out["headline"], c_h = _snap_explicit_current_metrics(str(out.get("headline") or ""), current_lufs, tp_val)
     snapped_metrics += c_h
+    pd_obj = out.get("producer_directing")
+    if isinstance(pd_obj, dict):
+        for pk in ("observation", "studio_move"):
+            if isinstance(pd_obj.get(pk), str) and pd_obj.get(pk):
+                pd_obj[pk], c_p = _snap_explicit_current_metrics(pd_obj[pk], current_lufs, tp_val)
+                snapped_metrics += c_p
     ea = out.get("ear_audit")
     if isinstance(ea, dict):
         for ek in ("vocal_tone_and_diction", "arrangement_and_groove", "hook_memorability"):
@@ -1243,7 +1264,13 @@ def verify_and_repair_coaching(
                             isinstance(candidate.get(k), str) and candidate.get(k).strip()
                             for k in ("target_element", "measured_fact", "plugin_and_knob")
                         ):
-                            rx_list[idx] = candidate
+                            merged = dict(candidate)
+                            if contradiction_reasons.get(idx) != "instrumental_vocal_hallucination":
+                                orig = rx_list[idx]
+                                for keep_key in ("audio_cue", "ear_check"):
+                                    if not str(merged.get(keep_key) or "").strip() and str(orig.get(keep_key) or "").strip():
+                                        merged[keep_key] = orig[keep_key]
+                            rx_list[idx] = merged
                 _run_stage1_on_rx_list(rx_list)
                 text_patch_applied = True
         except Exception:

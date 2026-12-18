@@ -40,6 +40,11 @@ router = APIRouter(tags=["cover"])
 _COVER_GENRES = {"k-pop", "pop", "hip-hop", "r-n-b", "indie-pop", "edm", "rock", "acoustic", "singer-songwriter"}
 
 _ART_STYLES = {
+    "auto": (
+        "chart-native flagship editorial album artwork crafted in the single most authentic visual medium "
+        "(35mm film photography, tactile studio still-life, sculptural 3D art, or painterly cinema illustration) "
+        "that best elevates the track's genre, sonic mood, signature chart palette, and scene motif"
+    ),
     "y2k_chrome": (
         "sculptural liquid-metal 3D chrome and frosted translucent glass typography-free object study, "
         "high-fashion studio macro lens lighting, iridescent holographic caustic reflections, "
@@ -65,6 +70,7 @@ _ART_STYLES = {
 }
 
 _STYLE_LABELS = {
+    "auto": "AI 자동 디렉팅 · 차트 트렌드 맞춤",
     "y2k_chrome": "고채도 Y2K 크롬 + 네온 블루 포인트",
     "analog_film": "아날로그 필름 실사 + 웜 그레인",
     "emotional_anime": "감성 일러스트 + 파스텔 하늘",
@@ -333,11 +339,14 @@ def _build_prompts(genre, valence, energy, acousticness, tempo, user_prompt, art
     sig_colors = [c for c, _ in trend.get("colors", [])]
     if sig_colors:
         pal["signature_colors"] = sig_colors
-        pal["colors"] = [sig_colors[0], pal["colors"][1], sig_colors[1] if len(sig_colors) > 1 else pal["colors"][2]]
+        if art_style == "auto" and len(sig_colors) >= 3:
+            pal["colors"] = sig_colors[:3]
+        else:
+            pal["colors"] = [sig_colors[0], pal["colors"][1], sig_colors[1] if len(sig_colors) > 1 else pal["colors"][2]]
     base_mood = _GENRE_BASE_MOOD.get(genre, _GENRE_BASE_MOOD["pop"])
     chart_kws = _chart_mood_keywords(genre, market)
     safe_user = _sanitize_text(user_prompt)
-    style_desc = _ART_STYLES.get(art_style, _ART_STYLES["y2k_chrome"])
+    style_desc = _ART_STYLES.get(art_style, _ART_STYLES["auto"])
     visual_mood = _describe_audio_visual_mood(valence, energy, acousticness, tempo)
     subject_clause = f"featuring {safe_user} as the unmistakable visual focal point" if safe_user else "featuring a singular iconic symbolic centerpiece"
     subject_guard = (
@@ -403,7 +412,7 @@ def _direct_cover_prompts_with_gemini(
     safe_user_raw = _sanitize_safety_only(user_prompt)
     safe_title_raw = _sanitize_safety_only(title)[:40]
     safe_artist_raw = _sanitize_safety_only(artist)[:30]
-    style_desc = _ART_STYLES.get(art_style, _ART_STYLES["y2k_chrome"])
+    style_desc = _ART_STYLES.get(art_style, _ART_STYLES["auto"])
     visual_mood = _describe_audio_visual_mood(valence, energy, acousticness, tempo)
     sig_names = ", ".join(_color_name(c) for c in pal.get("signature_colors", [])) or pal.get("hue", "balanced studio palette")
     market_desc = "Korean streaming charts (Melon/Genie/FLO) high-impact CTR aesthetic" if market == "kr" else "Global Billboard/Spotify/Apple Music editorial sleeve aesthetic"
@@ -417,6 +426,18 @@ def _direct_cover_prompts_with_gemini(
         if _PERSON_REQUEST_RE.search(safe_user_raw)
         else "Focus strictly on symbolic objects, sculptural still-life, architecture, or atmospheric scenery — NO human faces, NO people, NO idol portraits."
     )
+    if art_style == "auto":
+        style_req_rule = (
+            "3) Honor the User Scene Motif (highest priority) and pick ONE cohesive, commercial-grade visual medium that fits the genre & chart market naturally."
+        )
+        style_brief_line = (
+            "- Art Direction Mode (auto): Choose the single most fitting authentic visual medium "
+            "(35mm film photo, tactile studio object, sculptural 3D, fine-art minimalist sleeve, or painterly editorial) "
+            "based on the Market, Genre, Sonic Visual Mood, Signature Color Palette, and User Scene Motif."
+        )
+    else:
+        style_req_rule = "3) Honor BOTH the User Scene Motif (highest priority) AND the chosen Art Style."
+        style_brief_line = f"- Art Style ({art_style}): {style_desc}"
 
     director_instruction = (
         "You are an elite commercial music album cover art director. Return ONLY a strict JSON object with a single key \"A\".\n"
@@ -426,14 +447,14 @@ def _direct_cover_prompts_with_gemini(
         "Requirements:\n"
         "1) Translate and faithfully place EVERY object, environment, and lighting detail from User Scene Motif as the #1 hero centerpiece.\n"
         "2) Use the song title/artist ONLY for subtle poetic thematic atmosphere—NEVER instruct the image generator to draw, spell, or render ANY text, letters, numbers, or logos.\n"
-        "3) Honor BOTH the User Scene Motif (highest priority) AND the chosen Art Style.\n"
+        f"{style_req_rule}\n"
         "4) Avoid generic music buzzwords like BPM numbers, abstract adjectives, split collages, borders, or plastic CGI clichés.\n"
         f"5) {portrait_rule}\n"
         f"6) {breathing_rule}\n\n"
         f"Brief:\n"
         f"- Market: {market_desc}\n"
         f"- Genre: {genre}\n"
-        f"- Art Style ({art_style}): {style_desc}\n"
+        f"{style_brief_line}\n"
         f"- Sonic Visual Mood: {visual_mood}\n"
         f"- Signature Color Palette: {sig_names}\n"
         f"- User Scene Motif: {safe_user_raw or '(none provided — invent an iconic subject matching the genre and mood)'}\n"
@@ -674,30 +695,51 @@ def _generate_real_image(provider: str, key: str, prompt: str) -> str:
             raise RuntimeError("replicate: empty output")
         return _download_as_data_uri(out)
     if provider == "google":
-        model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-nano-banana-2.1")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        configured = (os.environ.get("GEMINI_IMAGE_MODEL") or "").strip() or "gemini-nano-banana-3"
+        models: list[str] = []
+        for m in [
+            configured,
+            "gemini-nano-banana-3",
+            "gemini-nano-banana-2.1",
+            "gemini-3.1-flash-image",
+            "gemini-3.1-flash-lite-image",
+        ]:
+            if m and m not in models:
+                models.append(m)
+
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "1:1"}},
         }
-        try:
-            data = _http_json(url, payload, {"x-goog-api-key": key})
-        except _urlerr.HTTPError as he:
-            if he.code == 400:
-                fallback_payload = {
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseModalities": ["IMAGE"]},
-                }
-                data = _http_json(url, fallback_payload, {"x-goog-api-key": key})
-            else:
-                raise
-        for cand in data.get("candidates", []):
-            for part in cand.get("content", {}).get("parts", []):
-                inline = part.get("inlineData") or part.get("inline_data")
-                if inline and inline.get("data"):
-                    mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
-                    return _encode_compact_image_uri(_b64.b64decode(inline["data"]), mime)
-        raise RuntimeError("google: no image in response")
+        last_err: Exception | None = None
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            try:
+                try:
+                    data = _http_json(url, payload, {"x-goog-api-key": key})
+                except _urlerr.HTTPError as he:
+                    if he.code == 400:
+                        fallback_payload = {
+                            "contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"responseModalities": ["IMAGE"]},
+                        }
+                        data = _http_json(url, fallback_payload, {"x-goog-api-key": key})
+                    else:
+                        raise
+                for cand in data.get("candidates", []):
+                    for part in cand.get("content", {}).get("parts", []):
+                        inline = part.get("inlineData") or part.get("inline_data")
+                        if inline and inline.get("data"):
+                            mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
+                            return _encode_compact_image_uri(_b64.b64decode(inline["data"]), mime)
+                last_err = RuntimeError("google: no image in response")
+            except _urlerr.HTTPError as he:
+                if he.code in (401, 403):
+                    raise
+                last_err = he
+            except Exception as exc:
+                last_err = exc
+        raise last_err or RuntimeError("google: no image in response")
     if provider == "openai":
         data = _http_json(
             "https://api.openai.com/v1/images/generations",
@@ -764,7 +806,7 @@ def generate_cover(
     artist_name: str = Form(""),
     include_typography: bool = Form(False),
     user_prompt: str = Form(""),
-    art_style: str = Form("y2k_chrome"),
+    art_style: str = Form("auto"),
     market: str = Form("kr"),
     authorization: str | None = Header(default=None),
 ):
@@ -786,7 +828,7 @@ def generate_cover(
         if genre not in _COVER_GENRES:
             genre = {"indie": "indie-pop", "jazz": "acoustic"}.get(genre, "pop")
         if art_style not in _ART_STYLES:
-            art_style = "y2k_chrome"
+            art_style = "auto"
         market = "global" if (market or "").lower() == "global" else "kr"
         valence, energy, acousticness = [min(1.0, max(0.0, float(v))) for v in (valence, energy, acousticness)]
         tempo = min(240.0, max(40.0, float(tempo)))

@@ -55,7 +55,7 @@ function getOrCreateKkiriDeviceId() {
 }
 
 const COACH_DAW_OPTIONS = [
-  { id: 'universal', ko: '쉽게 보기 (기본)', en: 'Easy Guide', hint: 'Parametric EQ / Compressor / Limiter' },
+  { id: 'universal', ko: '핵심 요약', en: 'Quick Summary', hint: 'Parametric EQ / Compressor / Limiter' },
   { id: 'logic', ko: 'Logic Pro', en: 'Logic Pro', hint: 'Channel EQ · Compressor · Adaptive Limiter' },
   { id: 'ableton', ko: 'Ableton', en: 'Ableton', hint: 'EQ Eight · Glue Comp · Utility · Limiter' },
   { id: 'fl', ko: 'FL Studio', en: 'FL Studio', hint: 'Parametric EQ 2 · Fruity Limiter · Maximus' },
@@ -3743,6 +3743,65 @@ export default function SingleAnalyzer({
 
                     <div className="deep-coach-headline">{coaching.headline}</div>
 
+                    {/* 클릭 시 해당 초로 이동하는 청음 하이라이트 스트립 */}
+                    {Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0 && (
+                      <div className="deep-coach-moment-strip" role="group" aria-label={isEn ? 'Ear Timecode Moments' : '청음 타임코드 하이라이트'}>
+                        {coaching.timecode_notes.map((note, mIdx) => {
+                          const tagCls = String(note.tag || '').toLowerCase();
+                          return (
+                            <button
+                              key={mIdx}
+                              type="button"
+                              className={`deep-coach-moment-chip ${tagCls}`}
+                              onClick={() => {
+                                if (audioUrl) seekToSecond(note.song_sec);
+                                setCoachSubTab('notes');
+                              }}
+                              title={note.comment || ''}
+                            >
+                              <span>▶ {note.time_label}</span>
+                              <span>·</span>
+                              <span>{deepCoachTagLabels[note.tag] || note.tag}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* 수치 너머 프로듀서 청음 디렉팅 카드 */}
+                    {coaching.producer_directing?.title && (
+                      <div className="deep-coach-director-card">
+                        <div className="deep-coach-director-top">
+                          <span className="deep-coach-director-badge">
+                            {isEn
+                              ? 'PRODUCER DIRECTING · BEYOND THE NUMBERS'
+                              : '프로듀서 청음 디렉팅 · 수치 너머의 한 끗'}
+                          </span>
+                          {coaching.producer_directing.time_label && (
+                            <button
+                              type="button"
+                              className="deep-coach-jump-btn"
+                              onClick={() => audioUrl && seekToSecond(coaching.producer_directing.song_sec)}
+                              disabled={!audioUrl}
+                              title={audioUrl ? (isEn ? 'Jump to moment' : '해당 구간으로 이동') : ''}
+                            >
+                              ▶ {coaching.producer_directing.time_label}
+                            </button>
+                          )}
+                        </div>
+                        <div className="deep-coach-director-title">{coaching.producer_directing.title}</div>
+                        {coaching.producer_directing.observation && (
+                          <div className="deep-coach-director-obs">{coaching.producer_directing.observation}</div>
+                        )}
+                        {coaching.producer_directing.studio_move && (
+                          <div className="deep-coach-director-move">
+                            <strong>{isEn ? '→ Studio Move: ' : '→ 스튜디오 적용: '}</strong>
+                            <span>{coaching.producer_directing.studio_move}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* 3분할 서브 탭: 실전 처방 | 구간 노트 | 3축 정밀 청음 */}
                     <div className="deep-coach-subtabs" role="tablist">
                       <button
@@ -3848,7 +3907,10 @@ export default function SingleAnalyzer({
                       </div>
                     )}
 
-                    {coachSubTab === 'rx' && Array.isArray(coaching.daw_prescriptions) && coaching.daw_prescriptions.length > 0 && (
+                    {coachSubTab === 'rx' && Array.isArray(coaching.daw_prescriptions) && coaching.daw_prescriptions.length > 0 && (() => {
+                      const activeDawOpt = COACH_DAW_OPTIONS.find((o) => o.id === selectedCoachDaw) || COACH_DAW_OPTIONS[0];
+                      const activeDawLabel = isEn ? activeDawOpt.en : activeDawOpt.ko;
+                      return (
                       <div className="deep-coach-section">
                         <div className="deep-coach-sec-title">
                           {effectiveCoachMode === 'keep_and_shine'
@@ -3857,11 +3919,11 @@ export default function SingleAnalyzer({
                                 : '발매 직전 3단계 마스터 보존 & 출고 가이드 (내 DAW 선택)')
                             : effectiveCoachMode === 'polish'
                               ? (isEn
-                                  ? '3-Step Optional Micro-Polish Guide (Pick Your DAW)'
-                                  : '완성도를 높이는 3단계 선택 디테일 튜닝 (내 DAW 선택)')
+                                  ? '3-Step Precision Polish Chain (Pick Your DAW)'
+                                  : '완성도를 끌어올리는 3단계 정밀 튜닝 체인 (내 DAW 선택)')
                               : (isEn
-                                  ? '3-Step Easy Mix Fixes (Pick Your DAW)'
-                                  : '쉽게 따라 하는 3단계 사운드 처방 (내 DAW 선택)')}
+                                  ? '3-Step Ear-Verified Pro Mix & Master Chain (Pick Your DAW)'
+                                  : '청음 기반 3단계 프로 믹스·마스터 체인 (내 DAW 선택)')}
                         </div>
                         <div className="deep-coach-daw-bar" role="tablist" aria-label="DAW Selector">
                           {COACH_DAW_OPTIONS.map((opt) => (
@@ -3874,6 +3936,15 @@ export default function SingleAnalyzer({
                               {isEn ? opt.en : opt.ko}
                             </button>
                           ))}
+                        </div>
+                        <div className="deep-coach-daw-hint">
+                          {selectedCoachDaw === 'universal'
+                            ? (isEn
+                                ? 'Select your DAW above to unlock a 2–3 stage pro plugin signal chain.'
+                                : '내 DAW를 선택하면 플러그인별 2~3단계 프로 시그널 체인이 열립니다.')
+                            : (isEn
+                                ? `Showing pro signal chain for ${activeDawLabel}`
+                                : `${activeDawLabel} 전용 프로 시그널 체인 적용 중`)}
                         </div>
                         <div className="deep-coach-rx-list">
                           {coaching.daw_prescriptions.map((rx, rIdx) => (
@@ -3891,17 +3962,35 @@ export default function SingleAnalyzer({
                                 </div>
                                 <span className="deep-coach-rx-fact">{rx.measured_fact}</span>
                               </div>
+                              {rx.audio_cue && (
+                                <div className="deep-coach-rx-cue">
+                                  <strong>{isEn ? 'Heard in Track: ' : '청음 포착: '}</strong>
+                                  <span>{rx.audio_cue}</span>
+                                </div>
+                              )}
                               {rx.why_and_effect && (
                                 <div className="deep-coach-rx-why">{rx.why_and_effect}</div>
                               )}
                               <div className="deep-coach-rx-knob">
-                                {resolveCoachDawKnob(rx, selectedCoachDaw, isEn)}
+                                {selectedCoachDaw !== 'universal' && (
+                                  <span className="deep-coach-chain-tag">
+                                    PRO CHAIN · {activeDawLabel}
+                                  </span>
+                                )}
+                                <span>{resolveCoachDawKnob(rx, selectedCoachDaw, isEn)}</span>
                               </div>
+                              {rx.ear_check && (
+                                <div className="deep-coach-rx-check">
+                                  <strong>{isEn ? 'Ear Check: ' : '귀로 확인: '}</strong>
+                                  <span>{rx.ear_check}</span>
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
 
                     {coachSubTab === 'rx' && coaching.release_action && (
                       <div className="deep-coach-release-box">

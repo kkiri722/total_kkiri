@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import base64
 import datetime
+import html
+import io
 import os
 import random
 import re
@@ -279,6 +282,11 @@ async def refund_hub_pass(req: RefundPassRequest, request: Request) -> dict[str,
 
 
 _COVER_ART_STYLES: dict[str, str] = {
+    "auto": (
+        "chart-native flagship editorial album artwork crafted in the single most authentic visual medium "
+        "(35mm film photography, tactile studio still-life, sculptural 3D art, or painterly cinema illustration) "
+        "that best elevates the track's genre, sonic mood, signature chart palette, and scene motif"
+    ),
     "y2k_chrome": (
         "sculptural liquid-metal 3D chrome and frosted translucent glass object study, "
         "high-fashion studio macro lighting, iridescent holographic caustic reflections, "
@@ -311,6 +319,7 @@ _COVER_GENRE_MOODS: dict[str, str] = {
     "indie-pop": "dreamy soft focus, muted pastels, handmade tactile artwork texture",
     "edm": "electric neon beams, kinetic light trails, dark void with glowing sculptural center",
     "rock": "raw analog grain, dramatic directional lighting, strong diagonal composition",
+    "jazz": "smoky intimate lounge mood, warm brass and amber tungsten lighting, classic Blue Note editorial grain and sculptural shadow play",
     "acoustic": "warm natural window light, wood and organic fabric textures, calm minimal still life",
     "singer-songwriter": "quiet intimate interior scene, soft daylight, poetic film-like stillness",
 }
@@ -352,6 +361,63 @@ def _describe_cover_audio_dna(valence: float, energy: float, acousticness: float
     return f"{mood}; {motion}; {material}"
 
 
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _parse_signature_colors(raw: str) -> list[str]:
+    colors: list[str] = []
+    for part in str(raw or "").split(","):
+        c = part.strip().upper()
+        if _HEX_COLOR_RE.fullmatch(c) and c not in colors:
+            colors.append(c)
+            if len(colors) >= 3:
+                break
+    return colors
+
+
+def _build_hub_ai_xmp_bytes(tool_name: str = "KKIRI AI Album Cover Studio") -> bytes:
+    """IPTC DigitalSourceType(trainedAlgorithmicMedia) XMP packet for AI disclosure."""
+    xmp_str = (
+        '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>'
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        '<rdf:Description rdf:about="" '
+        'xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" '
+        'xmlns:xmp="http://ns.adobe.com/xap/1.0/" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        '<Iptc4xmpExt:DigitalSourceType>http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia</Iptc4xmpExt:DigitalSourceType>'
+        f'<xmp:CreatorTool>{html.escape(tool_name)}</xmp:CreatorTool>'
+        '<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Generated with Generative AI (KKIRI AI)</rdf:li></rdf:Alt></dc:description>'
+        '</rdf:Description>'
+        '</rdf:RDF>'
+        '</x:xmpmeta>'
+        '<?xpacket end="w"?>'
+    )
+    return xmp_str.encode("utf-8")
+
+
+def _encode_compact_hub_image_uri(raw: bytes, fallback_mime: str = "image/png") -> tuple[str, bool]:
+    """Compress generated cover to quality-94 JPEG with IPTC trainedAlgorithmicMedia XMP metadata."""
+    try:
+        from PIL import Image
+
+        xmp_bytes = _build_hub_ai_xmp_bytes()
+        with Image.open(io.BytesIO(raw)) as img:
+            if img.mode != "RGB":
+                img = img.convert("RGB")
+            buf = io.BytesIO()
+            xmp_embedded = False
+            try:
+                img.save(buf, format="JPEG", quality=94, subsampling=0, optimize=True, xmp=xmp_bytes)
+                xmp_embedded = True
+            except TypeError:
+                buf = io.BytesIO()
+                img.save(buf, format="JPEG", quality=94, subsampling=0, optimize=True)
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), xmp_embedded
+    except Exception:
+        return f"data:{fallback_mime};base64," + base64.b64encode(raw).decode("ascii"), False
+
+
 def _build_hub_cover_prompt(
     *,
     genre: str,
@@ -365,9 +431,13 @@ def _build_hub_cover_prompt(
     energy: float = 0.78,
     acousticness: float = 0.15,
     tempo: float = 122.0,
+    signature_colors: list[str] | None = None,
 ) -> str:
     norm_genre = (genre or "pop").strip().lower()
-    style_desc = _COVER_ART_STYLES.get(art_style, _COVER_ART_STYLES["y2k_chrome"])
+    norm_style = (art_style or "auto").strip().lower()
+    if norm_style not in _COVER_ART_STYLES:
+        norm_style = "auto"
+    style_desc = _COVER_ART_STYLES[norm_style]
     genre_mood = _COVER_GENRE_MOODS.get(norm_genre, _COVER_GENRE_MOODS["pop"])
     audio_mood = _describe_cover_audio_dna(valence, energy, acousticness, tempo)
     market_norm = (market or "KR").strip().upper()
@@ -400,6 +470,22 @@ def _build_hub_cover_prompt(
             "Primary subject: a singular iconic symbolic object and atmospheric environment matching the sonic mood.\n"
         )
 
+    if norm_style == "auto":
+        style_block = (
+            "Visual direction mode (auto): Choose the single most cohesive, commercial-grade visual medium "
+            "(35mm film photo, tactile studio object, sculptural 3D, fine-art minimalist sleeve, or painterly editorial) "
+            "that best fits the genre, sonic mood, signature palette, and scene motif."
+        )
+    else:
+        style_block = f"Visual style ({norm_style}): {style_desc}."
+
+    sig_list = [c for c in (signature_colors or []) if _HEX_COLOR_RE.fullmatch(str(c or "").strip())]
+    palette_line = (
+        f"Signature chart color palette (19,000-track DB): {', '.join(sig_list[:3])} — harmonize lighting, atmosphere, and color grading around these signature hues.\n"
+        if sig_list
+        else ""
+    )
+
     breathing_rule = (
         "Reserve clean, uncluttered negative space along the lower or upper edge for external overlay typography."
         if include_typography
@@ -414,8 +500,9 @@ def _build_hub_cover_prompt(
     return (
         f"Design a cohesive 1:1 square music album cover artwork.\n"
         f"{primary_scene_block}"
-        f"Visual style ({art_style or 'y2k_chrome'}): {style_desc}.\n"
+        f"{style_block}\n"
         f"Genre & market: {norm_genre} ({genre_mood}; {market_desc}).\n"
+        f"{palette_line}"
         f"Sonic visual mood: {audio_mood}.\n"
         f"{theme_hint}"
         f"{subject_rule}\n"
@@ -438,6 +525,7 @@ def _call_gemini_single_cover(
     energy: float = 0.78,
     acousticness: float = 0.15,
     tempo: float = 122.0,
+    signature_colors: list[str] | None = None,
 ) -> tuple[str, str]:
     """Generate 1 album cover image via Gemini Image model; returns (data_uri, model_used)."""
     settings = get_settings()
@@ -446,9 +534,15 @@ def _call_gemini_single_cover(
     if not api_key and not openai_key:
         raise RuntimeError("GEMINI_API_KEY가 설정되지 않았습니다.")
 
-    configured = os.getenv("GEMINI_IMAGE_MODEL", "").strip() or "gemini-nano-banana-2.1"
+    configured = os.getenv("GEMINI_IMAGE_MODEL", "").strip() or "gemini-nano-banana-3"
     models: list[str] = []
-    for m in [configured, "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]:
+    for m in [
+        configured,
+        "gemini-nano-banana-3",
+        "gemini-nano-banana-2.1",
+        "gemini-3.1-flash-image",
+        "gemini-3.1-flash-lite-image",
+    ]:
         if m and m not in models:
             models.append(m)
 
@@ -464,6 +558,7 @@ def _call_gemini_single_cover(
         energy=energy,
         acousticness=acousticness,
         tempo=tempo,
+        signature_colors=signature_colors,
     )
 
     headers = {"x-goog-api-key": api_key}
@@ -472,13 +567,22 @@ def _call_gemini_single_cover(
         if api_key:
             for model in models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                body = {
+                body: dict[str, Any] = {
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseModalities": ["IMAGE"]},
+                    "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "1:1"}},
                 }
                 try:
                     resp = client.post(url, headers=headers, json=body)
-                    if resp.status_code == 404 and model != models[-1]:
+                    if resp.status_code == 400:
+                        fallback_body = {
+                            "contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"responseModalities": ["IMAGE"]},
+                        }
+                        resp = client.post(url, headers=headers, json=fallback_body)
+                    if resp.status_code in (401, 403):
+                        resp.raise_for_status()
+                    if resp.status_code >= 400 and model != models[-1]:
+                        last_err = RuntimeError(f"{model} HTTP {resp.status_code}")
                         continue
                     resp.raise_for_status()
                     data = resp.json()
@@ -487,7 +591,9 @@ def _call_gemini_single_cover(
                         inline = part.get("inlineData") or part.get("inline_data")
                         if isinstance(inline, dict) and inline.get("data"):
                             mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
-                            return f"data:{mime};base64,{inline['data']}", model
+                            raw_bytes = base64.b64decode(inline["data"])
+                            data_uri, _ = _encode_compact_hub_image_uri(raw_bytes, mime)
+                            return data_uri, model
                     last_err = RuntimeError("Gemini 이미지 응답이 비어 있습니다.")
                 except httpx.HTTPStatusError as exc:
                     last_err = exc
@@ -513,7 +619,9 @@ def _call_gemini_single_cover(
                 data = resp.json()
                 item = (data.get("data") or [{}])[0]
                 if item.get("b64_json"):
-                    return f"data:image/png;base64,{item['b64_json']}", openai_img_model
+                    raw_bytes = base64.b64decode(item["b64_json"])
+                    data_uri, _ = _encode_compact_hub_image_uri(raw_bytes, "image/png")
+                    return data_uri, openai_img_model
             except Exception as exc:  # noqa: BLE001
                 last_err = exc
 
@@ -527,13 +635,14 @@ async def generate_hub_single_cover(
     album_title: str = Form(default=""),
     artist_name: str = Form(default=""),
     user_prompt: str = Form(default=""),
-    art_style: str = Form(default="analog_film"),
+    art_style: str = Form(default="auto"),
     market: str = Form(default="KR"),
     include_typography: str = Form(default="false"),
     valence: float = Form(default=0.68),
     energy: float = Form(default=0.78),
     acousticness: float = Form(default=0.15),
     tempo: float = Form(default=122.0),
+    signature_colors: str = Form(default=""),
 ) -> dict[str, Any]:
     """Generate 1 AI cover image (capped at 1/day, costs 5 mission shells) under 7-layer defense."""
     user = await _require_hub_user(request)
@@ -554,6 +663,8 @@ async def generate_hub_single_cover(
                 status_code=429,
                 detail=f"이미지 생성 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
             )
+
+    parsed_colors = _parse_signature_colors(signature_colors)
 
     with HUB_INFLIGHT_LOCK.guard(f"cover:{uid}") as acquired:
         if not acquired:
@@ -579,6 +690,7 @@ async def generate_hub_single_cover(
                 energy=energy,
                 acousticness=acousticness,
                 tempo=tempo,
+                signature_colors=parsed_colors,
             )
         except Exception as exc:
             HUB_ECONOMY.refund_feature(uid, "album_cover", COVER_SHELL_COST, is_admin=admin_user)
@@ -597,6 +709,9 @@ async def generate_hub_single_cover(
         return {
             "status": "success",
             "model": model_used,
+            "art_style": art_style,
+            "palette": parsed_colors,
+            "ai_metadata_embedded": data_uri.startswith("data:image/jpeg;base64,"),
             "tokens_remaining": economy["mission_shells"],
             "economy": economy,
             "covers": [

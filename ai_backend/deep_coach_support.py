@@ -41,6 +41,7 @@ _RESPONSE_SCHEMA = {
     "type": "OBJECT",
     "required": [
         "headline",
+        "producer_directing",
         "ear_audit",
         "timecode_notes",
         "daw_prescriptions",
@@ -48,6 +49,16 @@ _RESPONSE_SCHEMA = {
     ],
     "properties": {
         "headline": {"type": "STRING"},
+        "producer_directing": {
+            "type": "OBJECT",
+            "required": ["title", "moment_sec", "observation", "studio_move"],
+            "properties": {
+                "title": {"type": "STRING"},
+                "moment_sec": {"type": "INTEGER"},
+                "observation": {"type": "STRING"},
+                "studio_move": {"type": "STRING"},
+            },
+        },
         "ear_audit": {
             "type": "OBJECT",
             "required": [
@@ -81,12 +92,22 @@ _RESPONSE_SCHEMA = {
             "type": "ARRAY",
             "items": {
                 "type": "OBJECT",
-                "required": ["target_element", "measured_fact", "why_and_effect", "plugin_and_knob", "daw_plugins"],
+                "required": [
+                    "target_element",
+                    "measured_fact",
+                    "audio_cue",
+                    "why_and_effect",
+                    "plugin_and_knob",
+                    "ear_check",
+                    "daw_plugins",
+                ],
                 "properties": {
                     "target_element": {"type": "STRING"},
                     "measured_fact": {"type": "STRING"},
+                    "audio_cue": {"type": "STRING"},
                     "why_and_effect": {"type": "STRING"},
                     "plugin_and_knob": {"type": "STRING"},
+                    "ear_check": {"type": "STRING"},
                     "daw_plugins": {
                         "type": "OBJECT",
                         "required": ["logic", "ableton", "fl", "cubase", "free"],

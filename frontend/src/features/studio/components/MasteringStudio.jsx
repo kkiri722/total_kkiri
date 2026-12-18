@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
-import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { trackEvent } from '../../../shared/analytics/ga4';
@@ -123,8 +121,6 @@ export default function MasteringStudio({
   onOpenShop = null,
 }) {
   const isEn = lang === 'en';
-  const navigate = useNavigate();
-  const { enqueueFile } = useStudioPipeline();
   const {
     isHubEconomyActive,
     economy: hubEconomy,
@@ -1500,26 +1496,6 @@ export default function MasteringStudio({
                             <a href={lastDownload.url} download={lastDownload.name} className="master-redownload-link">
                               {isEn ? 'Save Again' : '다시 저장'}
                             </a>
-                            {hubEmbedded && lastDownload.file && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  enqueueFile('audio', lastDownload.file, lastDownload.name);
-                                  toast.success('마스터 음원을 릴리즈 대기열에 담았습니다.', {
-                                    action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
-                                  });
-                                }}
-                                className="master-redownload-link"
-                                style={{
-                                  background: '#1ed760',
-                                  color: '#09090b',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                {isEn ? 'Send to Release →' : '릴리즈로 보내기 →'}
-                              </button>
-                            )}
                           </div>
                         </div>
                       )}

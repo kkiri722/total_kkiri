@@ -19,19 +19,29 @@ const API_BASE_URL =
 const PAYWALL_ENABLED = String(import.meta.env.VITE_ENABLE_PAYWALL).toLowerCase() === 'true';
 
 const ART_STYLES = [
-  { id: 'y2k_chrome', label: '3D 크롬/Y2K', colors: ['#c7d2fe', '#38bdf8', '#e879f9'] },
-  { id: 'analog_film', label: '아날로그 필름 실사', colors: ['#f59e0b', '#b45309', '#78716c'] },
-  { id: 'emotional_anime', label: '감성 일러스트', colors: ['#a78bfa', '#38bdf8', '#f9a8d4'] },
-  { id: 'minimal_typo', label: '미니멀 타이포', colors: ['#f4f4f5', '#18181b', '#1ed760'] },
-  { id: 'dark_cyberpunk', label: '다크 사이버펑크', colors: ['#06b6d4', '#d946ef', '#0f172a'] },
+  {
+    id: 'auto',
+    label: 'AI 자동 디렉팅',
+    desc: '19,000곡 차트 색감과 곡 DNA를 분석해 실사·3D·일러스트 중 최적 화풍을 자동 결정',
+  },
+  { id: 'analog_film', label: '필름 실사', desc: '35mm 아날로그 사진 질감' },
+  { id: 'y2k_chrome', label: '3D 크롬 · 오브제', desc: '유리·메탈 스튜디오 입체감' },
+  { id: 'emotional_anime', label: '감성 일러스트', desc: '수채·애니 시네마 화풍' },
+  { id: 'minimal_typo', label: '미니멀 여백', desc: '갤러리 오브제 · 여백 구도' },
+  { id: 'dark_cyberpunk', label: '시네마 네온', desc: '어두운 야경 · 네온 림라이트' },
 ];
 
 const ART_STYLES_EN = [
-  { id: 'y2k_chrome', label: '3D Chrome / Y2K', colors: ['#c7d2fe', '#38bdf8', '#e879f9'] },
-  { id: 'analog_film', label: 'Analog 35mm Film', colors: ['#f59e0b', '#b45309', '#78716c'] },
-  { id: 'emotional_anime', label: 'Dreamy Illustration', colors: ['#a78bfa', '#38bdf8', '#f9a8d4'] },
-  { id: 'minimal_typo', label: 'Minimal Typography', colors: ['#f4f4f5', '#18181b', '#1ed760'] },
-  { id: 'dark_cyberpunk', label: 'Dark Cyberpunk', colors: ['#06b6d4', '#d946ef', '#0f172a'] },
+  {
+    id: 'auto',
+    label: 'AI Auto Direction',
+    desc: 'Auto-selects the best visual medium (photo, 3D, or illustration) from chart trends & track DNA',
+  },
+  { id: 'analog_film', label: '35mm Film Photo', desc: 'Authentic analog film grain' },
+  { id: 'y2k_chrome', label: '3D Chrome / Object', desc: 'Glass & liquid-metal studio' },
+  { id: 'emotional_anime', label: 'Dreamy Illustration', desc: 'Painterly cinema anime' },
+  { id: 'minimal_typo', label: 'Minimal Gallery', desc: 'Sculpted subject & clean space' },
+  { id: 'dark_cyberpunk', label: 'Cinematic Neon', desc: 'Moody night & neon rim light' },
 ];
 
 const SCENE_PRESETS_KO = [
@@ -154,17 +164,6 @@ const normGenre = (g) => {
   const m = GENRE_ALIAS[k] || k;
   return VALID_GENRES.includes(m) ? m : 'pop';
 };
-
-// 장르·DNA 기반 추천 스타일 (빅데이터 브리핑)
-function recommendStyle(genre, valence, energy) {
-  if (genre === 'edm' || (energy >= 0.75 && valence < 0.5)) return 'dark_cyberpunk';
-  if (genre === 'k-pop' || (genre === 'pop' && energy >= 0.6)) return 'y2k_chrome';
-  if (genre === 'jazz' || genre === 'acoustic' || genre === 'singer-songwriter') return 'analog_film';
-  if (genre === 'rock') return energy >= 0.72 ? 'dark_cyberpunk' : 'analog_film';
-  if (genre === 'indie-pop' || genre === 'r-n-b') return 'emotional_anime';
-  if (genre === 'hip-hop') return 'minimal_typo';
-  return valence >= 0.55 ? 'y2k_chrome' : 'emotional_anime';
-}
 
 export function stripKkiriExportSuffix(rawName) {
   return String(rawName || '')
@@ -771,8 +770,7 @@ export default function AlbumCoverStudio({
   const [artist, setArtist] = useState('');
   const [typography, setTypography] = useState(true);
   const [userPrompt, setUserPrompt] = useState('');
-  const [artStyle, setArtStyle] = useState('y2k_chrome');
-  const [styleTouched, setStyleTouched] = useState(false);
+  const [artStyle, setArtStyle] = useState('auto');
   const [wizardStep, setWizardStep] = useState(1); // 1: 곡·마켓 -> 2: 스타일·디테일 -> 3: 최종확인·생성
   const [maxUnlockedStep, setMaxUnlockedStep] = useState(1);
   const lastAutoTitleRef = useRef('');
@@ -965,12 +963,6 @@ export default function AlbumCoverStudio({
     [activeTrack, selectedGenre]
   );
 
-  const recommended = useMemo(() => recommendStyle(dna.genre, dna.valence, dna.energy), [dna]);
-
-  useEffect(() => {
-    if (!styleTouched) setArtStyle(recommended);
-  }, [recommended, styleTouched]);
-
   useEffect(() => {
     if (dna.name && !title) {
       const autoTitle = dna.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
@@ -993,11 +985,10 @@ export default function AlbumCoverStudio({
     return { sigColors, sampleCount, totalDbCount };
   }, [dna.genre, market, trendStats]);
 
-  const styleColors = (ART_STYLES.find((s) => s.id === artStyle) || ART_STYLES[0]).colors;
-  // 시그니처 컬러와 아트 스타일 컬러를 결합한 팔레트
+  // 19,000곡 DB 시그니처 컬러 팔레트
   const palette = useMemo(
-    () => [genreTrendInfo.sigColors[0], styleColors[1], genreTrendInfo.sigColors[1] || styleColors[2]],
-    [genreTrendInfo.sigColors, styleColors]
+    () => genreTrendInfo.sigColors.slice(0, 3),
+    [genreTrendInfo.sigColors]
   );
 
   const pct = (v) => `${Math.round(v * 100)}%`;
@@ -1085,6 +1076,9 @@ export default function AlbumCoverStudio({
       fd.append('include_typography', typography ? 'true' : 'false');
       fd.append('user_prompt', userPrompt);
       fd.append('art_style', artStyle);
+      if (Array.isArray(genreTrendInfo?.sigColors) && genreTrendInfo.sigColors.length > 0) {
+        fd.append('signature_colors', genreTrendInfo.sigColors.slice(0, 3).join(','));
+      }
       fd.append('market', market);
 
       const accessToken = await getFreshAccessToken();
@@ -1811,8 +1805,8 @@ export default function AlbumCoverStudio({
             </div>
             <div style={{ fontSize: '12px', color: '#a1a1aa', marginTop: '4px' }}>
               {isEn
-                ? 'Pick your genre mood and art style, then optionally add a title and visual scene.'
-                : '원하는 장르·아트 스타일을 고르고, 아래에서 타이틀과 장면 키워드를 자유롭게 채워주세요.'}
+                ? 'Choose your genre mood & visual medium (default: AI Auto), then optionally add a title and scene motif.'
+                : '장르와 화풍을 정하고(기본: AI 자동), 아래에서 타이틀과 장면 키워드를 자유롭게 채워주세요.'}
             </div>
           </div>
 
@@ -1842,40 +1836,70 @@ export default function AlbumCoverStudio({
             </select>
           </div>
 
-          <div>
-            <label style={labelStyle}>{isEn ? 'Art Direction Style' : '아트 스타일'}</label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '10px' }}>
-              {activeArtStyles.map((s) => {
-                const on = artStyle === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setArtStyle(s.id);
-                      setStyleTouched(true);
-                    }}
-                    style={{
-                      padding: '12px 10px',
-                      borderRadius: '11px',
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      color: on ? '#1ed760' : '#e4e4e7',
-                      background: on ? 'rgba(30,215,96,0.14)' : 'rgba(0,0,0,0.34)',
-                      border: on ? '1.5px solid rgba(30,215,96,0.7)' : '1px solid rgba(255,255,255,0.12)',
-                      fontSize: '12.5px',
-                      fontWeight: 800,
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <div style={{ height: '36px', borderRadius: '7px', marginBottom: '8px', background: `linear-gradient(120deg, ${s.colors.join(',')})` }} />
-                    {s.label}
-                    {s.id === recommended && <div style={{ fontSize: '10px', color: '#fbbf24', marginTop: '3px' }}>{isEn ? '★ AI Pick' : '★ AI 추천'}</div>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {(() => {
+            const autoOpt = activeArtStyles.find((s) => s.id === 'auto') || activeArtStyles[0];
+            const manualOpts = activeArtStyles.filter((s) => s.id !== 'auto');
+            const isAuto = artStyle === 'auto';
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="cover-style-header-row">
+                  <label style={{ ...labelStyle, marginBottom: 0 }}>
+                    {isEn ? 'Visual Medium · Art Direction' : '화풍 · 아트 디렉션'}
+                  </label>
+                  <span className="cover-style-db-pill">
+                    {isEn ? 'Colors auto-tuned from chart DB' : '색감은 19,000곡 차트 DB 자동 반영'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className={`cover-style-auto-card ${isAuto ? 'active' : ''}`}
+                  onClick={() => setArtStyle('auto')}
+                >
+                  <div className="cover-style-auto-left">
+                    <div className="cover-style-auto-copy">
+                      <div className="cover-style-auto-title-row">
+                        <span className="cover-style-auto-title">{autoOpt.label}</span>
+                        <span className="cover-style-auto-badge">
+                          {isEn ? 'RECOMMENDED' : '추천'}
+                        </span>
+                      </div>
+                      <div className="cover-style-auto-desc">{autoOpt.desc}</div>
+                    </div>
+                  </div>
+                  <span className={`cover-style-auto-check ${isAuto ? 'active' : ''}`}>
+                    {isAuto
+                      ? (isEn ? 'Active' : '적용 중')
+                      : (isEn ? 'Use Auto' : '자동 선택')}
+                  </span>
+                </button>
+
+                <div className="cover-style-override-wrap">
+                  <div className="cover-style-override-label">
+                    {isEn ? 'Or pick a specific medium (optional)' : '또는 원하는 화풍 직접 지정 (선택)'}
+                  </div>
+                  <div className="cover-style-override-grid">
+                    {manualOpts.map((s) => {
+                      const on = artStyle === s.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          className={`cover-style-chip-card ${on ? 'active' : ''}`}
+                          onClick={() => setArtStyle(s.id)}
+                        >
+                          <div className="cover-style-chip-top">
+                            <span className="cover-style-chip-label">{s.label}</span>
+                          </div>
+                          <div className="cover-style-chip-desc">{s.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
@@ -1984,7 +2008,6 @@ export default function AlbumCoverStudio({
               type="button"
               className="cover-wizard-next-btn"
               onClick={() => {
-                setStyleTouched(true);
                 advanceToStep(3);
               }}
             >

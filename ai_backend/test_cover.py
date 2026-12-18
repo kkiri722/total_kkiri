@@ -219,6 +219,151 @@ class CoverTests(unittest.TestCase):
         self.assertEqual(len(res["covers"]), 1)
         self.assertEqual(res["covers"][0]["id"], "A")
 
+    def test_auto_art_style_uses_chart_palette_and_auto_direction(self):
+        fake_trend = {"colors": [("#112233", 0.5), ("#445566", 0.3), ("#778899", 0.2)], "n": 400, "brightness": 0.4, "saturation": 0.35}
+        with patch.object(cover, "_get_genre_trend", return_value=fake_trend):
+            pal, variants = cover._build_prompts(
+                genre="r-n-b",
+                valence=0.45,
+                energy=0.52,
+                acousticness=0.4,
+                tempo=94.0,
+                user_prompt="새벽 골목길 가로등",
+                art_style="auto",
+                title="Dawn",
+                artist="KKIRI",
+                typography=True,
+                market="kr",
+            )
+        self.assertEqual(pal["colors"], ["#112233", "#445566", "#778899"])
+        prompt_a = variants[0]["prompt"]
+        self.assertNotIn("Kodak Portra 400", prompt_a)
+        self.assertNotIn("sculptural liquid-metal 3D chrome", prompt_a)
+
+        captured_payloads = []
+        fake_resp = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": json.dumps(
+                                    {"A": "Warm candid editorial twilight photograph of an empty misty Seoul alley glowing beneath amber streetlamps."}
+                                )
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+
+        def fake_http(url, payload, headers, timeout=45):
+            captured_payloads.append(payload)
+            return fake_resp
+
+        with patch.object(cover, "_http_json", side_effect=fake_http):
+            directed = cover._direct_cover_prompts_with_gemini(
+                "fake-key",
+                genre="r-n-b",
+                valence=0.45,
+                energy=0.52,
+                acousticness=0.4,
+                tempo=94.0,
+                user_prompt="새벽 골목길 가로등",
+                art_style="auto",
+                title="Dawn",
+                artist="KKIRI",
+                typography=True,
+                market="kr",
+                pal=pal,
+            )
+
+        self.assertIsNotNone(directed)
+        self.assertIn("A", directed)
+        brief_text = captured_payloads[0]["contents"][0]["parts"][0]["text"]
+        self.assertIn("Art Direction Mode (auto)", brief_text)
+
+        with (
+            patch.object(cover, "extract_bearer_token", return_value="tok"),
+            patch.object(
+                cover,
+                "verify_supabase_user_token",
+                return_value={"user_id": "u1", "email": "user@example.com"},
+            ),
+            patch.object(cover.HUB_ECONOMY, "verify_can_use", return_value={"mission_shells": 20}),
+            patch.object(cover.DEEP_COACH_GUARD, "acquire_user_inflight", return_value=True),
+            patch.object(cover.DEEP_COACH_GUARD, "release_user_inflight"),
+            patch.object(
+                cover.HUB_ECONOMY,
+                "consume_feature",
+                return_value={"economy": {"mission_shells": 15}, "shells_spent": 5, "used_source": "mission_shells"},
+            ),
+            patch.object(cover, "ensure_monthly_chart_fresh"),
+            patch.object(cover, "_resolve_image_provider", return_value=("google", "fake-key")),
+            patch.object(cover, "_direct_cover_prompts_with_gemini", return_value={"A": "Warm twilight photo"}),
+            patch.object(cover, "_check_cover_quota"),
+            patch.object(cover, "_generate_real_image", return_value="data:image/jpeg;base64,BBBB"),
+        ):
+            res = cover.generate_cover(
+                request=None,
+                genre="r-n-b",
+                valence=0.45,
+                energy=0.52,
+                acousticness=0.4,
+                tempo=94.0,
+                album_title="Dawn",
+                artist_name="KKIRI",
+                include_typography=True,
+                user_prompt="새벽 골목길 가로등",
+                art_style="auto",
+                market="kr",
+                authorization="Bearer tok",
+            )
+
+        self.assertEqual(res["art_style"], "auto")
+        self.assertEqual(res["style_label"], cover._STYLE_LABELS["auto"])
+        self.assertTrue(res["art_directed"])
+
+    def test_generate_real_image_google_defaults_to_nano_banana_3_and_falls_back_to_2_1(self):
+        img = Image.new("RGB", (32, 32), color=(40, 180, 220))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        b64_png = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        called_urls = []
+
+        def fake_http_json(url, payload, headers, timeout=45):
+            called_urls.append(url)
+            if "gemini-nano-banana-3:" in url:
+                raise urllib.error.HTTPError(
+                    url, 404, "Not Found", None, io.BytesIO(b"model not found")
+                )
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"inlineData": {"mimeType": "image/png", "data": b64_png}}
+                            ]
+                        }
+                    }
+                ]
+            }
+
+        with (
+            patch.dict("os.environ", {"GEMINI_IMAGE_MODEL": ""}, clear=False),
+            patch.object(cover, "_http_json", side_effect=fake_http_json),
+        ):
+            uri = cover._generate_real_image("google", "fake-key", "Warm twilight editorial street photo")
+
+        self.assertEqual(len(called_urls), 2)
+        self.assertIn("gemini-nano-banana-3:generateContent", called_urls[0])
+        self.assertIn("gemini-nano-banana-2.1:generateContent", called_urls[1])
+        self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
+        decoded = base64.b64decode(uri.split(",", 1)[1])
+        with Image.open(io.BytesIO(decoded)) as out_img:
+            self.assertIn(b"trainedAlgorithmicMedia", out_img.info.get("xmp") or b"")
+
 
 if __name__ == "__main__":
     unittest.main()
