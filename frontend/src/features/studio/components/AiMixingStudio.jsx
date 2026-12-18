@@ -243,10 +243,10 @@ export default function AiMixingStudio({
 
   // Mode 1: 1-Track Polish state
   const [file, setFile] = useState(null);
-  const [dragActive, setDragActive] = useState(false);
   const [analysisPayload, setAnalysisPayload] = useState(null);
   const [highlightOffset, setHighlightOffset] = useState(null);
   const [intensity, setIntensity] = useState('standard');
+  const [showPolishDetails, setShowPolishDetails] = useState(false);
 
   const [previewLoading, setPreviewLoading] = useState(false);
   const [queueRetryMsg, setQueueRetryMsg] = useState('');
@@ -648,6 +648,7 @@ export default function AiMixingStudio({
     setAnalysisPayload(anal);
     setHighlightOffset(hl);
     setIntensity('standard');
+    setShowPolishDetails(false);
     revokeUrlSafe(lastDownloadUrlRef.current);
     lastDownloadUrlRef.current = '';
     setLastDownload(null);
@@ -683,6 +684,7 @@ export default function AiMixingStudio({
     setAnalysisPayload(anal);
     setHighlightOffset(hl);
     setIntensity('standard');
+    setShowPolishDetails(false);
     revokeUrlSafe(lastDownloadUrlRef.current);
     lastDownloadUrlRef.current = '';
     setLastDownload(null);
@@ -1191,7 +1193,8 @@ export default function AiMixingStudio({
     Number.isFinite(beforeVocalMud) && Number.isFinite(afterVocalMud)
       ? afterVocalMud - beforeVocalMud
       : 0;
-  const isSessionLoaded = effectiveMixMode === 'polish' ? Boolean(file) : Boolean(vocalBuffer && beatBuffer);
+  const isSessionLoaded =
+    effectiveMixMode === 'polish' ? Boolean(file && analysisPayload) : Boolean(vocalBuffer && beatBuffer);
 
   return (
     <div className="app-stage-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -1199,27 +1202,37 @@ export default function AiMixingStudio({
       <div className="lounge-header" style={{ marginBottom: 0 }}>
         <h2 className="lounge-title">
           {polishOnly
-            ? file
+            ? file && analysisPayload
               ? isEn
                 ? 'AI Sound Polish Console'
                 : 'AI 사운드 보정 콘솔'
               : isEn
-                ? 'Upload a track to polish'
-                : '보정할 음원을 올려주세요'
-            : effectiveMixMode === 'polish' && file
+                ? 'Analyze your track first'
+                : '1곡 분석 후 사운드 보정을 시작하세요'
+            : effectiveMixMode === 'polish' && file && analysisPayload
               ? '1트랙 빠른 보정 콘솔'
               : effectiveMixMode === 'twotrack' && vocalBuffer && beatBuffer
                 ? '2트랙 AI 믹스 콘솔'
-                : '믹싱할 음원을 올려주세요'}
+                : '믹싱할 작업 방식을 선택하세요'}
         </h2>
-        {!isSessionLoaded && (
+        {effectiveMixMode === 'polish' && file && analysisPayload ? (
           <p className="lounge-subtitle">
             {polishOnly
               ? isEn
-                ? 'Fixes mud, vocal masking, and harshness without changing loudness — run before Mastering.'
-                : '음량은 그대로 두고 먹먹함·보컬 묻힘·치찰음만 정리하는 마스터링 전 단계입니다.'
-              : '음질·밸런스를 다듬는 단계입니다. 마스터링 전 먹먹함이나 보컬·비트 밸런스를 먼저 정리하세요.'}
+                ? 'Quickly polishes core balance on a summed track · Use Deep Coach DAW guides for per-stem edits.'
+                : '합쳐진 음원의 핵심 밸런스를 빠르게 정리해요 · 편곡이나 개별 트랙 수정은 Deep Coach DAW 가이드로 마무리하세요.'
+              : '합쳐진 음원의 핵심 밸런스를 빠르게 정리해요 · 편곡이나 개별 트랙 수정은 DAW·2트랙 믹스에서 마무리하세요.'}
           </p>
+        ) : (
+          !isSessionLoaded && (
+            <p className="lounge-subtitle">
+              {polishOnly
+                ? isEn
+                  ? 'Fixes mud, vocal masking, and harshness without changing loudness — run before Mastering.'
+                  : '음량은 그대로 두고 먹먹함·보컬 묻힘·치찰음만 정리하는 마스터링 전 단계입니다.'
+                : '1트랙 빠른 보정은 1곡 분석 진단 연동으로, 2트랙 AI 믹스는 분석 없이 바로 시작할 수 있어요.'}
+            </p>
+          )
         )}
       </div>
 
@@ -1392,57 +1405,65 @@ export default function AiMixingStudio({
       {/* ==================== MODE 1: 1-TRACK POLISH ==================== */}
       {effectiveMixMode === 'polish' && (
         <>
-          {!file ? (
-            <>
+          {!(file && analysisPayload) ? (
+            <div className="rounded-2xl border border-sky-400/25 bg-[#13131a] px-5 py-7 text-center">
               <div
-                className={`lounge-dropzone master-lounge-dropzone ${dragActive ? 'drag-active' : ''}`}
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragActive(true);
-                }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragActive(false);
-                  const f = e.dataTransfer.files?.[0];
-                  if (f) void handleSelectFile(f);
-                }}
+                className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-sky-400/30 bg-sky-500/10"
+                aria-hidden="true"
               >
-                <div className="bounce-pulse-ring master-pulse-ring" aria-hidden="true">
-                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="4" y1="21" x2="4" y2="14" />
-                    <line x1="4" y1="10" x2="4" y2="3" />
-                    <line x1="12" y1="21" x2="12" y2="12" />
-                    <line x1="12" y1="8" x2="12" y2="3" />
-                    <line x1="20" y1="21" x2="20" y2="16" />
-                    <line x1="20" y1="12" x2="20" y2="3" />
-                    <line x1="2" y1="14" x2="6" y2="14" />
-                    <line x1="10" y1="8" x2="14" y2="8" />
-                    <line x1="18" y1="16" x2="22" y2="16" />
-                  </svg>
-                </div>
-                <div className="dropzone-main-text">
-                  보정할 음원 선택 또는 끌어다 놓기
-                </div>
-                <div className="dropzone-sub-text">
-                  30초 미리듣기 무료(일 6회) · 전체 WAV 저장 조개 2개 · .mp3/.wav/.m4a/.flac
-                </div>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="4" y1="21" x2="4" y2="14" />
+                  <line x1="4" y1="10" x2="4" y2="3" />
+                  <line x1="12" y1="21" x2="12" y2="12" />
+                  <line x1="12" y1="8" x2="12" y2="3" />
+                  <line x1="20" y1="21" x2="20" y2="16" />
+                  <line x1="20" y1="12" x2="20" y2="3" />
+                  <line x1="2" y1="14" x2="6" y2="14" />
+                  <line x1="10" y1="8" x2="14" y2="8" />
+                  <line x1="18" y1="16" x2="22" y2="16" />
+                </svg>
               </div>
-
-              {!analysisPayload && onGoSingle && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-400/20 bg-sky-500/[0.05] px-3.5 py-2.5 text-[12px] text-zinc-300">
-                  <span>1곡 분석을 먼저 거치면 진단 처방 그대로 더 정밀하게 1트랙 보정이 적용됩니다.</span>
+              <h3 className="text-[16px] font-extrabold text-white">
+                {polishOnly && isEn
+                  ? 'Analyze a track in Single Track first to unlock Sound Polish'
+                  : '1곡 분석을 먼저 거치면 처방대로 1트랙 보정이 열립니다'}
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-lg text-[12.5px] leading-relaxed text-zinc-400">
+                {polishOnly && isEn
+                  ? 'Sound Polish uses 1-track diagnosis so tracks that need balance repair get cleaned accurately while commercial masters stay untouched.'
+                  : '1곡 분석의 정밀 진단을 바탕으로 보정이 필요한 곡만 다듬고, 이미 완성된 상업 음원은 과보정을 막아줘요.'}
+              </p>
+              <div className="mt-4 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
+                {onGoSingle ? (
                   <button
                     type="button"
                     onClick={onGoSingle}
-                    className="shrink-0 rounded-lg border border-sky-400/35 bg-sky-500/12 px-2.5 py-1 text-[11.5px] font-semibold text-sky-200 transition hover:bg-sky-500/20"
+                    className="analyze-btn w-full sm:w-auto sm:px-6"
+                    style={{ marginTop: 0, marginBottom: 0 }}
                   >
-                    1곡 분석 먼저 하기 →
+                    {polishOnly && isEn ? 'Go to 1-Track Analysis →' : '1곡 분석하러 가기 →'}
                   </button>
-                </div>
-              )}
-            </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="analyze-btn w-full sm:w-auto sm:px-6"
+                    style={{ marginTop: 0, marginBottom: 0 }}
+                  >
+                    음원 선택하기
+                  </button>
+                )}
+                {!polishOnly && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchWorkflow('twotrack')}
+                    className="w-full rounded-xl border border-[#1ed760]/35 bg-[#1ed760]/10 px-4 py-3 text-[12.5px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/18 sm:w-auto"
+                  >
+                    분석 없이 2트랙 AI 믹스(보컬+비트) 바로 쓰기 →
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="space-y-3">
               {/* Top Selected Track Strip */}
@@ -1451,11 +1472,9 @@ export default function AiMixingStudio({
                   <span className="truncate py-0.5 text-[14px] font-bold leading-[1.45] text-zinc-100" title={file.name}>
                     {file.name}
                   </span>
-                  {analysisPayload && (
-                    <span className="shrink-0 rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
-                      1곡 분석 연동
-                    </span>
-                  )}
+                  <span className="shrink-0 rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
+                    1곡 분석 연동
+                  </span>
                   {user && !isHubAdmin && dailyPreviewRemaining !== null && (
                     <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-300">
                       오늘 비교 {dailyPreviewRemaining}/6회
@@ -1465,10 +1484,10 @@ export default function AiMixingStudio({
                 <button
                   type="button"
                   className="shrink-0 rounded-lg border border-white/12 bg-white/[0.04] px-3 py-1.5 text-[12px] font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white disabled:opacity-50"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => (onGoSingle ? onGoSingle() : fileInputRef.current?.click())}
                   disabled={previewLoading || Boolean(renderLoading)}
                 >
-                  다른 곡 선택
+                  {onGoSingle ? '다른 곡 분석하기 →' : '다른 곡 선택'}
                 </button>
               </div>
 
@@ -1602,237 +1621,244 @@ export default function AiMixingStudio({
                         </button>
                         <button
                           type="button"
-                          onClick={() => fileInputRef.current?.click()}
+                          onClick={() => (onGoSingle ? onGoSingle() : fileInputRef.current?.click())}
                           className="rounded-xl border border-white/10 bg-[#141419] px-4 py-3 text-[13px] font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
                         >
-                          다른 곡 선택
+                          {onGoSingle ? '다른 곡 분석하기 →' : '다른 곡 선택'}
                         </button>
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                /* Case B: Active DSP Preview (Height-balanced 2-column Studio Console) */
-                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-                  {/* Left Column: Intensity Controls + Applied Summary */}
-                  <div className="space-y-3 lg:col-span-4">
-                    <div className="rounded-2xl border border-white/[0.08] bg-[#131319] p-4">
-                      <div className="mb-2.5 flex items-center justify-between gap-2">
-                        <span className="text-[12.5px] font-bold text-zinc-200">보정 강도</span>
-                      </div>
-                      <div className="space-y-2">
-                        {INTENSITY_OPTIONS.map((opt) => {
-                          const active = intensity === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={previewLoading || Boolean(renderLoading)}
-                              onClick={() => handleIntensityChange(opt.id)}
-                              className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition ${
-                                active
-                                  ? 'border-[#1ed760]/60 bg-[#1ed760]/12 text-zinc-100 shadow-[0_0_18px_rgba(30,215,96,0.08)]'
-                                  : 'border-white/[0.07] bg-[#0e0e13] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2 text-[13px] font-bold">
-                                <span>{opt.ko}</span>
-                                {active && (
-                                  <span className="h-2 w-2 rounded-full bg-[#1ed760]" aria-hidden="true" />
-                                )}
-                              </div>
-                              <div className="mt-0.5 text-[11.5px] leading-snug opacity-80">{opt.desc}</div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {Array.isArray(m?.summary_actions) && m.summary_actions.length > 0 && !previewLoading && (
-                      <div className="rounded-2xl border border-white/[0.07] bg-[#131319] p-4">
-                        <div className="mb-2.5 flex items-center justify-between gap-2">
-                          <span className="text-[12.5px] font-bold text-zinc-200">적용된 보정 내역</span>
-                          <span className="font-mono-code text-[11px] text-zinc-400">
-                            {m.elapsed_sec}초 처리
-                          </span>
+                /* Case B: Slim Single-Flow Studio Console */
+                <div className="space-y-3">
+                  {/* Slim 3-Segment Intensity Selector + Active 1-line Desc */}
+                  {(() => {
+                    const activeIntensityOpt =
+                      INTENSITY_OPTIONS.find((opt) => opt.id === intensity) || INTENSITY_OPTIONS[1];
+                    return (
+                      <div className="rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[12px] font-bold text-zinc-300">보정 강도</span>
+                          <span className="text-[11.5px] text-zinc-400">{activeIntensityOpt.desc}</span>
                         </div>
-                        <ul className="space-y-1.5 text-[12px] leading-relaxed text-zinc-300">
-                          {m.summary_actions.map((act, idx) => (
-                            <li key={idx} className="flex items-start gap-2">
-                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1ed760]" />
-                              <span>{act}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right Column: Player / Metrics / Export Dock */}
-                  <div className="space-y-3 lg:col-span-8">
-                    {previewLoading && (
-                      queueRetryMsg ? (
-                        <KkiriBusyBanner
-                          context="mixing"
-                          retryStatus={queueRetryMsg}
-                          actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
-                          onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
-                        />
-                      ) : (
-                        <div className="rounded-2xl border border-[#1ed760]/25 bg-[#131319] px-5 py-7 text-center text-[13px] text-zinc-200">
-                          <div className="mx-auto mb-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-[#1ed760]/15">
-                            <span className="deep-coach-live-spinner" aria-hidden="true" />
-                          </div>
-                          <div className="font-semibold text-zinc-100">
-                            선택한 보정 강도로 30초 A/B 프리뷰를 다시 생성하고 있어요...
-                          </div>
+                        <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.07] bg-[#0e0e13] p-1">
+                          {INTENSITY_OPTIONS.map((opt) => {
+                            const active = intensity === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={previewLoading || Boolean(renderLoading)}
+                                onClick={() => handleIntensityChange(opt.id)}
+                                className={`rounded-lg px-2.5 py-2 text-center text-[12.5px] font-bold transition ${
+                                  active
+                                    ? 'bg-[#1ed760]/18 text-[#4ade80] shadow-[inset_0_0_0_1px_rgba(30,215,96,0.55)]'
+                                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                                }`}
+                              >
+                                {opt.ko}
+                              </button>
+                            );
+                          })}
                         </div>
-                      )
-                    )}
-                    {!previewLoading && queueRetryMsg && (
+                      </div>
+                    );
+                  })()}
+
+                  {previewLoading && (
+                    queueRetryMsg ? (
                       <KkiriBusyBanner
                         context="mixing"
                         retryStatus={queueRetryMsg}
                         actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
                         onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
                       />
-                    )}
-                    {previewError && (
-                      isKkiriBusyError(previewError) ? (
-                        <KkiriBusyBanner
-                          context="mixing"
-                          actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
-                          onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
-                          secondaryLabel="다시 시도"
-                          onSecondary={() =>
-                            void runMixPreview(file, analysisPayload, intensity, highlightOffset, {
-                              forcePreview: forcePreviewRef.current,
-                            })
-                          }
-                        />
-                      ) : (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
-                          <span>{previewError}</span>
-                          {!user && onOpenAuth && (
-                            <button
-                              type="button"
-                              onClick={onOpenAuth}
-                              className="shrink-0 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[11.5px] font-bold text-[#09090b] transition hover:brightness-105"
-                            >
-                              로그인하고 30초 무료 비교 →
-                            </button>
-                          )}
+                    ) : (
+                      <div className="rounded-2xl border border-[#1ed760]/25 bg-[#131319] px-5 py-7 text-center text-[13px] text-zinc-200">
+                        <div className="mx-auto mb-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-[#1ed760]/15">
+                          <span className="deep-coach-live-spinner" aria-hidden="true" />
                         </div>
-                      )
-                    )}
+                        <div className="font-semibold text-zinc-100">
+                          선택한 보정 강도로 30초 A/B 프리뷰를 다시 생성하고 있어요...
+                        </div>
+                      </div>
+                    )
+                  )}
+                  {!previewLoading && queueRetryMsg && (
+                    <KkiriBusyBanner
+                      context="mixing"
+                      retryStatus={queueRetryMsg}
+                      actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                      onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
+                    />
+                  )}
+                  {previewError && (
+                    isKkiriBusyError(previewError) ? (
+                      <KkiriBusyBanner
+                        context="mixing"
+                        actionLabel={polishOnly ? undefined : '2트랙 AI 믹스 바로 쓰기 →'}
+                        onAction={polishOnly ? undefined : () => handleSwitchWorkflow('twotrack')}
+                        secondaryLabel="다시 시도"
+                        onSecondary={() =>
+                          void runMixPreview(file, analysisPayload, intensity, highlightOffset, {
+                            forcePreview: forcePreviewRef.current,
+                          })
+                        }
+                      />
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
+                        <span>{previewError}</span>
+                        {!user && onOpenAuth && (
+                          <button
+                            type="button"
+                            onClick={onOpenAuth}
+                            className="shrink-0 rounded-lg bg-[#1ed760] px-3 py-1.5 text-[11.5px] font-bold text-[#09090b] transition hover:brightness-105"
+                          >
+                            로그인하고 30초 무료 비교 →
+                          </button>
+                        )}
+                      </div>
+                    )
+                  )}
 
-                    {previewData && !previewLoading && !previewData.skipped_dsp && (() => {
-                      const abBadges = [];
-                      if (Number(recipe.intentional_warm || 0) >= 0.55) {
-                        abBadges.push({ label: '따뜻한 톤 보호', tone: 'emerald' });
-                      }
-                      if (Boolean(recipe.spectral_lossy)) {
-                        abBadges.push({ label: '압축 음원 고역 보호', tone: 'amber' });
-                      }
-                      if (Number(m?.ab_ref_trim_db || 0) < -0.1) {
-                        abBadges.push({ label: `과음압 대칭 트림 ${m.ab_ref_trim_db}dB`, tone: 'amber' });
-                      }
-                      const exportStage =
-                        renderElapsedSec < 5 ? 0 : renderElapsedSec < 14 ? 1 : 2;
-                      const exportPct = Math.min(
-                        93,
-                        Math.round(16 + 77 * (1 - Math.exp(-renderElapsedSec / 11))),
-                      );
-                      const exportStageLabels = [
-                        '곡 전체 7단계 M/S 정밀 보정',
-                        '48kHz 24-bit 무손실 WAV 인코딩',
-                        renderLoading === 'master'
-                          ? 'AI 마스터링 스튜디오로 자동 전달'
-                          : '다운로드 파일 준비',
-                      ];
+                  {previewData && !previewLoading && !previewData.skipped_dsp && (() => {
+                    const abBadges = [];
+                    if (Number(recipe.intentional_warm || 0) >= 0.55) {
+                      abBadges.push('따뜻한 톤 보호');
+                    }
+                    if (Boolean(recipe.spectral_lossy)) {
+                      abBadges.push('압축 음원 고역 보호');
+                    }
+                    if (Number(m?.ab_ref_trim_db || 0) < -0.1) {
+                      abBadges.push(`과음압 대칭 트림 ${m.ab_ref_trim_db}dB`);
+                    }
+                    const exportStage =
+                      renderElapsedSec < 5 ? 0 : renderElapsedSec < 14 ? 1 : 2;
+                    const exportPct = Math.min(
+                      93,
+                      Math.round(16 + 77 * (1 - Math.exp(-renderElapsedSec / 11))),
+                    );
+                    const exportStageLabels = [
+                      '곡 전체 7단계 M/S 정밀 보정',
+                      '48kHz 24-bit 무손실 WAV 인코딩',
+                      renderLoading === 'master'
+                        ? 'AI 마스터링 스튜디오로 자동 전달'
+                        : '다운로드 파일 준비',
+                    ];
+                    const summaryActions = Array.isArray(m?.summary_actions) ? m.summary_actions : [];
 
-                      return (
-                        <>
-                          {readiness?.status === 'loud_but_unmixed' && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-[12px] text-amber-100">
-                              <div className="min-w-0 flex-1 leading-snug">
-                                <strong className="text-amber-300">고음압 음원 감지:</strong>{' '}
-                                {(readiness.detected_issues?.length
-                                  ? readiness.detected_issues
-                                  : ['밸런스 정리']
-                                ).join(' · ')}{' '}
-                                중심 안전 보정 적용됨
-                                {!polishOnly && (
-                                  <>
-                                    {' '}· 더 깊은 분리는 <strong className="text-[#4ade80]">2트랙 AI 믹스</strong> 추천
-                                  </>
-                                )}
-                              </div>
+                    return (
+                      <>
+                        {readiness?.status === 'loud_but_unmixed' && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2 text-[12px] text-amber-100">
+                            <div className="min-w-0 flex-1 leading-snug">
+                              <strong className="text-amber-300">고음압 음원 안전 보정:</strong>{' '}
+                              {(readiness.detected_issues?.length
+                                ? readiness.detected_issues
+                                : ['밸런스 정리']
+                              ).join(' · ')}
                               {!polishOnly && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleSwitchWorkflow('twotrack')}
-                                  className="shrink-0 rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/15 px-2.5 py-1 text-[11px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/25"
-                                >
-                                  2트랙 AI 믹스 →
-                                </button>
+                                <>
+                                  {' '}· 더 깊은 분리는 <strong className="text-[#4ade80]">2트랙 AI 믹스</strong> 추천
+                                </>
                               )}
                             </div>
-                          )}
-
-                          <StudioAbPlayer
-                            title="실시간 A/B 청음 비교"
-                            subtitle="동일 음량 매칭"
-                            badges={abBadges}
-                            abMode={abMode}
-                            beforeLabel="원본 (Before)"
-                            afterLabel={polishOnly ? (isEn ? 'Polished (After)' : '보정 (After)') : '1트랙 보정 (After)'}
-                            isPlaying={effectiveIsPlaying}
-                            currentTime={effectivePlayTime}
-                            duration={effectivePlayDur}
-                            showScrubber={!hubEmbedded}
-                            onTogglePlay={togglePlay}
-                            onSwitchAb={handleSwitchAb}
-                            onSeek={handleSeek}
-                          />
-
-                          {/* Before / After Comparison Grid */}
-                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                            <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
-                              <div className="text-[11px] text-zinc-400">음량 공정 비교</div>
-                              <div className="mt-1 text-[13px] font-bold text-zinc-100">동일 볼륨 맞춤</div>
-                              <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
-                                {beforeM.lufs ?? '-'} → {afterM.lufs ?? '-'} LUFS
-                              </div>
-                            </div>
-                            <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
-                              <div className="text-[11px] text-zinc-400">소리 깨짐 방지</div>
-                              <div className="mt-1 text-[13px] font-bold text-[#4ade80]">클리핑 안전 확보</div>
-                              <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
-                                {beforeM.true_peak_dbtp ?? '-'} → {afterM.true_peak_dbtp ?? '-'} dBTP
-                              </div>
-                            </div>
-                            <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
-                              <div className="text-[11px] text-zinc-400">저음 퍼짐 정리</div>
-                              <div className="mt-1 text-[13px] font-bold text-zinc-100">
-                                {subTightened ? '저음 중앙 탄탄화' : '원곡 저음 유지'}
-                              </div>
-                              <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
-                                {beforeM.sub_120hz_side_pct ?? '-'}% → {afterM.sub_120hz_side_pct ?? '-'}%
-                              </div>
-                            </div>
-                            <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
-                              <div className="text-[11px] text-zinc-400">보컬 또렷함</div>
-                              <div className="mt-1 text-[13px] font-bold text-sky-300">
-                                {vocalLiftDelta >= 0.25
-                                  ? `보컬 선명도 +${vocalLiftDelta.toFixed(1)} dB`
-                                  : '원곡 톤 자연 유지'}
-                              </div>
-                              <div className="font-mono-code mt-0.5 text-[11px] text-zinc-400">
-                                {beforeM.vocal_vs_mud_db ?? '-'} → {afterM.vocal_vs_mud_db ?? '-'} dB
-                              </div>
-                            </div>
+                            {!polishOnly && (
+                              <button
+                                type="button"
+                                onClick={() => handleSwitchWorkflow('twotrack')}
+                                className="shrink-0 rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/15 px-2.5 py-1 text-[11px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/25"
+                              >
+                                2트랙 AI 믹스 →
+                              </button>
+                            )}
                           </div>
+                        )}
+
+                        <StudioAbPlayer
+                          title="실시간 A/B 청음 비교"
+                          subtitle="동일 음량 매칭"
+                          badges={[]}
+                          abMode={abMode}
+                          beforeLabel="원본 (Before)"
+                          afterLabel={polishOnly ? (isEn ? 'Polished (After)' : '보정 (After)') : '1트랙 보정 (After)'}
+                          isPlaying={effectiveIsPlaying}
+                          currentTime={effectivePlayTime}
+                          duration={effectivePlayDur}
+                          showScrubber={!hubEmbedded}
+                          onTogglePlay={togglePlay}
+                          onSwitchAb={handleSwitchAb}
+                          onSeek={handleSeek}
+                        />
+
+                        {/* Slim 3-Metric Summary Bar */}
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#131319] px-3.5 py-2.5">
+                            <span className="text-[11.5px] font-semibold text-zinc-400">음량 공정 비교</span>
+                            <span className="font-mono-code text-[11.5px] font-bold text-zinc-100">
+                              {beforeM.lufs ?? '-'} → {afterM.lufs ?? '-'} LUFS
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#131319] px-3.5 py-2.5">
+                            <span className="text-[11.5px] font-semibold text-zinc-400">클리핑 안전</span>
+                            <span className="font-mono-code text-[11.5px] font-bold text-[#4ade80]">
+                              {beforeM.true_peak_dbtp ?? '-'} → {afterM.true_peak_dbtp ?? '-'} dBTP
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#131319] px-3.5 py-2.5">
+                            <span className="text-[11.5px] font-semibold text-zinc-400">보컬·리드 선명도</span>
+                            <span className="text-[12px] font-bold text-sky-300">
+                              {vocalLiftDelta >= 0.25
+                                ? `+${vocalLiftDelta.toFixed(1)} dB 향상`
+                                : '원곡 톤 자연 유지'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Collapsible Technical Detail Log */}
+                        {summaryActions.length > 0 && (
+                          <div className="rounded-xl border border-white/[0.07] bg-[#131319]">
+                            <button
+                              type="button"
+                              onClick={() => setShowPolishDetails((v) => !v)}
+                              className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[12px] font-semibold text-zinc-300 transition hover:text-white"
+                            >
+                              <span>적용된 보정 내역 ({summaryActions.length})</span>
+                              <span className="flex items-center gap-2 font-mono-code text-[11px] text-zinc-400">
+                                <span>{m.elapsed_sec}초 처리</span>
+                                <span>{showPolishDetails ? '▴' : '▾'}</span>
+                              </span>
+                            </button>
+                            {showPolishDetails && (
+                              <div className="border-t border-white/[0.06] px-3.5 py-2.5 space-y-2">
+                                {(abBadges.length > 0 || Number.isFinite(beforeSubSide)) && (
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                                    {abBadges.map((b) => (
+                                      <span key={b} className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-zinc-300">
+                                        {b}
+                                      </span>
+                                    ))}
+                                    {Number.isFinite(beforeSubSide) && Number.isFinite(afterSubSide) && (
+                                      <span className="font-mono-code rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5">
+                                        저음 퍼짐 {beforeSubSide}% → {afterSubSide}% ({subTightened ? '중앙 정돈' : '원곡 유지'})
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                <ul className="space-y-1 text-[11.5px] leading-relaxed text-zinc-300">
+                                  {summaryActions.map((act, idx) => (
+                                    <li key={idx} className="flex items-start gap-2">
+                                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1ed760]" />
+                                      <span>{act}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                           {/* Export & Mastering Handoff Dock */}
                           <div className="space-y-3 rounded-2xl border border-[#1ed760]/25 bg-gradient-to-b from-[#1ed760]/[0.06] to-[#131319] p-4">
@@ -2016,17 +2042,9 @@ export default function AiMixingStudio({
                               </div>
                             )}
                           </div>
-
-                          <div className="rounded-xl border border-white/[0.07] bg-[#131318] px-4 py-3 text-[12px] leading-relaxed text-zinc-400">
-                            <span className="font-semibold text-zinc-200">1트랙 보정 안내 · </span>
-                            {polishOnly
-                              ? '1트랙 보정은 이미 합쳐진 음원 위에서 먹먹함·보컬 선명도·치찰음 같은 핵심 밸런스를 빠르게 다듬어 주는 기능이에요. 편곡 수정이나 개별 트랙 믹싱 등 1곡 분석·Deep Coach의 모든 처방까지 완전히 대체하기는 어렵기 때문에, 더 세밀한 수정이 필요하다면 Deep Coach의 DAW 처방 가이드를 참고해 함께 마무리해 보세요.'
-                              : '1트랙 보정은 이미 합쳐진 음원 위에서 먹먹함·보컬 선명도·치찰음 같은 핵심 밸런스를 빠르게 다듬어 주는 기능이에요. 편곡 수정이나 개별 트랙 믹싱 등 1곡 분석·Deep Coach의 모든 처방까지 완전히 대체하기는 어렵기 때문에, 더 세밀한 수정이 필요하다면 DAW 작업이나 보컬+비트 2트랙 믹스와 함께 활용해 보세요.'}
-                          </div>
                         </>
                       );
                     })()}
-                  </div>
                 </div>
               )}
             </div>

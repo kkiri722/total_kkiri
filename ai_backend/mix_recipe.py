@@ -468,20 +468,36 @@ def build_mix_recipe(
                 continue
             status_str = str(fb.get("status") or "").strip().lower()
             prio_str = str(fb.get("priority") or "").strip().lower()
-            if status_str == "good" or "유지" in prio_str:
+            mod_id = str(fb.get("module_id") or "").strip().upper()
+            if status_str in ("good", "tip") or "유지" in prio_str or "제안" in prio_str:
+                continue
+            if mod_id in {
+                "M07_NARROW_STEREO",
+                "M08_UNDER_LOUDNESS",
+                "M09_OVER_COMPRESSED",
+                "M10_CHORUS_IMPACT",
+                "M11_DYNAMIC_FLAT",
+                "M12_GROOVE_POCKET",
+                "M14_INTRO_HOOK",
+                "M15_CHART_READY_STRENGTH",
+                "M16_TRUE_PEAK_CLIP",
+            }:
                 continue
             cat_str = str(fb.get("category") or "").strip().lower()
-            txt_str = str(fb.get("text") or "").strip().lower()
-            # Skip pure loudness / arrangement / groove modules so mastering-only warnings
-            # never force mix EQ/dynamics interventions.
+            # Skip pure loudness / arrangement / groove / stereo-scale / true-peak modules so
+            # mastering-only or codec overshoot warnings never force mix EQ/dynamics interventions.
             if any(
                 k in cat_str
                 for k in (
+                    "모듈 07",
                     "모듈 08",
                     "모듈 09",
                     "모듈 10",
                     "모듈 11",
+                    "모듈 12",
                     "모듈 14",
+                    "모듈 15",
+                    "모듈 16",
                     "표준 음압",
                     "마스터 출력",
                     "후렴구",
@@ -489,47 +505,50 @@ def build_mix_recipe(
                     "리듬 포켓",
                     "첫 5초",
                     "인트로",
+                    "스테레오 스케일",
+                    "와이드 스테레오",
+                    "트루 피크",
+                    "트루피크",
+                    "클리핑",
                     "chorus",
                     "groove",
                     "intro",
                     "loudness alignment",
                     "output ceiling",
+                    "true peak",
+                    "clipping",
+                    "stereo scale",
                 )
             ):
                 continue
-            hay = f"{cat_str} {txt_str}"
-            if any(k in hay for k in ("공기감", "air", "초고역", "10khz")):
+            if any(k in cat_str for k in ("공기감", "air", "초고역", "10khz")):
                 doctor_need_air = True
                 if "초고역 공기감 부족" not in doctor_mix_issues:
                     doctor_mix_issues.append("초고역 공기감 부족")
-            if any(k in hay for k in ("보컬", "리드", "존재감", "포켓", "presence", "vocal")):
+            if any(k in cat_str for k in ("보컬", "리드", "존재감", "포켓", "presence", "vocal")):
                 doctor_need_presence = True
                 if "보컬·리드 존재감 부족" not in doctor_mix_issues:
                     doctor_mix_issues.append("보컬·리드 존재감 부족")
-            if any(k in hay for k in ("먹먹", "mud", "저중역", "중저역")):
+            if any(k in cat_str for k in ("먹먹", "mud", "저중역", "중저역")):
                 doctor_need_mud = True
                 if "중저역 먹먹함" not in doctor_mix_issues:
                     doctor_mix_issues.append("중저역 먹먹함")
-            if any(k in hay for k in ("거침", "거친", "harsh")):
+            if any(k in cat_str for k in ("거침", "거친", "harsh")):
                 doctor_need_harsh = True
                 if "거친 중고역" not in doctor_mix_issues:
                     doctor_mix_issues.append("거친 중고역")
-            if any(k in hay for k in ("치찰", "sibilan")):
+            if any(k in cat_str for k in ("치찰", "sibilan")):
                 doctor_need_sib = True
                 if "치찰음 과다" not in doctor_mix_issues:
                     doctor_mix_issues.append("치찰음 과다")
-            if any(k in hay for k in ("위상", "모노", "스테레오", "phase", "stereo")):
+            if any(k in cat_str for k in ("위상", "모노", "phase")):
                 doctor_need_phase = True
                 if "저역 스테레오 위상" not in doctor_mix_issues:
                     doctor_mix_issues.append("저역 스테레오 위상")
-            if any(k in hay for k in ("트랜지언트", "어택", "펀치", "transient", "punch")):
+            if any(k in cat_str for k in ("트랜지언트", "어택", "펀치", "transient", "punch")):
                 doctor_need_punch = True
                 if "어택·펀치 부족" not in doctor_mix_issues:
                     doctor_mix_issues.append("어택·펀치 부족")
-            if any(k in hay for k in ("클리핑", "true peak", "트루 피크", "피크")):
-                doctor_need_clip = True
-                if "트루피크 클리핑" not in doctor_mix_issues:
-                    doctor_mix_issues.append("트루피크 클리핑")
 
     gamma_clean = float(np.clip(1.0 - max(0.0, clean_master_pct - 35.0) / 50.0, 0.25, 1.00))
     if doctor_mix_issues or (sound_score is not None and sound_score < 68.0):
@@ -952,7 +971,14 @@ def build_mix_recipe(
     if side_hpf_hz > 0.0:
         _add_issue("저역 스테레오 번짐")
 
-    if is_hot_loud and core_mix_need_db < 1.2:
+    if sound_score is not None and sound_score >= 74.0 and not doctor_mix_issues:
+        hot_need_threshold = 2.2
+    elif not doctor_mix_issues and (sound_score is None or sound_score >= 70.0):
+        hot_need_threshold = 2.0
+    else:
+        hot_need_threshold = 1.2
+
+    if is_hot_loud and core_mix_need_db < hot_need_threshold:
         readiness_status = "already_mastered_clean"
     elif is_hot_loud:
         readiness_status = "loud_but_unmixed"
@@ -968,6 +994,7 @@ def build_mix_recipe(
         "input_lufs": round(in_lufs, 2),
         "plr_lu": round(plr_lu, 2),
         "sound_score": round(sound_score, 1) if sound_score is not None else None,
+        "has_doctor_mix_issues": bool(doctor_mix_issues),
         "detected_issues": detected_issues,
     }
 
@@ -1171,7 +1198,7 @@ def quick_analyze_for_mixing(
         clean_est = 15.0
     elif tc_abs_sum <= 1.2 and mud_body < 3.4 and voc_mud > -6.5 and sib_pct_q < 16.0:
         top_defect = "clean_master"
-        clean_est = 56.0
+        clean_est = 30.0
     elif tc_abs_sum <= 2.4 and mud_body < 4.0 and harsh_prom_db <= 1.5:
         top_defect = "vocal_buried" if voc_mud < -5.5 else "clean_master"
         clean_est = 38.0

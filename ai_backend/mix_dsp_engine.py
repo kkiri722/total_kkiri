@@ -808,9 +808,17 @@ def _render_mix_preview_payload_from_clip(
 
     base_readiness = recipe.get("mix_readiness") or {}
     core_mix_need_db = float(base_readiness.get("core_mix_need_db", 0.0))
+    base_score = base_readiness.get("sound_score")
+    base_has_doc_issues = bool(base_readiness.get("has_doctor_mix_issues", False))
+    if base_score is not None and float(base_score) >= 74.0 and not base_has_doc_issues:
+        hot_need_threshold = 2.2
+    elif not base_has_doc_issues and (base_score is None or float(base_score) >= 70.0):
+        hot_need_threshold = 2.0
+    else:
+        hot_need_threshold = 1.2
     clip_plr = round(clip_tp - clip_lufs, 2)
     clip_is_hot_loud = bool(clip_lufs >= -10.5 or clip_plr <= 8.5)
-    if clip_is_hot_loud and core_mix_need_db < 1.2:
+    if clip_is_hot_loud and core_mix_need_db < hot_need_threshold:
         clip_status = "already_mastered_clean"
     elif clip_is_hot_loud:
         clip_status = "loud_but_unmixed"

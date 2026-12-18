@@ -801,3 +801,108 @@ def test_linked_low_sound_score_and_doctor_warnings_never_skip_dsp(monkeypatch):
             os.remove(tmp_wav)
 
 
+def test_commercial_master_with_tip_only_and_mp3_true_peak_skips_dsp(monkeypatch):
+    import json
+    from fastapi import FastAPI
+    import routers.studio as studio_mod
+    from routers.studio import build_studio_router, reset_mix_preview_daily_counts
+
+    ateez_commercial_payload = {
+        "detected_genre": "k-pop",
+        "is_instrumental": False,
+        "dual_scores": {"engine_b_score": 92.5},
+        "studio_metering": {
+            "loudness_standard": {"integrated_lufs": -9.3},
+            "true_peak": {"true_peak_dbtp": 1.5},
+            "stereo_phase": {"low_120hz_side_pct": 0.0, "low_120hz_phase_corr": 0.96},
+            "mix_separation_proxy": {"vocal_to_mud_db": -1.74, "center_vocal_focus_db": 4.2},
+            "spectral_bands_ms": {"mud_vs_body_db": 1.8, "sibilance_vs_vocal_db": -1.2},
+            "tonal_corridor": {"bands": {"bass_80_250": {"delta_db": 0.6}, "hi_mid_2000_6000": {"delta_db": -0.2}}},
+        },
+        "extracted_features": {
+            "tempo": 123.0,
+            "spectral_profile": {
+                "mud_peak_hz": 293,
+                "crest_factor_db": 9.2,
+                "stereo_width_pct": 17,
+                "psd_tilt_db_oct": -4.2,
+                "sub_25hz_rel_db": -24.0,
+                "spectral_lossy": True,
+                "mud_hump_db": 0.4,
+                "harsh_hump_db": 0.2,
+            },
+        },
+        "feedback": [
+            {
+                "module_id": "M07_NARROW_STEREO",
+                "status": "tip",
+                "priority": "제안",
+                "category": "와이드 스테레오 스케일 확장 (현재 폭 17%)",
+                "text": "보컬과 어택, 펀치 중심의 저역 먹먹함을 피해 사이드 공간을 넓혀보세요.",
+            },
+            {
+                "module_id": "M16_TRUE_PEAK_CLIP",
+                "status": "warning",
+                "priority": "보완",
+                "category": "[모듈 16] 트루피크 클리핑 방지 (+1.5 dBTP)",
+                "text": "MP3 손실 인코딩 오버슈트 피크가 감지되었습니다.",
+            },
+        ],
+    }
+
+    recipe = build_mix_recipe(ateez_commercial_payload, intensity="standard", file_name="ATEEZ_BAD.mp3")
+    assert recipe["mix_readiness"]["detected_issues"] == []
+    assert recipe["mix_readiness"]["has_doctor_mix_issues"] is False
+    assert recipe["mix_readiness"]["status"] == "already_mastered_clean"
+    assert recipe["mix_readiness"]["core_mix_need_db"] < 2.2
+
+    reset_mix_preview_daily_counts()
+    monkeypatch.setattr(
+        studio_mod,
+        "verify_supabase_user_token",
+        lambda token: {"user_id": "test-user-commercial", "email": "user@example.com"},
+    )
+
+    sr = 48000
+    sec = 3.5
+    t = np.linspace(0.0, sec, int(sr * sec), endpoint=False)
+    hot_clip = np.vstack([
+        0.54 * np.sin(2.0 * np.pi * 220.0 * t) + 0.24 * np.sin(2.0 * np.pi * 1000.0 * t),
+        0.52 * np.sin(2.0 * np.pi * 220.0 * t) + 0.23 * np.sin(2.0 * np.pi * 1000.0 * t),
+    ]).astype(np.float32)
+    pcm = np.clip(hot_clip.T * 32767.0, -32768, 32767).astype(np.int16)
+
+    app = FastAPI()
+    app.include_router(build_studio_router(lambda p: ({}, [], {}, 0.0, None)))
+    client = TestClient(app)
+
+    tmp_wav = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as f:
+            tmp_wav = f.name
+        with wave.open(tmp_wav, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+
+        with open(tmp_wav, "rb") as f:
+            res = client.post(
+                "/api/mix/preview",
+                headers={"Authorization": "Bearer test-token"},
+                files={"file": ("ATEEZ_BAD.mp3", f, "audio/mpeg")},
+                data={
+                    "intensity": "standard",
+                    "force_preview": "0",
+                    "analysis_json": json.dumps(ateez_commercial_payload),
+                },
+            )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["skipped_dsp"] is True
+        assert body["mix_readiness"]["status"] == "already_mastered_clean"
+    finally:
+        if tmp_wav and os.path.exists(tmp_wav):
+            os.remove(tmp_wav)
+
+
