@@ -175,8 +175,8 @@ export function Step1DropAll({
   }, [rawMemo, onChangeMemo]);
 
   return (
-    <div className="flex flex-1 flex-col items-center overflow-y-auto px-3 py-3 pb-4 sm:px-6 sm:py-5">
-      <div className="mx-auto my-auto w-full max-w-[1280px] space-y-3.5">
+    <div className="flex flex-1 flex-col items-center overflow-y-auto px-3 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-5">
+      <div className="mx-auto w-full max-w-[1280px] space-y-3">
         {/* Hidden file/folder inputs stay mounted in both empty and active modes */}
         <input
           ref={folderInputRef}
@@ -376,7 +376,7 @@ export function Step1DropAll({
                   onDropDataTransfer(e.dataTransfer);
                 }
               }}
-              className={`flex min-h-[240px] flex-col rounded-xl border p-4 transition lg:col-span-7 lg:min-h-[285px] ${
+              className={`flex min-h-[280px] flex-col rounded-xl border p-4 transition sm:min-h-[320px] lg:col-span-7 lg:min-h-[380px] xl:min-h-[420px] ${
                 isDragging
                   ? 'border-[#22C55E] bg-[#22C55E]/[0.08] kkiri-brand-ring'
                   : 'border-[#25252D] bg-[#131318]'
@@ -418,23 +418,38 @@ export function Step1DropAll({
             {/* Left Body */}
             <div className="mt-3 flex flex-1 flex-col">
               {!hasArtistSources ? (
-                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#22C55E]/40 bg-[#101014] px-4 py-5 text-center sm:py-6">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label="아티스트 자료 파일 선택 또는 드롭"
+                  onClick={() => filesInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                      e.preventDefault();
+                      filesInputRef.current?.click();
+                    }
+                  }}
+                  className="flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#22C55E]/40 bg-[#101014] px-4 py-7 text-center transition hover:border-[#22C55E]/75 hover:bg-[#131916] active:scale-[0.998] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]/55 sm:py-9"
+                >
                   <img
                     src="/assets/folderkkiri.webp"
                     alt="KKIRI"
                     decoding="async"
-                    className="h-20 w-20 object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)] sm:h-24 sm:w-24"
+                    className="kkiri-folder-bob h-20 w-20 object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)] sm:h-24 sm:w-24"
                   />
                   <p className="mt-2.5 text-sm font-extrabold text-[#F2F6FC] sm:text-base">
                     폴더나 파일을 여기에 놓아주세요
                   </p>
                   <p className="mt-1 max-w-md text-xs leading-relaxed text-[#9AA8BA]">
-                    <span className="font-semibold text-[#D9E2EC]">Ctrl+V</span>로 메모를 붙여넣을 수도 있어요
+                    클릭해서 선택 가능 · 음원 · 커버 · 가사 · 텍스트
                   </p>
                   <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
-                      onClick={() => folderInputRef.current?.click()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        folderInputRef.current?.click();
+                      }}
                       className="kkiri-gradient-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold cursor-pointer"
                     >
                       <FolderPlus className="h-4 w-4" />
@@ -442,15 +457,10 @@ export function Step1DropAll({
                     </button>
                     <button
                       type="button"
-                      onClick={() => filesInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A32] bg-[#1A1A20] px-3.5 py-2 text-xs font-semibold text-[#F1F2F2] transition hover:border-[#22C55E]/55 hover:bg-[#27272C] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5 text-[#34D399]" />
-                      파일 추가
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowMemoBox((v) => !v)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowMemoBox((v) => !v);
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A32] bg-[#1A1A20] px-3.5 py-2 text-xs font-semibold text-[#F1F2F2] transition hover:border-[#22C55E]/55 hover:bg-[#27272C] cursor-pointer"
                     >
                       <ClipboardPaste className="h-3.5 w-3.5 text-[#22C55E]" />
@@ -461,7 +471,19 @@ export function Step1DropAll({
               ) : (
                 <div className="space-y-3">
                   {/* Compact Top Add/Drop Strip */}
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-dashed border-[#22C55E]/45 bg-[#101014] px-3.5 py-2.5">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="추가 아티스트 자료 파일 선택 또는 드롭"
+                    onClick={() => filesInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                        e.preventDefault();
+                        filesInputRef.current?.click();
+                      }
+                    }}
+                    className="flex cursor-pointer flex-wrap items-center justify-between gap-2.5 rounded-xl border border-dashed border-[#22C55E]/45 bg-[#101014] px-3.5 py-2.5 transition hover:border-[#22C55E]/75 hover:bg-[#131916]"
+                  >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <img
                         src="/assets/folderkkiri.webp"
@@ -481,7 +503,10 @@ export function Step1DropAll({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => folderInputRef.current?.click()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          folderInputRef.current?.click();
+                        }}
                         className="kkiri-gradient-btn inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-extrabold cursor-pointer"
                       >
                         <FolderPlus className="h-3.5 w-3.5" />
@@ -489,7 +514,10 @@ export function Step1DropAll({
                       </button>
                       <button
                         type="button"
-                        onClick={() => filesInputRef.current?.click()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          filesInputRef.current?.click();
+                        }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#2A2A32] bg-[#1A1A20] px-2.5 py-1.5 text-xs font-semibold text-[#F1F2F2] hover:border-[#22C55E]/55 cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5 text-[#22C55E]" />
@@ -497,7 +525,10 @@ export function Step1DropAll({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setShowMemoBox((v) => !v)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowMemoBox((v) => !v);
+                        }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#2A2A32] bg-[#1A1A20] px-2.5 py-1.5 text-xs font-semibold text-[#F1F2F2] hover:border-[#22C55E]/55 cursor-pointer"
                       >
                         <ClipboardPaste className="h-3.5 w-3.5 text-[#A3B1C2]" />
@@ -820,7 +851,7 @@ export function Step1DropAll({
                 onAddTemplates(e.dataTransfer.files);
               }
             }}
-            className={`flex min-h-[240px] flex-col rounded-xl border p-4 transition lg:col-span-5 lg:min-h-[285px] ${
+            className={`flex min-h-[260px] flex-col rounded-xl border p-4 transition sm:min-h-[320px] lg:col-span-5 lg:min-h-[380px] xl:min-h-[420px] ${
               isDraggingTmpl
                 ? 'border-[#22C55E] bg-[#22C55E]/[0.08] kkiri-brand-ring'
                 : 'border-[#25252D] bg-[#131318]'
@@ -890,11 +921,30 @@ export function Step1DropAll({
                     ))}
                   </div>
                 ) : (
-                  <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#2A2A32] bg-[#101014]/80 px-4 py-6 text-center">
-                    <p className="text-xs font-semibold text-[#E2E8F0]">
-                      빈 양식(.xlsx · .docx)을 여기에 놓아주세요
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="유통사 빈 양식 파일 선택 또는 드롭"
+                    onClick={() => {
+                      if (!isCompiling) {
+                        templateInputRef.current?.click();
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (!isCompiling && (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                        e.preventDefault();
+                        templateInputRef.current?.click();
+                      }
+                    }}
+                    className="flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#2A2A32] bg-[#101014]/80 px-4 py-8 text-center transition hover:border-[#22C55E]/65 hover:bg-[#131916] active:scale-[0.998] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]/55"
+                  >
+                    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04]">
+                      <Plus className="h-5 w-5 text-[#34D399]" />
+                    </div>
+                    <p className="text-xs font-semibold text-[#E2E8F0] sm:text-sm">
+                      빈 양식(.xlsx · .docx)을 놓거나 클릭해서 추가하세요
                     </p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-[#9AA8BA]">
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[#9AA8BA]">
                       없으면 자료만 넣고 아래 <strong className="text-emerald-300">[핵심 확인으로 이동]</strong>
                     </p>
                   </div>

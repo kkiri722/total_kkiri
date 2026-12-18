@@ -220,8 +220,24 @@
   animation: kkiri-scene-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes kkiri-folder-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1.2deg);
+  }
+}
+
+.kkiri-folder-bob {
+  animation: kkiri-folder-bob 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .kkiri-scene-item {
+  .kkiri-scene-item,
+  .kkiri-folder-bob {
     animation: none;
   }
 }
