@@ -159,13 +159,13 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         authorization: str | None = Header(default=None),
     ):
         bearer = extract_bearer_token(authorization)
-        user_info = verify_supabase_user_token(bearer)
+        user_info = await asyncio.to_thread(verify_supabase_user_token, bearer)
         user_id = user_info["user_id"]
         user_is_admin = is_admin_email(user_info.get("email"))
         delegated_hub = is_delegated_hub_request(request)
         if delegated_hub:
             if not user_is_admin:
-                st = HUB_ECONOMY.get_status(user_id, is_admin=False)
+                st = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=False)
                 if int((st.get("daily_pass") or {}).get("deep_coach_used") or 0) <= 0:
                     raise HTTPException(
                         status_code=402,
@@ -173,7 +173,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     )
         else:
             try:
-                HUB_ECONOMY.verify_can_use(user_id, "deep_coach", is_admin=user_is_admin)
+                await asyncio.to_thread(HUB_ECONOMY.verify_can_use, user_id, "deep_coach", is_admin=user_is_admin)
             except EconomyError as exc:
                 raise exc.to_http() from exc
 
@@ -219,14 +219,15 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 bpm_val = float(bpm) if bpm else None
                 key_val = key_name or None
             else:
-                audio_feats, _, _, hl_offset, _ = extract_features_fn(temp_path)
+                audio_feats, _, _, hl_offset, _ = await asyncio.to_thread(extract_features_fn, temp_path)
                 metering = audio_feats.get("studio_metering") or {}
                 bpm_val = float(bpm) if bpm else audio_feats.get("tempo")
                 key_val = key_name or audio_feats.get("key_name")
                 if not spec_prof:
                     spec_prof = audio_feats.get("spectral_profile") or {}
 
-            mp3_bytes, clip_dur = slice_highlight_mp3_bytes(
+            mp3_bytes, clip_dur = await asyncio.to_thread(
+                slice_highlight_mp3_bytes,
                 source_audio_path=temp_path,
                 highlight_offset=hl_offset,
                 clip_seconds=36.0,
@@ -264,7 +265,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 except Exception:
                     parsed_final_score = None
 
-            coach_res = generate_deep_audio_coaching(
+            coach_res = await asyncio.to_thread(
+                generate_deep_audio_coaching,
                 mp3_bytes=mp3_bytes,
                 clip_dur=clip_dur,
                 highlight_offset=hl_offset,
@@ -277,11 +279,16 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             )
 
             if delegated_hub:
-                econ = HUB_ECONOMY.get_status(user_id, is_admin=user_is_admin)
+                econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
                 deduct = {"shells_spent": 0, "used_source": "hub_delegated", "economy": econ}
             else:
                 try:
-                    deduct = HUB_ECONOMY.consume_feature(user_id, "deep_coach", is_admin=user_is_admin)
+                    deduct = await asyncio.to_thread(
+                        HUB_ECONOMY.consume_feature,
+                        user_id,
+                        "deep_coach",
+                        is_admin=user_is_admin,
+                    )
                 except EconomyError as exc:
                     raise exc.to_http() from exc
                 econ = deduct["economy"]

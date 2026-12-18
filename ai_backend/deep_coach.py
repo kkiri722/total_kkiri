@@ -84,7 +84,13 @@ def _build_coaching_prompt(
         "bpm": context_info.get("bpm"),
         "key_name": context_info.get("key_name"),
         "highlight_clip_start_sec_in_song": round(highlight_offset, 1),
+        "highlight_clip_start_label": _fmt_sec(highlight_offset),
         "highlight_clip_duration_sec": round(clip_dur, 1),
+        "clip_to_song_time_map": {
+            f"clip_{s}s": _fmt_sec(highlight_offset + s)
+            for s in (0, 10, 20, 30)
+            if s <= int(round(clip_dur))
+        },
         "sound_doctor_anchor": {
             "coaching_mode": anchor.get("coaching_mode"),
             "final_score": anchor.get("final_score"),
@@ -176,7 +182,8 @@ def _build_coaching_prompt(
         "  }\n"
         "}\n"
         "Constraints: `timecode_notes` MUST have 3 or 4 items (`clip_sec` integer 0..clip_dur, `tag` strictly one of KILLING_PART, MIX_BOTTLENECK, ARRANGEMENT_TIP). "
-        "`daw_prescriptions` MUST have exactly 3 items ordered strictly from Priority 1 (slot 0) -> Priority 2 (slot 1) -> Priority 3 (slot 2).\n\n"
+        "`daw_prescriptions` MUST have exactly 3 items ordered strictly from Priority 1 (slot 0) -> Priority 2 (slot 1) -> Priority 3 (slot 2). "
+        "Keep `audio_cue` and `ear_check` to 1 sharp sentence each, and keep each `daw_plugins[key]` entry to 1 compact 2–3 stage arrow-chained line (`1) ... → 2) ... → 3) ...`, ~90–140 chars) for fast, complete JSON.\n\n"
     )
 
     coaching_mode = str(anchor.get("coaching_mode") or "fix")
@@ -225,9 +232,8 @@ def _build_coaching_prompt(
         "4. FORMAT-AWARE TRUE PEAK RULE: if `source_is_lossy` is `true` and `integrated_lufs >= -9.5` and `true_peak_dbtp <= 2.4`, do NOT waste Priority 1 of `daw_prescriptions` on MP3 codec inter-sample overshoot; mention `-1.0 dBTP` WAV export safety inside `release_action.mastering_target` instead.\n"
         "5. Use your ears on the attached audio for what numbers cannot measure (`producer_directing` + `ear_audit` + `audio_cue`): vocal breath/emotion/diction, "
         "melodic hook catchiness, drum-bass pocket, section contrast, and whether backing instruments mask specific lyrics. If `is_instrumental` is true, focus strictly on lead synth/guitar/drum transitions and NEVER hallucinate vocal tracks.\n"
-        f"6. For `timecode_notes`, provide 3 to 4 concrete moments INSIDE this attached clip, using `clip_sec` as an integer from 0 to {int(clip_dur)}. "
-        "Every note MUST quote what happens audibly at that second and include `action_fix` with a concrete studio/arrangement move. "
-        "Do NOT add the song offset yourself; Python will convert clip_sec to the full-song timestamp.\n"
+        f"6. For `timecode_notes` and `producer_directing.moment_sec`, keep the JSON integer fields `clip_sec` and `moment_sec` strictly clip-relative (integer `0` to `{int(clip_dur)}`)—do NOT add `highlight_clip_start_sec_in_song` to those integer fields, because Python converts them into the clickable `▶ M:SS` full-song buttons. "
+        "However, inside ALL human-readable prose (`observation`, `studio_move`, `audio_cue`, `ear_check`, `comment`, `shortform_cut_strategy`), NEVER write raw clip-relative seconds like `0~4초` or `24초` when `highlight_clip_start_sec_in_song > 0`: instead write the converted full-song `M:SS` timestamp (`highlight_clip_start_sec_in_song + clip_sec`, starting at `highlight_clip_start_label`) or describe the lyric/section cue directly so prose timestamps match the `▶ M:SS` buttons.\n"
         f"{rx_rule}"
         f"7. {lang_rule}\n\n"
         f"{json_contract}"
@@ -335,6 +341,82 @@ def _humanize_jargon(text: str, lang: str = "ko") -> str:
     return s
 
 
+def _rewrite_clip_relative_timestamps(
+    text: str,
+    highlight_offset: float,
+    clip_dur: float,
+    anchor_clip_sec: int | None = None,
+) -> str:
+    """
+    Convert accidental clip-relative timestamps inside prose (e.g. '클립 시작 0~4초', '08초 부근', '24초 직전')
+    to full-song M:SS labels when highlight_offset >= 5s, while preserving duration phrases like '초반 5초' or '15초 숏폼'.
+    """
+    if not text or float(highlight_offset) < 5.0:
+        return text
+
+    max_c = max(1, int(round(clip_dur))) + 1
+    out = str(text)
+
+    # Rule A: Explicit '클립 ... N~M초' or '클립 ... N초'
+    def _repl_clip_range(m: re.Match[str]) -> str:
+        a, b = int(m.group(1)), int(m.group(2))
+        if 0 <= a <= b <= max_c:
+            return f"{_fmt_sec(highlight_offset + a)}~{_fmt_sec(highlight_offset + b)}"
+        return m.group(0)
+
+    def _repl_clip_single(m: re.Match[str]) -> str:
+        s = int(m.group(1))
+        if 0 <= s <= max_c:
+            return _fmt_sec(highlight_offset + s)
+        return m.group(0)
+
+    out = re.sub(r"클립\s*(?:시작\s*)?(\d{1,2})\s*[~-]\s*(\d{1,2})\s*초", _repl_clip_range, out)
+    out = re.sub(r"클립\s*(?:시작\s*)?(\d{1,2})\s*초", _repl_clip_single, out)
+
+    # Rule B: Contextual Korean position cues ('08초 부근', '09초 코러스', '24초 직전', "15초 '가사'")
+    _dur_guard_re = re.compile(r"^\s*(?:숏폼|하이라이트|컷|안에|이내|동안|간|정도)")
+    _pos_cue_re = re.compile(
+        r"^\s*(?:부근|경|직전|즈음|지점|부터|에서|쯤|후렴|코러스|브리지|벌스|드롭|진입|구간|에(?:\s|$)|['\"‘“])"
+    )
+    _bad_prefix_re = re.compile(r"(?:초반|첫|약|최소|총|매)\s*$")
+
+    def _repl_ko_sec(m: re.Match[str]) -> str:
+        raw_num = m.group(1)
+        s = int(raw_num)
+        if s > max_c:
+            return m.group(0)
+        start, end = m.start(), m.end()
+        if start > 0 and (out[start - 1].isdigit() or out[start - 1] in ":~-"):
+            return m.group(0)
+        before = out[max(0, start - 10) : start]
+        if _bad_prefix_re.search(before):
+            return m.group(0)
+        after = out[end : end + 16]
+        if s == 15 and re.match(r"^\s*(?:숏폼|하이라이트|컷)", after):
+            return m.group(0)
+        if _dur_guard_re.match(after):
+            return m.group(0)
+        if _pos_cue_re.match(after):
+            return _fmt_sec(highlight_offset + s)
+        if len(raw_num) == 2 and raw_num.startswith("0"):
+            return _fmt_sec(highlight_offset + s)
+        if anchor_clip_sec is not None and abs(s - anchor_clip_sec) <= 2:
+            return _fmt_sec(highlight_offset + s)
+        return m.group(0)
+
+    out = re.sub(r"(\d{1,2})\s*초", _repl_ko_sec, out)
+
+    # Rule C: Explicit English clip-second cue ('at 24s', 'around 8s')
+    def _repl_en_sec(m: re.Match[str]) -> str:
+        s = int(m.group(2))
+        if 0 <= s <= max_c:
+            return f"{m.group(1)}{_fmt_sec(highlight_offset + s)}"
+        return m.group(0)
+
+    out = re.sub(r"\b(at\s+|around\s+|near\s+|clip\s+)(\d{1,2})s\b", _repl_en_sec, out, flags=re.IGNORECASE)
+    return out
+
+
 def _validate_and_normalize_coaching_json(
     coaching_obj: Any,
     highlight_offset: float,
@@ -373,7 +455,18 @@ def _validate_and_normalize_coaching_json(
         clamped_csec = max(0, min(max_clip_i, raw_csec))
         raw_tag = str(note.get("tag", "ARRANGEMENT_TIP")).strip().upper()
         tag = raw_tag if raw_tag in _ALLOWED_TIMECODE_TAGS else "ARRANGEMENT_TIP"
-        comment = _req_str(note, "comment", f"timecode_notes[{idx}].comment")
+        comment = _rewrite_clip_relative_timestamps(
+            _req_str(note, "comment", f"timecode_notes[{idx}].comment"),
+            highlight_offset=highlight_offset,
+            clip_dur=clip_dur,
+            anchor_clip_sec=clamped_csec,
+        )
+        action_fix = _rewrite_clip_relative_timestamps(
+            _humanize_jargon(str(note.get("action_fix") or "").strip(), lang=lang),
+            highlight_offset=highlight_offset,
+            clip_dur=clip_dur,
+            anchor_clip_sec=clamped_csec,
+        )
         song_sec = round(float(highlight_offset) + clamped_csec, 1)
         resolved_notes.append(
             {
@@ -382,7 +475,7 @@ def _validate_and_normalize_coaching_json(
                 "time_label": _fmt_sec(song_sec),
                 "tag": tag,
                 "comment": comment,
-                "action_fix": _humanize_jargon(str(note.get("action_fix") or "").strip(), lang=lang),
+                "action_fix": action_fix,
             }
         )
 
@@ -407,10 +500,20 @@ def _validate_and_normalize_coaching_json(
             {
                 "target_element": _req_str(rx, "target_element", f"daw_prescriptions[{idx}].target_element"),
                 "measured_fact": _req_str(rx, "measured_fact", f"daw_prescriptions[{idx}].measured_fact"),
-                "audio_cue": _humanize_jargon(str(rx.get("audio_cue") or "").strip(), lang=lang),
+                "audio_cue": _rewrite_clip_relative_timestamps(
+                    _humanize_jargon(str(rx.get("audio_cue") or "").strip(), lang=lang),
+                    highlight_offset=highlight_offset,
+                    clip_dur=clip_dur,
+                    anchor_clip_sec=None,
+                ),
                 "why_and_effect": _humanize_jargon(str(rx.get("why_and_effect") or "").strip(), lang=lang),
                 "plugin_and_knob": _req_str(rx, "plugin_and_knob", f"daw_prescriptions[{idx}].plugin_and_knob"),
-                "ear_check": _humanize_jargon(str(rx.get("ear_check") or "").strip(), lang=lang),
+                "ear_check": _rewrite_clip_relative_timestamps(
+                    _humanize_jargon(str(rx.get("ear_check") or "").strip(), lang=lang),
+                    highlight_offset=highlight_offset,
+                    clip_dur=clip_dur,
+                    anchor_clip_sec=None,
+                ),
                 "daw_plugins": daw_plugins,
             }
         )
@@ -448,8 +551,18 @@ def _validate_and_normalize_coaching_json(
                 "moment_sec": clamped_msec,
                 "song_sec": pd_song_sec,
                 "time_label": _fmt_sec(pd_song_sec),
-                "observation": pd_obs,
-                "studio_move": pd_move,
+                "observation": _rewrite_clip_relative_timestamps(
+                    pd_obs,
+                    highlight_offset=highlight_offset,
+                    clip_dur=clip_dur,
+                    anchor_clip_sec=clamped_msec,
+                ),
+                "studio_move": _rewrite_clip_relative_timestamps(
+                    pd_move,
+                    highlight_offset=highlight_offset,
+                    clip_dur=clip_dur,
+                    anchor_clip_sec=clamped_msec,
+                ),
             }
 
     return result_obj
@@ -547,7 +660,7 @@ def generate_deep_audio_coaching(
         ],
         "generationConfig": {
             "temperature": 0.3,
-            "maxOutputTokens": 4096,
+            "maxOutputTokens": 8192,
             "responseMimeType": "application/json",
             "responseSchema": _RESPONSE_SCHEMA,
             "thinkingConfig": {"thinkingLevel": "LOW"},
@@ -589,25 +702,62 @@ def generate_deep_audio_coaching(
     if not candidates:
         raise RuntimeError("Gemini API returned no candidates")
 
-    parts = candidates[0].get("content", {}).get("parts", [])
-    raw_text = "".join(
-        p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")
-    ).strip()
-    if not raw_text:
-        raise RuntimeError("Gemini API returned empty text")
+    def _extract_raw_json_text(resp_obj: dict[str, Any]) -> tuple[str, str]:
+        cands = resp_obj.get("candidates") or []
+        if not cands:
+            raise RuntimeError("Gemini API returned no candidates")
+        f_reason = str(cands[0].get("finishReason") or "")
+        p_list = cands[0].get("content", {}).get("parts", [])
+        txt = "".join(
+            p.get("text", "") for p in p_list if isinstance(p, dict) and not p.get("thought")
+        ).strip()
+        if not txt:
+            raise RuntimeError(f"Gemini API returned empty text (finishReason={f_reason})")
+        if txt.startswith("```"):
+            txt = txt.strip("`").lstrip("json").strip()
+        return txt, f_reason
 
-    if raw_text.startswith("```"):
-        raw_text = raw_text.strip("`").lstrip("json").strip()
+    raw_text, finish_reason = _extract_raw_json_text(raw_resp)
+    extra_prompt_tokens = 0
+    extra_cand_tokens = 0
+    extra_thought_tokens = 0
+
+    try:
+        parsed_coaching = json.loads(raw_text)
+    except json.JSONDecodeError as parse_err:
+        retry_payload = json.loads(json.dumps(base_payload))
+        retry_cfg = dict(retry_payload.get("generationConfig") or {})
+        retry_cfg.pop("thinkingConfig", None)
+        retry_cfg["maxOutputTokens"] = 8192
+        retry_cfg["temperature"] = 0.2
+        retry_payload["generationConfig"] = retry_cfg
+        retry_payload["contents"][0]["parts"].append(
+            {
+                "text": (
+                    "\n\nIMPORTANT: Keep each field concise (1 crisp sentence; compact 1-line 2-3 stage arrow chains in daw_plugins) "
+                    "and return strictly complete valid JSON."
+                )
+            }
+        )
+        retry_resp = _post_gemini_with_400_fallback(api_key, used_model, retry_payload, timeout_sec=36.0)
+        r_usage = retry_resp.get("usageMetadata") or {}
+        extra_prompt_tokens += int(r_usage.get("promptTokenCount") or 0)
+        extra_cand_tokens += int(r_usage.get("candidatesTokenCount") or 0)
+        extra_thought_tokens += int(r_usage.get("thoughtsTokenCount") or 0)
+        raw_retry_text, retry_finish = _extract_raw_json_text(retry_resp)
+        try:
+            parsed_coaching = json.loads(raw_retry_text)
+        except json.JSONDecodeError as retry_err:
+            raise RuntimeError(
+                f"Gemini returned invalid/truncated JSON ({used_model}, finishReason={finish_reason}, retryFinish={retry_finish}): {retry_err}"
+            ) from parse_err
+
     coaching_obj = _validate_and_normalize_coaching_json(
-        json.loads(raw_text),
+        parsed_coaching,
         highlight_offset=highlight_offset,
         clip_dur=clip_dur,
         lang=lang_norm,
     )
-
-    extra_prompt_tokens = 0
-    extra_cand_tokens = 0
-    extra_thought_tokens = 0
 
     def _text_only_micro_patch(
         rx_list: list[dict[str, Any]],

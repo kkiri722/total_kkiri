@@ -490,7 +490,7 @@ def test_generate_deep_audio_coaching_optimized_payload_and_text_patch() -> None
     cfg1 = calls[0]["payload"]["generationConfig"]
     assert cfg1["thinkingConfig"] == {"thinkingLevel": "LOW"}
     assert "responseSchema" in cfg1
-    assert cfg1["maxOutputTokens"] == 4096
+    assert cfg1["maxOutputTokens"] == 8192
     # Call 2 stripped responseSchema after 400
     assert "responseSchema" not in calls[1]["payload"]["generationConfig"]
     # Call 3 (text-only patch) MUST NOT contain inline_data audio
@@ -710,3 +710,151 @@ def test_stage2_patch_preserves_audio_cue_and_ear_check() -> None:
     assert meta["kb_fallback_slots"] == []
     assert fixed["daw_prescriptions"][0]["audio_cue"] == "0:08 후렴 첫 마디에서 저역 패드가 보컬을 가립니다."
     assert fixed["daw_prescriptions"][0]["ear_check"] == "모노 체크 시 보컬 가슴 울림만 남고 멍함은 사라져야 합니다."
+
+
+def test_truncated_json_retries_once_without_thinking() -> None:
+    metering = _sample_metering(lufs=-9.4, tp=-1.0)
+    ctx = _sample_context()
+    calls: list[dict] = []
+
+    valid_json = {
+        "headline": "현재 통합 음압 -9.4 LUFS 상태입니다.",
+        "producer_directing": {
+            "title": "후렴 직전 브레스 뮤트",
+            "moment_sec": 12,
+            "observation": "후렴 직전 리듬 공간이 촘촘합니다.",
+            "studio_move": "0.5박자 반주 뮤트로 보컬 진입을 띄우세요.",
+        },
+        "ear_audit": {
+            "vocal_tone_and_diction": "선명합니다 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "단단합니다 → 프로듀서 제안: 유지",
+            "hook_memorability": "기억에 남습니다 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {"clip_sec": 3, "tag": "MIX_BOTTLENECK", "comment": "저음", "action_fix": "컷"},
+            {"clip_sec": 12, "tag": "KILLING_PART", "comment": "훅", "action_fix": "강조"},
+        ],
+        "daw_prescriptions": [
+            _sample_rx(title="저음 뭉침 정리", fact="중저역 공명 225Hz", knob="Channel EQ: 225Hz -2.5dB (Q 2.2) 컷"),
+            _sample_rx(title="치찰음 정리", fact="치찰음 피크 6700Hz", knob="DeEsser 2: 6700Hz -3.0dB 감쇄"),
+            _sample_rx(title="피크 보호", fact="최대 피크 -1.00 dBTP", knob="Limiter Ceiling -1.0 dBTP"),
+        ],
+        "release_action": {
+            "mastering_target": "-1.0 dBTP",
+            "shortform_cut_strategy": "0:12부터 15초",
+        },
+    }
+
+    def _fake_post(api_key, model, payload, timeout_sec=28.0):
+        calls.append(payload)
+        if len(calls) == 1:
+            return {
+                "candidates": [
+                    {
+                        "finishReason": "MAX_TOKENS",
+                        "content": {"parts": [{"text": '{"headline": "truncated '}]},
+                    }
+                ],
+                "usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 8192},
+            }
+        return {
+            "candidates": [
+                {
+                    "finishReason": "STOP",
+                    "content": {"parts": [{"text": json.dumps(valid_json, ensure_ascii=False)}]},
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 1020, "candidatesTokenCount": 900},
+        }
+
+    with (
+        patch.object(deep_coach, "_load_runtime_config", return_value={"gemini_api_key": "fake-key", "gemini_audio_model": "gemini-4-hydrogen"}),
+        patch.object(deep_coach, "_post_gemini_generate", side_effect=_fake_post),
+    ):
+        res = deep_coach.generate_deep_audio_coaching(
+            mp3_bytes=b"FAKE_MP3",
+            clip_dur=36.0,
+            highlight_offset=10.0,
+            metering=metering,
+            context_info=ctx,
+            daw_id="logic",
+            lang="ko",
+            sound_doctor_items=[
+                {"module_id": "M01_MUD_LOW", "status": "warning"},
+                {"module_id": "M04_SIBILANCE", "status": "warning"},
+                {"module_id": "M16_TRUE_PEAK_CLIP", "status": "warning"},
+            ],
+            final_score=66.0,
+        )
+
+    assert len(calls) == 2
+    assert "thinkingConfig" in calls[0]["generationConfig"]
+    assert "thinkingConfig" not in calls[1]["generationConfig"]
+    assert calls[1]["generationConfig"]["maxOutputTokens"] == 8192
+    assert res["coaching"]["producer_directing"]["title"] == "후렴 직전 브레스 뮤트"
+
+
+def test_clip_relative_prose_timestamps_rewritten_to_full_song_time() -> None:
+    raw_reviewer = {
+        "headline": "후렴 진입 임팩트가 좋습니다.",
+        "producer_directing": {
+            "title": "코러스 직전 반 박자 뮤트 드롭",
+            "moment_sec": 8,
+            "observation": "08초 부근, 09초 코러스 진입 시 반주와 보컬이 동시에 붙습니다.",
+            "studio_move": "08초 직전 반 박자만 반주를 덜어내세요.",
+        },
+        "ear_audit": {
+            "vocal_tone_and_diction": "좋습니다 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "좋습니다 → 프로듀서 제안: 유지",
+            "hook_memorability": "좋습니다 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {
+                "clip_sec": 15,
+                "tag": "KILLING_PART",
+                "comment": "15초 '나를 태워도 좋아' 후렴 구간에서도 보컬이 또렷합니다.",
+                "action_fix": "15초 후렴에 더블링을 10% 열어주세요.",
+            },
+            {
+                "clip_sec": 24,
+                "tag": "ARRANGEMENT_TIP",
+                "comment": "24초 부근에서 브리지로 넘어갑니다.",
+                "action_fix": "24초 직전에 리버브 테일을 정리하세요.",
+            },
+        ],
+        "daw_prescriptions": [
+            {
+                **_sample_rx(title="초반 훅 배치", fact="Intro 18%", knob="딜레이 470ms → 0~3초 구간에만 은은하게 오토메이션"),
+                "audio_cue": "클립 시작 0~4초 구간에서 반주가 깔리며 보컬이 바로 들어옵니다.",
+                "ear_check": "초반 5초 안에 곡을 넘기지 않고 15초 숏폼 공략도 수월한지 확인하세요.",
+            },
+            _sample_rx(title="음압 확보", fact="-14.6 LUFS", knob="Limiter Ceiling -1.0 dBTP"),
+            _sample_rx(title="보컬 존재감", fact="Presence 16.1%", knob="EQ 3kHz +1.5dB"),
+        ],
+        "release_action": {
+            "mastering_target": "-1.0 dBTP",
+            "shortform_cut_strategy": "0:55부터 15초",
+        },
+    }
+
+    norm_rev = deep_coach._validate_and_normalize_coaching_json(
+        raw_reviewer, highlight_offset=47.0, clip_dur=36.0, lang="ko"
+    )
+    assert norm_rev["producer_directing"]["time_label"] == "0:55"
+    assert "0:55 부근" in norm_rev["producer_directing"]["observation"]
+    assert "0:56 코러스" in norm_rev["producer_directing"]["observation"]
+    assert "0:55 직전" in norm_rev["producer_directing"]["studio_move"]
+
+    norm_shot = deep_coach._validate_and_normalize_coaching_json(
+        raw_reviewer, highlight_offset=112.0, clip_dur=36.0, lang="ko"
+    )
+    assert norm_shot["timecode_notes"][0]["time_label"] == "2:07"
+    assert "2:07 '나를 태워도 좋아' 후렴" in norm_shot["timecode_notes"][0]["comment"]
+    assert norm_shot["timecode_notes"][1]["time_label"] == "2:16"
+    assert "2:16 부근" in norm_shot["timecode_notes"][1]["comment"]
+    assert "2:16 직전" in norm_shot["timecode_notes"][1]["action_fix"]
+    assert "1:52~1:56 구간에서" in norm_shot["daw_prescriptions"][0]["audio_cue"]
+    # Duration guards MUST stay intact
+    assert "초반 5초 안에" in norm_shot["daw_prescriptions"][0]["ear_check"]
+    assert "15초 숏폼 공략" in norm_shot["daw_prescriptions"][0]["ear_check"]
+    assert "0~3초 구간에만" in norm_shot["daw_prescriptions"][0]["plugin_and_knob"]

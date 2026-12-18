@@ -1757,6 +1757,7 @@ export default function AiStudioRoot({
             showAiMixingBeta={true}
             onOpenMasterWithTrack={handleOpenMasterWithTrack}
             onTrackAnalyzed={handleTrackAnalyzed}
+            onCancelPrewarm={cancelMasterPrewarm}
             pendingTrackAction={pendingTrackAction}
             onConsumePendingTrackAction={() => setPendingTrackAction(null)}
             viewStep={singleViewStep}

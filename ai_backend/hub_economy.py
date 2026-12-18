@@ -15,6 +15,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -182,23 +183,32 @@ def verify_supabase_user_token(bearer_token: str | None) -> dict[str, Any]:
     if not sb_url or not apikey:
         raise HTTPException(status_code=500, detail="인증 서버 설정이 누락되었습니다.")
 
-    req = urllib.request.Request(
-        f"{sb_url}/auth/v1/user",
-        headers={
-            "apikey": apikey,
-            "Authorization": f"Bearer {clean}",
-        },
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            payload = json.loads(resp.read().decode("utf-8") or "{}")
-    except urllib.error.HTTPError as exc:
-        if exc.code in (400, 401, 403):
-            raise HTTPException(status_code=401, detail="로그인이 필요하거나 세션이 만료되었습니다.") from exc
-        raise HTTPException(status_code=502, detail=f"인증 서버 응답 오류 (HTTP {exc.code})") from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail="인증 서버 연결 중 오류가 발생했습니다.") from exc
+    payload: dict[str, Any] = {}
+    for attempt in range(2):
+        req = urllib.request.Request(
+            f"{sb_url}/auth/v1/user",
+            headers={
+                "apikey": apikey,
+                "Authorization": f"Bearer {clean}",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                payload = json.loads(resp.read().decode("utf-8") or "{}")
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code in (400, 401, 403):
+                raise HTTPException(status_code=401, detail="로그인이 필요하거나 세션이 만료되었습니다.") from exc
+            if exc.code in (500, 502, 503, 504) and attempt == 0:
+                time.sleep(0.35)
+                continue
+            raise HTTPException(status_code=502, detail=f"인증 서버 응답 오류 (HTTP {exc.code})") from exc
+        except Exception as exc:
+            if attempt == 0:
+                time.sleep(0.35)
+                continue
+            raise HTTPException(status_code=502, detail="인증 서버 연결 중 오류가 발생했습니다.") from exc
 
     uid = str(payload.get("id") or "").strip()
     if not uid:
@@ -530,32 +540,40 @@ class _SupabaseRepo:
         if prefer:
             headers["Prefer"] = prefer
         data = json.dumps(json_body).encode("utf-8") if json_body is not None else None
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                raw = resp.read().decode("utf-8")
-                return json.loads(raw) if raw else []
-        except urllib.error.HTTPError as exc:
-            err_body = ""
+        for attempt in range(2):
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
             try:
-                err_body = exc.read().decode("utf-8", errors="ignore")
-            except Exception:
-                pass
-            logger.error("Supabase HTTP error %s on %s: %s", exc.code, table, err_body[:240])
-            raise EconomyError(
-                "db_error",
-                "일일 패스 및 조개 저장소 연결 중 일시적 오류가 발생했습니다.",
-                502,
-            ) from exc
-        except EconomyError:
-            raise
-        except Exception as exc:
-            logger.error("Supabase connection error on %s: %s", table, exc)
-            raise EconomyError(
-                "db_error",
-                "일일 패스 및 조개 저장소에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.",
-                502,
-            ) from exc
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    raw = resp.read().decode("utf-8")
+                    return json.loads(raw) if raw else []
+            except urllib.error.HTTPError as exc:
+                err_body = ""
+                try:
+                    err_body = exc.read().decode("utf-8", errors="ignore")
+                except Exception:
+                    pass
+                if exc.code in (500, 502, 503, 504) and attempt == 0:
+                    time.sleep(0.35)
+                    continue
+                logger.error("Supabase HTTP error %s on %s: %s", exc.code, table, err_body[:240])
+                raise EconomyError(
+                    "db_error",
+                    "일일 패스 및 조개 저장소 연결 중 일시적 오류가 발생했습니다.",
+                    502,
+                ) from exc
+            except EconomyError:
+                raise
+            except Exception as exc:
+                if attempt == 0:
+                    time.sleep(0.35)
+                    continue
+                logger.error("Supabase connection error on %s: %s", table, exc)
+                raise EconomyError(
+                    "db_error",
+                    "일일 패스 및 조개 저장소에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+                    502,
+                ) from exc
+        return []
 
     def _safe_get_rows(self, table: str, params: dict[str, str]) -> list[dict[str, Any]]:
         data = self._request("GET", table, params=params)

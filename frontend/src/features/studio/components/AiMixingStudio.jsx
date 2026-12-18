@@ -2016,6 +2016,13 @@ export default function AiMixingStudio({
                               </div>
                             )}
                           </div>
+
+                          <div className="rounded-xl border border-white/[0.07] bg-[#131318] px-4 py-3 text-[12px] leading-relaxed text-zinc-400">
+                            <span className="font-semibold text-zinc-200">1트랙 보정 안내 · </span>
+                            {polishOnly
+                              ? '1트랙 보정은 이미 합쳐진 음원 위에서 먹먹함·보컬 선명도·치찰음 같은 핵심 밸런스를 빠르게 다듬어 주는 기능이에요. 편곡 수정이나 개별 트랙 믹싱 등 1곡 분석·Deep Coach의 모든 처방까지 완전히 대체하기는 어렵기 때문에, 더 세밀한 수정이 필요하다면 Deep Coach의 DAW 처방 가이드를 참고해 함께 마무리해 보세요.'
+                              : '1트랙 보정은 이미 합쳐진 음원 위에서 먹먹함·보컬 선명도·치찰음 같은 핵심 밸런스를 빠르게 다듬어 주는 기능이에요. 편곡 수정이나 개별 트랙 믹싱 등 1곡 분석·Deep Coach의 모든 처방까지 완전히 대체하기는 어렵기 때문에, 더 세밀한 수정이 필요하다면 DAW 작업이나 보컬+비트 2트랙 믹스와 함께 활용해 보세요.'}
+                          </div>
                         </>
                       );
                     })()}

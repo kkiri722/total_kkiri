@@ -254,6 +254,7 @@ export default function SingleAnalyzer({
   onConsumePendingTrackAction = null,
   viewStep: externalViewStep = null,
   setViewStep: externalSetViewStep = null,
+  onCancelPrewarm = null,
 }) {
   const isEn = lang === 'en';
   const {
@@ -915,14 +916,37 @@ export default function SingleAnalyzer({
         formData.append('final_score', String(rawFinalScore));
       }
 
-      const res = await fetch(`${API_BASE_URL}/api/deep-coach`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          ...(useUnifiedEconomy && hubConsumed ? { 'X-KKIRI-Hub-Consumed': '1' } : {}),
-        },
-        body: formData,
-      });
+      onCancelPrewarm?.();
+
+      let res = null;
+      let lastFetchErr = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          res = await fetch(`${API_BASE_URL}/api/deep-coach`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              ...(useUnifiedEconomy && hubConsumed ? { 'X-KKIRI-Hub-Consumed': '1' } : {}),
+            },
+            body: formData,
+          });
+          lastFetchErr = null;
+          if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 1800));
+            continue;
+          }
+          break;
+        } catch (fetchErr) {
+          lastFetchErr = fetchErr;
+          if (attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 1800));
+            continue;
+          }
+        }
+      }
+      if (!res) {
+        throw lastFetchErr || new Error('Network error');
+      }
 
       const respData = await res.json().catch(() => ({}));
       if (!res.ok || respData?.status !== 'success' || !respData?.deep_coach) {
