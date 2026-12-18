@@ -37,6 +37,8 @@ export interface InferredAudioTrack {
   title: string;
   durationStr: string;
   filename: string;
+  hasExplicitTrackNo?: boolean;
+  isInstrumental?: boolean;
 }
 
 export interface DuplicateAudioCandidate {
@@ -203,20 +205,46 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+const KKIRI_STUDIO_SUFFIX_RE =
+  /_KKIRI_(?:2TRACK_MIX|(?:POLISH|MIX|MASTER)(?:_[A-Za-z0-9-]+)?)$/i;
+
 export function extractTrackInfoFromFilename(
   filename: string,
   fallbackNo: number
-): { trackNo: number; title: string } {
+): {
+  trackNo: number;
+  title: string;
+  hasExplicitTrackNo: boolean;
+  isInstrumental: boolean;
+} {
   const withoutExt = filename.replace(/\.[^.]+$/, '');
-  const numMatch = withoutExt.match(/^\s*(\d{1,2})\s*[\.\-_\s]+\s*(.+)$/);
+  const cleanStem = withoutExt.replace(KKIRI_STUDIO_SUFFIX_RE, '');
+  const isInstrumental =
+    /[\(\[]\s*(?:inst(?:rumental)?)\s*[\)\]]|(?:^|[\s_\-])(?:inst(?:rumental)?)(?=$|[\s_\-])|인스트|반주/i.test(
+      cleanStem
+    );
+  const numMatch = cleanStem.match(/^\s*(\d{1,2})\s*[\.\-_\s]+\s*(.+)$/);
+  const hasExplicitTrackNo = Boolean(numMatch);
   const trackNo = numMatch ? Number(numMatch[1]) : fallbackNo;
-  let title = numMatch ? numMatch[2] : withoutExt;
+  let title = numMatch ? numMatch[2] : cleanStem;
   title = title
-    .replace(/[\(\[]?(?:final|master|v\d+|24bit|16bit|44\.?1k|48k|inst)[\)\]]?/gi, '')
+    .replace(
+      /[\(\[]\s*(?:final|master(?:ed)?|mix(?:ed)?|v\d+|ver\d+|24bit|16bit|44\.?1k(?:hz)?|48k(?:hz)?|inst(?:rumental)?)\s*[\)\]]/gi,
+      ''
+    )
+    .replace(
+      /(?:^|[\s_\-])(?:final|master(?:ed)?|v\d+|ver\d+|24bit|16bit|44\.?1k(?:hz)?|48k(?:hz)?|inst(?:rumental)?)(?=$|[\s_\-])/gi,
+      ' '
+    )
     .replace(/_/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return { trackNo, title: title || withoutExt };
+  return {
+    trackNo,
+    title: title || cleanStem || withoutExt,
+    hasExplicitTrackNo,
+    isInstrumental,
+  };
 }
 
 function parseCsvRows(text: string): string[][] {
@@ -612,11 +640,22 @@ export async function scanReleaseFiles(
         ? await parseWavHeader(file)
         : await parseFlacHeader(file);
 
+      const isKkiriStudioOutput =
+        /_KKIRI_(?:2TRACK_MIX|(?:POLISH|MIX|MASTER)(?:_[A-Za-z0-9-]+)?)\.(wav|flac)$/i.test(
+          name
+        );
       const isNoiseAudioName =
+        !isKkiriStudioOutput &&
         /(미수록|demo|데모|sketch|스케치|backup|백업|참고용|reference|레퍼런스|rough|premaster|unmastered|_old|_폐기)/i.test(
           name
         );
-      if (isNoiseAudioName || (rep.duration_sec > 0 && rep.duration_sec < 15 && /demo|미수록|스케치|backup/i.test(name))) {
+      if (
+        isNoiseAudioName ||
+        (!isKkiriStudioOutput &&
+          rep.duration_sec > 0 &&
+          rep.duration_sec < 15 &&
+          /demo|미수록|스케치|backup/i.test(name))
+      ) {
         const reason = '미수록 데모·백업·참고용 음원 제외';
         pushIgnored({ filename: name, reason });
         pushClassified({
@@ -823,6 +862,8 @@ export async function scanReleaseFiles(
       title: info.title,
       durationStr: formatDuration(a.duration_sec),
       filename: a.filename,
+      hasExplicitTrackNo: info.hasExplicitTrackNo,
+      isInstrumental: info.isInstrumental,
     };
   });
   const audioTrackTitles = audioTrackHints.map((h) => h.title);
@@ -830,6 +871,15 @@ export async function scanReleaseFiles(
   // Pass 2a: Classify images cleanly (Cover vs Profile vs Sensitive Doc)
   let coverFile: File | null = existing?.coverFile ?? null;
   let coverReport: CoverArtQAReport | null = existing?.coverReport ?? null;
+  const existingCoverScore =
+    existing?.coverFile && existing?.coverReport
+      ? classifyImageFile(
+          existing.coverFile.name,
+          existing.coverFile.name,
+          existing.coverReport.width,
+          existing.coverReport.height
+        ).coverScore
+      : -1;
   const coverPool = imageCandidates.filter(
     (x) => x.classification.role === 'COVER_ART'
   );
@@ -837,17 +887,35 @@ export async function scanReleaseFiles(
 
   if (coverPool.length > 0) {
     const topCover = coverPool[0];
-    coverFile = topCover.file;
-    coverReport = topCover.report;
-    pushClassified({
-      id: `${topCover.relativePath}::${topCover.file.size}`,
-      filename: topCover.file.name,
-      relativePath: topCover.relativePath,
-      role: 'COVER_ART',
-      predictedRole: 'COVER_ART',
-      confidence: 0.96,
-      reason: topCover.classification.reason,
-    });
+    const shouldReplaceExisting =
+      !coverFile ||
+      !coverReport ||
+      topCover.classification.coverScore >= existingCoverScore;
+    if (shouldReplaceExisting) {
+      coverFile = topCover.file;
+      coverReport = topCover.report;
+      pushClassified({
+        id: `${topCover.relativePath}::${topCover.file.size}`,
+        filename: topCover.file.name,
+        relativePath: topCover.relativePath,
+        role: 'COVER_ART',
+        predictedRole: 'COVER_ART',
+        confidence: 0.96,
+        reason: topCover.classification.reason,
+      });
+    } else {
+      pushProfileFile(topCover.file);
+      profileImageCount = profileImageFiles.length;
+      pushClassified({
+        id: `${topCover.relativePath}::${topCover.file.size}`,
+        filename: topCover.file.name,
+        relativePath: topCover.relativePath,
+        role: 'PROFILE_IMAGE',
+        predictedRole: 'PROFILE_IMAGE',
+        confidence: 0.85,
+        reason: `기존 고해상도 커버 유지 (${topCover.report.width}×${topCover.report.height}) — 보조 이미지 분류`,
+      });
+    }
     for (const extra of coverPool.slice(1)) {
       pushProfileFile(extra.file);
       profileImageCount = profileImageFiles.length;
@@ -950,13 +1018,25 @@ export async function scanReleaseFiles(
   const duplicateAudioGroups: DuplicateAudioGroup[] = [];
   if (audioReports.length > 1) {
     const normalizeAudioKey = (fname: string) => {
-      const noExt = fname.replace(/\.(wav|flac)$/i, '');
-      const hasInst = /\b(inst|instrumental)\b|인스트|반주/i.test(noExt);
+      const noExt = fname
+        .replace(/\.(wav|flac)$/i, '')
+        .replace(KKIRI_STUDIO_SUFFIX_RE, '');
+      const hasInst =
+        /[\(\[]\s*(?:inst(?:rumental)?)\s*[\)\]]|(?:^|[\s_\-])(?:inst(?:rumental)?)(?=$|[\s_\-])|인스트|반주/i.test(
+          noExt
+        );
       const trackNoMatch = noExt.match(/^\s*(?:트랙|track|no\.?)?\s*0?(\d{1,2})(?:\s*(?:번|트랙)?[.\s_\-])/i);
       const explicitTrackNo = trackNoMatch ? Number(trackNoMatch[1]) : null;
       let base = noExt
         .replace(/^\s*(?:트랙|track|no\.?)?\s*0?\d{1,2}(?:\s*(?:번|트랙)?[.\s_\-])+/i, '')
-        .replace(/[\s_\-\(\[]*(?:진짜최종|최종본?|최종|완본|마스터|수정본?|재수정|가이드|러프|데모|final|master(?:ed)?|mix(?:ed)?|rough|demo|edit|ver\d+|v\d+)[\)\]\s_\-]*/gi, '')
+        .replace(
+          /[\(\[]\s*(?:진짜최종|최종본?|최종|완본|마스터|수정본?|재수정|가이드|러프|데모|final|master(?:ed)?|mix(?:ed)?|rough|demo|edit|ver\d+|v\d+)\s*[\)\]]/gi,
+          ''
+        )
+        .replace(
+          /(?:^|[\s_\-])(?:진짜최종|최종본?|최종|완본|마스터|수정본?|재수정|가이드|러프|데모|final|master(?:ed)?|mix(?:ed)?|rough|demo|edit|ver\d+|v\d+)(?=$|[\s_\-])/gi,
+          ''
+        )
         .replace(/[^0-9a-z가-힣]+/gi, '')
         .toLowerCase();
       return { base, hasInst, explicitTrackNo };

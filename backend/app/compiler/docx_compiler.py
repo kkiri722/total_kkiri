@@ -631,11 +631,16 @@ def compile_docx_preview_and_bytes(
         label = str(slot["label"])
         mkey = str(slot["mapped_key"])
 
-        val = cell_overrides.get(ref.upper()) or cell_overrides.get(ref)
-        if val is None:
+        ref_upper = ref.upper()
+        has_override = ref_upper in cell_overrides or ref in cell_overrides
+        if ref_upper in cell_overrides:
+            val = cell_overrides[ref_upper]
+        elif ref in cell_overrides:
+            val = cell_overrides[ref]
+        else:
             val = _resolve_docx_slot_value(slot, release, target_market)
 
-        if val is not None and val != "":
+        if val is not None and (val != "" or has_override):
             if slot["kind"] == "table_cell":
                 ti = int(slot["table_idx"])
                 ri = int(slot["row_idx"])
@@ -667,6 +672,7 @@ def compile_docx_preview_and_bytes(
                 col=2,
                 value=val or "",
                 mapped_key=mkey,
+                track_index=slot.get("track_idx") if isinstance(slot.get("track_idx"), int) else None,
                 severity=sev,
                 issue=matched_issue,
             )

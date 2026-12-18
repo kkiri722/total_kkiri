@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pytest
 
 AI_DIR = Path(__file__).resolve().parent
 ROOT_DIR = AI_DIR.parent
@@ -215,3 +216,203 @@ def test_deep_coach_verifier_covers_all_sound_doctor_modules() -> None:
     assert len(kb_modules) >= 18
     missing = sorted(kb_modules - set(deep_coach_verifier._MODULE_SPECS.keys()))
     assert not missing, f"deep_coach_verifier._MODULE_SPECS missing Sound Doctor modules: {missing}"
+
+
+def test_single_analyzer_to_mix_enriches_48k_lossy_and_physical_diagnostics(tmp_path: Path) -> None:
+    """Passing a `/api/predict`-style payload (without 48kHz spectral_lossy) must still run 48kHz diagnostics & lock Air boost."""
+    import soundfile as sf
+    import mix_dsp_engine
+
+    sr = 48000
+    dur = 4.0
+    t = np.linspace(0.0, dur, int(sr * dur), endpoint=False, dtype=np.float32)
+    rng = np.random.default_rng(7)
+    # Broadband mix restricted strictly below 12 kHz (simulating lossy MP3/AI audio transcoded into .wav)
+    raw = (
+        0.06 * np.sin(2.0 * np.pi * 110.0 * t)
+        + 0.05 * np.sin(2.0 * np.pi * 1000.0 * t)
+        + 0.04 * np.sin(2.0 * np.pi * 10500.0 * t)
+        + 0.02 * np.sin(2.0 * np.pi * 11500.0 * t)
+        + 0.003 * rng.standard_normal(t.size).astype(np.float32)
+    )
+    from scipy import signal
+
+    sos_lp = signal.butter(8, 12000.0, btype="low", fs=sr, output="sos")
+    y_mono = signal.sosfilt(sos_lp, raw).astype(np.float32)
+    wav_path = tmp_path / "transcoded_ai_track.wav"
+    sf.write(str(wav_path), np.vstack([y_mono, y_mono]).T, sr, subtype="PCM_16")
+
+    # /api/predict payload omits spectral_lossy / psd_tilt_db_oct / sub_25hz_rel_db
+    predict_like_payload = {
+        "detected_genre": "pop",
+        "is_instrumental": False,
+        "studio_metering": {
+            "loudness_standard": {"integrated_lufs": -12.0, "lra_lu": 6.0},
+            "true_peak": {"true_peak_dbtp": -1.5},
+            "stereo_phase": {"phase_correlation": 0.9, "low_120hz_side_pct": 1.0, "low_120hz_phase_corr": 0.95},
+            "mix_separation_proxy": {"vocal_to_mud_db": 0.5, "center_vocal_focus_db": 4.0, "transient_punch_db": 10.0},
+            "tonal_corridor": {"bands": {"air_6000_14000": {"delta_db": -6.0}}},
+            "source_is_lossy": False,
+        },
+        "extracted_features": {
+            "tempo": 120.0,
+            "spectral_profile": {
+                "low_mud_pct": 22.0,
+                "crest_factor_db": 10.0,
+                "stereo_width_pct": 25.0,
+            },
+        },
+    }
+
+    prev = mix_dsp_engine.render_mix_preview(
+        str(wav_path),
+        analysis_payload=predict_like_payload,
+        intensity="standard",
+        file_name="transcoded_ai_track.wav",
+        skip_before=True,
+        force_preview=True,
+    )
+    recipe = prev["recipe"]
+    assert recipe["spectral_lossy"] is True
+    assert recipe["source_is_lossy"] is True
+    assert float(recipe["air_gain_db"]) == 0.0
+
+
+def test_direct_mix_preview_to_full_anchors_target_lufs_to_full_track(tmp_path: Path) -> None:
+    """Direct upload 30s chorus preview must NOT force +3~6 dB boost onto a quieter full-track render."""
+    import soundfile as sf
+    import mix_dsp_engine
+
+    sr = 48000
+    t_seg = np.linspace(0.0, 20.0, int(sr * 20.0), endpoint=False, dtype=np.float32)
+    quiet = 0.025 * np.sin(2.0 * np.pi * 220.0 * t_seg) + 0.02 * np.sin(2.0 * np.pi * 880.0 * t_seg)
+    loud = 0.25 * np.sin(2.0 * np.pi * 220.0 * t_seg) + 0.20 * np.sin(2.0 * np.pi * 880.0 * t_seg)
+    # 20s quiet verse + 20s loud chorus (center 30s highlight leans toward the loud chorus)
+    full_mono = np.concatenate([quiet, loud]).astype(np.float32)
+    y_full = np.vstack([full_mono, full_mono * 0.96])
+
+    wav_path = tmp_path / "dynamic_verse_chorus.wav"
+    sf.write(str(wav_path), y_full.T, sr, subtype="PCM_24")
+
+    full_in_lufs = mix_dsp_engine._compute_lufs_streaming(y_full)
+    prev = mix_dsp_engine.render_mix_preview(
+        str(wav_path),
+        analysis_payload=None,
+        intensity="standard",
+        highlight_offset=20.0,
+        clip_seconds=18.0,
+        file_name="dynamic_verse_chorus.wav",
+        skip_before=True,
+        force_preview=True,
+    )
+    assert prev["recipe"]["_measured_on_clip"] is True
+
+    _, _, _, metrics, _ = mix_dsp_engine.render_mix_full(
+        str(wav_path),
+        analysis_payload=None,
+        intensity="standard",
+        output_format="wav",
+        file_name="dynamic_verse_chorus.wav",
+        preview_id=prev["preview_id"],
+    )
+    assert abs(float(metrics["before"]["lufs"]) - full_in_lufs) <= 0.35
+    assert abs(float(metrics["after"]["lufs"]) - full_in_lufs) <= 1.8, (
+        f"Full-track render jumped toward loud chorus clip: in={full_in_lufs:.2f}, after={metrics['after']['lufs']:.2f}"
+    )
+
+
+def test_2track_handoff_with_vocal_only_hpf_still_cleans_beat_subsonic_and_submono() -> None:
+    """When 2-track sends mid_hpf_hz=0 / side_hpf_hz=0 / vocal_hpf_hz=90, mastering must clean beat 18Hz rumble & sub-115Hz side."""
+    sr = 48000
+    dur = 4.0
+    t = np.linspace(0.0, dur, int(sr * dur), endpoint=False, dtype=np.float64)
+    # 18 Hz subsonic rumble + stereo 60 Hz side bass + musical mid content
+    subsonic = 0.08 * np.sin(2.0 * np.pi * 18.0 * t)
+    side_sub = 0.05 * np.sin(2.0 * np.pi * 60.0 * t)
+    music = 0.09 * np.sin(2.0 * np.pi * 220.0 * t) + 0.06 * np.sin(2.0 * np.pi * 1200.0 * t)
+    y_in = np.vstack([music + subsonic + side_sub, music + subsonic - side_sub]).astype(np.float32)
+
+    y_mastered, _ = mastering_engine.process_master_dsp(
+        y_in,
+        style="balanced",
+        intensity="standard",
+        sr=sr,
+        genre="hip-hop",
+        mix_handoff={
+            "already_mixed": True,
+            "flow": "2track",
+            "applied_filters": {"mid_hpf_hz": 0.0, "side_hpf_hz": 0.0, "vocal_hpf_hz": 90.0},
+            "realized_spectral_deltas_db": {"mud_200_360_mean_db": -1.0},
+        },
+    )
+    y_broken_legacy, _ = mastering_engine.process_master_dsp(
+        y_in,
+        style="balanced",
+        intensity="standard",
+        sr=sr,
+        genre="hip-hop",
+        mix_handoff={
+            "already_mixed": True,
+            "flow": "2track",
+            "applied_filters": {"mid_hpf_hz": 90.0, "side_hpf_hz": 90.0},
+            "realized_spectral_deltas_db": {"mud_200_360_mean_db": -1.0},
+        },
+    )
+
+    mid_out = 0.5 * (y_mastered[0] + y_mastered[1])
+    mid_broken = 0.5 * (y_broken_legacy[0] + y_broken_legacy[1])
+    side_out = 0.5 * (y_mastered[0] - y_mastered[1])
+    side_broken = 0.5 * (y_broken_legacy[0] - y_broken_legacy[1])
+
+    from scipy import signal
+
+    sos_music = signal.butter(4, 150.0, btype="high", fs=sr, output="sos")
+    sos_25 = signal.butter(4, 25.0, btype="low", fs=sr, output="sos")
+    mid_out_music = float(np.sqrt(np.mean(signal.sosfilt(sos_music, mid_out)[int(sr * 0.2):] ** 2))) + 1e-12
+    mid_broken_music = float(np.sqrt(np.mean(signal.sosfilt(sos_music, mid_broken)[int(sr * 0.2):] ** 2))) + 1e-12
+    sub_out_ratio = float(np.sqrt(np.mean(signal.sosfilt(sos_25, mid_out)[int(sr * 0.2):] ** 2))) / mid_out_music
+    sub_broken_ratio = float(np.sqrt(np.mean(signal.sosfilt(sos_25, mid_broken)[int(sr * 0.2):] ** 2))) / mid_broken_music
+
+    sos_100 = signal.butter(4, 100.0, btype="low", fs=sr, output="sos")
+    side_out_ratio = float(np.sqrt(np.mean(signal.sosfilt(sos_100, side_out)[int(sr * 0.2):] ** 2))) / mid_out_music
+    side_broken_ratio = float(np.sqrt(np.mean(signal.sosfilt(sos_100, side_broken)[int(sr * 0.2):] ** 2))) / mid_broken_music
+
+    assert sub_out_ratio < sub_broken_ratio * 0.60, (
+        f"Beat subsonic 18Hz ratio not lower than skipped legacy path: fixed={sub_out_ratio:.4f} vs legacy={sub_broken_ratio:.4f}"
+    )
+    assert side_out_ratio < side_broken_ratio * 0.70, (
+        f"Beat sub-100Hz side ratio not tighter than weakened legacy path: fixed={side_out_ratio:.4f} vs legacy={side_broken_ratio:.4f}"
+    )
+
+
+def test_hub_economy_ai_mixing_and_mission_keys_parity(tmp_path: Path) -> None:
+    """ai_backend.hub_economy must accept ai_mixing (2 shells) and emit newly_completed alongside already_completed."""
+    import hub_economy
+
+    svc = hub_economy.HubEconomyService(db_path=tmp_path / "ai_eco.sqlite3")
+    with pytest.raises(hub_economy.EconomyError) as exc_info:
+        svc.consume_feature("u-phase3", "ai_mixing")
+    assert exc_info.value.status_code == 402
+
+    m1 = svc.complete_mission("u-phase3", "attendance")
+    assert m1["newly_completed"] is True
+    assert m1["already_completed"] is False
+    assert m1["shells_awarded"] == 1
+    assert m1["awarded_shells"] == 1
+
+    m1_dup = svc.complete_mission("u-phase3", "attendance")
+    assert m1_dup["newly_completed"] is False
+    assert m1_dup["already_completed"] is True
+
+    m2 = svc.complete_mission("u-phase3", "single_analysis")
+    assert m2["newly_completed"] is True
+    assert svc.get_status("u-phase3")["mission_shells"] == 2
+
+    spent = svc.consume_feature("u-phase3", "ai_mixing")
+    assert spent["allowed"] is True
+    assert spent["shells_spent"] == 2
+    assert spent["economy"]["mission_shells"] == 0
+
+    refunded = svc.refund_feature("u-phase3", "ai_mixing", shells_spent=2)
+    assert refunded["refunded"] is True
+    assert refunded["economy"]["mission_shells"] == 2

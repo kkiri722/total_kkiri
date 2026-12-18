@@ -24,6 +24,7 @@ import type { DetectedTemplateItem } from '../utils/fileClassifier';
 import {
   buildCompiledDocFilename,
   buildKkiriFolderName,
+  isDirectoryExportSupported,
   type ExportFolderSummary,
 } from '../utils/folderExporter';
 
@@ -45,7 +46,7 @@ interface Step4ExportWorkspaceProps {
   lastExportSummary: ExportFolderSummary | null;
   onExportFolder: () => void;
   onChangeExportDir: () => void;
-  onExportDoc: (kind: 'xlsx' | 'docx') => void;
+  onExportDoc: (kind: 'xlsx' | 'docx' | 'csv') => void;
   onExportDdexZip?: () => void;
   onExportRoyaltySeedCsv?: () => void;
   onGoBackToDocs: () => void;
@@ -81,14 +82,20 @@ export function Step4ExportWorkspace({
   const navigate = useNavigate();
   const [showAdvancedExports, setShowAdvancedExports] = useState(false);
 
-  const primaryFmt: 'xlsx' | 'docx' =
-    compileResult.file_format === 'docx' ? 'docx' : 'xlsx';
+  const primaryFmt: 'xlsx' | 'docx' | 'csv' =
+    compileResult.file_format === 'docx'
+      ? 'docx'
+      : compileResult.file_format === 'csv'
+        ? 'csv'
+        : 'xlsx';
   const targetFolderName = buildKkiriFolderName(release, fallbackFolderName);
+  const supportsDirectDir = isDirectoryExportSupported();
 
-  const docNames: Array<{ name: string; format: 'xlsx' | 'docx' }> = [];
+  const docNames: Array<{ name: string; format: 'xlsx' | 'docx' | 'csv' }> = [];
   if (detectedTemplates.length > 0) {
     for (const tmpl of detectedTemplates) {
-      const fmt: 'xlsx' | 'docx' = tmpl.format === 'docx' ? 'docx' : 'xlsx';
+      const fmt: 'xlsx' | 'docx' | 'csv' =
+        tmpl.format === 'docx' ? 'docx' : tmpl.format === 'csv' ? 'csv' : 'xlsx';
       docNames.push({
         name: buildCompiledDocFilename(tmpl.filename, fmt, release),
         format: fmt,
@@ -217,7 +224,12 @@ export function Step4ExportWorkspace({
                 {isExporting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    폴더 저장 중...
+                    {supportsDirectDir ? '폴더 저장 중...' : 'ZIP 패키지 생성 중...'}
+                  </>
+                ) : !supportsDirectDir ? (
+                  <>
+                    <Download className="h-4 w-4" />
+                    전체 납품 패키지(.zip) 내려받기
                   </>
                 ) : savedExportDirName ? (
                   <>
@@ -232,7 +244,7 @@ export function Step4ExportWorkspace({
                 )}
               </button>
 
-              {savedExportDirName && (
+              {supportsDirectDir && savedExportDirName && (
                 <button
                   type="button"
                   disabled={isExporting}
@@ -254,7 +266,9 @@ export function Step4ExportWorkspace({
               <Download className="h-3.5 w-3.5" />
               {primaryFmt === 'docx'
                 ? '폴더 없이 완성 문서(.docx)만 내려받기'
-                : '폴더 없이 완성 문서(.xlsx)만 내려받기'}
+                : primaryFmt === 'csv'
+                  ? '폴더 없이 완성 문서(.csv)만 내려받기'
+                  : '폴더 없이 완성 문서(.xlsx)만 내려받기'}
             </button>
 
             {(onExportDdexZip || onExportRoyaltySeedCsv) && (

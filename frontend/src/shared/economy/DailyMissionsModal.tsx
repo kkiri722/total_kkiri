@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { KkiriShellIcon } from '../components/KkiriShellIcon';
+import { filterMissionsForAppMode } from '../studioHistorySync';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useHubEconomy, type HubMissionKey } from './HubEconomyContext';
 
@@ -46,9 +47,9 @@ const MISSION_EN_COPY: Record<
     ctaLabel: 'Open Release',
   },
   daily_quiz: {
-    title: 'Daily Studio Check',
-    description: 'Explore KKIRI Studio & Hub features today',
-    ctaLabel: 'Explore',
+    title: "Today's 3-Min Audio Quiz",
+    description: 'Answer 2+ questions correctly in the Community Audio Quiz',
+    ctaLabel: 'Take Quiz',
   },
 };
 
@@ -327,7 +328,10 @@ export function DailyMissionsModal() {
               </div>
 
               <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#16161b]">
-                {(economy?.missions ?? []).map((m) => {
+                {filterMissionsForAppMode(
+                  economy?.missions ?? [],
+                  import.meta.env.VITE_APP_MODE === 'studio'
+                ).map((m) => {
                   const done = m.completed;
                   const enCopy = MISSION_EN_COPY[m.key];
                   const mTitle = isEn && enCopy ? enCopy.title : m.title;

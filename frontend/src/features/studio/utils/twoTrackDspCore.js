@@ -1026,6 +1026,25 @@ export function buildWavHeader(totalFrames, sampleRate = TARGET_SR, numChannels 
   return new Uint8Array(buf);
 }
 
+export function appendPcm24Chunk(chunkL, chunkR, len, scale = 1.0) {
+  const bytes = new Uint8Array(len * 6);
+  let off = 0;
+  for (let i = 0; i < len; i += 1) {
+    const l = clamp(chunkL[i] * scale, -1, 1);
+    const r = clamp(chunkR[i] * scale, -1, 1);
+    const il = clamp(Math.round(l < 0 ? l * 0x800000 : l * 0x7fffff), -8388608, 8388607) | 0;
+    const ir = clamp(Math.round(r < 0 ? r * 0x800000 : r * 0x7fffff), -8388608, 8388607) | 0;
+    bytes[off] = il & 0xff;
+    bytes[off + 1] = (il >> 8) & 0xff;
+    bytes[off + 2] = (il >> 16) & 0xff;
+    bytes[off + 3] = ir & 0xff;
+    bytes[off + 4] = (ir >> 8) & 0xff;
+    bytes[off + 5] = (ir >> 16) & 0xff;
+    off += 6;
+  }
+  return bytes;
+}
+
 export function appendPcm16ChunkWithTpdf(chunkL, chunkR, len, scale = 1.0) {
   const bytes = new Uint8Array(len * 4);
   const view = new DataView(bytes.buffer);
@@ -1222,9 +1241,12 @@ export function renderTwoTrackMixCore({
   const totalDurSec = Math.max(bDurSec, vDurSec + Math.max(0, syncOffsetSec), 1);
 
   // Core segment renderer (5-second chunks, single reusable working buffer set)
+  const MAX_24BIT_WAV_BYTES = 78 * 1024 * 1024;
+
   const runChunkedMix = ({ startSec, durationSec, applyProcessing, targetMode }) => {
     const startSample = Math.max(0, Math.round(startSec * TARGET_SR));
     const totalSamples = Math.max(1, Math.round(durationSec * TARGET_SR));
+    const outputBitDepth = 44 + totalSamples * 6 <= MAX_24BIT_WAV_BYTES ? 24 : 16;
     const syncSamples = Math.round(syncOffsetSec * TARGET_SR);
 
     // Working 5s buffers
@@ -1724,7 +1746,11 @@ export function renderTwoTrackMixCore({
         previewL.set(bufBL.subarray(0, len), offset);
         previewR.set(bufBR.subarray(0, len), offset);
       } else {
-        pcmChunks.push(appendPcm16ChunkWithTpdf(bufBL, bufBR, len, 1.0));
+        pcmChunks.push(
+          outputBitDepth === 24
+            ? appendPcm24Chunk(bufBL, bufBR, len, 1.0)
+            : appendPcm16ChunkWithTpdf(bufBL, bufBR, len, 1.0),
+        );
       }
 
       if (targetMode !== 'preview') {
@@ -1748,11 +1774,12 @@ export function renderTwoTrackMixCore({
       };
     }
 
-    const header = buildWavHeader(totalSamples, TARGET_SR, 2, 16);
+    const header = buildWavHeader(totalSamples, TARGET_SR, 2, outputBitDepth);
     const wavBlob = new Blob([header, ...pcmChunks], { type: 'audio/wav' });
     return {
       wavBlob,
       totalSamples,
+      bitDepth: outputBitDepth,
       stats: { meanFetGr, meanOptoGr, deEssP10Val, meanGlueGr },
     };
   };
@@ -1784,7 +1811,7 @@ export function renderTwoTrackMixCore({
       applyProcessing: true,
       targetMode,
     });
-    onProgress?.({ pct: 100, stage: '24/16-bit WAV 조립 완료' });
+    onProgress?.({ pct: 100, stage: `${res.bitDepth}-bit WAV 조립 완료` });
 
     const clarityNorm = clamp(settings.clarity, 0, 100) / 100;
     const mixHandoff = {
@@ -1794,8 +1821,10 @@ export function renderTwoTrackMixCore({
       beat_cutoff_hz: beatOnsetHz,
       bypassed_mix_output_limiter: targetMode === 'full_mastering',
       applied_filters: {
-        mid_hpf_hz: Number(settings.hpfHz || 90),
-        side_hpf_hz: 90.0,
+        // HPF was only applied to the vocal stem; leave mid/side master HPF open so mastering can clean beat subsonic/sub-mono
+        mid_hpf_hz: 0.0,
+        side_hpf_hz: 0.0,
+        vocal_hpf_hz: Number(settings.hpfHz || 90),
       },
       realized_spectral_deltas_db: {
         mud_200_360_mean_db: Math.round(-(0.6 + clarityNorm * 1.9) * 0.5 * 100) / 100,
@@ -1821,6 +1850,7 @@ export function renderTwoTrackMixCore({
         syncOffsetMs: Math.round(settings.syncOffsetMs || 0),
         peakCeilingDb: targetMode === 'full_mastering' ? -3.0 : -1.0,
         totalDurationSec: totalDurSec,
+        bitDepth: res.bitDepth,
         oneSidedFixed: vNorm.oneSidedFixed,
         polarityFixed: vNorm.polarityFixed,
         beatSpectralLossy,

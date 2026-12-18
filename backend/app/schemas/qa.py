@@ -46,6 +46,7 @@ class CoverArtQAReport(BaseModel):
     has_embedded_icc: bool = False
     ocr_detected_text: list[str] = Field(default_factory=list)
     is_blurry: bool = False
+    has_ai_metadata: bool = False
     sha256: Optional[str] = None
     byte_size: Optional[int] = None
     status: Literal["PASS", "WARN", "ERROR"] = "PASS"

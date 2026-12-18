@@ -215,6 +215,7 @@ export async function parseCoverImage(file: File): Promise<CoverArtQAReport> {
   let hasTransparency = false;
   let hasExifOrientation = false;
   let hasEmbeddedIcc = false;
+  let hasAiMetadata = false;
 
   // PNG check: 89 50 4E 47 0D 0A 1A 0A
   if (
@@ -228,7 +229,7 @@ export async function parseCoverImage(file: File): Promise<CoverArtQAReport> {
     if (colorType === 0 || colorType === 4) colorMode = 'GRAYSCALE';
     else if (colorType === 2 || colorType === 6) colorMode = 'RGB';
 
-    // Walk PNG chunks to inspect iCCP / tRNS
+    // Walk PNG chunks to inspect iCCP / tRNS / iTXt / tEXt
     let off = 8;
     let hasAlphaChannel = colorType === 4 || colorType === 6;
     while (off + 12 <= view.byteLength) {
@@ -236,6 +237,13 @@ export async function parseCoverImage(file: File): Promise<CoverArtQAReport> {
       const ctype = readAscii(view, off + 4, 4);
       if (ctype === 'iCCP') hasEmbeddedIcc = true;
       if (ctype === 'tRNS') hasAlphaChannel = true;
+      if (ctype === 'iTXt' || ctype === 'tEXt') {
+        const safeLen = Math.min(len, 32768, Math.max(0, view.byteLength - (off + 8)));
+        const txt = readAscii(view, off + 8, safeLen).toLowerCase();
+        if (txt.includes('trainedalgorithmicmedia')) {
+          hasAiMetadata = true;
+        }
+      }
       if (ctype === 'IDAT' || ctype === 'IEND') break;
       off += 12 + len;
     }
@@ -270,9 +278,16 @@ export async function parseCoverImage(file: File): Promise<CoverArtQAReport> {
         width = view.getUint16(segStart + 3, false);
         numComponents = view.getUint8(segStart + 5);
       } else if (marker === 0xe1 && segStart + 6 <= view.byteLength) {
-        // APP1 Exif check
-        if (readAscii(view, segStart, 4) === 'Exif') {
+        // APP1 Exif / XMP check
+        const head4 = readAscii(view, segStart, 4);
+        if (head4 === 'Exif') {
           hasExifOrientation = checkExifOrientationNon1(view, segStart + 6);
+        } else if (head4 === 'http') {
+          const safeLen = Math.min(Math.max(0, segLen - 2), 32768, view.byteLength - segStart);
+          const xmp = readAscii(view, segStart, safeLen).toLowerCase();
+          if (xmp.includes('trainedalgorithmicmedia')) {
+            hasAiMetadata = true;
+          }
         }
       } else if (marker === 0xe2 && segStart + 11 <= view.byteLength) {
         // APP2 ICC_PROFILE
@@ -322,6 +337,9 @@ export async function parseCoverImage(file: File): Promise<CoverArtQAReport> {
   if (fileSizeMb > 10) {
     issues.push(`파일 용량 ${fileSizeMb}MB (10MB 이하 필수)`);
     status = 'ERROR';
+  } else if (fileSizeMb > 8) {
+    issues.push(`파일 용량 ${fileSizeMb}MB (국내 유통사 권장 8MB 이하 — JPG 압축 권장)`);
+    if (status === 'PASS') status = 'WARN';
   }
   if (hasTransparency) {
     issues.push('PNG 투명 픽셀 감지 — Apple Music 반려 사유 (JPG 권장)');
@@ -345,6 +363,7 @@ export async function parseCoverImage(file: File): Promise<CoverArtQAReport> {
     has_transparency: hasTransparency,
     has_exif_orientation: hasExifOrientation,
     has_embedded_icc: hasEmbeddedIcc,
+    has_ai_metadata: hasAiMetadata,
     status,
     issues,
   };

@@ -25,6 +25,7 @@ class SheetCellPreview(BaseModel):
     col_span: int = 1
     is_header: bool = False
     mapped_key: Optional[str] = None
+    track_index: Optional[int] = None
     severity: CellSeverity = "PASS"
     trust_tier: Optional[TrustTier] = None
     trust_warnings: list[str] = Field(default_factory=list)

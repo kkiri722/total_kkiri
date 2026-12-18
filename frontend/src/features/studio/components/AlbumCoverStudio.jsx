@@ -1,8 +1,10 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
 import { resolveApiUrl } from '../../release/api/client';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import ShellConfirmModal from './ShellConfirmModal';
 import {
   KkiriBusyBanner,
@@ -111,6 +113,7 @@ const DEFAULT_GENRE_SIGNATURE = {
   'indie-pop': { kr: ['#7ba892', '#d48a6a', '#6b7eb8'], global: ['#6b9b8a', '#c97f62', '#5e72a8'], n: 1340 },
   edm: { kr: ['#273259', '#6db6ce', '#702550'], global: ['#c36347', '#223257', '#c4384d'], n: 3221 },
   rock: { kr: ['#93a92f', '#338fbf', '#1a4c5d'], global: ['#5a392e', '#c8ac61', '#5a222a'], n: 1507 },
+  jazz: { kr: ['#8c6239', '#2b3a4a', '#d4a373'], global: ['#7c5229', '#1b2a3a', '#c49363'], n: 920 },
   acoustic: { kr: ['#c9ab67', '#cb8d6d', '#5b392a'], global: ['#573528', '#c9ac68', '#b87357'], n: 3147 },
   'singer-songwriter': { kr: ['#b8926a', '#6b7d8c', '#8c5a44'], global: ['#a8825a', '#5b6d7c', '#7c4a34'], n: 1480 },
 };
@@ -131,8 +134,8 @@ const COVER_LOADING_STEPS_EN = [
   'Upscaling to 3000x3000 distributor-ready master quality...',
 ];
 
-const GENRE_ALIAS = { indie: 'indie-pop', jazz: 'acoustic' };
-const VALID_GENRES = ['k-pop', 'pop', 'hip-hop', 'r-n-b', 'indie-pop', 'edm', 'rock', 'acoustic', 'singer-songwriter'];
+const GENRE_ALIAS = { indie: 'indie-pop' };
+const VALID_GENRES = ['k-pop', 'pop', 'hip-hop', 'r-n-b', 'indie-pop', 'edm', 'rock', 'jazz', 'acoustic', 'singer-songwriter'];
 const COVER_GENRE_OPTIONS = [
   { value: 'k-pop', ko: 'K-POP', en: 'K-POP' },
   { value: 'pop', ko: 'POP', en: 'POP' },
@@ -142,6 +145,7 @@ const COVER_GENRE_OPTIONS = [
   { value: 'indie-pop', ko: '인디팝', en: 'Indie Pop' },
   { value: 'edm', ko: 'EDM / 일렉트로닉', en: 'EDM / Electronic' },
   { value: 'rock', ko: '록 / 밴드', en: 'Rock / Band' },
+  { value: 'jazz', ko: '재즈 (Jazz)', en: 'Jazz' },
   { value: 'singer-songwriter', ko: '싱어송라이터', en: 'Singer-Songwriter' },
 ];
 
@@ -155,7 +159,8 @@ const normGenre = (g) => {
 function recommendStyle(genre, valence, energy) {
   if (genre === 'edm' || (energy >= 0.75 && valence < 0.5)) return 'dark_cyberpunk';
   if (genre === 'k-pop' || (genre === 'pop' && energy >= 0.6)) return 'y2k_chrome';
-  if (genre === 'acoustic' || genre === 'singer-songwriter') return 'analog_film';
+  if (genre === 'jazz' || genre === 'acoustic' || genre === 'singer-songwriter') return 'analog_film';
+  if (genre === 'rock') return energy >= 0.72 ? 'dark_cyberpunk' : 'analog_film';
   if (genre === 'indie-pop' || genre === 'r-n-b') return 'emotional_anime';
   if (genre === 'hip-hop') return 'minimal_typo';
   return valence >= 0.55 ? 'y2k_chrome' : 'emotional_anime';
@@ -729,6 +734,7 @@ export default function AlbumCoverStudio({
 }) {
   const isEn = lang === 'en';
   const navigate = useNavigate();
+  const { enqueueFile } = useStudioPipeline();
   useEffect(() => {
     if (typeof document === 'undefined') return;
     if (document.getElementById('kkiri-cover-serif-fonts')) return;
@@ -754,6 +760,7 @@ export default function AlbumCoverStudio({
   const activeCoverSteps = isEn ? COVER_LOADING_STEPS_EN : COVER_LOADING_STEPS;
 
   const [tracks, setTracks] = useState(() => buildTracksFromSources(analysisHistory));
+  const [directTrack, setDirectTrack] = useState(null);
   const [trackKey, setTrackKey] = useState(() => buildTracksFromSources(analysisHistory)[0]?.key || '');
   const [selectedGenre, setSelectedGenre] = useState(() => buildTracksFromSources(analysisHistory)[0]?.genre || 'k-pop');
 
@@ -823,54 +830,75 @@ export default function AlbumCoverStudio({
     const incomingTitle = String(incomingTrack?.title || '').trim();
     const incomingGenre = incomingTrack?.genre ? normGenre(incomingTrack.genre) : '';
     const incomingMoodPrompt = String(incomingTrack?.moodPrompt || '').trim();
+    const cleanStem = (v) => stripKkiriExportSuffix(v).replace(/[_]+/g, ' ').trim().toLowerCase();
+    const targetName = cleanStem(incomingTrack?.fileName || incomingTitle);
+
+    const matched = targetName
+      ? freshTracks.find(
+          (t) =>
+            cleanStem(t.name) === targetName ||
+            t.name.toLowerCase() === String(incomingTrack?.fileName || '').toLowerCase()
+        )
+      : null;
+
+    if (incomingTrack && !matched) {
+      const fallbackTitle =
+        incomingTitle ||
+        stripKkiriExportSuffix(incomingTrack?.fileName)
+          .replace(/[_]+/g, ' ')
+          .trim();
+      const synthTrack = {
+        key: `direct:${targetName || Date.now()}`,
+        name: incomingTrack.fileName || fallbackTitle || 'Untitled Track',
+        genre: incomingGenre || 'pop',
+        tempo: 118,
+        valence: 0.55,
+        energy: 0.65,
+        acousticness: 0.25,
+        isDirect: true,
+      };
+      setDirectTrack(synthTrack);
+      setTrackKey(synthTrack.key);
+      if (synthTrack.genre) setSelectedGenre(synthTrack.genre);
+      if (fallbackTitle && (!title || title === lastAutoTitleRef.current)) {
+        lastAutoTitleRef.current = fallbackTitle;
+        setTitle(fallbackTitle);
+      }
+      if (incomingMoodPrompt && !userPrompt.trim()) {
+        setUserPrompt(incomingMoodPrompt);
+      }
+      onConsumeIncomingTrack?.();
+      return;
+    }
 
     if (freshTracks.length === 0) {
-      setTrackKey('');
-      setWizardStep(1);
-      setMaxUnlockedStep(1);
-      if (incomingTrack) {
-        if (incomingGenre) setSelectedGenre(incomingGenre);
-        const fallbackTitle =
-          incomingTitle ||
-          stripKkiriExportSuffix(incomingTrack?.fileName)
-            .replace(/[_]+/g, ' ')
-            .trim();
-        if (fallbackTitle && (!title || title === lastAutoTitleRef.current)) {
-          lastAutoTitleRef.current = fallbackTitle;
-          setTitle(fallbackTitle);
-        }
-        if (incomingMoodPrompt && !userPrompt.trim()) {
-          setUserPrompt(incomingMoodPrompt);
-        }
-        onConsumeIncomingTrack?.();
+      if (!directTrack) {
+        setTrackKey('');
+        setWizardStep(1);
+        setMaxUnlockedStep(1);
       }
       return;
     }
 
     if (!isActive && !incomingTrack && Array.isArray(analysisHistory)) {
-      if (!trackKey || !freshTracks.some((x) => x.key === trackKey)) {
+      if (!trackKey || (!freshTracks.some((x) => x.key === trackKey) && directTrack?.key !== trackKey)) {
         setTrackKey(freshTracks[0].key);
         if (freshTracks[0].genre) setSelectedGenre(freshTracks[0].genre);
       }
       return;
     }
 
-    const cleanStem = (v) => stripKkiriExportSuffix(v).replace(/[_]+/g, ' ').trim().toLowerCase();
-    const targetName = cleanStem(incomingTrack?.fileName || incomingTitle);
-    const matched = targetName
-      ? freshTracks.find((t) => cleanStem(t.name) === targetName || t.name.toLowerCase() === String(incomingTrack?.fileName || '').toLowerCase()) || freshTracks[0]
-      : freshTracks[0];
-
-    if (incomingTrack || !trackKey || !freshTracks.some((x) => x.key === trackKey)) {
-      setTrackKey(matched.key);
+    const chosen = matched || freshTracks[0];
+    if (incomingTrack || !trackKey || (!freshTracks.some((x) => x.key === trackKey) && directTrack?.key !== trackKey)) {
+      setTrackKey(chosen.key);
       if (incomingGenre) {
         setSelectedGenre(incomingGenre);
-      } else if (matched.genre) {
-        setSelectedGenre(matched.genre);
+      } else if (chosen.genre) {
+        setSelectedGenre(chosen.genre);
       }
       const nextAutoTitle =
         incomingTitle ||
-        stripKkiriExportSuffix(matched.name).replace(/[_]+/g, ' ').trim();
+        stripKkiriExportSuffix(chosen.name).replace(/[_]+/g, ' ').trim();
       if (nextAutoTitle && (!title || title === lastAutoTitleRef.current)) {
         lastAutoTitleRef.current = nextAutoTitle;
         setTitle(nextAutoTitle);
@@ -914,8 +942,17 @@ export default function AlbumCoverStudio({
     };
   }, [loading]);
 
-  const hasAnalyzedTrack = tracks.length > 0;
-  const activeTrack = useMemo(() => tracks.find((t) => t.key === trackKey) || null, [tracks, trackKey]);
+  const effectiveTracks = useMemo(() => {
+    if (directTrack && !tracks.some((t) => t.key === directTrack.key)) {
+      return [directTrack, ...tracks];
+    }
+    return tracks;
+  }, [tracks, directTrack]);
+  const hasAnalyzedTrack = effectiveTracks.length > 0;
+  const activeTrack = useMemo(
+    () => effectiveTracks.find((t) => t.key === trackKey) || null,
+    [effectiveTracks, trackKey]
+  );
   const dna = useMemo(
     () => ({
       name: activeTrack?.name || '',
@@ -1175,31 +1212,80 @@ export default function AlbumCoverStudio({
     };
   }, [selected, result, finishPreset, typoStyle, title, artist, showExplicit]);
 
+  const buildSquareCoverFile = async () => {
+    if (!selected) throw new Error('선택된 커버가 없습니다.');
+    if (document.fonts?.ready) {
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 600))]);
+    }
+    const img = await loadImage(selected.baseImage || selected.image);
+    const size = 3000;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    drawFinishedCoverToCanvas(ctx, img, size, {
+      finishPreset,
+      typoStyle,
+      title,
+      artist,
+      showExplicit,
+      edition: selected.edition || 'full',
+      palette: result?.palette || [],
+    });
+    const rawBlob = await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('PNG 인코딩에 실패했습니다.'));
+      }, 'image/png');
+    });
+    const finalBlob = result?.mode !== 'mock' ? await injectPngXmpMetadata(rawBlob) : rawBlob;
+    const safeStem = (title || artist || selected.id || 'cover')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .trim()
+      .slice(0, 32) || 'cover';
+    const fname = `${safeStem}_KKIRI_COVER_3000x3000.png`;
+    return new File([finalBlob], fname, { type: 'image/png' });
+  };
+
   const runExportSquare = async () => {
     if (!selected) return;
     setExporting('square');
     try {
-      if (document.fonts?.ready) {
-        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 600))]);
-      }
-      const img = await loadImage(selected.baseImage || selected.image);
-      const size = 3000;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      drawFinishedCoverToCanvas(ctx, img, size, {
-        finishPreset,
-        typoStyle,
-        title,
-        artist,
-        showExplicit,
-        edition: selected.edition || 'full',
-        palette: result?.palette || [],
-      });
-      downloadCanvas(canvas, `album_cover_${selected.id}_3000x3000.png`, { embedAiXmp: result?.mode !== 'mock' });
+      const coverFile = await buildSquareCoverFile();
+      const url = URL.createObjectURL(coverFile);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `album_cover_${selected.id}_3000x3000.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch {
       alert(isEn ? 'Failed to export image.' : '이미지 저장 중 오류가 발생했습니다.');
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handleSendCoverToRelease = async () => {
+    if (!selected || exporting) return;
+    setExporting('release');
+    try {
+      const coverFile = await buildSquareCoverFile();
+      enqueueFile('cover', coverFile, coverFile.name);
+      toast.success(
+        isEn
+          ? '3000×3000 AI cover queued for Release.'
+          : '3000×3000 AI 앨범 커버를 릴리즈 대기열에 담았습니다.',
+        {
+          action: {
+            label: isEn ? 'Open Release' : '릴리즈로 이동',
+            onClick: () => navigate('/release'),
+          },
+        }
+      );
+    } catch {
+      toast.error(isEn ? 'Failed to prepare cover for Release.' : '커버를 릴리즈에 전달하는 중 오류가 발생했습니다.');
     } finally {
       setExporting('');
     }
@@ -1521,9 +1607,9 @@ export default function AlbumCoverStudio({
                 <span style={{ fontSize: '12.5px', fontWeight: 900, color: '#1ed760' }}>
                   {isEn ? '1. Select Analyzed Track' : '1. 앨범 커버를 만들 곡 선택'}
                 </span>
-                {tracks.length > 1 && (
+                {effectiveTracks.length > 1 && (
                   <span style={{ fontSize: '10.5px', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', background: 'rgba(30,215,96,0.16)', color: '#86efac' }}>
-                    {isEn ? `${tracks.length} tracks ready` : `총 ${tracks.length}곡 분석됨`}
+                    {isEn ? `${effectiveTracks.length} tracks ready` : `총 ${effectiveTracks.length}곡 분석됨`}
                   </span>
                 )}
               </div>
@@ -1542,13 +1628,13 @@ export default function AlbumCoverStudio({
               onChange={(e) => {
                 const nextKey = e.target.value;
                 setTrackKey(nextKey);
-                const picked = tracks.find((t) => t.key === nextKey);
+                const picked = effectiveTracks.find((t) => t.key === nextKey);
                 if (picked?.genre) setSelectedGenre(picked.genre);
                 setTitle('');
               }}
               style={inputStyle}
             >
-              {tracks.map((t) => (
+              {effectiveTracks.map((t) => (
                 <option key={t.key} value={t.key}>
                   {t.name}
                 </option>
@@ -2347,6 +2433,27 @@ export default function AlbumCoverStudio({
                       ? (isEn ? 'Exporting...' : '저장 중...')
                       : (isEn ? '↓ Export Vertical Promo Canvas (9:16 PNG)' : '↓ 릴스·쇼츠·틱톡 배경용 세로 버전 저장 (9:16 세로형 PNG)')}
                   </button>
+                  {hubEmbedded && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSendCoverToRelease()}
+                      disabled={!!exporting}
+                      style={{
+                        padding: '11px',
+                        borderRadius: '10px',
+                        cursor: 'pointer',
+                        background: 'rgba(30,215,96,0.12)',
+                        border: '1px solid rgba(30,215,96,0.45)',
+                        color: '#4ade80',
+                        fontWeight: 900,
+                        fontSize: '12.5px',
+                      }}
+                    >
+                      {exporting === 'release'
+                        ? (isEn ? 'Sending to Release...' : '릴리즈 대기열로 보내는 중...')
+                        : (isEn ? 'Send Cover to Release →' : '릴리즈 커버로 보내기 →')}
+                    </button>
+                  )}
                 </>
               )}
             </>

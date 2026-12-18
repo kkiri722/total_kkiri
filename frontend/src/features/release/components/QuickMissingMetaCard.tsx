@@ -189,6 +189,10 @@ export function QuickMissingMetaCard({
                 onChange={(e) => onChangeMeta({ ...meta, genre: e.target.value })}
                 className="w-full rounded-lg border border-[#26262E] bg-[#101014] px-2.5 py-1.5 text-xs text-[#F1F2F2] focus:border-[#22C55E] focus:outline-none"
               >
+                <option value="">장르 선택 (미지정)</option>
+                {meta.genre && !GENRES.includes(meta.genre) && (
+                  <option value={meta.genre}>{meta.genre}</option>
+                )}
                 {GENRES.map((g) => (
                   <option key={g} value={g}>
                     {g}

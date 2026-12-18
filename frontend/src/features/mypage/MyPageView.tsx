@@ -38,7 +38,13 @@ import {
   listVaultItems,
   type VaultReleaseRecord,
 } from '../release/utils/releaseVaultDb';
-import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
+import {
+  extractMetrics,
+  formatHistoryDateLabel,
+  HISTORY_STORAGE_KEY,
+  MAX_HISTORY_ITEMS,
+} from '../studio/utils/historyGrowth';
+import { mergeLocalAndCloudHistory } from '../../shared/studioHistorySync';
 
 type MyPageTabId = 'support' | 'account' | 'records';
 
@@ -52,12 +58,22 @@ const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
 interface LocalHistoryItem {
   id: string;
+  cloudId?: string | number | null;
+  createdAt?: string;
   dateLabel?: string;
   timestamp?: string;
   data?: {
     file_name?: string;
+    is_sample?: boolean;
     detected_genre?: string;
     genre?: string;
+    dual_scores?: {
+      genre_score?: number;
+      global_score?: number;
+    };
+    dual_brain?: {
+      final_hit_score?: number;
+    };
   };
 }
 
@@ -150,8 +166,8 @@ const GUIDE_STEPS: Array<{
     id: 'charts',
     badge: '홈 허브',
     target: '/',
-    title: '실시간 음원 차트 TOP 30 & 글로벌 플레이어',
-    desc: '한국·글로벌 Apple Music TOP 30을 하단 통합 플레이어로 바로 미리듣기하며 최신 사운드 트렌드를 확인하세요.',
+    title: '실시간 음원 차트 TOP 10 & 글로벌 플레이어',
+    desc: '한국·글로벌 Apple Music TOP 10을 하단 통합 플레이어로 바로 미리듣기하며 최신 사운드 트렌드를 확인하세요.',
   },
   {
     id: 'title',
@@ -299,6 +315,81 @@ export function MyPageView() {
     setLocalNickUpdatedAt(readLocalTimestamp(`kkiri_nick_updated_${user.id}`));
     setLocalPwUpdatedAt(readLocalTimestamp(`kkiri_pw_updated_${user.id}`));
   }, [user, currentNickname]);
+
+  useEffect(() => {
+    if (!supabase || !user?.id) return;
+    let cancelled = false;
+    supabase
+      .from('analysis_history')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(MAX_HISTORY_ITEMS)
+      .then(({ data: rows, error }) => {
+        if (cancelled || error || !Array.isArray(rows)) return;
+        const cloudItems: LocalHistoryItem[] = rows
+          .filter((r) => r.report_json)
+          .map((r) => ({
+            id: r.id,
+            cloudId: r.id,
+            createdAt: r.created_at,
+            dateLabel: formatHistoryDateLabel(r.created_at),
+            timestamp: new Date(r.created_at).toLocaleTimeString('ko-KR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            data: r.report_json,
+          }));
+        const localCurrent = loadLocalStudioHistory();
+        const { merged, toUpload } = mergeLocalAndCloudHistory(
+          localCurrent,
+          cloudItems,
+          MAX_HISTORY_ITEMS
+        );
+        setStudioHistory(merged);
+        try {
+          localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(merged));
+          if (merged.length === 0) {
+            localStorage.removeItem('anr_last_active_result');
+          }
+        } catch {
+          // ignore storage errors
+        }
+        for (const pending of toUpload) {
+          const d = pending.data;
+          if (!d || !supabase) continue;
+          supabase
+            .from('analysis_history')
+            .insert({
+              user_id: user.id,
+              file_name: d.file_name || 'Unknown Track',
+              detected_genre: d.detected_genre || d.genre || 'pop',
+              genre_score: d.dual_scores?.genre_score ?? d.dual_brain?.final_hit_score ?? 0,
+              global_score: d.dual_scores?.global_score ?? 0,
+              report_json: d,
+            })
+            .select('id')
+            .maybeSingle()
+            .then(({ data: inserted }) => {
+              if (cancelled || !inserted?.id) return;
+              setStudioHistory((prev) => {
+                const updated = prev.map((item) =>
+                  item.id === pending.id ? { ...item, cloudId: inserted.id } : item
+                );
+                try {
+                  localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated));
+                } catch {
+                  // ignore storage errors
+                }
+                return updated;
+              });
+            });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   const nickMetaAt =
     typeof user?.user_metadata?.nickname_updated_at === 'string'
@@ -461,6 +552,7 @@ export function MyPageView() {
         localStorage.removeItem(HISTORY_STORAGE_KEY);
         localStorage.removeItem('anr_last_active_result');
         localStorage.removeItem(`kkiri_welcome_seen_${user.id}`);
+        localStorage.removeItem(`kkiri_welcomed_${user.id}`);
         localStorage.removeItem(`kkiri_nick_updated_${user.id}`);
         localStorage.removeItem(`kkiri_pw_updated_${user.id}`);
       } catch {
@@ -485,12 +577,35 @@ export function MyPageView() {
     setDeletingRecord(true);
     try {
       if (deleteTarget.kind === 'studio-one') {
+        const targetEntry = studioHistory.find((item) => item.id === deleteTarget.id);
+        const cloudId =
+          targetEntry?.cloudId ??
+          (!String(deleteTarget.id || '').startsWith('local_') ? deleteTarget.id : null);
+        if (supabase && user?.id && cloudId !== null && cloudId !== undefined) {
+          const { error: delErr } = await supabase
+            .from('analysis_history')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('id', cloudId);
+          if (delErr) throw delErr;
+        }
         const next = studioHistory.filter((item) => item.id !== deleteTarget.id);
         localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+        if (next.length === 0) {
+          localStorage.removeItem('anr_last_active_result');
+        }
         setStudioHistory(next);
         toast.success('스튜디오 분석 기록을 영구 삭제했습니다.');
       } else if (deleteTarget.kind === 'studio-all') {
+        if (supabase && user?.id) {
+          const { error: delAllErr } = await supabase
+            .from('analysis_history')
+            .delete()
+            .eq('user_id', user.id);
+          if (delAllErr) throw delAllErr;
+        }
         localStorage.removeItem(HISTORY_STORAGE_KEY);
+        localStorage.removeItem('anr_last_active_result');
         setStudioHistory([]);
         toast.success('모든 스튜디오 분석 기록을 영구 삭제했습니다.');
       } else if (deleteTarget.kind === 'vault-one') {

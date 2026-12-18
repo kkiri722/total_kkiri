@@ -944,12 +944,16 @@ export default function SingleAnalyzer({
         onSyncShellTokens(respData.tokens_remaining);
       }
 
+      const stampedCoach = {
+        ...respData.deep_coach,
+        lang: respData.deep_coach?.lang || lang,
+      };
       const nextResult = {
         ...result,
-        deep_coach: respData.deep_coach,
+        deep_coach: stampedCoach,
         deep_coach_by_lang: {
           ...(result?.deep_coach_by_lang || {}),
-          [lang]: respData.deep_coach,
+          [lang]: stampedCoach,
         },
       };
       setResult(nextResult);
@@ -1024,7 +1028,11 @@ export default function SingleAnalyzer({
           ),
         });
         setReportTab('doctor');
-        const savedId = onSaveHistory ? onSaveHistory(normalizedData) : localSaveToHistory(normalizedData);
+        const savedId = normalizedData.is_sample
+          ? null
+          : onSaveHistory
+            ? onSaveHistory(normalizedData)
+            : localSaveToHistory(normalizedData);
         setCurrentEntryId(savedId);
         if (file instanceof File) {
           rememberSessionAudioFile(savedId, normalizedData.file_name || file.name, file);
@@ -1089,6 +1097,19 @@ export default function SingleAnalyzer({
       alert(isEn ? 'Please drop or select an audio track (.mp3, .wav) first!' : '분석할 데모 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
       return;
     }
+
+    const cacheKey = makePredictCacheKey(file, genre, explicit);
+    const cached = getCachedPrediction(cacheKey);
+    if (cached) {
+      setNonMusicNotice(null);
+      setIsPlaying(false);
+      setCurrentTime('0:00');
+      setDuration('0:00');
+      pendingSingleConsumeRef.current = null;
+      await runWithStepperPacing(Promise.resolve(cached));
+      return;
+    }
+
     const predictAbortCtrl = new AbortController();
     trackEvent('single_analysis_start', { genre, is_guest: !user });
     let hubConsumePromise = null;
@@ -1140,46 +1161,6 @@ export default function SingleAnalyzer({
     setIsPlaying(false);
     setCurrentTime('0:00');
     setDuration('0:00');
-    const cacheKey = makePredictCacheKey(file, genre, explicit);
-    const cached = getCachedPrediction(cacheKey);
-    if (cached) {
-      try {
-        const cachedPromise = hubConsumePromise
-          ? hubConsumePromise.then(() => cached)
-          : Promise.resolve(cached);
-        await runWithStepperPacing(cachedPromise);
-      } catch (err) {
-        pendingSingleConsumeRef.current = null;
-        setLoading(false);
-        toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
-        return;
-      }
-      if (!useUnifiedEconomy && supabase && user) {
-        try {
-          const accessToken = await getFreshAccessToken();
-          if (accessToken) {
-            const rewardHeaders = { Authorization: `Bearer ${accessToken}` };
-            const devId = getOrCreateKkiriDeviceId();
-            if (devId) rewardHeaders['X-KKIRI-Device'] = devId;
-            const rRes = await fetch(`${API_BASE_URL}/api/analysis-reward`, {
-              method: 'POST',
-              headers: rewardHeaders,
-            });
-            const rData = await rRes.json().catch(() => ({}));
-            const dailyReward = rData?.daily_analysis_reward;
-            if (!useUnifiedEconomy && dailyReward && typeof dailyReward === 'object') {
-              if (dailyReward.tokens !== undefined && dailyReward.tokens !== null) {
-                onSyncShellTokens?.(dailyReward.tokens);
-              }
-              if (dailyReward.awarded) {
-                onAnalysisShellReward?.(dailyReward);
-              }
-            }
-          }
-        } catch { /* ignore cached reward errors */ }
-      }
-      return;
-    }
 
     const formData = new FormData();
     formData.append('file', file);
@@ -1278,6 +1259,7 @@ export default function SingleAnalyzer({
     const sampleData = isKpop
       ? {
           status: 'success',
+          is_sample: true,
           file_name: 'K-Pop_MegaHit_Sample.wav',
           genre: 'k-pop',
           detected_genre: 'k-pop',
@@ -1341,6 +1323,7 @@ export default function SingleAnalyzer({
         }
       : {
           status: 'success',
+          is_sample: true,
           file_name: 'Indie_Demo_Needs_Mixing.wav',
           genre: 'indie',
           detected_genre: 'indie',
@@ -2080,8 +2063,15 @@ export default function SingleAnalyzer({
   const activeGenres = isEn ? GENRE_LIST_EN : GENRE_LIST;
   const doctorImprovements = result ? buildDoctorSummaryLines(result, lang) : [];
   const doctorGoodSummary = result ? buildDoctorGoodSummary(result, lang) : null;
-  const activeDeepCoach = result?.deep_coach_by_lang?.[lang] || result?.deep_coach || null;
+  const exactLangDeepCoach = result?.deep_coach_by_lang?.[lang] || null;
+  const activeDeepCoach = exactLangDeepCoach || result?.deep_coach || null;
   const coaching = activeDeepCoach?.coaching || null;
+  const detectedCoachLang =
+    activeDeepCoach?.lang ||
+    (/[가-힣]/.test(String(coaching?.headline || '')) ? 'ko' : 'en');
+  const coachLangMismatch = Boolean(
+    coaching && !exactLangDeepCoach && detectedCoachLang !== lang,
+  );
   const isChartReadyTrack = Boolean(doctorGoodSummary && doctorImprovements.length === 0);
   const rawFeedbackList = Array.isArray(result?.feedback) ? result.feedback : [];
   const nonGoodFeedbackItems = rawFeedbackList.filter((it) => it && it.status !== 'good');
@@ -3732,6 +3722,24 @@ export default function SingleAnalyzer({
                           : (isEn ? 'EASY GUIDE' : '쉬운 가이드')}
                       </span>
                     </div>
+
+                    {coachLangMismatch && (
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                        <span>
+                          {isEn
+                            ? 'This report was generated in Korean.'
+                            : '이 정밀 청음 리포트는 영어로 생성되었습니다.'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRequestDeepCoach}
+                          disabled={deepCoachLoading}
+                          className="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-100 transition hover:bg-amber-400/30 disabled:opacity-50"
+                        >
+                          {isEn ? 'Regenerate in English' : '한국어로 다시 생성'}
+                        </button>
+                      </div>
+                    )}
 
                     <div className="deep-coach-headline">{coaching.headline}</div>
 

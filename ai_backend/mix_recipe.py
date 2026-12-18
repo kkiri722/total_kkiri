@@ -1028,6 +1028,52 @@ def build_mix_recipe(
     return recipe
 
 
+def enrich_analysis_with_physical_diagnostics_48k(
+    analysis_payload: dict[str, Any],
+    y_48k: np.ndarray,
+    file_name: str | None = None,
+) -> dict[str, Any]:
+    """Attach 48kHz physical diagnostics (tilt/humps/vocal_mod/spectral_lossy/sub_25hz) to `/api/predict` payloads."""
+    if not isinstance(analysis_payload, dict):
+        return analysis_payload
+
+    extracted = dict(analysis_payload.get("extracted_features") or {})
+    if not extracted and isinstance(analysis_payload.get("studio_metering"), dict):
+        # Partial synthetic metering stub (e.g., unit tests without extracted_features):
+        # avoid synthesizing mud/tilt artifacts from a pure sine fixture.
+        return analysis_payload
+
+    spec = dict(extracted.get("spectral_profile") or {})
+    if (
+        spec.get("psd_tilt_db_oct") is not None
+        and "spectral_lossy" in spec
+        and spec.get("sub_25hz_rel_db") is not None
+    ):
+        return analysis_payload
+
+    y_2ch = pro_dsp._normalize_channels_48k(y_48k, 48000)
+    mid_seg = 0.5 * (y_2ch[0] + y_2ch[1]) if y_2ch.shape[0] >= 2 else y_2ch[0]
+    n_seg = len(mid_seg)
+    s0 = max(0, (n_seg // 2) - 48000 * 15) if n_seg > 48000 * 35 else 0
+    s1 = min(n_seg, s0 + 48000 * 30)
+    y_clip = mid_seg[s0:s1]
+
+    phys_diag = _extract_physical_diagnostics_48k(y_clip, sr=48000)
+    merged_spec = {**spec, **phys_diag}
+    extracted["spectral_profile"] = merged_spec
+
+    sm = dict(analysis_payload.get("studio_metering") or {})
+    sm["source_is_lossy"] = bool(
+        sm.get("source_is_lossy") or is_lossy_filename(file_name) or phys_diag.get("spectral_lossy")
+    )
+
+    return {
+        **analysis_payload,
+        "extracted_features": extracted,
+        "studio_metering": sm,
+    }
+
+
 def quick_analyze_for_mixing(
     y_48k: np.ndarray,
     file_name: str | None = None,

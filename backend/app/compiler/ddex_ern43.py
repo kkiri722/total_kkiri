@@ -391,6 +391,10 @@ def compile_ddex_ern43_xml(
     )
     img_tech = _sub(img, "TechnicalDetails")
     _sub(img_tech, "TechnicalResourceDetailsReference", "T_IMG1")
+    art_ai_map = {"NONE": "None", "PARTIAL": "Partial", "FULL": "Full"}
+    art_ai = (release.risk_gates.ai_usage_artwork or "NONE").upper()
+    if art_ai in ("PARTIAL", "FULL"):
+        _sub(img, "ContainsAI", art_ai_map.get(art_ai, "Partial"))
     if cov:
         _sub(img_tech, "ImageHeight", str(cov.height), UnitOfMeasure="Pixel")
         _sub(img_tech, "ImageWidth", str(cov.width), UnitOfMeasure="Pixel")

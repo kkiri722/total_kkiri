@@ -496,9 +496,14 @@ export default function MasteringStudio({
     if (prewarmedMaster.fileKey !== lastSeenPrewarmKeyRef.current) {
       lastSeenPrewarmKeyRef.current = prewarmedMaster.fileKey;
       manualOverrideRef.current = false;
+      mixHandoffRef.current = null;
+      setIncomingMixHandoff(null);
     }
     if (manualOverrideRef.current) return;
     if (appliedPrewarmKeyRef.current === prewarmedMaster.fileKey) return;
+
+    mixHandoffRef.current = null;
+    setIncomingMixHandoff(null);
 
     if (prewarmedMaster.status === 'ready' && prewarmedMaster.previewData) {
       stopAllAudio();

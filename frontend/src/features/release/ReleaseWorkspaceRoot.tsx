@@ -97,6 +97,7 @@ import {
   buildCompiledDocFilename,
   buildKkiriFolderName,
   ensureDirectoryWritePermission,
+  exportReleaseAsZip,
   exportReleaseToDirectory,
   isDirectoryExportSupported,
   pickExportParentDirectory,
@@ -686,6 +687,31 @@ export function App() {
     };
     setMediaReport(nextMedia);
 
+    if (scanned.coverReport?.has_ai_metadata) {
+      setRiskGates((rg) => ({ ...rg, ai_usage_artwork: 'FULL' }));
+      setBaseRelease((prev) =>
+        prev
+          ? {
+              ...prev,
+              risk_gates: { ...prev.risk_gates, ai_usage_artwork: 'FULL' },
+            }
+          : prev
+      );
+      setRelease((prev) =>
+        prev
+          ? {
+              ...prev,
+              risk_gates: { ...prev.risk_gates, ai_usage_artwork: 'FULL' },
+            }
+          : prev
+      );
+      if (!suppressToast) {
+        toast.info(
+          'AI 생성 이미지 메타데이터가 감지되어 앨범 커버 AI 사용을 [전체 AI]로 자동 설정했습니다.'
+        );
+      }
+    }
+
     const nextMeta: QuickMissingMeta = effectiveAppend
       ? {
           ...quickMeta,
@@ -921,7 +947,7 @@ export function App() {
     );
 
     if (release) {
-      setRelease((prev) => {
+      const patchAudios = (prev: CanonicalRelease | null): CanonicalRelease | null => {
         if (!prev) return prev;
         const next = structuredClone(prev);
         for (const tr of next.tracks) {
@@ -933,7 +959,9 @@ export function App() {
           }
         }
         return next;
-      });
+      };
+      setBaseRelease((prev) => patchAudios(prev));
+      setRelease((prev) => patchAudios(prev));
     }
   };
 
@@ -993,10 +1021,14 @@ export function App() {
       }
     }
     if (target.textContent !== undefined) {
-      setRawMemo(nextMemoChunks.join('\n\n').trim());
-      setMemoFiles(nextMemoFiles);
-      setLyricsFiles(nextLyrics);
-      setArtistBioText(nextBios.join('\n\n'));
+      if (target.role === 'ALBUM_MEMO') {
+        setRawMemo(nextMemoChunks.join('\n\n').trim());
+        setMemoFiles(nextMemoFiles);
+      } else if (target.role === 'LYRICS') {
+        setLyricsFiles(nextLyrics);
+      } else if (target.role === 'ARTIST_BIO') {
+        setArtistBioText(nextBios.join('\n\n'));
+      }
     }
     setDetectedTemplates((prev) => mergeTemplates(prev, nextTemplates, updated));
     showToast(`${target.filename} 제거됨`, 'ok');
@@ -1050,33 +1082,177 @@ export function App() {
       }
     }
     if (target.textContent !== undefined) {
-      setRawMemo(nextMemoChunks.join('\n\n').trim());
-      setMemoFiles(nextMemoFiles);
-      setLyricsFiles(nextLyrics);
-      setArtistBioText(nextBios.join('\n\n'));
+      if (target.role === 'ALBUM_MEMO' || newRole === 'ALBUM_MEMO') {
+        setRawMemo(nextMemoChunks.join('\n\n').trim());
+        setMemoFiles(nextMemoFiles);
+      }
+      if (target.role === 'LYRICS' || newRole === 'LYRICS') {
+        setLyricsFiles(nextLyrics);
+      }
+      if (target.role === 'ARTIST_BIO' || newRole === 'ARTIST_BIO') {
+        setArtistBioText(nextBios.join('\n\n'));
+      }
     }
     setDetectedTemplates((prev) => mergeTemplates(prev, nextTemplates, updated));
     showToast(`${target.filename} 역할이 변경되었습니다.`, 'ok');
   };
 
-  const handleQuickMetaChange = (nextMeta: QuickMissingMeta) => {
-    setQuickMeta(nextMeta);
-    if (baseRelease) {
-      setRelease(
-        applyQuickMetaAndAudioToRelease(baseRelease, nextMeta, audioTrackHints, artistBioText)
-      );
+  const clearCellOverridesForFields = (
+    fieldKeys: string[],
+    trackIndex?: number
+  ) => {
+    if (!compileResult?.sheets?.length || fieldKeys.length === 0) return;
+    const keySet = new Set(fieldKeys);
+    const refsToClear = new Set<string>();
+    for (const sheet of compileResult.sheets) {
+      for (const cell of sheet.cells) {
+        const mkey = cell.mapped_key || '';
+        const ikey = cell.issue?.field_key || '';
+        if (!keySet.has(mkey) && !keySet.has(ikey)) continue;
+        if (
+          trackIndex !== undefined &&
+          typeof cell.track_index === 'number' &&
+          cell.track_index !== trackIndex
+        ) {
+          continue;
+        }
+        refsToClear.add(cell.ref.toUpperCase());
+      }
+    }
+    if (refsToClear.size === 0) return;
+    setCellOverrides((prev) => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (refsToClear.has(k.toUpperCase())) {
+          changed = true;
+        } else {
+          next[k] = v;
+        }
+      }
+      return changed ? next : prev;
+    });
+    if (uploadedTemplate?.filename) {
+      const tmplName = uploadedTemplate.filename;
+      setCellOverridesByTemplate((prev) => {
+        const cur = prev[tmplName];
+        if (!cur) return prev;
+        let changed = false;
+        const nextMap: Record<string, string> = {};
+        for (const [k, v] of Object.entries(cur)) {
+          if (refsToClear.has(k.toUpperCase())) {
+            changed = true;
+          } else {
+            nextMap[k] = v;
+          }
+        }
+        return changed ? { ...prev, [tmplName]: nextMap } : prev;
+      });
     }
   };
 
+  const handleQuickMetaChange = (nextMeta: QuickMissingMeta) => {
+    const prevMeta = quickMeta;
+    setQuickMeta(nextMeta);
+
+    const changedKeys: string[] = [];
+    if (nextMeta.artist !== prevMeta.artist) {
+      changedKeys.push('album.primary_artists', 'tracks[].primary_artists');
+    }
+    if (nextMeta.release_date !== prevMeta.release_date) {
+      changedKeys.push('album.release_date', 'album.service_date');
+    }
+    if (nextMeta.release_time !== prevMeta.release_time) {
+      changedKeys.push('album.release_time');
+    }
+    if (nextMeta.genre !== prevMeta.genre) {
+      changedKeys.push('album.genre_primary');
+    }
+    if (nextMeta.label !== prevMeta.label) {
+      changedKeys.push('album.label_name', 'album.p_line', 'album.c_line');
+    }
+    clearCellOverridesForFields(changedKeys);
+
+    const patchQuickMeta = (prev: CanonicalRelease | null): CanonicalRelease | null => {
+      if (!prev) return prev;
+      const merged = applyQuickMetaAndAudioToRelease(
+        prev,
+        nextMeta,
+        audioTrackHints,
+        artistBioText,
+        inferredArtistEn
+      );
+      if (prevMeta.artist.trim() && !nextMeta.artist.trim()) {
+        merged.album.primary_artists = {
+          ...merged.album.primary_artists,
+          value: [],
+          mode: 'MISSING',
+          confidence: 0,
+        };
+      }
+      if (prevMeta.release_date.trim() && !nextMeta.release_date.trim()) {
+        merged.album.release_date = {
+          ...merged.album.release_date,
+          value: null,
+          mode: 'MISSING',
+          confidence: 0,
+        };
+      }
+      if (prevMeta.genre.trim() && !nextMeta.genre.trim()) {
+        merged.album.genre_primary = {
+          ...merged.album.genre_primary,
+          value: null,
+          mode: 'MISSING',
+          confidence: 0,
+        };
+      }
+      if (prevMeta.label.trim() && !nextMeta.label.trim()) {
+        merged.album.label_name = {
+          ...merged.album.label_name,
+          value: null,
+          mode: 'MISSING',
+          confidence: 0,
+        };
+      }
+      return merged;
+    };
+
+    setBaseRelease((prev) => patchQuickMeta(prev));
+    setRelease((prev) => patchQuickMeta(prev ?? baseRelease));
+  };
+
+  const syncMirroredTitleEn = (
+    oldTitleKr: string | null | undefined,
+    oldTitleEn: CanonicalRelease['album']['title_en'],
+    nextTitleKr: string
+  ): CanonicalRelease['album']['title_en'] => {
+    const oldKr = (oldTitleKr || '').trim();
+    const oldEn = (oldTitleEn?.value || '').trim();
+    if (!oldEn || oldEn !== oldKr) return oldTitleEn;
+    const isAsciiOnly = /^[\x20-\x7E]+$/.test(nextTitleKr.trim());
+    return {
+      ...oldTitleEn,
+      value: isAsciiOnly ? nextTitleKr : '',
+      mode: isAsciiOnly && nextTitleKr.trim() ? 'INFERRED' : 'MISSING',
+    };
+  };
+
   const handleChangeAlbumTitle = (nextTitle: string) => {
+    clearCellOverridesForFields(['album.title_kr', 'album.title_en']);
     const patch = (prev: CanonicalRelease | null): CanonicalRelease | null => {
       if (!prev) return prev;
       const next = structuredClone(prev);
+      const oldKr = next.album.title_kr.value;
       next.album.title_kr = {
         ...next.album.title_kr,
         value: nextTitle,
         mode: nextTitle.trim() ? 'EXPLICIT' : 'MISSING',
       };
+      next.album.title_en = syncMirroredTitleEn(
+        oldKr,
+        next.album.title_en,
+        nextTitle
+      );
       return next;
     };
     setBaseRelease((prev) => patch(prev));
@@ -1084,6 +1260,12 @@ export function App() {
   };
 
   const handleToggleTitleTrack = (trackIndex: number) => {
+    clearCellOverridesForFields([
+      'tracks[].is_title_track',
+      'tracks[].remarks',
+      `tracks[${trackIndex}].is_title_track`,
+      `tracks[${trackIndex}].remarks`,
+    ]);
     const patch = (prev: CanonicalRelease | null): CanonicalRelease | null => {
       if (!prev || !prev.tracks[trackIndex]) return prev;
       const next = structuredClone(prev);
@@ -1098,6 +1280,10 @@ export function App() {
   };
 
   const handleToggleExplicit = (trackIndex: number) => {
+    clearCellOverridesForFields(
+      ['tracks[].explicit', `tracks[${trackIndex}].explicit`],
+      trackIndex
+    );
     const patch = (prev: CanonicalRelease | null): CanonicalRelease | null => {
       if (!prev || !prev.tracks[trackIndex]) return prev;
       const next = structuredClone(prev);
@@ -1111,6 +1297,11 @@ export function App() {
   };
 
   const handleBulkExplicit = (explicit: boolean) => {
+    const allTrackExplicitKeys = [
+      'tracks[].explicit',
+      ...(release?.tracks || []).map((_, idx) => `tracks[${idx}].explicit`),
+    ];
+    clearCellOverridesForFields(allTrackExplicitKeys);
     const patch = (prev: CanonicalRelease | null): CanonicalRelease | null => {
       if (!prev) return prev;
       const next = structuredClone(prev);
@@ -1129,16 +1320,29 @@ export function App() {
     field: QuickTrackEditableField,
     value: string
   ) => {
+    const fieldKeys =
+      field === 'title_kr'
+        ? [
+            'tracks[].title_kr',
+            'tracks[].title_en',
+            `tracks[${trackIndex}].title_kr`,
+            `tracks[${trackIndex}].title_en`,
+          ]
+        : [`tracks[].${field}`, `tracks[${trackIndex}].${field}`];
+    clearCellOverridesForFields(fieldKeys, trackIndex);
+
     const patch = (prev: CanonicalRelease | null): CanonicalRelease | null => {
       if (!prev || !prev.tracks[trackIndex]) return prev;
       const next = structuredClone(prev);
       const tr = next.tracks[trackIndex];
       if (field === 'title_kr') {
+        const oldKr = tr.title_kr.value;
         tr.title_kr = {
           ...tr.title_kr,
           value,
           mode: value.trim() ? 'EXPLICIT' : 'MISSING',
         };
+        tr.title_en = syncMirroredTitleEn(oldKr, tr.title_en, value);
       } else {
         const names = value
           .split(',')
@@ -1172,7 +1376,6 @@ export function App() {
           ...rg,
           ai_usage_audio: overallLevel,
           ai_usage_composition: overallLevel,
-          ai_usage_artwork: 'NONE',
         }));
       }
       return updated;
@@ -1195,7 +1398,6 @@ export function App() {
       ...rg,
       ai_usage_audio: 'NONE',
       ai_usage_composition: 'NONE',
-      ai_usage_artwork: 'NONE',
     }));
   };
 
@@ -1225,7 +1427,6 @@ export function App() {
       ...rg,
       ai_usage_audio: 'PARTIAL',
       ai_usage_composition: 'PARTIAL',
-      ai_usage_artwork: 'NONE',
     }));
   };
 
@@ -1525,11 +1726,12 @@ export function App() {
       if (item.issue.field_key === 'album.primary_artists') {
         setQuickMeta((m) => ({ ...m, artist: value }));
       }
-      setRelease((prev) =>
+      const patchFix = (prev: CanonicalRelease | null) =>
         prev
           ? applyFieldFixToRelease(prev, item.issue.field_key, item.cell, value)
-          : prev
-      );
+          : prev;
+      setBaseRelease(patchFix);
+      setRelease(patchFix);
     }
     const canOverrideDirectCell =
       Boolean(item.cell) &&
@@ -1568,9 +1770,10 @@ export function App() {
       setQuickMeta((m) => ({ ...m, artist: value }));
     }
     if (release && cellObj) {
-      setRelease((prev) =>
-        prev ? applyFieldFixToRelease(prev, fkey, cellObj, value) : prev
-      );
+      const patchCell = (prev: CanonicalRelease | null) =>
+        prev ? applyFieldFixToRelease(prev, fkey, cellObj, value) : prev;
+      setBaseRelease(patchCell);
+      setRelease(patchCell);
     }
     setCellOverrides((prev) => ({ ...prev, [cellRef]: value }));
 
@@ -1639,7 +1842,10 @@ export function App() {
         }
       }
     }
-    if (nextRel) setRelease(nextRel);
+    if (nextRel) {
+      setBaseRelease(structuredClone(nextRel));
+      setRelease(nextRel);
+    }
     setCellOverrides(nextOverrides);
     if (newFeedCards.length > 0) {
       setResolvedChanges((prev) => [...newFeedCards, ...prev]);
@@ -1797,7 +2003,7 @@ export function App() {
   };
 
   const runDownloadExport = async (
-    kind: 'xlsx' | 'docx' | 'ddex-zip' | 'royalty-seed-csv',
+    kind: 'xlsx' | 'docx' | 'csv' | 'ddex-zip' | 'royalty-seed-csv',
     downloadFilename: string,
     okToast: string
   ) => {
@@ -1833,7 +2039,7 @@ export function App() {
     }
   };
 
-  const handleExport = async (kind: 'xlsx' | 'docx') => {
+  const handleExport = async (kind: 'xlsx' | 'docx' | 'csv') => {
     if (!release) return;
     await runDownloadExport(
       kind,
@@ -1862,87 +2068,101 @@ export function App() {
     );
   };
 
+  const resolveExportReleaseAndDocs = async () => {
+    let relToUse = release ? { ...release, risk_gates: riskGates } : null;
+    if (!relToUse) {
+      const parsed = await parseMemo({
+        raw_memo: rawMemo,
+        lyrics_files: lyricsFiles,
+        target_market: targetMarket,
+        risk_gates: riskGates,
+        use_llm: false,
+      });
+      relToUse = applyQuickMetaAndAudioToRelease(
+        parsed.release,
+        quickMeta,
+        audioTrackHints,
+        artistBioText,
+        inferredArtistEn
+      );
+    }
+
+    const mediaPayload =
+      mediaReport.audio_files.length > 0 || mediaReport.cover_art
+        ? mediaReport
+        : null;
+
+    const primaryNameLow = uploadedTemplate?.filename.toLowerCase() || '';
+    const primaryFmt: 'xlsx' | 'docx' | 'csv' =
+      compileResult?.file_format === 'docx' || primaryNameLow.endsWith('.docx')
+        ? 'docx'
+        : compileResult?.file_format === 'csv' || primaryNameLow.endsWith('.csv')
+          ? 'csv'
+          : 'xlsx';
+
+    const compiledDocs: Array<{ filename: string; blob: Blob }> = [];
+    const shouldIncludePrimary =
+      Boolean(compileResult) ||
+      Boolean(uploadedTemplate) ||
+      Boolean(selectedPresetId) ||
+      detectedTemplates.length === 0;
+
+    if (shouldIncludePrimary) {
+      const primaryBlob = await exportFile(primaryFmt, {
+        release: relToUse,
+        target_market: targetMarket,
+        preset_id: uploadedTemplate ? null : selectedPresetId || 'standard',
+        template_base64: uploadedTemplate?.base64 ?? null,
+        template_filename: uploadedTemplate?.filename ?? null,
+        column_overrides: columnOverrides,
+        cell_overrides: cellOverrides,
+        media_report: mediaPayload,
+      });
+      compiledDocs.push({
+        filename: buildCompiledDocFilename(
+          uploadedTemplate?.filename ?? null,
+          primaryFmt,
+          relToUse
+        ),
+        blob: primaryBlob,
+      });
+    }
+
+    for (const tmpl of detectedTemplates) {
+      if (uploadedTemplate && tmpl.filename === uploadedTemplate.filename) {
+        continue;
+      }
+      const tmplLow = tmpl.filename.toLowerCase();
+      const tFmt: 'xlsx' | 'docx' | 'csv' =
+        tmpl.format === 'docx' || tmplLow.endsWith('.docx')
+          ? 'docx'
+          : tmpl.format === 'csv' || tmplLow.endsWith('.csv')
+            ? 'csv'
+            : 'xlsx';
+      const tmplCellOv = cellOverridesByTemplate[tmpl.filename] || {};
+      const blob = await exportFile(tFmt, {
+        release: relToUse,
+        target_market: targetMarket,
+        preset_id: null,
+        template_base64: tmpl.base64,
+        template_filename: tmpl.filename,
+        column_overrides: {},
+        cell_overrides: tmplCellOv,
+        media_report: mediaPayload,
+      });
+      compiledDocs.push({
+        filename: buildCompiledDocFilename(tmpl.filename, tFmt, relToUse),
+        blob,
+      });
+    }
+
+    return { relToUse, compiledDocs };
+  };
+
   const executeFolderWriteToParent = async (parentHandle: DirectoryHandleLike) => {
     setIsExporting(true);
     try {
-      let relToUse = release ? { ...release, risk_gates: riskGates } : null;
-      if (!relToUse) {
-        const parsed = await parseMemo({
-          raw_memo: rawMemo,
-          lyrics_files: lyricsFiles,
-          target_market: targetMarket,
-          risk_gates: riskGates,
-          use_llm: false,
-        });
-        relToUse = applyQuickMetaAndAudioToRelease(
-          parsed.release,
-          quickMeta,
-          audioTrackHints,
-          artistBioText
-        );
-      }
-
-      const mediaPayload =
-        mediaReport.audio_files.length > 0 || mediaReport.cover_art
-          ? mediaReport
-          : null;
-
-      const primaryFmt: 'xlsx' | 'docx' =
-        compileResult?.file_format === 'docx' ||
-        uploadedTemplate?.filename.toLowerCase().endsWith('.docx')
-          ? 'docx'
-          : 'xlsx';
-
-      const compiledDocs: Array<{ filename: string; blob: Blob }> = [];
-      const shouldIncludePrimary =
-        Boolean(compileResult) ||
-        Boolean(uploadedTemplate) ||
-        Boolean(selectedPresetId) ||
-        detectedTemplates.length === 0;
-
-      if (shouldIncludePrimary) {
-        const primaryBlob = await exportFile(primaryFmt, {
-          release: relToUse,
-          target_market: targetMarket,
-          preset_id: uploadedTemplate ? null : selectedPresetId || 'standard',
-          template_base64: uploadedTemplate?.base64 ?? null,
-          template_filename: uploadedTemplate?.filename ?? null,
-          column_overrides: columnOverrides,
-          cell_overrides: cellOverrides,
-          media_report: mediaPayload,
-        });
-        compiledDocs.push({
-          filename: buildCompiledDocFilename(
-            uploadedTemplate?.filename ?? null,
-            primaryFmt,
-            relToUse
-          ),
-          blob: primaryBlob,
-        });
-      }
-
-      for (const tmpl of detectedTemplates) {
-        if (uploadedTemplate && tmpl.filename === uploadedTemplate.filename) {
-          continue;
-        }
-        const tFmt: 'xlsx' | 'docx' = tmpl.format === 'docx' ? 'docx' : 'xlsx';
-        const tmplCellOv = cellOverridesByTemplate[tmpl.filename] || {};
-        const blob = await exportFile(tFmt, {
-          release: relToUse,
-          target_market: targetMarket,
-          preset_id: null,
-          template_base64: tmpl.base64,
-          template_filename: tmpl.filename,
-          column_overrides: {},
-          cell_overrides: tmplCellOv,
-          media_report: mediaPayload,
-        });
-        compiledDocs.push({
-          filename: buildCompiledDocFilename(tmpl.filename, tFmt, relToUse),
-          blob,
-        });
-      }
-
+      const { relToUse, compiledDocs } = await resolveExportReleaseAndDocs();
       const summary = await exportReleaseToDirectory({
         parentHandle,
         release: relToUse,
@@ -1978,6 +2198,46 @@ export function App() {
     }
   };
 
+  const executeZipFallbackExport = async () => {
+    setIsExporting(true);
+    try {
+      const { relToUse, compiledDocs } = await resolveExportReleaseAndDocs();
+      const zipResult = await exportReleaseAsZip({
+        release: relToUse,
+        fallbackFolderName: folderName,
+        compiledDocs,
+        audioFilesMap,
+        coverFile: coverFileRef.current,
+        profileImageFiles,
+        lyricsFiles,
+        artistBioText,
+        mediaReport,
+        errorCount: effectiveErrorCount,
+        warnCount: effectiveWarnCount,
+        fixedCoverSummary: fixedCoverSummaryRef.current,
+        fixedAudioCount: fixedAudioCountRef.current,
+      });
+      const url = URL.createObjectURL(zipResult.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = zipResult.zipFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setLastExportSummary(zipResult);
+      toast.success(
+        `전체 납품 패키지(${zipResult.zipFilename})를 저장했습니다! (양식·음원·커버·가사 포함)`
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : '납품 ZIP 패키지 생성에 실패했습니다.'
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleConfirmExportDirAndSave = async () => {
     setExportSetupOpen(false);
     let picked: DirectoryHandleLike | null = null;
@@ -1998,22 +2258,6 @@ export function App() {
   };
 
   const handleExportFolder = async (forcePickNew = false) => {
-    const primaryFmt: 'xlsx' | 'docx' =
-      compileResult?.file_format === 'docx' ||
-      uploadedTemplate?.filename.toLowerCase().endsWith('.docx')
-        ? 'docx'
-        : 'xlsx';
-
-    if (!isDirectoryExportSupported()) {
-      toast.info(
-        '현재 브라우저는 폴더 직접 저장을 지원하지 않습니다. Chrome/Edge에서 이용하시면 [KKIRI] 폴더로 바로 저장됩니다. 우선 완성된 문서를 내려받습니다.'
-      );
-      if (release) {
-        await handleExport(primaryFmt);
-      }
-      return;
-    }
-
     if (
       !release &&
       !rawMemo.trim() &&
@@ -2022,7 +2266,12 @@ export function App() {
     ) {
       showToast('먼저 1단계에서 자료를 넣어주세요.');
       setStep(1);
-    setConfirmSection(1);
+      setConfirmSection(1);
+      return;
+    }
+
+    if (!isDirectoryExportSupported()) {
+      await executeZipFallbackExport();
       return;
     }
 
@@ -2338,7 +2587,11 @@ export function App() {
           hasCompiled={(step === 2 || step === 3) && Boolean(compileResult)}
           templateFormat={
             compileResult?.file_format ||
-            (uploadedTemplate?.filename.toLowerCase().endsWith('.docx') ? 'docx' : 'xlsx')
+            (uploadedTemplate?.filename.toLowerCase().endsWith('.docx')
+              ? 'docx'
+              : uploadedTemplate?.filename.toLowerCase().endsWith('.csv')
+                ? 'csv'
+                : 'xlsx')
           }
           isExporting={isExporting}
           detectedTemplatesCount={detectedTemplates.length}

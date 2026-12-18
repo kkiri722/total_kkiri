@@ -143,6 +143,53 @@ export function RiskGatePanel({
             </div>
           )}
         </div>
+
+        {/* Gate 3: Cover Artwork Generative AI Disclosure */}
+        <div className="rounded-lg border border-[#25252D] bg-[#1A1A20] px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#F2F6FC]">
+              앨범 커버 아트워크 AI 사용 여부
+            </span>
+            <div className="flex items-center gap-1 text-[11px]">
+              {(
+                [
+                  { value: 'NONE', label: '미사용' },
+                  { value: 'PARTIAL', label: '일부 AI' },
+                  { value: 'FULL', label: '전체 AI' },
+                ] as const
+              ).map((opt) => {
+                const active = (riskGates.ai_usage_artwork || 'NONE') === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      onChangeRiskGates({
+                        ...riskGates,
+                        ai_usage_artwork: opt.value,
+                      })
+                    }
+                    className={`rounded-md px-2 py-0.5 font-bold transition cursor-pointer ${
+                      active
+                        ? opt.value === 'NONE'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-amber-400 text-[#1A1200]'
+                        : 'bg-[#101014] text-[#9AA8BA] border border-[#25252D] hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {(riskGates.ai_usage_artwork === 'PARTIAL' ||
+            riskGates.ai_usage_artwork === 'FULL') && (
+            <p className="mt-1 text-[11px] text-amber-200/85">
+              커버 이미지에 생성형 AI 사용이 신고됨 (DDEX · YouTube 신고 카드에 자동 반영)
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );

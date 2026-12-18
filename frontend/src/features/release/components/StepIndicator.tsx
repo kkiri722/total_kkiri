@@ -28,7 +28,7 @@ interface StepIndicatorProps {
   onGoMaterials?: () => void;
   onExportFolder?: () => void;
   onChangeExportDir?: () => void;
-  onExportDoc?: (kind: 'xlsx' | 'docx') => void;
+  onExportDoc?: (kind: 'xlsx' | 'docx' | 'csv') => void;
   onJumpToFirstError?: () => void;
 }
 
@@ -64,7 +64,8 @@ export function StepIndicator({
 }: StepIndicatorProps) {
   const [confirmKind, setConfirmKind] = useState<'folder' | 'doc' | null>(null);
 
-  const primaryDocKind: 'xlsx' | 'docx' = templateFormat === 'docx' ? 'docx' : 'xlsx';
+  const primaryDocKind: 'xlsx' | 'docx' | 'csv' =
+    templateFormat === 'docx' ? 'docx' : templateFormat === 'csv' ? 'csv' : 'xlsx';
   const hasMissing = missingRequired.length > 0;
 
   const requestExport = (kind: 'folder' | 'doc') => {
@@ -182,7 +183,7 @@ export function StepIndicator({
               className="inline-flex items-center gap-1.5 rounded-md border border-[#2A2A32] bg-[#101014] px-2.5 py-1 text-[11px] font-semibold text-[#E4E4E7] transition hover:border-[#22C55E]/55 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
             >
               <Download className="h-3 w-3 text-[#9E9EA8]" />
-              {templateFormat === 'docx' ? '.docx만' : '.xlsx만'}
+              {templateFormat === 'docx' ? '.docx만' : templateFormat === 'csv' ? '.csv만' : '.xlsx만'}
             </button>
 
             <button

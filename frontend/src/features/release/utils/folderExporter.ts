@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import type { CanonicalRelease, LocalMediaQAReport } from '../types/release';
 import {
   classifyTrackAI,
@@ -132,7 +133,7 @@ export function buildKkiriFolderName(
 
 export function buildCompiledDocFilename(
   originalTemplateFilename: string | null,
-  ext: 'xlsx' | 'docx',
+  ext: 'xlsx' | 'docx' | 'csv',
   release: CanonicalRelease
 ): string {
   const artist = (release.album.primary_artists.value || [])
@@ -185,8 +186,7 @@ export function buildCompiledDocFilename(
   );
 }
 
-export interface ExportFolderOptions {
-  parentHandle: DirectoryHandleLike;
+export interface ExportPackageBaseOptions {
   release: CanonicalRelease;
   fallbackFolderName?: string | null;
   compiledDocs: Array<{ filename: string; blob: Blob }>;
@@ -202,6 +202,10 @@ export interface ExportFolderOptions {
   fixedAudioCount?: number;
 }
 
+export interface ExportFolderOptions extends ExportPackageBaseOptions {
+  parentHandle: DirectoryHandleLike;
+}
+
 export interface ExportFolderSummary {
   folderName: string;
   docCount: number;
@@ -209,6 +213,15 @@ export interface ExportFolderSummary {
   hasCover: boolean;
   profileCount: number;
   lyricsCount: number;
+}
+
+interface PackageTargetWriter {
+  writeFile: (
+    subdir: string | null,
+    preferredFilename: string,
+    data: Blob | File | string,
+    usedNames: Set<string>
+  ) => Promise<string>;
 }
 
 async function createUniqueSubdir(
@@ -220,13 +233,12 @@ async function createUniqueSubdir(
   });
 }
 
-async function writeBlobToDir(
-  dir: DirectoryHandleLike,
+function allocUniqueFilename(
   preferredFilename: string,
-  data: Blob | File | string,
-  usedNames: Set<string>
-): Promise<string> {
-  const safe = sanitizeFilenameWithExt(preferredFilename, 110);
+  usedNames: Set<string>,
+  maxBaseLen = 110
+): string {
+  const safe = sanitizeFilenameWithExt(preferredFilename, maxBaseLen);
   let candidate = safe;
   let counter = 2;
   const m = safe.match(/^(.*?)(\.[A-Za-z0-9]{1,8})$/);
@@ -238,7 +250,16 @@ async function writeBlobToDir(
     counter += 1;
   }
   usedNames.add(candidate.toLowerCase());
+  return candidate;
+}
 
+async function writeBlobToDir(
+  dir: DirectoryHandleLike,
+  preferredFilename: string,
+  data: Blob | File | string,
+  usedNames: Set<string>
+): Promise<string> {
+  const candidate = allocUniqueFilename(preferredFilename, usedNames, 110);
   const fileHandle = await dir.getFileHandle(candidate, { create: true });
   const writable = await fileHandle.createWritable();
   try {
@@ -315,20 +336,23 @@ function formatSummaryDate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export async function exportReleaseToDirectory(
-  opts: ExportFolderOptions
+async function populateReleasePackage(
+  opts: ExportPackageBaseOptions,
+  folderName: string,
+  writer: PackageTargetWriter
 ): Promise<ExportFolderSummary> {
-  const folderName = buildKkiriFolderName(opts.release, opts.fallbackFolderName);
-  const rootDir = await createUniqueSubdir(opts.parentHandle, folderName);
-
   // 1. 01_유통양식
   let docCount = 0;
   const docSummaryLines: string[] = [];
   if (opts.compiledDocs.length > 0) {
-    const docsDir = await rootDir.getDirectoryHandle('01_유통양식', { create: true });
     const usedDocNames = new Set<string>();
     for (const doc of opts.compiledDocs) {
-      const savedDocName = await writeBlobToDir(docsDir, doc.filename, doc.blob, usedDocNames);
+      const savedDocName = await writer.writeFile(
+        '01_유통양식',
+        doc.filename,
+        doc.blob,
+        usedDocNames
+      );
       docSummaryLines.push(`  - ${savedDocName}`);
       docCount += 1;
     }
@@ -341,7 +365,6 @@ export async function exportReleaseToDirectory(
   const audioSummaryLines: string[] = [];
 
   if (audioEntries.length > 0) {
-    const audioDir = await rootDir.getDirectoryHandle('02_음원마스터', { create: true });
     const usedAudioNames = new Set<string>();
 
     // First write tracks matched in release.tracks order
@@ -363,7 +386,12 @@ export async function exportReleaseToDirectory(
         feats.length > 0 && !hasFeatAlready ? ` (feat. ${feats.join(', ')})` : '';
       const outName = `${String(tr.track_no).padStart(2, '0')}_${title}${featSuffix}${ext}`;
 
-      const finalName = await writeBlobToDir(audioDir, outName, file, usedAudioNames);
+      const finalName = await writer.writeFile(
+        '02_음원마스터',
+        outName,
+        file,
+        usedAudioNames
+      );
       audioSummaryLines.push(`  - ${finalName}`);
       audioCount += 1;
     }
@@ -372,7 +400,12 @@ export async function exportReleaseToDirectory(
     for (const [origName, file] of audioEntries) {
       if (writtenAudioFilenames.has(origName)) continue;
       writtenAudioFilenames.add(origName);
-      const finalName = await writeBlobToDir(audioDir, origName, file, usedAudioNames);
+      const finalName = await writer.writeFile(
+        '02_음원마스터',
+        origName,
+        file,
+        usedAudioNames
+      );
       audioSummaryLines.push(`  - ${finalName}`);
       audioCount += 1;
     }
@@ -382,7 +415,6 @@ export async function exportReleaseToDirectory(
   let hasCover = false;
   let coverSavedName = '';
   if (opts.coverFile) {
-    const coverDir = await rootDir.getDirectoryHandle('03_앨범커버', { create: true });
     const usedCoverNames = new Set<string>();
     const extMatch = opts.coverFile.name.match(/\.(jpe?g|png)$/i);
     const ext = extMatch ? extMatch[0].toLowerCase() : '.jpg';
@@ -395,8 +427,8 @@ export async function exportReleaseToDirectory(
       (opts.release.album.title_en.value || '').trim();
     const coverPrefix = [artist, album].filter(Boolean).join('_');
     const targetCoverName = coverPrefix ? `${coverPrefix}_Cover${ext}` : `Cover${ext}`;
-    coverSavedName = await writeBlobToDir(
-      coverDir,
+    coverSavedName = await writer.writeFile(
+      '03_앨범커버',
       targetCoverName,
       opts.coverFile,
       usedCoverNames
@@ -407,10 +439,9 @@ export async function exportReleaseToDirectory(
   // 4. 04_프로필사진
   let profileCount = 0;
   if (opts.profileImageFiles.length > 0) {
-    const profileDir = await rootDir.getDirectoryHandle('04_프로필사진', { create: true });
     const usedProfileNames = new Set<string>();
     for (const pf of opts.profileImageFiles) {
-      await writeBlobToDir(profileDir, pf.name, pf, usedProfileNames);
+      await writer.writeFile('04_프로필사진', pf.name, pf, usedProfileNames);
       profileCount += 1;
     }
   }
@@ -448,13 +479,12 @@ export async function exportReleaseToDirectory(
   let lyricsCount = 0;
   let linerNotesSavedName = '';
   if (trackLyricsItems.length > 0 || lyricsEntries.length > 0 || hasBio || hasLinerNotes) {
-    const infoDir = await rootDir.getDirectoryHandle('05_가사_자료', { create: true });
     const usedInfoNames = new Set<string>();
     if (trackLyricsItems.length > 0) {
       // 트랙별 표준 규격 ({트랙번호}. {아티스트명}_{트랙명}.txt)으로 개별 생성
       for (const item of trackLyricsItems) {
-        await writeBlobToDir(
-          infoDir,
+        await writer.writeFile(
+          '05_가사_자료',
           item.fname,
           new Blob(['\uFEFF' + item.text.replace(/\r?\n/g, '\r\n')], {
             type: 'text/plain;charset=utf-8',
@@ -467,8 +497,8 @@ export async function exportReleaseToDirectory(
       for (const [rawName, txt] of lyricsEntries) {
         const fname = /\.txt$/i.test(rawName) ? rawName : `${rawName}.txt`;
         const cleanedLyrics = stripLyricsSectionLabels(txt) || txt.trim();
-        await writeBlobToDir(
-          infoDir,
+        await writer.writeFile(
+          '05_가사_자료',
           fname,
           new Blob(['\uFEFF' + cleanedLyrics.replace(/\r?\n/g, '\r\n')], {
             type: 'text/plain;charset=utf-8',
@@ -483,8 +513,8 @@ export async function exportReleaseToDirectory(
         (opts.release.album.title_kr.value || '').trim() ||
         (opts.release.album.title_en.value || '').trim();
       const targetLinerName = albShort ? `앨범해설_${albShort}.txt` : '앨범해설.txt';
-      linerNotesSavedName = await writeBlobToDir(
-        infoDir,
+      linerNotesSavedName = await writer.writeFile(
+        '05_가사_자료',
         targetLinerName,
         new Blob(['\uFEFF' + linerNotesText.replace(/\r?\n/g, '\r\n')], {
           type: 'text/plain;charset=utf-8',
@@ -493,8 +523,8 @@ export async function exportReleaseToDirectory(
       );
     }
     if (hasBio) {
-      await writeBlobToDir(
-        infoDir,
+      await writer.writeFile(
+        '05_가사_자료',
         '아티스트_앨범소개.txt',
         new Blob(['\uFEFF' + opts.artistBioText.trim().replace(/\r?\n/g, '\r\n')], {
           type: 'text/plain;charset=utf-8',
@@ -625,8 +655,8 @@ export async function exportReleaseToDirectory(
   ];
 
   const rootUsedNames = new Set<string>();
-  await writeBlobToDir(
-    rootDir,
+  await writer.writeFile(
+    null,
     '먼저 읽어보세요.txt',
     new Blob(['\uFEFF' + summaryLines.join('\r\n')], { type: 'text/plain;charset=utf-8' }),
     rootUsedNames
@@ -639,5 +669,55 @@ export async function exportReleaseToDirectory(
     hasCover,
     profileCount,
     lyricsCount,
+  };
+}
+
+export async function exportReleaseToDirectory(
+  opts: ExportFolderOptions
+): Promise<ExportFolderSummary> {
+  const folderName = buildKkiriFolderName(opts.release, opts.fallbackFolderName);
+  const rootDir = await createUniqueSubdir(opts.parentHandle, folderName);
+  const dirCache = new Map<string, DirectoryHandleLike>();
+
+  return populateReleasePackage(opts, folderName, {
+    writeFile: async (subdir, preferredFilename, data, usedNames) => {
+      if (!subdir) {
+        return writeBlobToDir(rootDir, preferredFilename, data, usedNames);
+      }
+      let targetDir = dirCache.get(subdir);
+      if (!targetDir) {
+        targetDir = await rootDir.getDirectoryHandle(subdir, { create: true });
+        dirCache.set(subdir, targetDir);
+      }
+      return writeBlobToDir(targetDir, preferredFilename, data, usedNames);
+    },
+  });
+}
+
+export async function exportReleaseAsZip(
+  opts: ExportPackageBaseOptions
+): Promise<ExportFolderSummary & { blob: Blob; zipFilename: string }> {
+  const folderName = buildKkiriFolderName(opts.release, opts.fallbackFolderName);
+  const zip = new JSZip();
+  const rootZip = zip.folder(folderName) || zip;
+
+  const summary = await populateReleasePackage(opts, folderName, {
+    writeFile: async (subdir, preferredFilename, data, usedNames) => {
+      const candidate = allocUniqueFilename(preferredFilename, usedNames, 110);
+      const targetFolder = subdir ? rootZip.folder(subdir) || rootZip : rootZip;
+      targetFolder.file(candidate, data);
+      return candidate;
+    },
+  });
+
+  const blob = await zip.generateAsync({
+    type: 'blob',
+    compression: 'STORE',
+  });
+
+  return {
+    ...summary,
+    blob,
+    zipFilename: `${folderName}.zip`,
   };
 }

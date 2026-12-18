@@ -22,6 +22,7 @@ import {
   extractMetrics,
   findBestPreviousMatch,
 } from './utils/historyGrowth';
+import { mergeLocalAndCloudHistory } from '../../shared/studioHistorySync';
 import {
   STANDALONE_CHANGELOG_STORAGE_KEY,
   hasUnreadStandaloneChangelog,
@@ -634,13 +635,45 @@ export default function AiStudioRoot({
                 }),
                 data: r.report_json,
               }));
-            historyRef.current = cloudItems;
-            setHistory(cloudItems);
-            persistHistoryLocal(cloudItems, cloudItems[0]?.data || null);
-            if (cloudItems.length === 0) {
+            const { merged, toUpload } = mergeLocalAndCloudHistory(
+              historyRef.current,
+              cloudItems,
+              MAX_HISTORY_ITEMS
+            );
+            historyRef.current = merged;
+            setHistory(merged);
+            persistHistoryLocal(merged, merged[0]?.data || null);
+            if (merged.length === 0) {
               try {
                 localStorage.removeItem('anr_last_active_result');
               } catch { /* ignore */ }
+            }
+            for (const pending of toUpload) {
+              const d = pending.data;
+              if (!d) continue;
+              supabase
+                .from('analysis_history')
+                .insert({
+                  user_id: user.id,
+                  file_name: d.file_name || 'Unknown Track',
+                  detected_genre: d.detected_genre || d.genre || 'pop',
+                  genre_score: d.dual_scores?.genre_score ?? d.dual_brain?.final_hit_score ?? 0,
+                  global_score: d.dual_scores?.global_score ?? 0,
+                  report_json: d,
+                })
+                .select('id')
+                .maybeSingle()
+                .then(({ data: inserted }) => {
+                  if (cancelled || !inserted?.id) return;
+                  setHistory((prev) => {
+                    const next = prev.map((item) =>
+                      item.id === pending.id ? { ...item, cloudId: inserted.id } : item
+                    );
+                    historyRef.current = next;
+                    persistHistoryLocal(next);
+                    return next;
+                  });
+                });
             }
           }
           setHistoryCloudLoaded(true);

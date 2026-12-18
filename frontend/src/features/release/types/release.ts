@@ -191,6 +191,7 @@ export interface CoverArtQAReport {
   has_embedded_icc?: boolean;
   ocr_detected_text?: string[];
   is_blurry?: boolean;
+  has_ai_metadata?: boolean;
   sha256?: string | null;
   byte_size?: number | null;
   status: 'PASS' | 'WARN' | 'ERROR';
@@ -217,6 +218,7 @@ export interface SheetCellPreview {
   col_span: number;
   is_header: boolean;
   mapped_key?: string | null;
+  track_index?: number | null;
   severity: CellSeverity;
   trust_tier?: TrustTier | null;
   trust_warnings?: string[];

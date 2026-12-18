@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../utils/studioConstants';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
+import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { StudioAbPlayer } from './StudioAbPlayer';
 import { KkiriShellIcon } from '../../../shared/components/KkiriShellIcon';
 import { validateAudioFileClient } from '../utils/audioValidation';
@@ -191,6 +193,8 @@ export default function AiMixingStudio({
   onOpenAuth = null,
 }) {
   const isEn = lang === 'en';
+  const navigate = useNavigate();
+  const { enqueueFile } = useStudioPipeline();
   const {
     isHubEconomyActive,
     economy: hubEconomy,
@@ -1074,8 +1078,9 @@ export default function AiMixingStudio({
 
       revokeUrlSafe(lastDownloadUrlRef.current);
       const dlUrl = URL.createObjectURL(blob);
+      const outFile = new File([blob], outName, { type: 'audio/wav' });
       lastDownloadUrlRef.current = dlUrl;
-      setLastDownload({ url: dlUrl, name: outName, metrics: metricsObj });
+      setLastDownload({ url: dlUrl, name: outName, metrics: metricsObj, file: outFile });
       const a = document.createElement('a');
       a.href = dlUrl;
       a.download = outName;
@@ -1144,8 +1149,9 @@ export default function AiMixingStudio({
 
       revokeUrlSafe(twoTrackDownloadUrlRef.current);
       const dlUrl = URL.createObjectURL(fullRes.wavBlob);
+      const outFile = new File([fullRes.wavBlob], outName, { type: 'audio/wav' });
       twoTrackDownloadUrlRef.current = dlUrl;
-      setTwoTrackDownload({ url: dlUrl, name: outName, metrics: fullRes.metrics });
+      setTwoTrackDownload({ url: dlUrl, name: outName, metrics: fullRes.metrics, file: outFile });
       const a = document.createElement('a');
       a.href = dlUrl;
       a.download = outName;
@@ -1980,6 +1986,23 @@ export default function AiMixingStudio({
                                   >
                                     다시 저장
                                   </a>
+                                  {hubEmbedded && lastDownload.file && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        enqueueFile('audio', lastDownload.file, lastDownload.name);
+                                        toast.success('보정 음원을 릴리즈 대기열에 담았습니다.', {
+                                          action: {
+                                            label: '릴리즈로 이동',
+                                            onClick: () => navigate('/release'),
+                                          },
+                                        });
+                                      }}
+                                      className="rounded-lg border border-[#1ed760]/45 bg-[#1ed760]/15 px-2.5 py-1 text-[11px] font-bold text-[#4ade80] hover:bg-[#1ed760]/25"
+                                    >
+                                      릴리즈로 보내기 →
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             )}
@@ -2424,6 +2447,23 @@ export default function AiMixingStudio({
                               >
                                 다시 다운로드
                               </a>
+                              {hubEmbedded && twoTrackDownload.file && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    enqueueFile('audio', twoTrackDownload.file, twoTrackDownload.name);
+                                    toast.success('2트랙 믹스 음원을 릴리즈 대기열에 담았습니다.', {
+                                      action: {
+                                        label: '릴리즈로 이동',
+                                        onClick: () => navigate('/release'),
+                                      },
+                                    });
+                                  }}
+                                  className="rounded-lg border border-[#1ed760]/45 bg-[#1ed760]/15 px-2.5 py-1 text-[11px] font-bold text-[#4ade80] hover:bg-[#1ed760]/25"
+                                >
+                                  릴리즈로 보내기 →
+                                </button>
+                              )}
                             </div>
                           </div>
                         )}

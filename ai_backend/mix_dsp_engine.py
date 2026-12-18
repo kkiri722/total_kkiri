@@ -26,7 +26,7 @@ from scipy import ndimage, signal
 import mastering_engine
 import pro_dsp
 from deep_coach import _resolve_ffmpeg_binary
-from mix_recipe import build_mix_recipe
+from mix_recipe import build_mix_recipe, enrich_analysis_with_physical_diagnostics_48k
 
 _SR = 48000
 _CHUNK_FRAMES = _SR * 5       # 240,000 samples (5s streaming chunk)
@@ -932,12 +932,17 @@ def render_mix_preview_from_cache(
     if entry is None:
         return None
     y_clip = entry["y_clip"]
-    eff_payload = analysis_payload if isinstance(analysis_payload, dict) and analysis_payload else None
-    if eff_payload is None:
+    has_ext_payload = isinstance(analysis_payload, dict) and bool(analysis_payload)
+    if has_ext_payload:
+        eff_payload = enrich_analysis_with_physical_diagnostics_48k(
+            analysis_payload, y_clip, file_name=file_name
+        )
+    else:
         from mix_recipe import quick_analyze_for_mixing
 
         eff_payload = quick_analyze_for_mixing(y_clip, file_name=file_name)
     recipe = build_mix_recipe(eff_payload, intensity=intensity, file_name=file_name)
+    recipe["_measured_on_clip"] = not has_ext_payload
     _cache_mix_recipe(preview_id, recipe["intensity"], recipe)
     return _render_mix_preview_payload_from_clip(
         y_clip,
@@ -965,12 +970,17 @@ def render_mix_preview(
         source_audio_path, highlight_offset=highlight_offset, clip_seconds=clip_seconds
     )
     preview_id = mastering_engine._put_cached_preview_clip(y_clip, offset_sec, total_sec)
-    eff_payload = analysis_payload
-    if not isinstance(eff_payload, dict) or not eff_payload:
+    has_ext_payload = isinstance(analysis_payload, dict) and bool(analysis_payload)
+    if has_ext_payload:
+        eff_payload = enrich_analysis_with_physical_diagnostics_48k(
+            analysis_payload, y_clip, file_name=file_name
+        )
+    else:
         from mix_recipe import quick_analyze_for_mixing
 
         eff_payload = quick_analyze_for_mixing(y_clip, file_name=file_name)
     recipe = build_mix_recipe(eff_payload, intensity=intensity, file_name=file_name)
+    recipe["_measured_on_clip"] = not has_ext_payload
     _cache_mix_recipe(preview_id, recipe["intensity"], recipe)
     return _render_mix_preview_payload_from_clip(
         y_clip,
@@ -999,12 +1009,27 @@ def render_mix_full(
     norm_int = normalize_mix_intensity(intensity)
     recipe = _get_cached_mix_recipe(preview_id, norm_int)
     if recipe is None:
-        eff_payload = analysis_payload
-        if not isinstance(eff_payload, dict) or not eff_payload:
+        has_ext_payload = isinstance(analysis_payload, dict) and bool(analysis_payload)
+        if has_ext_payload:
+            eff_payload = enrich_analysis_with_physical_diagnostics_48k(
+                analysis_payload, y_full, file_name=file_name
+            )
+        else:
             from mix_recipe import quick_analyze_for_mixing
 
             eff_payload = quick_analyze_for_mixing(y_full, file_name=file_name)
         recipe = build_mix_recipe(eff_payload, intensity=norm_int, file_name=file_name)
+    elif recipe.get("_measured_on_clip"):
+        # Re-anchor preview-cached target_lufs to the full track's integrated LUFS so a loud
+        # 30s chorus highlight does not force unintended +2~4 dB volume gain across the whole song.
+        full_in_lufs = _compute_lufs_streaming(y_full)
+        lufs_delta = float(
+            np.clip(float(recipe["target_lufs"]) - float(recipe["input_lufs"]), -2.0, 2.0)
+        )
+        recipe = dict(recipe)
+        recipe["input_lufs"] = round(full_in_lufs, 2)
+        recipe["target_lufs"] = round(full_in_lufs + lufs_delta, 2)
+        recipe["_measured_on_clip"] = False
     y_mixed, metrics, mix_handoff = process_mix_48k(
         y_full,
         recipe,

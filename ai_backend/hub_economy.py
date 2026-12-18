@@ -43,6 +43,7 @@ DAILY_DEEP_COACH_MAX = 3
 DAILY_COVER_MAX = 1
 
 MASTER_EXTRA_SHELL_COST = 2
+MIX_EXTRA_SHELL_COST = 2
 DEEP_COACH_SHELL_COST = 3
 TITLE_SHELL_COST = 5
 COVER_SHELL_COST = 5
@@ -50,6 +51,7 @@ COVER_SHELL_COST = 5
 FeatureKey = Literal[
     "single_analysis",
     "mastering",
+    "ai_mixing",
     "deep_coach",
     "title_picker",
     "album_cover",
@@ -1212,10 +1214,15 @@ class HubEconomyService:
                         repo, user_id, now_kst, expired_shells_recently=expired_shells_now, is_admin=is_admin
                     )
                     return {
+                        "newly_completed": False,
                         "already_completed": True,
+                        "mission_key": mission_key,
+                        "shells_awarded": 0,
                         "awarded_shells": 0,
                         "streak_bonus_shells": 0,
+                        "master_bonus_awarded": 0,
                         "master_bonus_added": 0,
+                        "capped_at_max": tokens >= MAX_MISSION_SHELLS,
                         "capped": tokens >= MAX_MISSION_SHELLS,
                         "economy": economy,
                     }
@@ -1264,10 +1271,15 @@ class HubEconomyService:
                     repo, user_id, now_kst, expired_shells_recently=expired_shells_now, is_admin=is_admin
                 )
                 return {
+                    "newly_completed": True,
                     "already_completed": False,
+                    "mission_key": mission_key,
+                    "shells_awarded": granted,
                     "awarded_shells": granted,
                     "streak_bonus_shells": streak_bonus,
+                    "master_bonus_awarded": master_bonus_add,
                     "master_bonus_added": master_bonus_add,
+                    "capped_at_max": granted < (base_reward + streak_bonus),
                     "capped": granted < (base_reward + streak_bonus),
                     "economy": economy,
                 }
@@ -1299,6 +1311,7 @@ class HubEconomyService:
         if feature not in (
             "single_analysis",
             "mastering",
+            "ai_mixing",
             "deep_coach",
             "title_picker",
             "album_cover",
@@ -1330,6 +1343,15 @@ class HubEconomyService:
                     402,
                 )
             return "mission_shells", MASTER_EXTRA_SHELL_COST, next_cols
+
+        if feature == "ai_mixing":
+            if tokens < MIX_EXTRA_SHELL_COST:
+                raise EconomyError(
+                    "insufficient_shells",
+                    f"1트랙 풀트랙 보정 저장에는 미션 조개 {MIX_EXTRA_SHELL_COST}개가 필요합니다.",
+                    402,
+                )
+            return "mission_shells", MIX_EXTRA_SHELL_COST, next_cols
 
         if feature == "deep_coach":
             if deep_used >= DAILY_DEEP_COACH_MAX:
@@ -1489,7 +1511,7 @@ class HubEconomyService:
             "album_cover": "cover_used",
         }
         col = col_map.get(feature)
-        if not col:
+        if not col and feature != "ai_mixing":
             raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
 
         safe_refund = max(0, min(MAX_MISSION_SHELLS, int(shells_spent)))
@@ -1511,7 +1533,7 @@ class HubEconomyService:
                     "title_used": int(pass_row.get("title_used") or 0),
                     "cover_used": int(pass_row.get("cover_used") or 0),
                 }
-                if cols[col] > 0:
+                if col and cols[col] > 0:
                     cols[col] -= 1
                     repo.upsert_daily_pass(
                         user_id,

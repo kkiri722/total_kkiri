@@ -212,19 +212,26 @@ describe('Phase 2 twoTrackDspCore 48 kHz pro DSP', () => {
       mode: 'full_mastering',
     });
     expect(resMastering.metrics.peakCeilingDb).toBe(-3.0);
+    expect(resMastering.metrics.bitDepth).toBe(24);
     expect(resMastering.mixHandoff.bypassed_mix_output_limiter).toBe(true);
     expect(resMastering.mixHandoff.flow).toBe('2track');
+    expect(resMastering.mixHandoff.applied_filters.mid_hpf_hz).toBe(0);
+    expect(resMastering.mixHandoff.applied_filters.side_hpf_hz).toBe(0);
+    expect(resMastering.mixHandoff.applied_filters.vocal_hpf_hz).toBeGreaterThanOrEqual(80);
 
-    // Parse full_mastering WAV header & peak ceiling (<= -3.0 dBFS + TPDF tolerance)
+    // Parse full_mastering 24-bit WAV header & peak ceiling (<= -3.0 dBFS)
     const ab = await resMastering.wavBlob.arrayBuffer();
     const view = new DataView(ab);
     expect(view.getUint32(24, true)).toBe(48000);
+    expect(view.getUint16(34, true)).toBe(24);
     let maxAbs = 0;
-    for (let off = 44; off < ab.byteLength; off += 2) {
-      const val = Math.abs(view.getInt16(off, true)) / 32768;
+    for (let off = 44; off + 2 < ab.byteLength; off += 3) {
+      let s = view.getUint8(off) | (view.getUint8(off + 1) << 8) | (view.getUint8(off + 2) << 16);
+      if (s & 0x800000) s |= ~0xffffff;
+      const val = Math.abs(s) / 8388608;
       if (val > maxAbs) maxAbs = val;
     }
-    expect(maxAbs).toBeLessThanOrEqual(0.73); // -3 dBFS (~0.708) + dither
+    expect(maxAbs).toBeLessThanOrEqual(0.715); // -3 dBFS (~0.708)
 
     // Loudness-matched preview check
     const resPreview = renderTwoTrackMixCore({

@@ -206,11 +206,131 @@ export function applyQuickMetaAndAudioToRelease(
         remarks: emptyStr(),
       };
     });
-  } else {
+  } else if (next.tracks.length > 0 && audioHints.length > 0) {
+    const stripFeat = (s: string) =>
+      s
+        .replace(/[\(\[]\s*(?:feat\.?|ft\.?|with)\s+[^\)\]]*[\)\]]/gi, '')
+        .trim();
+    const normTitleKey = (s: string) =>
+      stripFeat(s)
+        .replace(/[^0-9a-zA-Z가-힣]+/g, '')
+        .toLowerCase();
+    const splitTokens = (s: string) =>
+      stripFeat(s)
+        .toLowerCase()
+        .split(/[\s_\-.,/()[\]]+/)
+        .map((t) => t.replace(/[^0-9a-z가-힣]/g, ''))
+        .filter((t) => t.length >= 2);
+    const computeJaccard = (a: string, b: string): number => {
+      const ta = new Set(splitTokens(a));
+      const tb = new Set(splitTokens(b));
+      if (ta.size === 0 || tb.size === 0) return 0;
+      let inter = 0;
+      for (const tok of ta) {
+        if (tb.has(tok)) inter += 1;
+      }
+      const union = ta.size + tb.size - inter;
+      return union > 0 ? inter / union : 0;
+    };
+
+    const usedHintIndices = new Set<number>();
+    const matchedByTrackIdx = new Map<number, InferredAudioTrack>();
+
+    const bindHint = (trackIdx: number, hintIdx: number) => {
+      usedHintIndices.add(hintIdx);
+      matchedByTrackIdx.set(trackIdx, audioHints[hintIdx]);
+    };
+
+    // Pass 0: Preserve existing valid filename binding
+    for (let i = 0; i < next.tracks.length; i++) {
+      const curName = (next.tracks[i].audio_filename.value || '').trim();
+      if (!curName) continue;
+      const hIdx = audioHints.findIndex(
+        (h, idx) => !usedHintIndices.has(idx) && h.filename === curName
+      );
+      if (hIdx >= 0) bindHint(i, hIdx);
+    }
+
+    // Pass 1: Explicit track number (preferring same instrumental polarity)
+    for (let i = 0; i < next.tracks.length; i++) {
+      if (matchedByTrackIdx.has(i)) continue;
+      const tr = next.tracks[i];
+      let bestIdx = -1;
+      let bestPolarity = -1;
+      for (let hi = 0; hi < audioHints.length; hi++) {
+        if (usedHintIndices.has(hi)) continue;
+        const h = audioHints[hi];
+        if (h.hasExplicitTrackNo === true && h.trackNo === tr.track_no) {
+          const sameInst =
+            Boolean(h.isInstrumental) === Boolean(tr.is_instrumental) ? 1 : 0;
+          if (sameInst > bestPolarity) {
+            bestPolarity = sameInst;
+            bestIdx = hi;
+          }
+        }
+      }
+      if (bestIdx >= 0) bindHint(i, bestIdx);
+    }
+
+    // Pass 2: Normalized title similarity for unnumbered / mismatched-order files
+    for (let i = 0; i < next.tracks.length; i++) {
+      if (matchedByTrackIdx.has(i)) continue;
+      const tr = next.tracks[i];
+      const trackCandidates = [tr.title_kr.value || '', tr.title_en.value || '']
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (trackCandidates.length === 0) continue;
+
+      let bestIdx = -1;
+      let bestScore = 0;
+      for (let hi = 0; hi < audioHints.length; hi++) {
+        if (usedHintIndices.has(hi)) continue;
+        const h = audioHints[hi];
+        const hk = normTitleKey(h.title);
+        let maxFieldScore = 0;
+        for (const tc of trackCandidates) {
+          const tk = normTitleKey(tc);
+          let s = 0;
+          if (hk && tk && hk === tk) {
+            s = 100;
+          } else if (
+            hk.length >= 2 &&
+            tk.length >= 2 &&
+            (hk.includes(tk) || tk.includes(hk))
+          ) {
+            s = 75;
+          } else if (computeJaccard(h.title, tc) >= 0.5) {
+            s = 55;
+          }
+          if (s > maxFieldScore) maxFieldScore = s;
+        }
+        const totalScore =
+          maxFieldScore -
+          (Boolean(h.isInstrumental) !== Boolean(tr.is_instrumental) ? 40 : 0);
+        if (totalScore >= 50 && totalScore > bestScore) {
+          bestScore = totalScore;
+          bestIdx = hi;
+        }
+      }
+      if (bestIdx >= 0) bindHint(i, bestIdx);
+    }
+
+    // Pass 3: Fallback to remaining hints by trackNo or sequential order
+    for (let i = 0; i < next.tracks.length; i++) {
+      if (matchedByTrackIdx.has(i)) continue;
+      const tr = next.tracks[i];
+      let hIdx = audioHints.findIndex(
+        (h, idx) => !usedHintIndices.has(idx) && h.trackNo === tr.track_no
+      );
+      if (hIdx < 0) {
+        hIdx = audioHints.findIndex((_, idx) => !usedHintIndices.has(idx));
+      }
+      if (hIdx >= 0) bindHint(i, hIdx);
+    }
+
     for (let i = 0; i < next.tracks.length; i++) {
       const tr = next.tracks[i];
-      const hint =
-        audioHints.find((h) => h.trackNo === tr.track_no) || audioHints[i];
+      const hint = matchedByTrackIdx.get(i);
       if (hint) {
         tr.audio_filename = {
           value: hint.filename,
@@ -325,78 +445,73 @@ export function applyFieldFixToRelease(
   else if (mkey === 'album.melon_artist_url') {
     next.album.melon_artist_url.value = newValue;
     next.risk_gates.melon_artist_url = newValue;
-  } else if (mkey.startsWith('tracks[')) {
-    const idxMatch = mkey.match(/tracks\[(\d+)\]\.(.+)/);
-    if (idxMatch) {
-      const tr = next.tracks[Number(idxMatch[1])];
-      const attr = idxMatch[2];
-      if (tr) {
-        if (attr === 'title_kr') {
-          tr.title_kr.value = newValue;
-        } else if (attr === 'title_en') {
-          tr.title_en.value = newValue;
-          if (
-            tr.title_kr.value &&
-            /^[A-Za-z0-9\s.'\-()]+$/.test(tr.title_kr.value)
-          ) {
-            tr.title_kr.value = newValue;
-          }
-        } else if (attr === 'version') {
-          tr.version.value = newValue;
-        } else if (attr === 'primary_artists') {
-          tr.primary_artists.value = listVal;
-        } else if (attr === 'featured_artists') {
-          tr.featured_artists.value = listVal;
-        } else if (attr === 'lyricist') {
-          tr.lyricist.value = listVal;
-        } else if (attr === 'composer') {
-          tr.composer.value = listVal;
-        } else if (attr === 'arranger') {
-          tr.arranger.value = listVal;
-        } else if (attr === 'producer') {
-          tr.producer.value = listVal;
-        } else if (attr === 'lyrics') {
-          tr.lyrics.value = newValue;
-        } else if (attr === 'isrc') {
-          tr.isrc.value = newValue;
-        } else if (attr === 'track_code') {
-          tr.track_code.value = newValue;
-        } else if (attr === 'remarks') {
-          tr.remarks.value = newValue;
-        } else if (attr === 'explicit') {
-          tr.explicit =
-            newValue === 'EXPLICIT' || newValue === 'CLEAN'
-              ? newValue
-              : 'NOT_EXPLICIT';
-        }
+  } else if (mkey.startsWith('tracks[].') || /^tracks\[\d+\]\./.test(mkey)) {
+    const attr = mkey.slice(mkey.indexOf('.') + 1);
+    const fk = mkey.startsWith('tracks[].')
+      ? cell?.issue?.field_key || fieldKey || ''
+      : mkey;
+    const idxMatch = fk.match(/tracks\[(\d+)\]/);
+    let targetTrackIdx: number | null =
+      mkey.startsWith('tracks[].') &&
+      cell &&
+      typeof cell.track_index === 'number' &&
+      cell.track_index >= 0 &&
+      cell.track_index < next.tracks.length
+        ? cell.track_index
+        : idxMatch
+          ? Number(idxMatch[1])
+          : null;
+    if (targetTrackIdx === null && cell && cell.row >= 2) {
+      const fallbackIdx = cell.row - (next.tracks.length > 1 ? 24 : 2);
+      if (fallbackIdx >= 0 && fallbackIdx < next.tracks.length) {
+        targetTrackIdx = fallbackIdx;
       }
     }
-  } else if (mkey.startsWith('tracks[].')) {
-    const attr = mkey.split('.')[1];
-    const fk = cell?.issue?.field_key || fieldKey || '';
-    const idxMatch = fk.match(/tracks\[(\d+)\]/);
-    const trackIdx = idxMatch ? Number(idxMatch[1]) : null;
-    const targets =
-      trackIdx !== null && next.tracks[trackIdx]
-        ? [next.tracks[trackIdx]]
-        : next.tracks.filter(
-            (_, i) =>
-              cell &&
-              cell.row >= 2 &&
-              i === cell.row - (next.tracks.length > 1 ? 24 : 2)
-          );
-    for (const tr of targets) {
-      if (attr === 'title_kr') tr.title_kr.value = newValue;
-      else if (attr === 'title_en') tr.title_en.value = newValue;
-      else if (attr === 'primary_artists') tr.primary_artists.value = listVal;
-      else if (attr === 'featured_artists') tr.featured_artists.value = listVal;
-      else if (attr === 'lyricist') tr.lyricist.value = listVal;
-      else if (attr === 'composer') tr.composer.value = listVal;
-      else if (attr === 'arranger') tr.arranger.value = listVal;
-      else if (attr === 'producer') tr.producer.value = listVal;
-      else if (attr === 'lyrics') tr.lyrics.value = newValue;
-      else if (attr === 'isrc') tr.isrc.value = newValue;
-      else if (attr === 'remarks') tr.remarks.value = newValue;
+    const tr =
+      targetTrackIdx !== null ? next.tracks[targetTrackIdx] : undefined;
+    if (tr) {
+      if (attr === 'title_kr') {
+        tr.title_kr.value = newValue;
+      } else if (attr === 'title_en') {
+        tr.title_en.value = newValue;
+        if (
+          tr.title_kr.value &&
+          /^[A-Za-z0-9\s.'\-()]+$/.test(tr.title_kr.value)
+        ) {
+          tr.title_kr.value = newValue;
+        }
+      } else if (attr === 'version') {
+        tr.version.value = newValue;
+      } else if (attr === 'primary_artists') {
+        tr.primary_artists.value = listVal;
+      } else if (attr === 'featured_artists') {
+        tr.featured_artists.value = listVal;
+      } else if (attr === 'lyricist') {
+        tr.lyricist.value = listVal;
+      } else if (attr === 'composer') {
+        tr.composer.value = listVal;
+      } else if (attr === 'arranger') {
+        tr.arranger.value = listVal;
+      } else if (attr === 'producer') {
+        tr.producer.value = listVal;
+      } else if (attr === 'mixer') {
+        tr.mixer.value = listVal;
+      } else if (attr === 'masterer') {
+        tr.masterer.value = listVal;
+      } else if (attr === 'lyrics') {
+        tr.lyrics.value = newValue;
+      } else if (attr === 'isrc') {
+        tr.isrc.value = newValue;
+      } else if (attr === 'track_code') {
+        tr.track_code.value = newValue;
+      } else if (attr === 'remarks') {
+        tr.remarks.value = newValue;
+      } else if (attr === 'explicit') {
+        tr.explicit =
+          newValue === 'EXPLICIT' || newValue === 'CLEAN'
+            ? newValue
+            : 'NOT_EXPLICIT';
+      }
     }
   }
   return next;

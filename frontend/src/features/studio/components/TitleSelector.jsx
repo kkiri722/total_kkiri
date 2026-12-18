@@ -836,7 +836,7 @@ export default function TitleSelector({
             if (res.status === 503) {
               throw new Error(data?.detail || KKIRI_BUSY_MSG);
             }
-            if (data && data.status === 'success') {
+            if (data && data.status === 'success' && data.master_preview_id) {
               setCachedPrediction(cacheKey, data);
             }
           }
@@ -1169,6 +1169,32 @@ export default function TitleSelector({
               </div>
             ))}
           </div>
+          {onOpenCoverWithTrack && (
+            <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenCoverWithTrack({
+                    fileName: winner.fileName,
+                    title: winner.cleanName,
+                    genre: winner.raw?.detected_genre || winner.raw?.genre || winner.genre,
+                  })
+                }
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(30, 215, 96, 0.45)',
+                  background: 'rgba(30, 215, 96, 0.14)',
+                  color: '#4ade80',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {isEn ? 'Create Cover for #1 Title →' : '1위 타이틀로 앨범 커버 만들기 →'}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 2분할 리포트 탭: 추천 트랙순서(전면) + 선정 근거 */}

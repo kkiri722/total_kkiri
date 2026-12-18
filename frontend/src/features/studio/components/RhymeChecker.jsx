@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { API_BASE_URL } from '../utils/studioConstants';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import { buildSafeLyricsFilename } from '../../../shared/studioHistorySync';
 import {
   KkiriBusyBanner,
   KKIRI_BUSY_MSG,
@@ -926,33 +927,36 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
             {copied ? (isEn ? 'Copied ✓' : '복사됨 ✓') : (isEn ? 'Copy All' : '가사 복사')}
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              const trimmed = lyrics.trim();
-              if (!trimmed) return;
-              const lyricsFile = new File([trimmed], 'studio_lyrics.txt', {
-                type: 'text/plain;charset=utf-8',
-              });
-              enqueueFile('lyrics', lyricsFile, 'studio_lyrics.txt');
-              toast.success('가사를 릴리즈 대기열에 담았습니다.', {
-                action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
-              });
-            }}
-            style={{
-              fontSize: '11.5px',
-              fontWeight: 800,
-              padding: '6px 11px',
-              borderRadius: '999px',
-              border: '1px solid rgba(30,215,96,0.5)',
-              background: 'rgba(30,215,96,0.14)',
-              color: '#4ade80',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {isEn ? 'Send Lyrics to Release →' : '릴리즈 가사로 보내기 →'}
-          </button>
+          {hubEmbedded && (
+            <button
+              type="button"
+              onClick={() => {
+                const trimmed = lyrics.trim();
+                if (!trimmed) return;
+                const safeFilename = buildSafeLyricsFilename(trimmed);
+                const lyricsFile = new File([trimmed], safeFilename, {
+                  type: 'text/plain;charset=utf-8',
+                });
+                enqueueFile('lyrics', lyricsFile, safeFilename);
+                toast.success('가사를 릴리즈 대기열에 담았습니다.', {
+                  action: { label: '릴리즈로 이동', onClick: () => navigate('/release') },
+                });
+              }}
+              style={{
+                fontSize: '11.5px',
+                fontWeight: 800,
+                padding: '6px 11px',
+                borderRadius: '999px',
+                border: '1px solid rgba(30,215,96,0.5)',
+                background: 'rgba(30,215,96,0.14)',
+                color: '#4ade80',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {isEn ? 'Send Lyrics to Release →' : '릴리즈 가사로 보내기 →'}
+            </button>
+          )}
 
           <span
             style={{

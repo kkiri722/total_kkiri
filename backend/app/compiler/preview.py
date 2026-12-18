@@ -210,6 +210,7 @@ def build_sheet_previews(
                             col_span=c_span,
                             is_header=is_hdr,
                             mapped_key=mapped_key,
+                            track_index=track_idx,
                             severity=severity,
                             trust_tier=trust_tier,
                             trust_warnings=trust_warnings,

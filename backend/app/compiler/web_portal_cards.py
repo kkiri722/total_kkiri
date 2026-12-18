@@ -154,6 +154,11 @@ def build_web_portal_copy_cards(
                 f"{tr.track_no}. {tname} → 예 ({ai_level_labels[lvl]}) | "
                 f"작곡·멜로디: {comp_txt} · 작사: {lyr_txt} · 보컬: {voc_txt} · 편곡·연주: {arr_txt}"
             )
+    art_lvl = release.risk_gates.ai_usage_artwork or "NONE"
+    if art_lvl in ("PARTIAL", "FULL"):
+        ai_lines.append(f"앨범 커버 아트워크 → 예 ({ai_level_labels[art_lvl]})")
+    else:
+        ai_lines.append("앨범 커버 아트워크 → 아니요 (생성형 AI 미사용)")
     ai_content = "\n".join(ai_lines)
     cards.append(
         WebPortalCopyCard(
