@@ -338,7 +338,7 @@ export default function SingleAnalyzer({
   const [duration, setDuration] = useState('0:00');
   const [cardExporting, setCardExporting] = useState(false);
   const [expandedDoctorId, setExpandedDoctorId] = useState(null);
-  const [coachSubTab, setCoachSubTab] = useState('rx');
+  const [coachSubTab, setCoachSubTab] = useState('notes');
   const [deepCoachLoading, setDeepCoachLoading] = useState(false);
   const [deepCoachLoadStep, setDeepCoachLoadStep] = useState(0);
   const [deepCoachElapsedSec, setDeepCoachElapsedSec] = useState(0);
@@ -381,7 +381,7 @@ export default function SingleAnalyzer({
     setDeepCoachError('');
     setDeepCoachConfirmOpen(false);
     setExpandedDoctorId(null);
-    setCoachSubTab('rx');
+    setCoachSubTab('notes');
   }, [result]);
 
   const [localHistory, setLocalHistory] = useState(() => {
@@ -3783,31 +3783,6 @@ export default function SingleAnalyzer({
 
                     <div className="deep-coach-headline">{coaching.headline}</div>
 
-                    {/* 클릭 시 해당 초로 이동하는 청음 하이라이트 스트립 */}
-                    {Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0 && (
-                      <div className="deep-coach-moment-strip" role="group" aria-label={isEn ? 'Ear Timecode Moments' : '청음 타임코드 하이라이트'}>
-                        {coaching.timecode_notes.map((note, mIdx) => {
-                          const tagCls = String(note.tag || '').toLowerCase();
-                          return (
-                            <button
-                              key={mIdx}
-                              type="button"
-                              className={`deep-coach-moment-chip ${tagCls}`}
-                              onClick={() => {
-                                if (audioUrl) seekToSecond(note.song_sec);
-                                setCoachSubTab('notes');
-                              }}
-                              title={note.comment || ''}
-                            >
-                              <span>▶ {note.time_label}</span>
-                              <span>·</span>
-                              <span>{deepCoachTagLabels[note.tag] || note.tag}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
                     {/* 수치 너머 프로듀서 청음 디렉팅 카드 */}
                     {coaching.producer_directing?.title && (
                       <div className="deep-coach-director-card">
@@ -3842,48 +3817,49 @@ export default function SingleAnalyzer({
                       </div>
                     )}
 
-                    {/* 3분할 서브 탭: 실전 처방 | 구간 노트 | 3축 정밀 청음 */}
-                    <div className="deep-coach-subtabs" role="tablist">
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={coachSubTab === 'rx'}
-                        className={`deep-coach-subtab-btn ${coachSubTab === 'rx' ? 'active' : ''}`}
-                        onClick={() => setCoachSubTab('rx')}
-                      >
-                        {effectiveCoachMode === 'keep_and_shine'
-                          ? (isEn ? 'Polish Guide' : '마무리 가이드')
-                          : effectiveCoachMode === 'polish'
-                            ? (isEn ? 'Fine Polish' : '디테일 튜닝')
-                            : (isEn ? 'DAW Fixes' : '실전 처방')}
-                        {Array.isArray(coaching.daw_prescriptions) && coaching.daw_prescriptions.length > 0 && (
-                          <span> ({coaching.daw_prescriptions.length})</span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={coachSubTab === 'notes'}
-                        className={`deep-coach-subtab-btn ${coachSubTab === 'notes' ? 'active' : ''}`}
-                        onClick={() => setCoachSubTab('notes')}
-                      >
-                        {isEn ? 'Timestamps' : '구간 노트'}
-                        {Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0 && (
-                          <span> ({coaching.timecode_notes.length})</span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={coachSubTab === 'audit'}
-                        className={`deep-coach-subtab-btn ${coachSubTab === 'audit' ? 'active' : ''}`}
-                        onClick={() => setCoachSubTab('audit')}
-                      >
-                        {isEn ? '3-Axis Audit' : '3축 정밀 청음'}
-                      </button>
-                    </div>
+                    {/* 3분할 서브 탭: 구간 노트 | 실전 처방 | 3축 정밀 청음 */}
+                    {(() => {
+                      const hasTimecodeNotes =
+                        Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0;
+                      const activeCoachSubTab =
+                        coachSubTab === 'notes' && !hasTimecodeNotes ? 'rx' : coachSubTab;
+                      return (
+                        <>
+                          <div className="deep-coach-subtabs" role="tablist">
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={activeCoachSubTab === 'notes'}
+                              className={`deep-coach-subtab-btn ${activeCoachSubTab === 'notes' ? 'active' : ''}`}
+                              onClick={() => setCoachSubTab('notes')}
+                            >
+                              {isEn ? 'Timestamps' : '구간 노트'}
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={activeCoachSubTab === 'rx'}
+                              className={`deep-coach-subtab-btn ${activeCoachSubTab === 'rx' ? 'active' : ''}`}
+                              onClick={() => setCoachSubTab('rx')}
+                            >
+                              {effectiveCoachMode === 'keep_and_shine'
+                                ? (isEn ? 'Polish Guide' : '마무리 가이드')
+                                : effectiveCoachMode === 'polish'
+                                  ? (isEn ? 'Fine Polish' : '디테일 튜닝')
+                                  : (isEn ? 'DAW Fixes' : '실전 처방')}
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={activeCoachSubTab === 'audit'}
+                              className={`deep-coach-subtab-btn ${activeCoachSubTab === 'audit' ? 'active' : ''}`}
+                              onClick={() => setCoachSubTab('audit')}
+                            >
+                              {isEn ? '3-Axis Audit' : '3축 정밀 청음'}
+                            </button>
+                          </div>
 
-                    {coachSubTab === 'audit' && coaching.ear_audit && (
+                          {activeCoachSubTab === 'audit' && coaching.ear_audit && (
                       <div className="deep-coach-audit-grid">
                         <div className="deep-coach-audit-item">
                           <div className="deep-coach-audit-label">
@@ -3908,7 +3884,7 @@ export default function SingleAnalyzer({
                       </div>
                     )}
 
-                    {coachSubTab === 'notes' && Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0 && (
+                    {activeCoachSubTab === 'notes' && Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0 && (
                       <div className="deep-coach-section">
                         <div className="deep-coach-sec-title">
                           {isEn ? 'Timecode Ear Notes (Tap to Jump)' : '초 단위 청음 구간 노트 (터치 시 파형 이동)'}
@@ -3947,7 +3923,7 @@ export default function SingleAnalyzer({
                       </div>
                     )}
 
-                    {coachSubTab === 'rx' && Array.isArray(coaching.daw_prescriptions) && coaching.daw_prescriptions.length > 0 && (() => {
+                    {activeCoachSubTab === 'rx' && Array.isArray(coaching.daw_prescriptions) && coaching.daw_prescriptions.length > 0 && (() => {
                       const activeDawOpt = COACH_DAW_OPTIONS.find((o) => o.id === selectedCoachDaw) || COACH_DAW_OPTIONS[0];
                       const activeDawLabel = isEn ? activeDawOpt.en : activeDawOpt.ko;
                       return (
@@ -4032,7 +4008,7 @@ export default function SingleAnalyzer({
                       );
                     })()}
 
-                    {coachSubTab === 'rx' && coaching.release_action && (
+                    {activeCoachSubTab === 'rx' && coaching.release_action && (
                       <div className="deep-coach-release-box">
                         <div>
                           <strong style={{ color: '#1ed760' }}>
@@ -4048,6 +4024,9 @@ export default function SingleAnalyzer({
                         </div>
                       </div>
                     )}
+                        </>
+                      );
+                    })()}
 
                     {onOpenMasterWithTrack && (
                       <div className="doctor-report-master-bar">

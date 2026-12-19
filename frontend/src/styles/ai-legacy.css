@@ -3637,20 +3637,20 @@
 .deep-coach-subtabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  padding: 4px;
-  border-radius: 11px;
-  background: rgba(0, 0, 0, 0.34);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgba(12, 12, 18, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .deep-coach-subtab-btn {
-  padding: 8px 6px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #a1a1aa;
-  font-size: 12px;
+  padding: 10px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: #d4d4d8;
+  font-size: 13px;
   font-weight: 800;
   cursor: pointer;
   transition: all 0.14s ease;
@@ -3658,13 +3658,16 @@
 }
 
 .deep-coach-subtab-btn:hover {
-  color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .deep-coach-subtab-btn.active {
-  background: rgba(139, 92, 246, 0.22);
-  border-color: rgba(167, 139, 250, 0.55);
-  color: #f5f3ff;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.38), rgba(109, 40, 217, 0.30));
+  border-color: rgba(196, 181, 253, 0.75);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(139, 92, 246, 0.25);
 }
 
 .deep-coach-audit-item {
