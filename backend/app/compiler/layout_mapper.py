@@ -93,7 +93,7 @@ _NON_INPUT_BANNER_RE = re.compile(
     re.I,
 )
 _REFERENCE_SHEET_NAME_RE = re.compile(
-    r"(?:코드표|장르코드|코드\s*목록|참조표|드롭다운|dropdown|lookup|code\s*list|code\s*table|reference)",
+    r"(?:코드표|장르코드|코드\s*목록|참조표|드롭다운|작성\s*가이드|가이드|안내|유의\s*사항|dropdown|lookup|code\s*list|code\s*table|reference|guide|readme|instructions)",
     re.I,
 )
 _SORTED_SYNONYM_ITEMS = sorted(SYNONYM_LOOKUP.items(), key=lambda kv: len(kv[0]), reverse=True)

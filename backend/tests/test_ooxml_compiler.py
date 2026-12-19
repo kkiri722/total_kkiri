@@ -410,14 +410,197 @@ Arranged by 끼리"""
     assert b1["severity"] == "PASS"
 
     rel_sheet = next(s for s in body["sheets"] if s["name"] == "릴리즈 시트")
-    j2 = next(c for c in rel_sheet["cells"] if c["ref"] == "J2")
-    j3 = next(c for c in rel_sheet["cells"] if c["ref"] == "J3")
-    assert j2["severity"] == "WARN" and j2["issue"]["rule_id"] == "TTL-02"
-    assert j3["severity"] == "WARN" and j3["issue"]["rule_id"] == "TTL-04"
+    # Standard preset includes explicit 영문 곡명 (S: tracks[].title_en), so TTL-02/TTL-04 attach directly there.
+    s2 = next(c for c in rel_sheet["cells"] if c["ref"] == "S2")
+    s3 = next(c for c in rel_sheet["cells"] if c["ref"] == "S3")
+    assert s2["severity"] == "WARN" and s2["issue"]["rule_id"] == "TTL-02"
+    assert s3["severity"] == "WARN" and s3["issue"]["rule_id"] == "TTL-04"
 
     album_card = next(
         c for c in body["web_portal_cards"]["cards"] if c["id"] == "album_info"
     )
     assert "앨범명(국문): 미드나잇 플러그" in album_card["content"]
     assert "앨범명(영문): Midnight Plug" in album_card["content"]
+
+
+def _assert_strict_excel_ooxml(xlsx_bytes: bytes, label: str) -> None:
+    import xml.etree.ElementTree as ET
+
+    main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rels_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+    ct_ns = "http://schemas.openxmlformats.org/package/2006/content-types"
+
+    required_entries = {
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "xl/workbook.xml",
+        "xl/_rels/workbook.xml.rels",
+        "xl/styles.xml",
+        "docProps/core.xml",
+        "docProps/app.xml",
+    }
+    # ECMA-376 Part 1 §18.3.1.99 CT_Worksheet element order
+    ws_order = [
+        "sheetPr",
+        "dimension",
+        "sheetViews",
+        "sheetFormatPr",
+        "cols",
+        "sheetData",
+        "sheetCalcPr",
+        "sheetProtection",
+        "protectedRanges",
+        "scenarios",
+        "autoFilter",
+        "sortState",
+        "dataConsolidate",
+        "customSheetViews",
+        "mergeCells",
+        "phoneticPr",
+        "conditionalFormatting",
+        "dataValidations",
+        "hyperlinks",
+        "printOptions",
+        "pageMargins",
+        "pageSetup",
+        "headerFooter",
+        "rowBreaks",
+        "colBreaks",
+        "customProperties",
+        "cellWatches",
+        "ignoredErrors",
+        "smartTags",
+        "drawing",
+        "legacyDrawing",
+        "legacyDrawingHF",
+        "drawingHF",
+        "picture",
+        "oleObjects",
+        "controls",
+        "webPublishItems",
+        "tableParts",
+        "extLst",
+    ]
+    ws_order_idx = {name: i for i, name in enumerate(ws_order)}
+
+    with zipfile.ZipFile(io.BytesIO(xlsx_bytes), "r") as zf:
+        names = set(zf.namelist())
+        missing = required_entries - names
+        assert not missing, f"[{label}] missing OOXML parts: {sorted(missing)}"
+
+        # All XML entries must be well-formed
+        for entry in names:
+            if entry.endswith(".xml") or entry.endswith(".rels"):
+                ET.fromstring(zf.read(entry))
+
+        # styles.xml registered in both [Content_Types].xml and xl/_rels/workbook.xml.rels
+        ct_root = ET.fromstring(zf.read("[Content_Types].xml"))
+        overrides = {
+            (el.attrib.get("PartName") or "").lstrip("/").lower()
+            for el in ct_root.findall(f"{{{ct_ns}}}Override")
+        }
+        assert "xl/styles.xml" in overrides, f"[{label}] xl/styles.xml missing from [Content_Types].xml"
+
+        wb_rels = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        styles_rels = [
+            el for el in wb_rels.findall(f"{{{rels_ns}}}Relationship")
+            if (el.attrib.get("Target") or "").lstrip("/").lower().endswith("styles.xml")
+        ]
+        assert styles_rels, f"[{label}] styles.xml relationship missing in workbook.xml.rels"
+
+        # styles.xml first two fills must be none + gray125
+        styles_root = ET.fromstring(zf.read("xl/styles.xml"))
+        fills_el = styles_root.find(f"{{{main_ns}}}fills")
+        assert fills_el is not None, f"[{label}] <fills> missing in styles.xml"
+        fills = fills_el.findall(f"{{{main_ns}}}fill")
+        assert len(fills) >= 2, f"[{label}] styles.xml must define at least 2 fills"
+        p0 = fills[0].find(f"{{{main_ns}}}patternFill")
+        p1 = fills[1].find(f"{{{main_ns}}}patternFill")
+        assert p0 is not None and p0.attrib.get("patternType") == "none", f"[{label}] fill[0] must be 'none'"
+        assert p1 is not None and p1.attrib.get("patternType") == "gray125", f"[{label}] fill[1] must be 'gray125'"
+
+        # workbook.xml must have <bookViews>
+        wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+        assert wb_root.find(f"{{{main_ns}}}bookViews") is not None, f"[{label}] <bookViews> missing"
+
+        # Validate every worksheet
+        ws_entries = sorted(
+            n for n in names if n.startswith("xl/worksheets/sheet") and n.endswith(".xml")
+        )
+        assert ws_entries, f"[{label}] no worksheets found"
+        for ws_name in ws_entries:
+            sroot = ET.fromstring(zf.read(ws_name))
+            child_tags = [el.tag.split("}", 1)[-1] for el in list(sroot)]
+            assert "sheetViews" in child_tags, f"[{label}:{ws_name}] <sheetViews> missing"
+
+            positions = [ws_order_idx[tag] for tag in child_tags if tag in ws_order_idx]
+            assert positions == sorted(positions), (
+                f"[{label}:{ws_name}] worksheet child order violates ECMA-376: {child_tags}"
+            )
+
+            merge_el = sroot.find(f"{{{main_ns}}}mergeCells")
+            if merge_el is not None:
+                actual_merges = len(merge_el.findall(f"{{{main_ns}}}mergeCell"))
+                declared = merge_el.attrib.get("count")
+                assert declared is not None and int(declared) == actual_merges, (
+                    f"[{label}:{ws_name}] mergeCells count={declared} != actual={actual_merges}"
+                )
+
+            for dv_el in sroot.findall(f".//{{{main_ns}}}dataValidation"):
+                f1 = dv_el.find(f"{{{main_ns}}}formula1")
+                if f1 is not None and f1.text:
+                    assert not f1.text.strip().startswith("="), (
+                        f"[{label}:{ws_name}] dataValidation formula1 must not start with '=': {f1.text!r}"
+                    )
+
+
+def test_all_presets_and_patched_outputs_conform_to_strict_excel_ooxml() -> None:
+    """All 6 built-in presets (raw and patched) must satisfy strict Excel OOXML invariants."""
+    memo = """애프터글로우 (Afterglow)
+아티스트: 레이 (RAY)
+레이블: 선셋 레코드
+장르: R&B/Soul
+발매일: 2027-04-10
+
+앨범 소개:
+테스트 발매 소개글입니다.
+
+크레딧:
+1. Afterglow (밤의 잔향)
+Written by 레이
+Composed by 레이
+Arranged by 레이"""
+    rel = RuleMemoParser().parse(memo)
+    rel.tracks[0].audio_filename.value = "01_RAY_Afterglow.wav"
+    rel.tracks[0].duration.value = "03:24"
+    rel.tracks[0].remarks.value = "타이틀곡 선공개"
+
+    for pid in ("sony_kr", "sony_global", "riak_mims", "mipi_bulk", "global_orchard", "standard"):
+        raw, fn = get_preset_bytes(pid)
+        _assert_strict_excel_ooxml(raw, f"{pid}:raw")
+
+        wb = read_template_bytes(raw, fn)
+        plans = analyze_workbook(wb)
+        market = "GLOBAL" if pid in ("sony_global", "global_orchard") else "KR"
+        patched, _, _ = patch_xlsx_bytes(wb, plans, rel, target_market=market)
+        _assert_strict_excel_ooxml(patched, f"{pid}:patched")
+
+        if pid == "standard":
+            guide_plan = next(p for p in plans if p.sheet_name == "작성 가이드")
+            assert guide_plan.layout_type == "UNKNOWN"
+            assert guide_plan.album_kv_targets == {}
+            assert guide_plan.table_col_mappings == {}
+
+            re_wb = read_template_bytes(patched, "standard_patched.xlsx")
+            guide_sheet = next(s for s in re_wb.sheets if s.name == "작성 가이드")
+            assert guide_sheet.cells["A1"].value == "항목"
+            assert guide_sheet.cells["A2"].value == "앨범타입 · 장르"
+            assert "KKIRI" not in guide_sheet.cells["B2"].value
+
+            rel_sheet = next(s for s in re_wb.sheets if s.name == "릴리즈 시트")
+            assert rel_sheet.cells["S2"].value == "Afterglow (Bamui Janhyang)"
+            assert rel_sheet.cells["T2"].value == "01_RAY_Afterglow.wav"
+            assert rel_sheet.cells["U2"].value == "03:24"
+            assert rel_sheet.cells["V2"].value == "타이틀곡 선공개"
+
 
