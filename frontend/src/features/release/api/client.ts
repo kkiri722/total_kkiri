@@ -119,7 +119,7 @@ export async function inspectTemplate(opts: {
     });
     return handleJson<TemplateInspection>(res);
   }
-  const pid = encodeURIComponent(opts.presetId || 'sony_kr');
+  const pid = encodeURIComponent(opts.presetId || 'standard');
   const res = await fetch(resolveApiUrl(`/api/inspect-template?preset_id=${pid}`), {
     method: 'POST',
   });

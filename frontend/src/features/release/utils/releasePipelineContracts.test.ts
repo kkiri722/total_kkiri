@@ -7,6 +7,7 @@ import { parseCoverImage } from './localMediaParser';
 import {
   applyFieldFixToRelease,
   applyQuickMetaAndAudioToRelease,
+  selectExportTargets,
 } from './releaseHelpers';
 
 function ef<T>(val: T) {
@@ -299,5 +300,38 @@ describe('Phase 2 Release Pipeline Seam Contracts', () => {
     expect(entryNames.some((n) => n.includes('/03_앨범커버/') && n.endsWith('.jpg'))).toBe(true);
     expect(entryNames.some((n) => n.includes('/05_가사_자료/') && n.endsWith('.txt'))).toBe(true);
     expect(entryNames.some((n) => n.endsWith('/먼저 읽어보세요.txt'))).toBe(true);
+  });
+
+  it('selectExportTargets never leaks deleted or stale uploadedTemplate (e.g., Sony)', () => {
+    const genieTmpl = {
+      filename: 'Genie_양식.xlsx',
+      relativePath: 'Genie_양식.xlsx',
+      base64: 'AAA',
+      format: 'xlsx' as const,
+      role: 'TARGET_TEMPLATE' as const,
+      reason: 'test',
+    };
+    const staleSony = { base64: 'BBB', filename: 'Sony_앨범양식.xlsx' };
+
+    // 1) 새 폴더 양식(Genie)만 있는 경우 이전 Sony uploadedTemplate은 절대 포함하지 않는다
+    const plan1 = selectExportTargets([genieTmpl], staleSony);
+    expect(plan1.mode).toBe('templates');
+    expect(plan1.templates.map((t) => t.filename)).toEqual(['Genie_양식.xlsx']);
+    expect(plan1.activeFilename).toBeNull();
+
+    // 2) detectedTemplates가 비면 staleSony 대신 standard 단일 시트로 전환한다
+    const plan2 = selectExportTargets([], staleSony);
+    expect(plan2.mode).toBe('standard');
+    expect(plan2.templates).toEqual([]);
+    expect(plan2.activeFilename).toBeNull();
+
+    // 3) 현재 활성 양식이 detectedTemplates 안에 있으면 중복 없이 activeFilename만 지정한다
+    const plan3 = selectExportTargets([genieTmpl], {
+      base64: 'AAA',
+      filename: 'Genie_양식.xlsx',
+    });
+    expect(plan3.mode).toBe('templates');
+    expect(plan3.templates).toHaveLength(1);
+    expect(plan3.activeFilename).toBe('Genie_양식.xlsx');
   });
 });

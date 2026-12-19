@@ -164,7 +164,7 @@ def _load_template(
         except (ValueError, zipfile.BadZipFile) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    pid = preset_id or "sony_kr"
+    pid = preset_id or "standard"
     try:
         raw, fname = get_preset_bytes(pid)
     except (KeyError, FileNotFoundError) as exc:
@@ -369,7 +369,7 @@ async def inspect_template(
         except (ValueError, zipfile.BadZipFile) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     else:
-        pid = preset_id or preset_id_form or "sony_kr"
+        pid = preset_id or preset_id_form or "standard"
         try:
             raw, fname = get_preset_bytes(pid)
         except (KeyError, FileNotFoundError) as exc:

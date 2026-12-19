@@ -133,6 +133,7 @@ import {
   mergeTemplates,
   QUICK_META_STORAGE_KEY,
   readCurrentValueFromRelease,
+  selectExportTargets,
   type UndoSnapshot,
 } from './utils/releaseHelpers';
 
@@ -562,11 +563,30 @@ export function App() {
       entries.length > 0 &&
       entries.every((e) => /\.(xlsx|xls|csv|docx)$/i.test(e.file.name));
     const replacedSample = isSampleMode && !isTemplateOnly;
-    const effectiveAppend = replacedSample ? false : appendMode;
+    const replacedFolder = Boolean(rootName) && hasExistingMaterials && !replacedSample;
+    const effectiveAppend = replacedSample || Boolean(rootName) ? false : appendMode;
 
     if (replacedSample) {
       isSampleModeRef.current = false;
       setIsSampleMode(false);
+    }
+
+    if (!effectiveAppend) {
+      setUploadedTemplate(null);
+      setSelectedPresetId('standard');
+      setColumnOverrides({});
+      setCellOverrides({});
+      setCellOverridesByTemplate({});
+      setCompileResult(null);
+      setBaseRelease(null);
+      setRelease(null);
+      hasCompiledOnce.current = false;
+      activeVaultIdRef.current = null;
+      setLastExportSummary(null);
+      setCoverFixApplied(false);
+      setAudioFixApplied(false);
+      fixedCoverSummaryRef.current = null;
+      fixedAudioCountRef.current = 0;
     }
 
     const scanned = await scanReleaseFiles(
@@ -622,13 +642,21 @@ export function App() {
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return URL.createObjectURL(scanned.coverFile!);
       });
+    } else if (!effectiveAppend && !scanned.coverFile) {
+      coverFileRef.current = null;
+      setCoverPreviewUrl((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return null;
+      });
     }
 
     setRawMemo(scanned.memoText);
     setMemoFiles(scanned.memoFiles);
     setLyricsFiles(scanned.lyricsFiles);
     setArtistBioText(scanned.artistBioText);
-    if (scanned.inferredArtistEn) {
+    if (!effectiveAppend) {
+      setInferredArtistEn(scanned.inferredArtistEn || '');
+    } else if (scanned.inferredArtistEn) {
       setInferredArtistEn(scanned.inferredArtistEn);
     }
     setAudioFilesMap(scanned.audioFilesMap);
@@ -679,7 +707,11 @@ export function App() {
     }
 
     setClassifiedFiles(nextClassified);
-    setDetectedTemplates((prev) => mergeTemplates(prev, nextTemplates, nextClassified));
+    if (effectiveAppend) {
+      setDetectedTemplates((prev) => mergeTemplates(prev, nextTemplates, nextClassified));
+    } else {
+      setDetectedTemplates(nextTemplates);
+    }
 
     const nextMedia: LocalMediaQAReport = {
       audio_files: scanned.audioReports,
@@ -759,7 +791,9 @@ export function App() {
             ? `중복 마스터 후보 ${scanned.duplicateAudioGroups.length}곡 감지됨 — 아래에서 최종본을 선택해 주세요.`
             : replacedSample
               ? '샘플 자료를 비우고 새 앨범 자료로 교체했어요!'
-              : `자료 추가됨: 음원 ${scanned.audioReports.length}곡 · 커버 ${scanned.coverReport ? '1장' : '0장'} · 가사 ${Object.keys(scanned.lyricsFiles).length}곡 · 빈 양식 ${nextTemplates.length}개`,
+              : replacedFolder
+                ? `새 폴더로 교체됨: 음원 ${scanned.audioReports.length}곡 · 커버 ${scanned.coverReport ? '1장' : '0장'} · 가사 ${Object.keys(scanned.lyricsFiles).length}곡 · 빈 양식 ${nextTemplates.length}개`
+                : `자료 추가됨: 음원 ${scanned.audioReports.length}곡 · 커버 ${scanned.coverReport ? '1장' : '0장'} · 가사 ${Object.keys(scanned.lyricsFiles).length}곡 · 빈 양식 ${nextTemplates.length}개`,
           'ok'
         );
       }
@@ -1030,7 +1064,23 @@ export function App() {
         setArtistBioText(nextBios.join('\n\n'));
       }
     }
-    setDetectedTemplates((prev) => mergeTemplates(prev, nextTemplates, updated));
+    const mergedAfterRemove = mergeTemplates(detectedTemplates, nextTemplates, updated);
+    setDetectedTemplates(mergedAfterRemove);
+    if (target.role === 'TARGET_TEMPLATE') {
+      setCellOverridesByTemplate((prev) => {
+        if (!(target.filename in prev)) return prev;
+        const next = { ...prev };
+        delete next[target.filename];
+        return next;
+      });
+      if (uploadedTemplate?.filename === target.filename) {
+        setUploadedTemplate(null);
+        setCellOverrides({});
+        if (mergedAfterRemove.length === 0) {
+          setSelectedPresetId('standard');
+        }
+      }
+    }
     showToast(`${target.filename} 제거됨`, 'ok');
   };
 
@@ -1453,7 +1503,7 @@ export function App() {
       void runCompileWithRelease(
         syncedRelease,
         targetMarket,
-        selectedPresetId,
+        uploadedTemplate ? null : selectedPresetId || 'standard',
         uploadedTemplate,
         columnOverrides,
         cellOverrides,
@@ -2013,7 +2063,7 @@ export function App() {
       const blob = await exportFile(kind, {
         release: { ...release, risk_gates: riskGates },
         target_market: targetMarket,
-        preset_id: uploadedTemplate ? null : selectedPresetId,
+        preset_id: uploadedTemplate ? null : selectedPresetId || 'standard',
         template_base64: uploadedTemplate?.base64 ?? null,
         template_filename: uploadedTemplate?.filename ?? null,
         column_overrides: columnOverrides,
@@ -2092,68 +2142,58 @@ export function App() {
         ? mediaReport
         : null;
 
-    const primaryNameLow = uploadedTemplate?.filename.toLowerCase() || '';
-    const primaryFmt: 'xlsx' | 'docx' | 'csv' =
-      compileResult?.file_format === 'docx' || primaryNameLow.endsWith('.docx')
-        ? 'docx'
-        : compileResult?.file_format === 'csv' || primaryNameLow.endsWith('.csv')
-          ? 'csv'
-          : 'xlsx';
+    const exportPlan = selectExportTargets(detectedTemplates, uploadedTemplate);
+    let compiledDocs: Array<{ filename: string; blob: Blob }> = [];
 
-    const compiledDocs: Array<{ filename: string; blob: Blob }> = [];
-    const shouldIncludePrimary =
-      Boolean(compileResult) ||
-      Boolean(uploadedTemplate) ||
-      Boolean(selectedPresetId) ||
-      detectedTemplates.length === 0;
-
-    if (shouldIncludePrimary) {
-      const primaryBlob = await exportFile(primaryFmt, {
+    if (exportPlan.mode === 'standard') {
+      const presetToUse = selectedPresetId || 'standard';
+      const primaryBlob = await exportFile('xlsx', {
         release: relToUse,
         target_market: targetMarket,
-        preset_id: uploadedTemplate ? null : selectedPresetId || 'standard',
-        template_base64: uploadedTemplate?.base64 ?? null,
-        template_filename: uploadedTemplate?.filename ?? null,
+        preset_id: presetToUse,
+        template_base64: null,
+        template_filename: null,
         column_overrides: columnOverrides,
         cell_overrides: cellOverrides,
         media_report: mediaPayload,
       });
-      compiledDocs.push({
-        filename: buildCompiledDocFilename(
-          uploadedTemplate?.filename ?? null,
-          primaryFmt,
-          relToUse
-        ),
-        blob: primaryBlob,
-      });
-    }
-
-    for (const tmpl of detectedTemplates) {
-      if (uploadedTemplate && tmpl.filename === uploadedTemplate.filename) {
-        continue;
-      }
-      const tmplLow = tmpl.filename.toLowerCase();
-      const tFmt: 'xlsx' | 'docx' | 'csv' =
-        tmpl.format === 'docx' || tmplLow.endsWith('.docx')
-          ? 'docx'
-          : tmpl.format === 'csv' || tmplLow.endsWith('.csv')
-            ? 'csv'
-            : 'xlsx';
-      const tmplCellOv = cellOverridesByTemplate[tmpl.filename] || {};
-      const blob = await exportFile(tFmt, {
-        release: relToUse,
-        target_market: targetMarket,
-        preset_id: null,
-        template_base64: tmpl.base64,
-        template_filename: tmpl.filename,
-        column_overrides: {},
-        cell_overrides: tmplCellOv,
-        media_report: mediaPayload,
-      });
-      compiledDocs.push({
-        filename: buildCompiledDocFilename(tmpl.filename, tFmt, relToUse),
-        blob,
-      });
+      compiledDocs = [
+        {
+          filename: buildCompiledDocFilename(null, 'xlsx', relToUse),
+          blob: primaryBlob,
+        },
+      ];
+    } else {
+      compiledDocs = await Promise.all(
+        exportPlan.templates.map(async (tmpl) => {
+          const tmplLow = tmpl.filename.toLowerCase();
+          const tFmt: 'xlsx' | 'docx' | 'csv' =
+            tmpl.format === 'docx' || tmplLow.endsWith('.docx')
+              ? 'docx'
+              : tmpl.format === 'csv' || tmplLow.endsWith('.csv')
+                ? 'csv'
+                : 'xlsx';
+          const isActive = exportPlan.activeFilename === tmpl.filename;
+          const tmplCellOv = isActive
+            ? cellOverrides
+            : cellOverridesByTemplate[tmpl.filename] || {};
+          const tmplColOv = isActive ? columnOverrides : {};
+          const blob = await exportFile(tFmt, {
+            release: relToUse,
+            target_market: targetMarket,
+            preset_id: null,
+            template_base64: tmpl.base64,
+            template_filename: tmpl.filename,
+            column_overrides: tmplColOv,
+            cell_overrides: tmplCellOv,
+            media_report: mediaPayload,
+          });
+          return {
+            filename: buildCompiledDocFilename(tmpl.filename, tFmt, relToUse),
+            blob,
+          };
+        })
+      );
     }
 
     return { relToUse, compiledDocs };
@@ -2417,7 +2457,21 @@ export function App() {
   };
 
   const handleRemoveTemplateOnStep2 = (filename: string) => {
-    setDetectedTemplates((prev) => prev.filter((t) => t.filename !== filename));
+    const remaining = detectedTemplates.filter((t) => t.filename !== filename);
+    setDetectedTemplates(remaining);
+    setCellOverridesByTemplate((prev) => {
+      if (!(filename in prev)) return prev;
+      const next = { ...prev };
+      delete next[filename];
+      return next;
+    });
+    if (uploadedTemplate?.filename === filename) {
+      setUploadedTemplate(null);
+      setCellOverrides({});
+      if (remaining.length === 0) {
+        setSelectedPresetId('standard');
+      }
+    }
     // 자동 감지된 양식이면 분류 목록에서도 '제외'로 바꿔야 다음 드롭 때 다시 살아나지 않는다.
     setClassifiedFiles((prev) =>
       prev.map((f) =>
@@ -2485,7 +2539,7 @@ export function App() {
   const missingRequired = useMemo(() => computeMissingRequired(release), [release]);
   const handleRetryAnalysis = () => {
     void executeParseAndCompileForTemplate(
-      uploadedTemplate ? null : selectedPresetId,
+      uploadedTemplate ? null : selectedPresetId || 'standard',
       uploadedTemplate,
       undefined,
       undefined,

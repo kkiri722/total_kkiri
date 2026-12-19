@@ -207,3 +207,23 @@ def test_unsupported_or_malformed_templates_return_friendly_400():
     )
     assert r_comp.status_code == 400
     assert "끼리" in r_comp.json()["detail"]
+
+
+def test_compile_sheet_defaults_to_standard_not_sony_when_preset_omitted():
+    r_comp = client.post(
+        "/api/compile-sheet",
+        json={
+            "release": {
+                "album": {"title_kr": {"value": "기본양식테스트", "mode": "EXPLICIT"}},
+                "tracks": [],
+            },
+            "target_market": "BOTH",
+            "preset_id": None,
+            "template_base64": None,
+        },
+    )
+    assert r_comp.status_code == 200
+    sheet_names = [s["name"] for s in r_comp.json()["sheets"]]
+    assert "릴리즈 시트" in sheet_names
+    assert "Album Info" not in sheet_names
+    assert "Track Info" not in sheet_names

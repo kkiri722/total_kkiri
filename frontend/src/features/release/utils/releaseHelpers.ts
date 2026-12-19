@@ -74,6 +74,40 @@ export function mergeTemplates(
   return [...derived, ...manual];
 }
 
+export interface ExportTargetPlan {
+  mode: 'templates' | 'standard';
+  templates: DetectedTemplateItem[];
+  activeFilename: string | null;
+}
+
+/**
+ * 내보낼 문서를 단일 기준(detectedTemplates)으로 확정한다.
+ * - detectedTemplates에 없는 삭제/이전 uploadedTemplate은 절대 내보내지 않는다.
+ * - 사용자가 양식을 1개 이상 넣은 경우 불필요한 표준 시트(standard)를 추가로 끼워 넣지 않는다.
+ */
+export function selectExportTargets(
+  detectedTemplates: DetectedTemplateItem[],
+  uploadedTemplate: { base64: string; filename: string } | null
+): ExportTargetPlan {
+  if (detectedTemplates.length > 0) {
+    const activeFilename =
+      uploadedTemplate &&
+      detectedTemplates.some((t) => t.filename === uploadedTemplate.filename)
+        ? uploadedTemplate.filename
+        : null;
+    return {
+      mode: 'templates',
+      templates: detectedTemplates,
+      activeFilename,
+    };
+  }
+  return {
+    mode: 'standard',
+    templates: [],
+    activeFilename: null,
+  };
+}
+
 export function applyQuickMetaAndAudioToRelease(
   base: CanonicalRelease,
   meta: QuickMissingMeta,
