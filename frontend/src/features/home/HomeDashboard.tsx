@@ -281,12 +281,16 @@ export function HomeDashboard() {
         <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#1ed760]/12 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 right-10 h-64 w-64 rounded-full bg-[#8b5cf6]/10 blur-3xl" />
 
-        <div className="kkiri-home-hero-grid relative grid grid-cols-1 items-center gap-4 @[980px]/hero:grid-cols-12 @[980px]/hero:gap-7">
+        <div className="kkiri-home-hero-grid relative grid grid-cols-1 items-center gap-4 @[980px]/hero:grid-cols-12 @[980px]/hero:gap-6">
           {/* Left 7 Cols: Pitch Copy + Unclipped Dr. KKIRI */}
-          <div className="flex flex-col gap-4 @[560px]/hero:flex-row @[560px]/hero:items-center @[560px]/hero:justify-between @[980px]/hero:col-span-7">
-            <div className="min-w-0 flex-1 space-y-3.5 sm:space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-2 sm:space-y-3">
+          <div className="flex flex-col gap-4 @[560px]/hero:flex-row @[560px]/hero:items-center @[560px]/hero:gap-5 @[980px]/hero:col-span-7 @[980px]/hero:gap-5">
+            <div className="min-w-0 flex-1 space-y-3.5 sm:space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-2 sm:space-y-2.5">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-[#1ed760]/30 bg-[#1ed760]/10 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#4ade80] sm:text-[11px]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
+                    <span>{isEn ? 'KKIRI AI STUDIO · SOUND DOCTOR' : 'KKIRI AI STUDIO · 사운드 닥터'}</span>
+                  </div>
                   <h1 className="break-keep text-[clamp(20px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
                     {isEn ? (
                       <>
@@ -323,14 +327,15 @@ export function HomeDashboard() {
                 {/* Compact Mobile Mascot beside Headline (keeps A/B card above the fold) */}
                 <div className="relative shrink-0 select-none @[560px]/hero:hidden">
                   <div className="pointer-events-none absolute inset-1 rounded-full bg-gradient-to-tr from-[#1ed760]/25 to-[#8b5cf6]/25 blur-xl" />
+                  <div className="pointer-events-none absolute -bottom-1 left-1/2 h-2.5 w-3/4 -translate-x-1/2 rounded-full bg-black/55 blur-sm" />
                   <img
                     src="/assets/kkiri-doctor.webp"
                     alt={isEn ? 'Dr. KKIRI Audio Diagnostic Mascot' : '사운드 정밀 검진 끼리'}
-                    width={80}
-                    height={80}
+                    width={112}
+                    height={112}
                     decoding="async"
                     fetchPriority="high"
-                    className="relative h-[78px] w-[78px] object-contain drop-shadow-[0_10px_20px_rgba(30,215,96,0.24)]"
+                    className="relative h-[84px] w-[84px] min-[400px]:h-[98px] min-[400px]:w-[98px] min-[480px]:h-[112px] min-[480px]:w-[112px] object-contain drop-shadow-[0_10px_20px_rgba(30,215,96,0.24)]"
                   />
                 </div>
               </div>
@@ -375,15 +380,16 @@ export function HomeDashboard() {
 
             {/* Dr. KKIRI Mascot (Transparent, Unclipped — Desktop & Tablet) */}
             <div className="relative mx-auto hidden shrink-0 select-none @[560px]/hero:mx-0 @[560px]/hero:block">
-              <div className="pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-[#1ed760]/25 to-[#8b5cf6]/25 blur-2xl" />
+              <div className="pointer-events-none absolute inset-3 rounded-full bg-gradient-to-tr from-[#1ed760]/25 via-[#1ed760]/10 to-[#8b5cf6]/25 blur-2xl" />
+              <div className="pointer-events-none absolute -bottom-1.5 left-1/2 h-4 w-[72%] -translate-x-1/2 rounded-full bg-black/60 blur-md" />
               <img
                 src="/assets/kkiri-doctor.webp"
                 alt={isEn ? 'Dr. KKIRI Audio Diagnostic Mascot' : '사운드 정밀 검진 끼리'}
-                width={248}
-                height={248}
+                width={276}
+                height={276}
                 decoding="async"
                 fetchPriority="high"
-                className="kkiri-home-mascot relative h-[156px] w-[156px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[180px] @[640px]/hero:w-[180px] @[1140px]/hero:h-[216px] @[1140px]/hero:w-[216px] @[1320px]/hero:h-[248px] @[1320px]/hero:w-[248px]"
+                className="kkiri-home-mascot relative h-[176px] w-[176px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[200px] @[640px]/hero:w-[200px] @[1140px]/hero:h-[248px] @[1140px]/hero:w-[248px] @[1320px]/hero:h-[276px] @[1320px]/hero:w-[276px]"
               />
             </div>
           </div>
