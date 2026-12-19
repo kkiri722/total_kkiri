@@ -994,9 +994,9 @@ export default function AiMixingStudio({
       setRenderError(
         mixFreeLimit <= 0
           ? polishOnly
-            ? `1트랙 풀트랙 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
-            : `1트랙 풀트랙 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개) · 보컬+비트가 있다면 2트랙 AI 믹스는 무제한 무료예요!`
-          : `오늘 1트랙 무료 보정 횟수를 모두 사용했습니다. 추가 저장에는 미션 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
+            ? `1트랙 풀트랙 저장·마스터링 전달에는 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
+            : `1트랙 풀트랙 저장·마스터링 전달에는 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개) · 보컬+비트가 있다면 2트랙 AI 믹스는 무제한 무료예요!`
+          : `오늘 1트랙 무료 보정 횟수를 모두 사용했습니다. 추가 저장·마스터링 전달에는 조개 ${activeMixCost}개가 필요합니다. (현재 ${shellTokens}개)`
       );
       openMissionsModal();
       return;
@@ -1017,7 +1017,7 @@ export default function AiMixingStudio({
           hubConsumed = await consumeFeature('ai_mixing');
         } catch (econErr) {
           setRenderError(
-            econErr?.message || '오늘 1트랙 AI 보정 이용 한도 또는 미션 조개를 확인해 주세요.'
+            econErr?.message || '오늘 1트랙 AI 보정 이용 한도 또는 조개를 확인해 주세요.'
           );
           return;
         }
@@ -1109,7 +1109,7 @@ export default function AiMixingStudio({
           if (!isHubAdmin) {
             baseMsg +=
               (hubConsumed.shells_spent ?? 0) > 0
-                ? ` (사용한 미션 조개 ${hubConsumed.shells_spent}개가 즉시 환불되었습니다.)`
+                ? ` (사용한 조개 ${hubConsumed.shells_spent}개가 즉시 환불되었습니다.)`
                 : ' (오늘 무료 보정 횟수가 즉시 복구되었습니다.)';
           }
         } catch {
@@ -1877,7 +1877,7 @@ export default function AiMixingStudio({
                                 {useUnifiedEconomy ? (
                                   isHubAdmin ? (
                                     <span>
-                                      <strong className="text-[#4ade80]">ADMIN 무제한</strong> · 조개 차감 없이 풀버전 저장
+                                      <strong className="text-[#4ade80]">ADMIN 무제한</strong> · 조개 차감 없이 풀버전 저장 및 AI 마스터링 전달
                                     </span>
                                   ) : mixFreeRemaining > 0 ? (
                                     <span>
@@ -1889,11 +1889,13 @@ export default function AiMixingStudio({
                                     </span>
                                   ) : mixFreeLimit <= 0 ? (
                                     <span>
-                                      풀트랙 저장 시 <strong className="text-amber-300">미션 조개 {mixExtraCost}개</strong> (보유 {shellTokens}개) · 30초 비교 무료
+                                      풀트랙 저장 및 AI 마스터링 넘기기 시{' '}
+                                      <strong className="text-amber-300">조개 {mixExtraCost}개 차감</strong> (보유 {shellTokens}개) · 30초 비교 무료
                                     </span>
                                   ) : (
                                     <span>
-                                      추가 풀트랙 저장 시 <strong className="text-amber-300">조개 {mixExtraCost}개</strong> (보유 {shellTokens}개)
+                                      추가 풀트랙 저장 및 AI 마스터링 넘기기 시{' '}
+                                      <strong className="text-amber-300">조개 {mixExtraCost}개 차감</strong> (보유 {shellTokens}개)
                                     </span>
                                   )
                                 ) : (
@@ -1984,19 +1986,31 @@ export default function AiMixingStudio({
                                     type="button"
                                     disabled={Boolean(renderLoading)}
                                     onClick={() => handleRenderFull(false)}
-                                    className="flex-1 rounded-xl border border-white/15 bg-[#18181f] px-4 py-3 text-[13px] font-semibold text-zinc-100 transition hover:bg-[#22222c] disabled:opacity-50"
+                                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#18181f] px-4 py-3 text-[13px] font-semibold text-zinc-100 transition hover:bg-[#22222c] disabled:opacity-50"
                                   >
-                                    풀트랙 24-bit WAV 저장
+                                    <span>풀트랙 24-bit WAV 저장</span>
+                                    {useUnifiedEconomy && !isHubAdmin && activeMixCost > 0 && (
+                                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+                                        <KkiriShellIcon className="h-3 w-3 shrink-0" strokeWidth={2} />
+                                        <span>{activeMixCost}개</span>
+                                      </span>
+                                    )}
                                   </button>
                                   {onOpenMasterWithTrack && (
                                     <button
                                       type="button"
                                       disabled={Boolean(renderLoading)}
                                       onClick={() => handleRenderFull(true)}
-                                      className="analyze-btn flex-1"
+                                      className="analyze-btn inline-flex flex-1 items-center justify-center gap-2"
                                       style={{ marginTop: 0, marginBottom: 0 }}
                                     >
-                                      이 상태로 AI 마스터링 넘기기 →
+                                      <span>이 상태로 AI 마스터링 넘기기 →</span>
+                                      {useUnifiedEconomy && !isHubAdmin && activeMixCost > 0 && (
+                                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#09090b]/18 px-2 py-0.5 text-[11px] font-extrabold text-[#09090b]">
+                                          <KkiriShellIcon className="h-3 w-3 shrink-0" strokeWidth={2.2} />
+                                          <span>{activeMixCost}개</span>
+                                        </span>
+                                      )}
                                     </button>
                                   )}
                                 </div>

@@ -111,6 +111,7 @@ export default function MasteringStudio({
   shellTokens = 0,
   lang = 'ko',
   incomingTrack = null,
+  latestAnalyzedTrack = null,
   prewarmedMaster = null,
   onConsumeIncomingTrack = null,
   onCancelPrewarm = null,
@@ -554,6 +555,35 @@ export default function MasteringStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prewarmedMaster]);
 
+  const handleLoadLatestAnalyzed = useCallback(() => {
+    const f = latestAnalyzedTrack?.file;
+    if (!(f instanceof File)) return;
+    const hl = latestAnalyzedTrack.highlightOffset ?? null;
+    const incomingPid = latestAnalyzedTrack.masterPreviewId || '';
+    if (previewClipCacheRef.current.file !== f) {
+      previewResultMapRef.current.clear();
+    }
+    previewClipCacheRef.current = {
+      file: f,
+      previewId: incomingPid,
+      beforeAudioUrl:
+        previewClipCacheRef.current.file === f ? previewClipCacheRef.current.beforeAudioUrl : '',
+    };
+    manualOverrideRef.current = true;
+    mixHandoffRef.current = null;
+    setIncomingMixHandoff(null);
+    if (onCancelPrewarm) onCancelPrewarm();
+    stopAllAudio();
+    setFile(f);
+    setSourceFileName(latestAnalyzedTrack.fileName || f.name || '');
+    setHighlightOffset(hl);
+    setGenre('auto');
+    setLastDownload(null);
+    setPreviewError('');
+    setFullError('');
+    runPreview(f, style, intensity, hl, 'auto');
+  }, [latestAnalyzedTrack, onCancelPrewarm, stopAllAudio, runPreview, style, intensity]);
+
   const applySelectedFile = async (picked) => {
     if (!picked) return;
     const check = await validateAudioFileClient(picked, { isEn });
@@ -945,6 +975,32 @@ export default function MasteringStudio({
 
       {!file ? (
         <>
+          {latestAnalyzedTrack?.file instanceof File && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.1] bg-[#131319] px-4 py-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="shrink-0 rounded-md border border-zinc-500/35 bg-zinc-500/15 px-2 py-0.5 text-[10.5px] font-bold text-zinc-200">
+                    {isEn ? 'Single Scan Original · Unpolished' : '1곡 분석 원본 · 보정 전'}
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-100">
+                    {latestAnalyzedTrack.fileName || latestAnalyzedTrack.file.name}
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-zinc-400">
+                  {isEn
+                    ? 'To master a 1-track polished file, send it from [AI Mix+Polish].'
+                    : '1트랙 보정본은 [AI 믹스+보정]에서 넘겨주세요. 아래 버튼은 보정 전 원본을 바로 불러옵니다.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLoadLatestAnalyzed}
+                className="shrink-0 rounded-xl border border-[#1ed760]/45 bg-[#1ed760]/12 px-3.5 py-2 text-[12px] font-bold text-[#4ade80] transition hover:bg-[#1ed760]/20"
+              >
+                {isEn ? 'Load Latest Original →' : '방금 분석한 원본 불러오기 →'}
+              </button>
+            </div>
+          )}
           <div
             className={`lounge-dropzone master-lounge-dropzone ${dragActive ? 'drag-active' : ''}`}
             onClick={() => fileInputRef.current?.click()}
@@ -987,10 +1043,16 @@ export default function MasteringStudio({
                 <span className="truncate py-0.5 text-[14px] font-bold leading-[1.45] text-zinc-100" title={file.name}>
                   {file.name}
                 </span>
-                {incomingMixHandoff?.already_mixed && (
+                {incomingMixHandoff?.already_mixed ? (
                   <span className="shrink-0 rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
                     AI 믹스+보정 보호 모드 활성
                   </span>
+                ) : (
+                  latestAnalyzedTrack?.file === file && (
+                    <span className="shrink-0 rounded-md border border-zinc-500/35 bg-zinc-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-zinc-300">
+                      {isEn ? 'Unpolished Original' : '보정 전 원본'}
+                    </span>
+                  )
                 )}
               </div>
               <button

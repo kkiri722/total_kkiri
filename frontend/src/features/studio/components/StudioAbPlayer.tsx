@@ -23,8 +23,10 @@ interface StudioAbPlayerProps {
 }
 
 const STUDIO_WAVE_SHAPE = [
-  32, 48, 66, 42, 78, 92, 58, 70, 88, 52, 40, 76, 96, 68,
-  54, 84, 100, 62, 46, 74, 90, 60, 44, 72, 86, 56, 38, 28,
+  24, 34, 48, 38, 56, 72, 46, 62, 84, 68, 44, 58, 76, 92,
+  64, 48, 36, 54, 78, 96, 74, 52, 66, 88, 60, 42, 30, 48,
+  70, 90, 100, 78, 56, 40, 62, 82, 94, 72, 50, 68, 86, 60,
+  44, 58, 74, 90, 66, 48, 38, 56, 76, 62, 46, 36, 28, 22,
 ];
 
 function fmtSec(sec: number): string {
@@ -147,7 +149,7 @@ export function StudioAbPlayer({
           </div>
         </div>
 
-        {/* 28-bar Studio Waveform / Level Monitor */}
+        {/* 56-bar Full-Width Studio Waveform / Level Monitor */}
         <div
           role={onSeek ? 'slider' : undefined}
           aria-label={onSeek ? (isEn ? 'Seek waveform' : '파형 구간 클릭 이동') : undefined}
@@ -161,7 +163,7 @@ export function StudioAbPlayer({
             const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
             onSeek(Math.round(ratio * 1000));
           }}
-          className={`hidden h-8 min-w-[110px] flex-1 items-center justify-center gap-[3px] px-2 sm:flex ${
+          className={`mx-1 hidden h-8 min-w-[110px] flex-1 items-center justify-between gap-[2px] px-0 sm:flex ${
             onSeek ? 'cursor-pointer' : ''
           }`}
         >
@@ -178,7 +180,7 @@ export function StudioAbPlayer({
             return (
               <span
                 key={idx}
-                className={`w-[3px] rounded-full transition-colors duration-200 ${barColor} ${
+                className={`min-w-[2px] max-w-[4px] flex-1 rounded-full transition-colors duration-200 ${barColor} ${
                   isPlaying ? 'kkiri-wave-bar-live' : ''
                 }`}
                 style={{

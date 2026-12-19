@@ -31,7 +31,7 @@ import '../../styles/ai-legacy.css';
 
 const MASCOT_URL = "/icon-192.png";
 const KAKAO_OPENCHAT_URL = "https://open.kakao.com/me/kkiriai";
-const ENABLE_AUTO_MASTER_PREWARM = true;
+const ENABLE_AUTO_MASTER_PREWARM = false;
 const MAX_PREWARM_FILE_BYTES = 15 * 1024 * 1024;
 
 function makeMasterTrackKey(file, hl) {
@@ -401,6 +401,11 @@ export default function AiStudioRoot({
       ts: Date.now(),
     });
     const shouldPrewarm = ENABLE_AUTO_MASTER_PREWARM && (Boolean(masterPid) || targetFile.size <= MAX_PREWARM_FILE_BYTES);
+
+    if (!ENABLE_AUTO_MASTER_PREWARM) {
+      setPrewarmedMaster(null);
+      return;
+    }
 
     setPrewarmedMaster({
       fileKey,
@@ -1557,15 +1562,6 @@ export default function AiStudioRoot({
                   handleOpenMixingWithTrack(latestAnalyzedTrack);
                   return;
                 }
-                if (item.id === 'master' && activeStudioTab === 'single' && prewarmedMaster?.file) {
-                  handleOpenMasterWithTrack({
-                    file: prewarmedMaster.file,
-                    fileName: prewarmedMaster.fileName,
-                    highlightOffset: prewarmedMaster.highlightOffset,
-                    masterPreviewId: prewarmedMaster.masterPreviewId,
-                  });
-                  return;
-                }
               }
               setActiveStudioTab(item.id);
             };
@@ -1702,18 +1698,7 @@ export default function AiStudioRoot({
             <button
               type="button"
               className={`release-flow-step ${activeStudioTab === 'master' ? 'active master' : masterStepDone ? 'done' : ''}`}
-              onClick={() => {
-                if (activeStudioTab === 'single' && prewarmedMaster?.file) {
-                  handleOpenMasterWithTrack({
-                    file: prewarmedMaster.file,
-                    fileName: prewarmedMaster.fileName,
-                    highlightOffset: prewarmedMaster.highlightOffset,
-                    masterPreviewId: prewarmedMaster.masterPreviewId,
-                  });
-                } else {
-                  setActiveStudioTab('master');
-                }
-              }}
+              onClick={() => setActiveStudioTab('master')}
             >
               <span className="release-flow-num">{masterStepDone && activeStudioTab !== 'master' ? '✓' : '3'}</span>
               <span>{isEn ? 'AI Master' : 'AI 마스터링'}</span>
@@ -1807,6 +1792,7 @@ export default function AiStudioRoot({
               shellTokens={activeShellTokens}
               lang={lang}
               incomingTrack={masterIncomingTrack}
+              latestAnalyzedTrack={latestAnalyzedTrack}
               prewarmedMaster={prewarmedMaster}
               onConsumeIncomingTrack={() => setMasterIncomingTrack(null)}
               onCancelPrewarm={cancelMasterPrewarm}
