@@ -194,6 +194,8 @@ class HubRouterIntegrationTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.db_path = Path(self._tmp.name) / "hub_router_test.db"
         self.svc = he.HubEconomyService(db_path=self.db_path)
+        runtime.reset_delegation_guards()
+        runtime.AI_SPEND_BREAKER.reset()
 
         app = FastAPI()
         app.include_router(billing_router.router)
@@ -342,6 +344,179 @@ class HubRouterIntegrationTests(unittest.TestCase):
         self.assertTrue(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://www.kkiriplug.com"})))
         self.assertTrue(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://kkiri-ai.netlify.app"})))
         self.assertFalse(runtime.is_delegated_hub_request(_FakeReq({"origin": "https://evil.example.com"})))
+
+    def test_refund_endpoint_blocks_unbacked_minting(self) -> None:
+        with (
+            patch.object(billing_router, "HUB_ECONOMY", self.svc),
+            patch.object(
+                billing_router,
+                "verify_supabase_user_token",
+                return_value={"user_id": "u-refund", "email": "artist@example.com"},
+            ),
+        ):
+            r_bad = self.client.post(
+                "/api/hub/passes/refund",
+                headers={"Authorization": "Bearer tok"},
+                json={"feature": "album_cover", "shells_spent": 20},
+            )
+            self.assertEqual(r_bad.status_code, 400)
+            self.assertEqual(self.svc.get_status("u-refund")["mission_shells"], 0)
+
+    def test_delegated_hub_replay_and_spoofed_header_blocked_and_signed_token_single_use(self) -> None:
+        uid = "u-replay"
+        wav_bytes = (
+            b"RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+            + (44100).to_bytes(4, "little")
+            + (88200).to_bytes(4, "little")
+            + b"\x02\x00\x10\x00data\x00\x00\x00\x00"
+        )
+        with (
+            patch.dict(os.environ, {"KKIRI_HUB_DELEGATION_SECRET": "test-hmac-secret"}, clear=False),
+            patch.object(studio_router, "HUB_ECONOMY", self.svc),
+            patch.object(
+                studio_router,
+                "verify_supabase_user_token",
+                return_value={"user_id": uid, "email": "artist@example.com"},
+            ),
+            patch.object(runtime.DEEP_COACH_GUARD, "check_quota"),
+            patch.object(studio_router, "save_checked_audio_upload", return_value="dummy.wav"),
+            patch.object(studio_router.os.path, "exists", return_value=False),
+            patch.object(
+                studio_router,
+                "render_master_full",
+                return_value=(b"MP3BYTES", "audio/mpeg", "mp3", {"lufs": -9.5}),
+            ),
+        ):
+            # 1) Untrusted origin with bare X-KKIRI-Hub-Consumed: 1 -> 402 blocked even if master_used >= 1
+            self.svc.consume_feature(uid, "mastering")
+            spoof_hdr = self.client.post(
+                "/api/master-full",
+                headers={"Authorization": "Bearer tok", "X-KKIRI-Hub-Consumed": "1"},
+                files={"file": ("demo.wav", wav_bytes, "audio/wav")},
+            )
+            self.assertEqual(spoof_hdr.status_code, 402)
+
+            # 2) Valid trusted-origin delegated call works once, second replay without new consume -> 402
+            ok_once = self.client.post(
+                "/api/master-full",
+                headers={
+                    "Authorization": "Bearer tok",
+                    "Origin": "https://www.kkiriplug.com",
+                    "X-KKIRI-Hub-Consumed": "1",
+                },
+                files={"file": ("demo.wav", wav_bytes, "audio/wav")},
+            )
+            self.assertEqual(ok_once.status_code, 200)
+            replay = self.client.post(
+                "/api/master-full",
+                headers={
+                    "Authorization": "Bearer tok",
+                    "Origin": "https://www.kkiriplug.com",
+                    "X-KKIRI-Hub-Consumed": "1",
+                },
+                files={"file": ("demo.wav", wav_bytes, "audio/wav")},
+            )
+            self.assertEqual(replay.status_code, 402)
+
+            # 3) Signed HMAC token works once even without Origin, second reuse -> 402
+            tok = he.issue_delegation_token(uid, "mastering")
+            self.assertIsNotNone(tok)
+            ok_tok = self.client.post(
+                "/api/master-full",
+                headers={
+                    "Authorization": "Bearer tok",
+                    "X-KKIRI-Hub-Consumed": "1",
+                    "X-KKIRI-Hub-Token": str(tok),
+                },
+                files={"file": ("demo.wav", wav_bytes, "audio/wav")},
+            )
+            self.assertEqual(ok_tok.status_code, 200)
+            replay_tok = self.client.post(
+                "/api/master-full",
+                headers={
+                    "Authorization": "Bearer tok",
+                    "X-KKIRI-Hub-Consumed": "1",
+                    "X-KKIRI-Hub-Token": str(tok),
+                },
+                files={"file": ("demo.wav", wav_bytes, "audio/wav")},
+            )
+            self.assertEqual(replay_tok.status_code, 402)
+
+    def test_mix_render_enforces_economy_gate(self) -> None:
+        uid = "u-mix-gate"
+        wav_bytes = (
+            b"RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+            + (44100).to_bytes(4, "little")
+            + (88200).to_bytes(4, "little")
+            + b"\x02\x00\x10\x00data\x00\x00\x00\x00"
+        )
+        with (
+            patch.object(studio_router, "HUB_ECONOMY", self.svc),
+            patch.object(
+                studio_router,
+                "verify_supabase_user_token",
+                return_value={"user_id": uid, "email": "artist@example.com"},
+            ),
+            patch.object(runtime.DEEP_COACH_GUARD, "check_quota"),
+            patch.object(studio_router, "save_checked_audio_upload", return_value="dummy.wav"),
+            patch.object(studio_router.os.path, "exists", return_value=False),
+            patch.object(
+                studio_router,
+                "render_mix_full",
+                return_value=(b"WAVBYTES", "audio/wav", "wav", {"ok": True}, {"flow": "1track"}),
+            ),
+        ):
+            # 조개 0개 -> 402 차단
+            blocked = self.client.post(
+                "/api/mix/render",
+                headers={"Authorization": "Bearer tok"},
+                files={"file": ("demo.wav", wav_bytes, "audio/wav")},
+            )
+            self.assertEqual(blocked.status_code, 402)
+
+            # 조개 2개 적립 -> 200 성공 + 2조개 차감 + mix_used == 1
+            self.svc.complete_mission(uid, "attendance")
+            self.svc.complete_mission(uid, "rhyme_checker")
+            ok = self.client.post(
+                "/api/mix/render",
+                headers={"Authorization": "Bearer tok"},
+                files={"file": ("demo.wav", wav_bytes, "audio/wav")},
+            )
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(ok.headers.get("X-KKIRI-Shells-Spent"), "2")
+            st = self.svc.get_status(uid)
+            self.assertEqual(st["mission_shells"], 0)
+            self.assertEqual(st["daily_pass"]["mix_used"], 1)
+
+    def test_cover_checks_quota_before_gemini_director(self) -> None:
+        uid = "u-cover-order"
+        # Give user 5 shells
+        for mk in ("attendance", "single_analysis", "rhyme_checker", "community_activity", "release_compile"):
+            self.svc.complete_mission(uid, mk)
+
+        director_mock = patch.object(cover_router, "_direct_cover_prompts_with_gemini")
+        with (
+            patch.object(cover_router, "HUB_ECONOMY", self.svc),
+            patch.object(
+                cover_router,
+                "verify_supabase_user_token",
+                return_value={"user_id": uid, "email": "artist@example.com"},
+            ),
+            patch.object(cover_router, "_resolve_image_provider", return_value=("google", "fake-key")),
+            patch.object(
+                cover_router,
+                "_check_cover_quota",
+                side_effect=cover_router.HTTPException(status_code=429, detail="quota hit"),
+            ),
+            director_mock as mocked_dir,
+        ):
+            r = self.client.post(
+                "/api/generate-cover",
+                headers={"Authorization": "Bearer tok"},
+                data={"genre": "pop", "album_title": "Test"},
+            )
+            self.assertEqual(r.status_code, 429)
+            mocked_dir.assert_not_called()
 
 
 if __name__ == "__main__":

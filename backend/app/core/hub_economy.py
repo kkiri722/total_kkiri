@@ -7,10 +7,14 @@ with automatic SQLite fallback for local development and unit tests.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import hmac
 import logging
 import os
+import secrets
 import sqlite3
 import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -25,6 +29,26 @@ logger = logging.getLogger(__name__)
 MAX_MISSION_SHELLS = 20
 SHELL_EXPIRE_DAYS = 30
 INACTIVITY_EXPIRE_DAYS = SHELL_EXPIRE_DAYS
+_REFUND_RECEIPT_TTL_SEC = 900.0
+
+
+def _get_delegation_secret() -> str:
+    return (
+        os.getenv("KKIRI_HUB_DELEGATION_SECRET", "").strip()
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
+
+
+def issue_delegation_token(user_id: str, feature: str, ttl_sec: int = 600) -> str | None:
+    """Issue a short-lived HMAC-SHA256 single-use delegation token for AI backend verification."""
+    secret = _get_delegation_secret()
+    if not secret:
+        return None
+    exp = int(time.time()) + max(30, int(ttl_sec))
+    nonce = secrets.token_hex(8)
+    payload = f"v1|{user_id}|{feature}|{exp}|{nonce}"
+    sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return f"{payload}|{sig}"
 
 _DEFAULT_ADMIN_EMAILS = "436dus@gmail.com"
 
@@ -892,6 +916,50 @@ class HubEconomyStore:
         self._sqlite_repo = _SqliteRepo(self.db_path) if self._explicit_db_path else None
         self._supabase_repo: _SupabaseRestRepo | None = None
         self._warned_ephemeral = False
+        self._refundable_consumes: dict[tuple[str, str], list[tuple[float, int]]] = {}
+
+    def _prune_refundable_consumes(self, now_mono: float) -> None:
+        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+        stale_keys: list[tuple[str, str]] = []
+        for k, items in self._refundable_consumes.items():
+            alive = [entry for entry in items if entry[0] >= cutoff]
+            if alive:
+                self._refundable_consumes[k] = alive
+            else:
+                stale_keys.append(k)
+        for k in stale_keys:
+            self._refundable_consumes.pop(k, None)
+
+    def _record_refundable_consume(self, user_id: str, feature: str, shells_spent: int) -> None:
+        now_mono = time.monotonic()
+        key = (user_id, feature)
+        items = self._refundable_consumes.setdefault(key, [])
+        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+        alive = [entry for entry in items if entry[0] >= cutoff]
+        alive.append((now_mono, max(0, int(shells_spent))))
+        self._refundable_consumes[key] = alive[-10:]
+        if len(self._refundable_consumes) > 4096:
+            self._prune_refundable_consumes(now_mono)
+            while len(self._refundable_consumes) > 4096:
+                self._refundable_consumes.pop(next(iter(self._refundable_consumes)), None)
+
+    def _pop_refundable_consume(self, user_id: str, feature: str) -> int | None:
+        now_mono = time.monotonic()
+        key = (user_id, feature)
+        items = self._refundable_consumes.get(key)
+        if not items:
+            return None
+        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+        alive = [entry for entry in items if entry[0] >= cutoff]
+        if not alive:
+            self._refundable_consumes.pop(key, None)
+            return None
+        _, recorded_shells = alive.pop()
+        if alive:
+            self._refundable_consumes[key] = alive
+        else:
+            self._refundable_consumes.pop(key, None)
+        return int(recorded_shells)
 
     def _repo(self) -> _EconomyRepo:
         if self._explicit_db_path:
@@ -1321,6 +1389,7 @@ class HubEconomyStore:
                     "feature": feature,
                     "used_source": "admin",
                     "shells_spent": 0,
+                    "delegation_token": issue_delegation_token(user_id, feature),
                     "economy": economy,
                 }
 
@@ -1434,6 +1503,7 @@ class HubEconomyStore:
 
             pass_row["updated_at"] = iso_now
             repo.upsert_daily_pass(pass_row)
+            self._record_refundable_consume(user_id, feature, shells_spent)
 
             economy = self._build_status_payload(
                 repo,
@@ -1447,6 +1517,7 @@ class HubEconomyStore:
                 "feature": feature,
                 "used_source": used_source,
                 "shells_spent": shells_spent,
+                "delegation_token": issue_delegation_token(user_id, feature),
                 "economy": economy,
             }
 
@@ -1458,6 +1529,7 @@ class HubEconomyStore:
         now_dt: datetime | None = None,
         *,
         is_admin: bool = False,
+        require_receipt: bool = False,
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
@@ -1486,6 +1558,16 @@ class HubEconomyStore:
             if is_admin:
                 economy = self._build_status_payload(repo, user_id, now_kst, is_admin=True)
                 return {"refunded": False, "economy": economy}
+
+            recorded = self._pop_refundable_consume(user_id, feature)
+            if require_receipt and recorded is None:
+                raise EconomyError(
+                    "no_refundable_consume",
+                    "환불 가능한 최근 차감 내역이 없습니다.",
+                    400,
+                )
+            if recorded is not None:
+                safe_refund = min(safe_refund, recorded)
 
             pass_row[col] = max(0, int(pass_row.get(col) or 0) - 1)
             pass_row["updated_at"] = iso_now

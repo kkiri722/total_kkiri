@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -15,7 +16,7 @@ import threading
 import time
 import urllib.parse
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from fastapi import HTTPException, Request, UploadFile
@@ -281,17 +282,35 @@ _DELEGATED_HUB_HOSTS = {
     "kkiri-ai.netlify.app",
 }
 
+_KST_RUNTIME = timezone(timedelta(hours=9))
+_DELEGATION_LOCK = threading.Lock()
+_USED_DELEGATION_NONCES: dict[str, int] = {}
+_DELEGATED_SEEN_COUNTS: dict[tuple[str, str, str], int] = {}
 
-def is_delegated_hub_request(request: Request | None) -> bool:
-    """Return True when a request comes from the unified KKIRI the plug web app,
-    which already manages daily pass & mission shell deductions on its Hub backend."""
+
+def _get_runtime_delegation_secret() -> str:
+    direct = os.environ.get("KKIRI_HUB_DELEGATION_SECRET", "").strip()
+    if direct:
+        return direct
+    env_srv = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if env_srv:
+        return env_srv
+    try:
+        from hub_economy import _load_supabase_settings
+
+        _, _, sb_service = _load_supabase_settings()
+        return sb_service
+    except Exception:
+        return ""
+
+
+def is_trusted_hub_origin(request: Request | None) -> bool:
+    """Return True only when the Origin header matches an official KKIRI web/app host."""
     if request is None:
         return False
     headers = getattr(request, "headers", None)
     if headers is None:
         return False
-    if str(headers.get("x-kkiri-hub-consumed") or "").strip() == "1":
-        return True
     origin = str(headers.get("origin") or "").strip()
     if not origin:
         return False
@@ -304,6 +323,166 @@ def is_delegated_hub_request(request: Request | None) -> bool:
         or host.endswith(".kkiriplug.pages.dev")
         or host.endswith(".kkiri-plug.pages.dev")
     )
+
+
+def is_delegated_hub_request(request: Request | None) -> bool:
+    """Return True when a request claims delegation from the unified KKIRI the plug web app.
+
+    Callers MUST verify the claim via `authorize_delegated_hub_use(...)`.
+    """
+    if request is None:
+        return False
+    headers = getattr(request, "headers", None)
+    if headers is None:
+        return False
+    if str(headers.get("x-kkiri-hub-token") or "").strip():
+        return True
+    if str(headers.get("x-kkiri-hub-consumed") or "").strip() == "1":
+        return True
+    return is_trusted_hub_origin(request)
+
+
+def verify_delegation_token(
+    token: str | None,
+    *,
+    expected_user_id: str,
+    expected_feature: str,
+) -> bool:
+    """Verify HMAC-SHA256 single-use delegation token issued by the Hub backend."""
+    raw = (token or "").strip()
+    if not raw:
+        return False
+    secret = _get_runtime_delegation_secret()
+    if not secret:
+        return False
+    parts = raw.split("|")
+    if len(parts) != 6 or parts[0] != "v1":
+        return False
+    _, uid, feat, exp_str, nonce, sig = parts
+    if uid != expected_user_id or feat != expected_feature or not nonce:
+        return False
+    try:
+        exp = int(exp_str)
+    except ValueError:
+        return False
+    now_ts = int(time.time())
+    if exp < now_ts:
+        return False
+    payload = f"v1|{uid}|{feat}|{exp_str}|{nonce}"
+    expected_sig = hmac.new(
+        secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+    ).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expected_sig):
+        return False
+    with _DELEGATION_LOCK:
+        if len(_USED_DELEGATION_NONCES) > 4096:
+            stale = [k for k, v in _USED_DELEGATION_NONCES.items() if v < now_ts]
+            for k in stale:
+                _USED_DELEGATION_NONCES.pop(k, None)
+            while len(_USED_DELEGATION_NONCES) > 4096:
+                _USED_DELEGATION_NONCES.pop(next(iter(_USED_DELEGATION_NONCES)), None)
+        if nonce in _USED_DELEGATION_NONCES:
+            return False
+        _USED_DELEGATION_NONCES[nonce] = exp
+    return True
+
+
+def authorize_delegated_hub_use(
+    request: Request,
+    *,
+    user_id: str,
+    feature: str,
+    current_used: int,
+    pass_date: str,
+    detail_msg: str,
+) -> None:
+    """Authorize a delegated Hub request using a single-use HMAC token or monotonic replay guard."""
+    headers = getattr(request, "headers", None)
+    token = str(headers.get("x-kkiri-hub-token") or "").strip() if headers is not None else ""
+    if token:
+        if verify_delegation_token(
+            token, expected_user_id=user_id, expected_feature=feature
+        ):
+            return
+        raise HTTPException(status_code=402, detail=detail_msg)
+
+    if not is_trusted_hub_origin(request):
+        raise HTTPException(status_code=402, detail=detail_msg)
+
+    if int(current_used) <= 0:
+        raise HTTPException(status_code=402, detail=detail_msg)
+
+    day_key = pass_date or datetime.now(_KST_RUNTIME).strftime("%Y-%m-%d")
+    guard_key = (user_id, feature, day_key)
+    with _DELEGATION_LOCK:
+        if len(_DELEGATED_SEEN_COUNTS) > 4096:
+            stale = [k for k in _DELEGATED_SEEN_COUNTS if k[2] != day_key]
+            for k in stale:
+                _DELEGATED_SEEN_COUNTS.pop(k, None)
+            while len(_DELEGATED_SEEN_COUNTS) > 4096:
+                _DELEGATED_SEEN_COUNTS.pop(next(iter(_DELEGATED_SEEN_COUNTS)), None)
+        seen = int(_DELEGATED_SEEN_COUNTS.get(guard_key, 0))
+        if current_used < seen:
+            seen = current_used
+        if current_used <= seen:
+            raise HTTPException(status_code=402, detail=detail_msg)
+        _DELEGATED_SEEN_COUNTS[guard_key] = int(current_used)
+
+
+def reset_delegation_guards() -> None:
+    """Clear in-memory delegation nonce and replay caches (for unit tests)."""
+    with _DELEGATION_LOCK:
+        _USED_DELEGATION_NONCES.clear()
+        _DELEGATED_SEEN_COUNTS.clear()
+
+
+class DailySpendCircuitBreaker:
+    """KST daily USD spend breaker protecting paid Gemini/OpenAI calls inside ai_backend."""
+
+    def __init__(self, daily_hard_cap_usd: float = 3.00) -> None:
+        self.daily_hard_cap_usd = max(0.01, float(daily_hard_cap_usd))
+        self._date_key = datetime.now(_KST_RUNTIME).strftime("%Y-%m-%d")
+        self._spent_usd = 0.0
+        self._lock = threading.Lock()
+
+    def _roll_day_if_needed(self) -> None:
+        today = datetime.now(_KST_RUNTIME).strftime("%Y-%m-%d")
+        if today != self._date_key:
+            self._date_key = today
+            self._spent_usd = 0.0
+
+    def is_halted(self) -> bool:
+        with self._lock:
+            self._roll_day_if_needed()
+            return self._spent_usd >= self.daily_hard_cap_usd
+
+    def record_spend(self, amount_usd: float) -> dict[str, object]:
+        with self._lock:
+            self._roll_day_if_needed()
+            self._spent_usd = max(0.0, self._spent_usd + max(0.0, float(amount_usd)))
+        return self.status()
+
+    def status(self) -> dict[str, object]:
+        with self._lock:
+            self._roll_day_if_needed()
+            spent = round(self._spent_usd, 6)
+            cap = self.daily_hard_cap_usd
+            return {
+                "kst_date": self._date_key,
+                "state": "halted" if spent >= cap else "ok",
+                "spent_usd": spent,
+                "daily_cap_usd": cap,
+            }
+
+    def reset(self) -> None:
+        with self._lock:
+            self._date_key = datetime.now(_KST_RUNTIME).strftime("%Y-%m-%d")
+            self._spent_usd = 0.0
+
+
+AI_SPEND_BREAKER = DailySpendCircuitBreaker(
+    daily_hard_cap_usd=float(os.environ.get("DAILY_AI_CAP_USD", "3.00")),
+)
 
 
 def check_predict_quota(ip: str) -> None:

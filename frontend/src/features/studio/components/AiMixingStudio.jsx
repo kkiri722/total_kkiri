@@ -1039,7 +1039,17 @@ export default function AiMixingStudio({
         () =>
           fetch(`${API_BASE_URL}/api/mix/render`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}` },
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(useUnifiedEconomy && hubConsumed
+                ? {
+                    'X-KKIRI-Hub-Consumed': '1',
+                    ...(hubConsumed.delegation_token
+                      ? { 'X-KKIRI-Hub-Token': hubConsumed.delegation_token }
+                      : {}),
+                  }
+                : {}),
+            },
             body: fd,
           }),
         {

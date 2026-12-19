@@ -62,6 +62,7 @@ export function DailyMissionsModal() {
 
   if (!missionsOpen) return null;
 
+  const isEconomyLoading = Boolean(user && !economy);
   const shells = economy?.mission_shells ?? 0;
   const maxShells = economy?.max_shells ?? 20;
   const isAdmin = Boolean(economy?.is_admin);
@@ -195,7 +196,7 @@ export function DailyMissionsModal() {
                     {isEn ? 'Mission Shells' : '보유 미션 조개'}
                   </span>
                   <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[12px] font-bold text-[#1ed760]">
-                    {shells} / {maxShells}
+                    {isEconomyLoading ? `-- / ${maxShells}` : `${shells} / ${maxShells}`}
                   </span>
                   {isAdmin && (
                     <span className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#4ade80]">
@@ -220,7 +221,7 @@ export function DailyMissionsModal() {
               <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
                 <div
                   className="h-full rounded-full bg-[#1ed760] transition-[width] duration-300"
-                  style={{ width: `${pct}%` }}
+                  style={{ width: `${isEconomyLoading ? 0 : pct}%` }}
                 />
               </div>
 
@@ -246,14 +247,18 @@ export function DailyMissionsModal() {
                 </div>
                 <div className="rounded-lg border border-white/[0.06] bg-[#111114] px-2.5 py-2">
                   <div className="truncate whitespace-nowrap text-[10.5px] text-zinc-500">
-                    Deep Coach
+                    {(pass?.deep_coach_free_remaining ?? 1) > 0
+                      ? 'Deep Coach'
+                      : isEn
+                        ? 'Deep Coach (+3)'
+                        : 'Deep Coach (추가 3조개)'}
                   </div>
                   <div className="font-mono-code mt-0.5 whitespace-nowrap text-[12.5px] font-semibold text-zinc-100">
                     {(pass?.deep_coach_free_remaining ?? 1) > 0
                       ? isEn ? '1 Free' : '무료 1회'
                       : isEn
-                        ? `${pass?.deep_coach_daily_remaining ?? 0}/3 left`
-                        : `일 ${pass?.deep_coach_daily_remaining ?? 0}/3회`}
+                        ? `${pass?.deep_coach_daily_remaining ?? 0} / 3 day`
+                        : `일 ${pass?.deep_coach_daily_remaining ?? 0} / 3회`}
                   </div>
                 </div>
                 <div className="rounded-lg border border-white/[0.06] bg-[#111114] px-2.5 py-2">

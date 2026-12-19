@@ -546,9 +546,11 @@ export function HubShell() {
               <KkiriShellIcon className="h-3.5 w-3.5 shrink-0 text-[#1ed760]" strokeWidth={1.8} />
               {user && (
                 <span className="font-mono-code text-[12px] font-semibold">
-                  {economy
-                    ? `${economy.mission_shells}/${economy.max_shells ?? 20}`
-                    : '0/20'}
+                  {economy ? (
+                    `${economy.mission_shells}/${economy.max_shells ?? 20}`
+                  ) : (
+                    <span className="animate-pulse text-zinc-500">--/20</span>
+                  )}
                 </span>
               )}
               {user && (economy?.remaining_missions_count ?? 0) > 0 && (

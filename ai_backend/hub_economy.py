@@ -10,9 +10,12 @@ SQLite fallback for local dev/unit tests, plus lazy one-time migration from lega
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
+import secrets
 import sqlite3
 import threading
 import time
@@ -34,11 +37,13 @@ KST = timezone(timedelta(hours=9))
 MAX_MISSION_SHELLS = 20
 SHELL_EXPIRE_DAYS = 30
 INACTIVITY_EXPIRE_DAYS = SHELL_EXPIRE_DAYS
+_REFUND_RECEIPT_TTL_SEC = 900.0
 
 _DEFAULT_ADMIN_EMAILS = "436dus@gmail.com"
 
 DAILY_SINGLE_LIMIT = 10
 DAILY_MASTER_BASE = 1
+DAILY_MIX_FREE = 0
 DAILY_DEEP_COACH_FREE = 1
 DAILY_DEEP_COACH_MAX = 3
 DAILY_COVER_MAX = 1
@@ -172,6 +177,32 @@ def _load_supabase_settings() -> tuple[str, str, str]:
     return sb_url, sb_anon, sb_service
 
 
+def _get_delegation_secret() -> str:
+    direct = os.environ.get("KKIRI_HUB_DELEGATION_SECRET", "").strip()
+    if direct:
+        return direct
+    env_srv = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if env_srv:
+        return env_srv
+    try:
+        _, _, sb_service = _load_supabase_settings()
+        return sb_service
+    except Exception:
+        return ""
+
+
+def issue_delegation_token(user_id: str, feature: str, ttl_sec: int = 600) -> str | None:
+    """Issue a short-lived HMAC-SHA256 single-use delegation token for cross-service verification."""
+    secret = _get_delegation_secret()
+    if not secret:
+        return None
+    exp = int(time.time()) + max(30, int(ttl_sec))
+    nonce = secrets.token_hex(8)
+    payload = f"v1|{user_id}|{feature}|{exp}|{nonce}"
+    sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return f"{payload}|{sig}"
+
+
 def verify_supabase_user_token(bearer_token: str | None) -> dict[str, Any]:
     """Validate Supabase Auth JWT via /auth/v1/user and return {user_id, email}."""
     clean = (bearer_token or "").strip()
@@ -235,6 +266,10 @@ class EconomyError(Exception):
         )
 
 
+class _MissingMixColumnError(Exception):
+    """Internal signal when hub_daily_passes.mix_used has not been migrated yet."""
+
+
 class _EconomyRepo(Protocol):
     def preload(self, user_id: str, date_str: str) -> None: ...
     def get_wallet(self, user_id: str) -> dict[str, Any] | None: ...
@@ -263,6 +298,7 @@ class _EconomyRepo(Protocol):
         title_used: int,
         cover_used: int,
         updated_at: str,
+        mix_used: int = 0,
     ) -> None: ...
     def get_streak(self, user_id: str) -> dict[str, Any] | None: ...
     def upsert_streak(
@@ -377,7 +413,7 @@ class _SqliteRepo:
         row = self._conn.execute(
             """
             SELECT user_id, pass_date, single_used, master_used, master_bonus,
-                   deep_coach_used, title_used, cover_used, updated_at
+                   mix_used, deep_coach_used, title_used, cover_used, updated_at
             FROM hub_daily_passes WHERE user_id = ? AND pass_date = ?
             """,
             (user_id, date_str),
@@ -395,17 +431,19 @@ class _SqliteRepo:
         title_used: int,
         cover_used: int,
         updated_at: str,
+        mix_used: int = 0,
     ) -> None:
         self._conn.execute(
             """
             INSERT INTO hub_daily_passes (
               user_id, pass_date, single_used, master_used, master_bonus,
-              deep_coach_used, title_used, cover_used, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              mix_used, deep_coach_used, title_used, cover_used, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id, pass_date) DO UPDATE SET
               single_used = excluded.single_used,
               master_used = excluded.master_used,
               master_bonus = excluded.master_bonus,
+              mix_used = excluded.mix_used,
               deep_coach_used = excluded.deep_coach_used,
               title_used = excluded.title_used,
               cover_used = excluded.cover_used,
@@ -417,6 +455,7 @@ class _SqliteRepo:
                 int(single_used),
                 int(master_used),
                 int(master_bonus),
+                int(mix_used),
                 int(deep_coach_used),
                 int(title_used),
                 int(cover_used),
@@ -520,6 +559,7 @@ class _SupabaseRepo:
         self._cache_streak: dict[str, dict[str, Any] | None] = {}
         self._cache_missions: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self._cache_legacy: dict[str, int | None] = {}
+        self._mix_col_supported = True
 
     def close(self) -> None:
         return None
@@ -552,6 +592,8 @@ class _SupabaseRepo:
                     err_body = exc.read().decode("utf-8", errors="ignore")
                 except Exception:
                     pass
+                if exc.code == 400 and "mix_used" in err_body and table == "hub_daily_passes":
+                    raise _MissingMixColumnError(err_body) from exc
                 if exc.code in (500, 502, 503, 504) and attempt == 0:
                     time.sleep(0.35)
                     continue
@@ -692,16 +734,38 @@ class _SupabaseRepo:
         key = (user_id, date_str)
         if key in self._cache_pass:
             return self._cache_pass[key]
-        rows = self._safe_get_rows(
-            "hub_daily_passes",
-            {
-                "user_id": f"eq.{user_id}",
-                "pass_date": f"eq.{date_str}",
-                "select": "user_id,pass_date,single_used,master_used,master_bonus,deep_coach_used,title_used,cover_used,updated_at",
-                "limit": "1",
-            },
+        select_with_mix = (
+            "user_id,pass_date,single_used,master_used,master_bonus,"
+            "mix_used,deep_coach_used,title_used,cover_used,updated_at"
         )
+        select_no_mix = (
+            "user_id,pass_date,single_used,master_used,master_bonus,"
+            "deep_coach_used,title_used,cover_used,updated_at"
+        )
+        try:
+            rows = self._safe_get_rows(
+                "hub_daily_passes",
+                {
+                    "user_id": f"eq.{user_id}",
+                    "pass_date": f"eq.{date_str}",
+                    "select": select_with_mix if self._mix_col_supported else select_no_mix,
+                    "limit": "1",
+                },
+            )
+        except _MissingMixColumnError:
+            self._mix_col_supported = False
+            rows = self._safe_get_rows(
+                "hub_daily_passes",
+                {
+                    "user_id": f"eq.{user_id}",
+                    "pass_date": f"eq.{date_str}",
+                    "select": select_no_mix,
+                    "limit": "1",
+                },
+            )
         res = rows[0] if rows else None
+        if res is not None and "mix_used" not in res:
+            res["mix_used"] = 0
         self._cache_pass[key] = res
         return res
 
@@ -716,8 +780,9 @@ class _SupabaseRepo:
         title_used: int,
         cover_used: int,
         updated_at: str,
+        mix_used: int = 0,
     ) -> None:
-        row = {
+        row: dict[str, Any] = {
             "user_id": user_id,
             "pass_date": date_str,
             "single_used": int(single_used),
@@ -728,14 +793,29 @@ class _SupabaseRepo:
             "cover_used": int(cover_used),
             "updated_at": updated_at,
         }
-        self._request(
-            "POST",
-            "hub_daily_passes",
-            params={"on_conflict": "user_id,pass_date"},
-            json_body=row,
-            prefer="resolution=merge-duplicates,return=minimal",
-        )
-        self._cache_pass[(user_id, date_str)] = row
+        if self._mix_col_supported:
+            row["mix_used"] = int(mix_used)
+        try:
+            self._request(
+                "POST",
+                "hub_daily_passes",
+                params={"on_conflict": "user_id,pass_date"},
+                json_body=row,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+        except _MissingMixColumnError:
+            self._mix_col_supported = False
+            row.pop("mix_used", None)
+            self._request(
+                "POST",
+                "hub_daily_passes",
+                params={"on_conflict": "user_id,pass_date"},
+                json_body=row,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+        cached = dict(row)
+        cached.setdefault("mix_used", int(mix_used))
+        self._cache_pass[(user_id, date_str)] = cached
 
     def get_streak(self, user_id: str) -> dict[str, Any] | None:
         if user_id in self._cache_streak:
@@ -836,7 +916,51 @@ class HubEconomyService:
             self._force_sqlite = False
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._refundable_consumes: dict[tuple[str, str], list[tuple[float, int]]] = {}
         self._init_sqlite_db()
+
+    def _prune_refundable_consumes(self, now_mono: float) -> None:
+        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+        stale_keys: list[tuple[str, str]] = []
+        for k, items in self._refundable_consumes.items():
+            alive = [entry for entry in items if entry[0] >= cutoff]
+            if alive:
+                self._refundable_consumes[k] = alive
+            else:
+                stale_keys.append(k)
+        for k in stale_keys:
+            self._refundable_consumes.pop(k, None)
+
+    def _record_refundable_consume(self, user_id: str, feature: str, shells_spent: int) -> None:
+        now_mono = time.monotonic()
+        key = (user_id, feature)
+        items = self._refundable_consumes.setdefault(key, [])
+        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+        alive = [entry for entry in items if entry[0] >= cutoff]
+        alive.append((now_mono, max(0, int(shells_spent))))
+        self._refundable_consumes[key] = alive[-10:]
+        if len(self._refundable_consumes) > 4096:
+            self._prune_refundable_consumes(now_mono)
+            while len(self._refundable_consumes) > 4096:
+                self._refundable_consumes.pop(next(iter(self._refundable_consumes)), None)
+
+    def _pop_refundable_consume(self, user_id: str, feature: str) -> int | None:
+        now_mono = time.monotonic()
+        key = (user_id, feature)
+        items = self._refundable_consumes.get(key)
+        if not items:
+            return None
+        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+        alive = [entry for entry in items if entry[0] >= cutoff]
+        if not alive:
+            self._refundable_consumes.pop(key, None)
+            return None
+        _, recorded_shells = alive.pop()
+        if alive:
+            self._refundable_consumes[key] = alive
+        else:
+            self._refundable_consumes.pop(key, None)
+        return int(recorded_shells)
 
     def _connect_sqlite(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
@@ -874,6 +998,7 @@ class HubEconomyService:
                   single_used INTEGER NOT NULL DEFAULT 0,
                   master_used INTEGER NOT NULL DEFAULT 0,
                   master_bonus INTEGER NOT NULL DEFAULT 0,
+                  mix_used INTEGER NOT NULL DEFAULT 0,
                   deep_coach_used INTEGER NOT NULL DEFAULT 0,
                   title_used INTEGER NOT NULL DEFAULT 0,
                   cover_used INTEGER NOT NULL DEFAULT 0,
@@ -898,6 +1023,14 @@ class HubEconomyService:
                 );
                 """
                 )
+                cols = {
+                    str(r["name"])
+                    for r in conn.execute("PRAGMA table_info(hub_daily_passes)").fetchall()
+                }
+                if "mix_used" not in cols:
+                    conn.execute(
+                        "ALTER TABLE hub_daily_passes ADD COLUMN mix_used INTEGER NOT NULL DEFAULT 0"
+                    )
         finally:
             conn.close()
 
@@ -1087,6 +1220,7 @@ class HubEconomyService:
             "single_used": 0,
             "master_used": 0,
             "master_bonus": 0,
+            "mix_used": 0,
             "deep_coach_used": 0,
             "title_used": 0,
             "cover_used": 0,
@@ -1144,6 +1278,7 @@ class HubEconomyService:
         master_used = int(pass_row.get("master_used") or 0)
         master_bonus = int(pass_row.get("master_bonus") or 0)
         master_free_total = DAILY_MASTER_BASE + master_bonus
+        mix_used = int(pass_row.get("mix_used") or 0)
         deep_used = int(pass_row.get("deep_coach_used") or 0)
         cover_used = int(pass_row.get("cover_used") or 0)
 
@@ -1166,6 +1301,10 @@ class HubEconomyService:
                 "master_free_total": master_free_total,
                 "master_free_remaining": max(0, master_free_total - master_used),
                 "master_extra_shell_cost": MASTER_EXTRA_SHELL_COST,
+                "mix_used": mix_used,
+                "mix_free_limit": DAILY_MIX_FREE,
+                "mix_free_remaining": max(0, DAILY_MIX_FREE - mix_used),
+                "mix_extra_shell_cost": MIX_EXTRA_SHELL_COST,
                 "deep_coach_used": deep_used,
                 "deep_coach_free_limit": DAILY_DEEP_COACH_FREE,
                 "deep_coach_free_remaining": max(0, DAILY_DEEP_COACH_FREE - deep_used),
@@ -1280,6 +1419,7 @@ class HubEconomyService:
                         int(pass_row["title_used"]),
                         int(pass_row["cover_used"]),
                         iso_now,
+                        mix_used=int(pass_row.get("mix_used") or 0),
                     )
 
                 granted = self._grant_shells_lot(
@@ -1313,6 +1453,7 @@ class HubEconomyService:
         single_used = int(pass_row.get("single_used") or 0)
         master_used = int(pass_row.get("master_used") or 0)
         master_bonus = int(pass_row.get("master_bonus") or 0)
+        mix_used = int(pass_row.get("mix_used") or 0)
         deep_used = int(pass_row.get("deep_coach_used") or 0)
         title_used = int(pass_row.get("title_used") or 0)
         cover_used = int(pass_row.get("cover_used") or 0)
@@ -1321,6 +1462,7 @@ class HubEconomyService:
             "single_used": single_used,
             "master_used": master_used,
             "master_bonus": master_bonus,
+            "mix_used": mix_used,
             "deep_coach_used": deep_used,
             "title_used": title_used,
             "cover_used": cover_used,
@@ -1363,6 +1505,9 @@ class HubEconomyService:
             return "mission_shells", MASTER_EXTRA_SHELL_COST, next_cols
 
         if feature == "ai_mixing":
+            next_cols["mix_used"] = mix_used + 1
+            if mix_used < DAILY_MIX_FREE:
+                return "daily_pass", 0, next_cols
             if tokens < MIX_EXTRA_SHELL_COST:
                 raise EconomyError(
                     "insufficient_shells",
@@ -1478,6 +1623,7 @@ class HubEconomyService:
                         "feature": feature,
                         "used_source": "admin",
                         "shells_spent": 0,
+                        "delegation_token": issue_delegation_token(user_id, feature),
                         "economy": economy,
                     }
 
@@ -1491,12 +1637,14 @@ class HubEconomyService:
                     next_cols["title_used"],
                     next_cols["cover_used"],
                     iso_now,
+                    mix_used=next_cols["mix_used"],
                 )
 
                 if shells_spent > 0:
                     self._spend_lots_fifo(repo, user_id, shells_spent, now_kst, iso_now)
                 else:
                     repo.upsert_wallet(user_id, tokens, iso_now, iso_now)
+                self._record_refundable_consume(user_id, feature, shells_spent)
 
                 economy = self._build_status_payload(
                     repo, user_id, now_kst, expired_shells_recently=expired_shells_now, is_admin=False
@@ -1506,6 +1654,7 @@ class HubEconomyService:
                     "feature": feature,
                     "used_source": used_source,
                     "shells_spent": shells_spent,
+                    "delegation_token": issue_delegation_token(user_id, feature),
                     "economy": economy,
                 }
 
@@ -1517,6 +1666,7 @@ class HubEconomyService:
         now_dt: datetime | None = None,
         *,
         is_admin: bool = False,
+        require_receipt: bool = False,
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
@@ -1524,12 +1674,13 @@ class HubEconomyService:
         col_map = {
             "single_analysis": "single_used",
             "mastering": "master_used",
+            "ai_mixing": "mix_used",
             "deep_coach": "deep_coach_used",
             "title_picker": "title_used",
             "album_cover": "cover_used",
         }
         col = col_map.get(feature)
-        if not col and feature != "ai_mixing":
+        if not col:
             raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
 
         safe_refund = max(0, min(MAX_MISSION_SHELLS, int(shells_spent)))
@@ -1543,15 +1694,26 @@ class HubEconomyService:
                     economy = self._build_status_payload(repo, user_id, now_kst, is_admin=True)
                     return {"refunded": False, "economy": economy}
 
+                recorded = self._pop_refundable_consume(user_id, feature)
+                if require_receipt and recorded is None:
+                    raise EconomyError(
+                        "no_refundable_consume",
+                        "환불 가능한 최근 차감 내역이 없습니다.",
+                        400,
+                    )
+                if recorded is not None:
+                    safe_refund = min(safe_refund, recorded)
+
                 cols = {
                     "single_used": int(pass_row.get("single_used") or 0),
                     "master_used": int(pass_row.get("master_used") or 0),
                     "master_bonus": int(pass_row.get("master_bonus") or 0),
+                    "mix_used": int(pass_row.get("mix_used") or 0),
                     "deep_coach_used": int(pass_row.get("deep_coach_used") or 0),
                     "title_used": int(pass_row.get("title_used") or 0),
                     "cover_used": int(pass_row.get("cover_used") or 0),
                 }
-                if col and cols[col] > 0:
+                if cols[col] > 0:
                     cols[col] -= 1
                     repo.upsert_daily_pass(
                         user_id,
@@ -1563,6 +1725,7 @@ class HubEconomyService:
                         cols["title_used"],
                         cols["cover_used"],
                         iso_now,
+                        mix_used=cols["mix_used"],
                     )
 
                 if safe_refund > 0:

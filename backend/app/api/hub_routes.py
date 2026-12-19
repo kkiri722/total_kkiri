@@ -276,6 +276,7 @@ async def refund_hub_pass(req: RefundPassRequest, request: Request) -> dict[str,
             req.feature,
             req.shells_spent,
             is_admin=is_admin_email(user.get("email")),
+            require_receipt=True,
         )
     except EconomyError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

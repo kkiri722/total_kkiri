@@ -31,6 +31,7 @@ from runtime import (  # noqa: E402
     DEEP_COACH_GUARD,
     DEFAULT_CHART_DNA,
     audio_concurrency_slot,
+    authorize_delegated_hub_use,
     check_predict_quota,
     ensure_monthly_chart_fresh,
     extract_bearer_token,
@@ -79,7 +80,15 @@ app.add_middleware(
     allow_origin_regex=r"^https://([a-z0-9-]+\.)?kkiri-?plug\.pages\.dev$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "Accept", "Origin", "X-KKIRI-Device", "X-KKIRI-Hub-Consumed"],
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        "Accept",
+        "Origin",
+        "X-KKIRI-Device",
+        "X-KKIRI-Hub-Consumed",
+        "X-KKIRI-Hub-Token",
+    ],
     expose_headers=[
         "Content-Disposition",
         "X-KKIRI-Master-Metrics",
@@ -907,9 +916,24 @@ async def predict_hit(
         user_is_admin = is_admin_email(user_info.get("email"))
         if not delegated_hub:
             try:
-                HUB_ECONOMY.verify_can_use(user_info["user_id"], "single_analysis", is_admin=user_is_admin)
+                await asyncio.to_thread(
+                    HUB_ECONOMY.verify_can_use,
+                    user_info["user_id"],
+                    "single_analysis",
+                    is_admin=user_is_admin,
+                )
             except EconomyError as exc:
                 raise exc.to_http() from exc
+        elif not user_is_admin:
+            st = await asyncio.to_thread(HUB_ECONOMY.get_status, user_info["user_id"], is_admin=False)
+            authorize_delegated_hub_use(
+                request,
+                user_id=user_info["user_id"],
+                feature="single_analysis",
+                current_used=int((st.get("daily_pass") or {}).get("single_used") or 0),
+                pass_date=str(st.get("kst_date") or ""),
+                detail_msg="통합웹에서 1곡 분석 일일 패스 확인 후 다시 시도해 주세요.",
+            )
 
     temp_path = None
     try:

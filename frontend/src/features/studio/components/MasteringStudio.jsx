@@ -819,7 +819,14 @@ export default function MasteringStudio({
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,
-          ...(useUnifiedEconomy && hubConsumed ? { 'X-KKIRI-Hub-Consumed': '1' } : {}),
+          ...(useUnifiedEconomy && hubConsumed
+            ? {
+                'X-KKIRI-Hub-Consumed': '1',
+                ...(hubConsumed.delegation_token
+                  ? { 'X-KKIRI-Hub-Token': hubConsumed.delegation_token }
+                  : {}),
+              }
+            : {}),
         },
         body: fd,
       });

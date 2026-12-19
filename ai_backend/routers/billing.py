@@ -130,6 +130,7 @@ async def refund_hub_pass(
             payload.feature,
             safe_spent,
             is_admin=is_admin_email(user.get("email")),
+            require_receipt=True,
         )
     except EconomyError as exc:
         raise exc.to_http() from exc

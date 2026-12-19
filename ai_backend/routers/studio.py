@@ -41,8 +41,10 @@ from hub_economy import (
     verify_supabase_user_token,
 )
 from runtime import (
+    AI_SPEND_BREAKER,
     DEEP_COACH_GUARD,
     audio_concurrency_slot,
+    authorize_delegated_hub_use,
     check_predict_quota,
     extract_bearer_token,
     get_client_ip,
@@ -166,16 +168,25 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         if delegated_hub:
             if not user_is_admin:
                 st = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=False)
-                if int((st.get("daily_pass") or {}).get("deep_coach_used") or 0) <= 0:
-                    raise HTTPException(
-                        status_code=402,
-                        detail="통합웹에서 Deep Coach 일일 패스 또는 미션 조개 승인 후 다시 시도해 주세요.",
-                    )
+                authorize_delegated_hub_use(
+                    request,
+                    user_id=user_id,
+                    feature="deep_coach",
+                    current_used=int((st.get("daily_pass") or {}).get("deep_coach_used") or 0),
+                    pass_date=str(st.get("kst_date") or ""),
+                    detail_msg="통합웹에서 Deep Coach 일일 패스 또는 미션 조개 승인 후 다시 시도해 주세요.",
+                )
         else:
             try:
                 await asyncio.to_thread(HUB_ECONOMY.verify_can_use, user_id, "deep_coach", is_admin=user_is_admin)
             except EconomyError as exc:
                 raise exc.to_http() from exc
+
+        if not user_is_admin and AI_SPEND_BREAKER.is_halted():
+            raise HTTPException(
+                status_code=503,
+                detail="오늘의 AI 정밀 코칭 서버 예산 한도가 마감되어 내일 0시(KST)에 재개됩니다.",
+            )
 
         if not user_is_admin:
             DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="deep_coach")
@@ -277,6 +288,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 sound_doctor_items=parsed_doctor_items,
                 final_score=parsed_final_score,
             )
+            AI_SPEND_BREAKER.record_spend(0.008)
 
             if delegated_hub:
                 econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
@@ -423,21 +435,24 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         mix_handoff = _parse_optional_json_dict(mix_handoff_json)
 
         bearer = extract_bearer_token(authorization)
-        user_info = verify_supabase_user_token(bearer)
+        user_info = await asyncio.to_thread(verify_supabase_user_token, bearer)
         user_id = user_info["user_id"]
         user_is_admin = is_admin_email(user_info.get("email"))
         delegated_hub = is_delegated_hub_request(request)
         if delegated_hub:
             if not user_is_admin:
-                st = HUB_ECONOMY.get_status(user_id, is_admin=False)
-                if int((st.get("daily_pass") or {}).get("master_used") or 0) <= 0:
-                    raise HTTPException(
-                        status_code=402,
-                        detail="통합웹에서 마스터링 일일 패스 또는 미션 조개 승인 후 다시 시도해 주세요.",
-                    )
+                st = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=False)
+                authorize_delegated_hub_use(
+                    request,
+                    user_id=user_id,
+                    feature="mastering",
+                    current_used=int((st.get("daily_pass") or {}).get("master_used") or 0),
+                    pass_date=str(st.get("kst_date") or ""),
+                    detail_msg="통합웹에서 마스터링 일일 패스 또는 미션 조개 승인 후 다시 시도해 주세요.",
+                )
         else:
             try:
-                HUB_ECONOMY.verify_can_use(user_id, "mastering", is_admin=user_is_admin)
+                await asyncio.to_thread(HUB_ECONOMY.verify_can_use, user_id, "mastering", is_admin=user_is_admin)
             except EconomyError as exc:
                 raise exc.to_http() from exc
 
@@ -470,11 +485,13 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 )
 
             if delegated_hub:
-                econ = HUB_ECONOMY.get_status(user_id, is_admin=user_is_admin)
+                econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
                 deduct = {"shells_spent": 0, "used_source": "hub_delegated", "economy": econ}
             else:
                 try:
-                    deduct = HUB_ECONOMY.consume_feature(user_id, "mastering", is_admin=user_is_admin)
+                    deduct = await asyncio.to_thread(
+                        HUB_ECONOMY.consume_feature, user_id, "mastering", is_admin=user_is_admin
+                    )
                 except EconomyError as exc:
                     raise exc.to_http() from exc
                 econ = deduct["economy"]
@@ -535,7 +552,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 status_code=401,
                 detail="1트랙 빠른 보정 30초 무료 비교는 로그인 후 이용할 수 있습니다. (보컬+비트 2트랙 믹스는 비로그인도 무제한 무료!)",
             )
-        user_info = verify_supabase_user_token(bearer)
+        user_info = await asyncio.to_thread(verify_supabase_user_token, bearer)
         user_id = str(user_info["user_id"])
         user_is_admin = is_admin_email(user_info.get("email"))
         if not user_is_admin and _get_mix_preview_remaining(user_id, False) <= 0:
@@ -649,9 +666,26 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         authorization: str | None = Header(default=None),
     ):
         bearer = extract_bearer_token(authorization)
-        user_info = verify_supabase_user_token(bearer)
+        user_info = await asyncio.to_thread(verify_supabase_user_token, bearer)
         user_id = user_info["user_id"]
         user_is_admin = is_admin_email(user_info.get("email"))
+        delegated_hub = is_delegated_hub_request(request)
+        if delegated_hub:
+            if not user_is_admin:
+                st = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=False)
+                authorize_delegated_hub_use(
+                    request,
+                    user_id=user_id,
+                    feature="ai_mixing",
+                    current_used=int((st.get("daily_pass") or {}).get("mix_used") or 0),
+                    pass_date=str(st.get("kst_date") or ""),
+                    detail_msg="통합웹에서 1트랙 AI 보정 미션 조개 승인 후 다시 시도해 주세요.",
+                )
+        else:
+            try:
+                await asyncio.to_thread(HUB_ECONOMY.verify_can_use, user_id, "ai_mixing", is_admin=user_is_admin)
+            except EconomyError as exc:
+                raise exc.to_http() from exc
 
         if not user_is_admin:
             DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="audio_render")
@@ -682,6 +716,20 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     preview_id.strip() or None,
                 )
 
+            if delegated_hub:
+                econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
+                deduct = {"shells_spent": 0, "used_source": "hub_delegated", "economy": econ}
+            else:
+                try:
+                    deduct = await asyncio.to_thread(
+                        HUB_ECONOMY.consume_feature, user_id, "ai_mixing", is_admin=user_is_admin
+                    )
+                except EconomyError as exc:
+                    raise exc.to_http() from exc
+                econ = deduct["economy"]
+            tokens_rem = econ.get("mission_shells", 0)
+            spent_shells = int(deduct.get("shells_spent") or 0)
+
             raw_stem = os.path.splitext(os.path.basename(file.filename or "track"))[0]
             safe_ascii = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_stem).strip("_") or "kkiri_track"
             dl_name_ascii = f"{safe_ascii}_KKIRI_MIX_{inten_norm}.{ext}"
@@ -693,6 +741,9 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 "Content-Disposition": f'attachment; filename="{dl_name_ascii}"; filename*=UTF-8\'\'{dl_name_utf8}',
                 "X-KKIRI-Mix-Metrics": metrics_b64,
                 "X-KKIRI-Mix-Handoff": handoff_b64,
+                "X-KKIRI-Shells-Spent": str(spent_shells),
+                "X-KKIRI-Used-Source": str(deduct.get("used_source") or "mission_shells"),
+                "X-KKIRI-Tokens-Remaining": "" if tokens_rem is None else str(tokens_rem),
                 "Cache-Control": "no-store",
             }
             return Response(content=audio_bytes, media_type=media_type, headers=headers)

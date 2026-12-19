@@ -201,7 +201,7 @@ total_kkiri/
 - **미션 6종, 각 +1조개 (일 1회, 멱등):** 출석 체크(`attendance`), 1곡 분석 완료(`single_analysis`, 마스터링 +1 보너스 추가), 라임 1회(`rhyme_checker`), 커뮤니티 활동(`community_activity`, 마스터링 +1 보너스 추가), 릴리즈 검수 1회(`release_compile`), 데일리 퀴즈(`daily_quiz`, 2문항 이상 정답).
 - **연속 출석 보너스:** 3일 +2개, 7일 +4개 (7일 이후 1일로 순환 — 코드상 `(prev_streak % 7) + 1`).
 - **데일리 무료 한도:** 1곡 기본 분석 10회/일, 마스터링 무료 1회/일(+미션 보너스), Deep Coach 무료 1회/일·최대 3회/일, AI 커버 1회/일.
-- **조개 비용:** 마스터링 추가 2개, Deep Coach 추가 3개, 타이틀 선정 3개, AI 커버 5개(커버는 1일 1장 상한). 마스터링 파일 자체 비용(MP3 3개/WAV 5개)은 별개 경로로, 합산 방식은 미확인.
+- **조개 비용:** 1트랙 보정 WAV 2개, 마스터링 추가 2개(단일 통일), Deep Coach 추가 3개(일 최대 3회), 타이틀 선정 5개, AI 커버 5개(일 최대 1회).
 - **관리자 바이패스:** 관리자 이메일 기본값 `436dus@gmail.com`(`HUB_ADMIN_EMAILS` 환경변수로 변경 가능), 관리자 계정은 차감 없이 처리.
 - **저장소:** Supabase PostgreSQL(PostgREST, `SUPABASE_SERVICE_ROLE_KEY` 설정 시) 우선, 없으면 SQLite 로컬 폴백. 커밋 `fd43098`에서 Supabase 영속화됨.
 - **테이블:** `hub_mission_wallets`, `hub_mission_shell_lots`, `hub_daily_missions`, `hub_daily_passes`, `hub_attendance_streaks`.

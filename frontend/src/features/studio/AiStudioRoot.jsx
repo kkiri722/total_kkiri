@@ -221,6 +221,7 @@ export default function AiStudioRoot({
   const requestStudioLogout = () => setHubSyncDialog('logout');
   const { isHubEconomyActive, economy: hubEconomy, openMissionsModal, refreshEconomy } = useHubEconomy();
   const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
+  const isUnifiedEconomyReady = !useUnifiedEconomy || hubEconomy !== null;
   const unifiedShells = useUnifiedEconomy ? Number(hubEconomy?.mission_shells ?? 0) : Number(wallet?.tokens ?? 0);
   const unifiedMaxShells = Number(hubEconomy?.max_shells ?? 20);
   const [shellShopOpen, setShellShopOpen] = useState(false);
@@ -1384,7 +1385,9 @@ export default function AiStudioRoot({
                 }
               >
                 <span className="header-shell-count">
-                  {useUnifiedEconomy ? `🐚 ${unifiedShells}/${unifiedMaxShells}` : `🐚 ${unifiedShells}`}
+                  {useUnifiedEconomy
+                    ? (isUnifiedEconomyReady ? `🐚 ${unifiedShells}/${unifiedMaxShells}` : `🐚 --/${unifiedMaxShells}`)
+                    : `🐚 ${unifiedShells}`}
                 </span>
                 {useUnifiedEconomy && hubEconomy?.is_admin && (
                   <span className="header-shell-charge" style={{ marginLeft: '4px' }}>ADMIN</span>
@@ -2112,7 +2115,11 @@ export default function AiStudioRoot({
                               gap: '6px',
                             }}
                           >
-                            <span>{`🐚 ${unifiedShells}/${unifiedMaxShells}`}</span>
+                            <span>
+                              {isUnifiedEconomyReady
+                                ? `🐚 ${unifiedShells}/${unifiedMaxShells}`
+                                : `🐚 --/${unifiedMaxShells}`}
+                            </span>
                             {hubEconomy?.is_admin && (
                               <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '999px', background: 'rgba(30, 215, 96, 0.2)', color: '#86efac' }}>
                                 ADMIN

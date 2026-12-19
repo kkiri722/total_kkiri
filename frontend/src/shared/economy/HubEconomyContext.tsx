@@ -96,6 +96,7 @@ export interface ConsumeResult {
   feature: HubFeatureKey;
   used_source: 'daily_pass' | 'mission_shells' | 'admin';
   shells_spent: number;
+  delegation_token?: string | null;
   economy: HubEconomyStatus;
 }
 
@@ -195,6 +196,33 @@ async function parseErrorDetail(res: Response, fallback: string): Promise<string
   return fallback;
 }
 
+const ECON_SNAP_PREFIX = 'kkiri_econ_snap_v1:';
+
+function readEconomySnapshot(userId: string): HubEconomyStatus | null {
+  try {
+    const raw = sessionStorage.getItem(`${ECON_SNAP_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as HubEconomyStatus;
+    if (!parsed || typeof parsed.mission_shells !== 'number') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeEconomySnapshot(userId: string | undefined, payload: HubEconomyStatus | null): void {
+  if (!userId) return;
+  try {
+    if (!payload) {
+      sessionStorage.removeItem(`${ECON_SNAP_PREFIX}${userId}`);
+      return;
+    }
+    sessionStorage.setItem(`${ECON_SNAP_PREFIX}${userId}`, JSON.stringify(payload));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function HubEconomyProvider({ children }: { children: ReactNode }) {
   const { user, openAuthModal } = useAuth();
   const [economy, setEconomy] = useState<HubEconomyStatus | null>(null);
@@ -206,9 +234,13 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
   const openMissionsModal = useCallback(() => setMissionsOpen(true), []);
   const closeMissionsModal = useCallback(() => setMissionsOpen(false), []);
 
-  const applyEconomyPayload = useCallback((next: HubEconomyStatus) => {
-    setEconomy(next);
-  }, []);
+  const applyEconomyPayload = useCallback(
+    (next: HubEconomyStatus) => {
+      setEconomy(next);
+      writeEconomySnapshot(user?.id, next);
+    },
+    [user?.id],
+  );
 
   const completeMission = useCallback(
     async (missionKey: HubMissionKey, opts?: { silent?: boolean }): Promise<boolean> => {
@@ -233,6 +265,7 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
           economy: HubEconomyStatus;
         };
         setEconomy(data.economy);
+        writeEconomySnapshot(user?.id, data.economy);
         if (data.newly_completed) {
           trackEvent('mission_complete', {
             mission_key: missionKey,
@@ -292,6 +325,7 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
       if (!res.ok) return null;
       const data = (await res.json()) as HubEconomyStatus;
       setEconomy(data);
+      writeEconomySnapshot(user?.id, data);
       if (data.expired_recently && expiryNotifiedRef.current !== data.kst_date) {
         expiryNotifiedRef.current = data.kst_date;
         const expiredCnt = data.expired_shells_recently ?? 0;
@@ -319,10 +353,14 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user?.id) {
       setEconomy(null);
+      setLoading(false);
       expiryNotifiedRef.current = null;
       autoAttendKeyRef.current = null;
       return;
     }
+    const snap = readEconomySnapshot(user.id);
+    setEconomy(snap);
+    setLoading(true);
     void refreshEconomy();
   }, [user?.id, refreshEconomy]);
 
@@ -354,6 +392,7 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
       }
       const data = (await res.json()) as ConsumeResult;
       setEconomy(data.economy);
+      writeEconomySnapshot(user?.id, data.economy);
       return data;
     },
     [user?.id, openAuthModal],
@@ -375,7 +414,10 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
         });
         if (!res.ok) return;
         const data = (await res.json()) as { economy?: HubEconomyStatus };
-        if (data.economy) setEconomy(data.economy);
+        if (data.economy) {
+          setEconomy(data.economy);
+          writeEconomySnapshot(user?.id, data.economy);
+        }
       } catch {
         // ignore refund network error
       }

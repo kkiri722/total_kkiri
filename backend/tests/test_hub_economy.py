@@ -545,3 +545,64 @@ def test_supabase_repo_graceful_fallback_when_mix_col_missing(
     assert len(calls) == 3
     assert "mix_used" not in (calls[-1]["json"] or {})
 
+
+def test_refund_endpoint_blocks_unbacked_minting_and_caps_to_spent(
+    isolated_api_economy: HubEconomyStore,
+) -> None:
+    headers = {"Authorization": "Bearer valid-token"}
+
+    # 직전 차감 없이 자가 환불 시도 -> 400 차단 (조개 0 유지)
+    r_unbacked = client.post(
+        "/api/hub/passes/refund",
+        headers=headers,
+        json={"feature": "album_cover", "shells_spent": 20},
+    )
+    assert r_unbacked.status_code == 400
+    assert isolated_api_economy.get_status("user-123")["mission_shells"] == 0
+
+    # 조개 2개 적립 후 1트랙 보정(2조개) 차감 -> 20개 환불을 요청해도 2개만 복원
+    isolated_api_economy.complete_mission("user-123", "attendance")
+    isolated_api_economy.complete_mission("user-123", "rhyme_checker")
+    r_consume = client.post(
+        "/api/hub/passes/consume",
+        headers=headers,
+        json={"feature": "ai_mixing"},
+    )
+    assert r_consume.status_code == 200
+    assert r_consume.json()["shells_spent"] == 2
+    assert isolated_api_economy.get_status("user-123")["mission_shells"] == 0
+
+    r_ref = client.post(
+        "/api/hub/passes/refund",
+        headers=headers,
+        json={"feature": "ai_mixing", "shells_spent": 20},
+    )
+    assert r_ref.status_code == 200
+    assert r_ref.json()["economy"]["mission_shells"] == 2
+
+    # 동일 차감 영수증 재사용 환불 시도 -> 400 차단
+    r_ref_dup = client.post(
+        "/api/hub/passes/refund",
+        headers=headers,
+        json={"feature": "ai_mixing", "shells_spent": 2},
+    )
+    assert r_ref_dup.status_code == 400
+    assert isolated_api_economy.get_status("user-123")["mission_shells"] == 2
+
+
+def test_consume_issues_delegation_token_when_secret_configured(
+    isolated_api_economy: HubEconomyStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("KKIRI_HUB_DELEGATION_SECRET", "unit-test-secret-123")
+    headers = {"Authorization": "Bearer valid-token"}
+    r = client.post(
+        "/api/hub/passes/consume",
+        headers=headers,
+        json={"feature": "single_analysis"},
+    )
+    assert r.status_code == 200
+    tok = r.json().get("delegation_token")
+    assert isinstance(tok, str) and tok.startswith("v1|user-123|single_analysis|")
+    assert len(tok.split("|")) == 6
+

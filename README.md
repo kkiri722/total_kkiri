@@ -86,8 +86,21 @@
 
 ### 6. 순환형 무료 경제 · 커뮤니티 · 차트
 
-- **일일 패스 & 조개 (웹·단독 앱 완전 통일):** 1곡 분석 10회/일, 마스터링 1회/일, Deep Coach 로그인 1회/일 무료 (`2트랙 브라우저 믹스` 및 30초 A/B는 무료 무제한). 미션 6종(조개 +1개, 일부 미션은 마스터링·Deep Coach 무료 +1회 보너스 포함)과 연속 출석(3일 +2, 7일 +4)으로 얻는 조개는 **20개 상한 · 30일 FIFO 만료** 적용 (1트랙 보정 풀트랙 2, 마스터링 추가 2, Deep Coach 추가 3, 타이틀 5, 커버 5 · 실패 시 즉시 환불). 단독 TWA 앱(`kkiri-ai.netlify.app`)도 동일 원장(`HubEconomyProvider`)과 v2.0 4탭 구조로 전환해 구 유료 충전/런칭 안내 문구를 제거했다
-- **글로벌 한/영 전환 & 방어선 UX:** `LanguageContext`로 한국어 기본값을 유지하되 헤더 `KR | EN` 스위치, 비한국어 브라우저 상단 전환 안내 배너, `?lang=en` 직링크를 제공하고, 허브 임베드 스튜디오까지 영문 전환을 연동했다. Gemini 일일 예산 서킷 브레이커(`$2.00`), 2-라인 동시성 세마포어(빠른 3 / 무거운 2), Supabase 무중단 컬럼 폴백(`003_hub_ai_mixing_quota.sql`), Apple Music TOP 30 자동 갱신, 신고 3건 자동 블라인드, 직관적 `[새소식]` 버전 팝업, GTM/GA4 계측을 유지한다
+현재는 초기 실유저 성장 단계로 **유료 결제 없이 100% 무료**로 운영하며, 통합 웹(`www.kkiriplug.com`)과 단독 앱(`kkiri-ai.netlify.app`)이 동일한 Supabase 원장(`HubEconomyProvider`)과 v2.0 4탭 구조를 공유한다.
+
+| 구분 | 구성 및 규칙 |
+|---|---|
+| **일일 무료 패스** (KST 00:00 리셋) | 1곡 분석 **10회/일**, AI 마스터링 기본 **1회/일**, Deep Coach 로그인 **1회/일** 무료 (`2트랙 브라우저 믹스` · 라임 체커 · 마스터링 30초 A/B 무제한 무료, 1트랙 보정 30초 A/B 일 6회 무료) |
+| **오늘의 미션 6종** (각 조개 `+1`) | 출석 체크(연속 3일 `+2` · 7일 `+4`), 1곡 기본 분석(`마스터링 무료 +1회`), 라임 체커, 커뮤니티 글·댓글(`마스터링 무료 +1회`), 릴리즈·발매 검수, 3분 퀴즈 통과. *(마스터링 무료는 기본 1 + 미션 보너스 2 = **최대 3회/일** · Deep Coach는 미션 무료 보너스 없음)* |
+| **미션 조개 지갑** | **상한 20개 하드 캡 · 지급분별 30일 FIFO 순차 소멸** (만료 임박분 우선 차감) |
+| **사용처 (조개 소비)** | 1트랙 보정 24-bit WAV **2**, 마스터링 추가 **2**, Deep Coach 추가 **3**(무료 1회 포함 **일 최대 3회**), 타이틀 선정 **5**, 앨범 커버 **5**(**일 최대 1회** · 실패 시 서버 영수증 검증 후 즉시 환불) |
+| **보안 · 원가 방어선** | 환불 영수증 검증(`refund` 자가 적립 차단), HMAC-SHA256 1회성 위임 토큰(`X-KKIRI-Hub-Token`) 및 단조 리플레이 가드, `/api/mix/render` 원장 검증, 커버 디렉터 선호출 쿼터 체크, 허브(`$2.00/일`)·AI 백엔드(`$3.00/일`) 이중 USD 서킷 브레이커, 2-라인 동시성 세마포어(빠른 3 / 무거운 2) |
+
+- **향후 BM(수익화) 전환 로드맵:** 지금의 *"일일 무료 패스(체험) + 미션 조개(추가 소비) + 고비용 일일 하드 캡"* 3층 구조는 추후 유료화 시 **유료 전환 지점으로 그대로 확장**되도록 설계했다. (현재 값·무료 혜택 유지)
+  1. **Pro 월 구독(헤비/발매 직전 유저 타깃):** Deep Coach(`3회/일`)·앨범 커버(`1회/일`)·1트랙 보정 미리듣기(`6회/일`) **일일 하드 캡 해제**, 마스터링/분석 고한도 및 우선 처리 큐 제공
+  2. **유료 조개 팩(단건 결제, 지갑 풀 분리):** 기존 `hub_mission_wallets`(무료 미션 조개 `Cap 20 · 30일 FIFO · 우선 차감`)와 **별도의 무기한 유료 조개 풀**을 분리 신설해 Deep Coach·타이틀 선정·앨범 커버 단건 결제 지원
+  3. **원가 연동 단가·공급 레버:** 외부 API 원가가 직접 드는 기능(Deep Coach·커버)과 자체 CPU DSP(마스터링·1트랙 보정) 간 단가 차등 및 무료 보너스 폭을 `hub_economy.py` 상수만으로 조정
+- **글로벌 한/영 전환 & 운영 UX:** `LanguageContext`로 한국어 기본값을 유지하되 헤더 `KR | EN` 스위치, 비한국어 브라우저 상단 전환 안내 배너, `?lang=en` 직링크를 제공하고, 허브 임베드 스튜디오까지 영문 전환을 연동했다. Supabase 무중단 컬럼 폴백(`003_hub_ai_mixing_quota.sql`), Apple Music TOP 30 자동 갱신, 신고 3건 자동 블라인드, 직관적 `[새소식]` 버전 팝업, GTM/GA4 계측을 유지한다
 
 ---
 
@@ -218,6 +231,12 @@
 - **문제:** ① `1곡 분석` 직후 Deep Coach 호출 시 Uvicorn `async def` 엔드포인트 내부의 동기 블로킹(Gemini HTTP·ffmpeg·Supabase)과 2초 뒤 백그라운드 `masterPrewarm` 경합, `maxOutputTokens: 4096` 응답 잘림이 겹쳐 간헐 `HTTP 502`가 발생했고, 타임코드 버튼(`▶ 2:16`)과 달리 본문 텍스트는 36초 하이라이트 클립 기준 초(`24초 부근`)로 남아 전곡 시점과 어긋났다. ② `1트랙 빠른 보정`에서는 상업 완성곡(예: ATEEZ 'BAD', 사운드 92.5점)의 `제안(tip)` 설명 문장 속 단어(`보컬`·`먹먹함`·`어택`·`펀치`)와 MP3 손실 인코딩 `M16_TRUE_PEAK_CLIP`이 결함으로 오인되어 불필요한 보정이 걸렸고, `1곡 분석` 경유 vs 직접 업로드 간 진단 데이터가 달라 같은 곡의 판정이 엇갈렸다.
 - **해결:** ① **Deep Coach 502 및 전곡 초 표기 정합성:** `ai_backend/routers/studio.py`의 동기 호출을 `asyncio.to_thread`로 오프로드하고, `SingleAnalyzer.jsx`가 Deep Coach 시작 전 `onCancelPrewarm`으로 백그라운드 프리워밍을 취소하며, `hub_economy.py`·프론트엔드에 일시적 `500/502/503/504` 1회 자동 재시도를 추가했다. `deep_coach.py`는 `maxOutputTokens`를 `8192`로 상향(잘림 시 1회 재시도 포함)하고, `clip_to_song_time_map`과 결정론적 `_rewrite_clip_relative_timestamps()`로 본문 클립 상대 초를 전곡 `M:SS`로 보정했다. ② **1트랙 보정 상업곡 보호·분석 선행 게이트·콘솔 슬림화:** `mix_recipe.py`가 `warning`/`critical` 등급의 믹스 카테고리(`cat_str`)만 결함으로 수집하고 `tip`/`good`·자유 문장(`txt_str`)·`M07~M16` 비믹스 모듈을 제외하도록 수정했으며, 고음압 완성곡(`sound_score >= 74` 또는 무결함 `>= 70`)의 스킵 임계치를 `2.0~2.2 dB`로 `mix_recipe.py`·`mix_dsp_engine.py` 양쪽에 동기화했다. `AiMixingStudio.jsx`는 `1트랙 빠른 보정`을 `1곡 분석` 선행 필수 흐름으로 통일(`2트랙 AI 믹스`는 분석 없이 무제한 무료 유지)하고, 보정 범위 안내를 상단 1줄 서브타이틀로 올려 3분할 강도 탭과 접이식 `적용된 보정 내역` 토글로 콘솔을 슬림화했다.
 - **결과:** 상업 완성곡 회귀 테스트(`test_commercial_master_with_tip_only_and_mp3_true_peak_skips_dsp`)를 포함해 Ruff(`All checks passed!`), AI 백엔드 `92 passed`, 프론트엔드 `npm run check`(`38 passed`) 및 `npm run build`(`1,887` 모듈)가 모두 통과했다.
+
+### 22. 경제 구조 정밀 점검 — Deep Coach 표기·로그인 `0/20` 깜빡임·환불/위임 헤더 보안 보강 (2026-12-19)
+
+- **문제:** ① `README.md`(`f302f23`)에 Deep Coach 미션 무료 +1회 보너스가 있는 것처럼 잘못 기재됐고, `DailyMissionsModal`에서 무료 1회 소진 후 `일 2/3회`가 추가 무료처럼 오해될 여지가 있었다. ② 로그인 직후 `GET /api/hub/economy` 응답 전까지 상단 헤더·모달·마이페이지가 `0/20`으로 깜빡였다. ③ 보안 점검에서 `/api/hub/passes/refund`가 직전 차감 영수증 없이 클라이언트가 보낸 `shells_spent`를 그대로 환불할 수 있는 취약점, `X-KKIRI-Hub-Consumed: 1` 위임 헤더 스푸핑 및 재사용 가능성, `/api/mix/render` 원장 검증 누락, `cover.py`의 Gemini 디렉터 선호출 쿼터 누수, `ai_backend` 내 USD 서킷 브레이커 부재가 확인됐다.
+- **해결:** ① **문서·UX 정리 (경제 값 변경 없음):** `README.md`의 Deep Coach 보너스 오기를 바로잡고 향후 BM 로드맵을 명시했으며, `DailyMissionsModal.tsx`에서 무료 소진 후 라벨을 깔끔한 `Deep Coach (추가 3조개)` / `일 N / 3회`로 정리했다. `HubEconomyContext.tsx`에 계정별 `sessionStorage` 스냅샷 캐시를 추가하고 미응답 시 `HubShell.tsx` · `AiStudioRoot.jsx` · `DailyMissionsModal.tsx` · `MyPageView.tsx`가 `0/20` 대신 `--/20`을 표시하도록 수정했다. ② **보안·원가 방어선 강화:** `backend`·`ai_backend` 양쪽 `hub_economy.py`에 차감 영수증(`_refundable_consumes`, 15분 TTL) 검증과 `issue_delegation_token`(HMAC-SHA256 1회성 토큰)을 도입하고, `ai_backend`에도 `mix_used` 컬럼 패리티(미마이그레이션 폴백 포함)를 맞췄다. `runtime.py`에 `verify_delegation_token`·`authorize_delegated_hub_use`(신뢰 Origin 필수 + 단조 리플레이 가드)·`AI_SPEND_BREAKER`(`$3.00/일`)를 추가해 `/api/predict`·`/api/deep-coach`·`/api/master-full`·`/api/mix/render`·`/api/generate-cover`에 연결하고, `cover.py`는 쿼터·예산 체크를 Gemini 디렉터 호출 **이전**으로 이동했다. 프론트엔드는 차감 응답의 `X-KKIRI-Hub-Token`을 함께 전달한다(`SingleAnalyzer.jsx` · `MasteringStudio.jsx` · `AiMixingStudio.jsx`).
+- **결과:** 신규 회귀 테스트를 포함해 Ruff(`All checks passed!`), 허브 백엔드 `141 passed / 24 skipped`, AI 백엔드 `96 passed`, 프론트엔드 `npm run check`(`38 passed`) 및 `npm run build`(`1,887` 모듈)가 모두 통과했다.
 
 ---
 

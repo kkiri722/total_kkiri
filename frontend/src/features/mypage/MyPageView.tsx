@@ -418,7 +418,7 @@ export function MyPageView() {
     const diagText = [
       '[KKIRI 통합 웹 1:1 문의 진단 정보]',
       `• 계정: ${user ? user.email || user.id : '비로그인 게스트'}`,
-      `• 보유 미션 조개: ${user ? `${missionShells} / ${economy?.max_shells ?? 20}개` : '비로그인'}`,
+      `• 보유 미션 조개: ${user ? (economy ? `${missionShells} / ${economy.max_shells ?? 20}개` : '확인 중') : '비로그인'}`,
       `• 최근 분석 곡: ${recentTrackLine}`,
       `• 접속 기기: ${navigator.userAgent}`,
     ].join('\n');
@@ -923,7 +923,9 @@ export function MyPageView() {
                       >
                         <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
                         <span className="font-mono-code">
-                          미션 조개 {missionShells} / {economy?.max_shells ?? 20}
+                          {economy
+                            ? `미션 조개 ${missionShells} / ${economy.max_shells ?? 20}`
+                            : '미션 조개 -- / 20'}
                         </span>
                       </button>
                       <span className="text-[11.5px] text-zinc-500">

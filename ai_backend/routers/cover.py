@@ -27,6 +27,7 @@ from hub_economy import (
     verify_supabase_user_token,
 )
 from runtime import (
+    AI_SPEND_BREAKER,
     DEEP_COACH_GUARD,
     HERE_DIR,
     ensure_monthly_chart_fresh,
@@ -847,6 +848,13 @@ def generate_cover(
             market=market,
         )
         provider, key = _resolve_image_provider()
+        if provider and not user_is_admin:
+            if AI_SPEND_BREAKER.is_halted():
+                raise HTTPException(
+                    status_code=503,
+                    detail="오늘의 AI 이미지 생성 서버 예산 한도가 마감되어 내일 0시(KST)에 재개됩니다.",
+                )
+            _check_cover_quota(get_client_ip(request))
         director_key = key if provider == "google" else (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
         art_directed = False
         if provider and director_key:
@@ -871,8 +879,6 @@ def generate_cover(
                     if directed.get(v["id"]):
                         v["prompt"] = directed[v["id"]]
 
-        if provider:
-            _check_cover_quota(get_client_ip(request))
         seed = int(valence * 1000) * 7 + int(energy * 1000) * 13 + int(tempo)
 
         if provider:
@@ -900,6 +906,7 @@ def generate_cover(
                         status_code=503,
                         detail="AI 앨범 커버 생성 서버 연결이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요. (조개는 차감되지 않았습니다.)",
                     )
+            AI_SPEND_BREAKER.record_spend(0.045)
             covers = [
                 {
                     "id": primary["id"],

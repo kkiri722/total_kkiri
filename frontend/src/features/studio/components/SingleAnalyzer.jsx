@@ -926,7 +926,14 @@ export default function SingleAnalyzer({
             method: 'POST',
             headers: {
               Authorization: `Bearer ${accessToken}`,
-              ...(useUnifiedEconomy && hubConsumed ? { 'X-KKIRI-Hub-Consumed': '1' } : {}),
+              ...(useUnifiedEconomy && hubConsumed
+                ? {
+                    'X-KKIRI-Hub-Consumed': '1',
+                    ...(hubConsumed.delegation_token
+                      ? { 'X-KKIRI-Hub-Token': hubConsumed.delegation_token }
+                      : {}),
+                  }
+                : {}),
             },
             body: formData,
           });
@@ -1197,7 +1204,19 @@ export default function SingleAnalyzer({
       headers['X-KKIRI-Device'] = deviceId;
     }
     if (useUnifiedEconomy && hubConsumePromise) {
+      let consumedSingle = null;
+      try {
+        consumedSingle = await hubConsumePromise;
+      } catch (err) {
+        pendingSingleConsumeRef.current = null;
+        setLoading(false);
+        toast.error(err?.message || '오늘 1곡 기본 분석 한도를 확인해 주세요.');
+        return;
+      }
       headers['X-KKIRI-Hub-Consumed'] = '1';
+      if (consumedSingle?.delegation_token) {
+        headers['X-KKIRI-Hub-Token'] = consumedSingle.delegation_token;
+      }
     }
     if (supabase && user) {
       try {
@@ -1264,10 +1283,7 @@ export default function SingleAnalyzer({
       });
 
     try {
-      const workPromise = hubConsumePromise
-        ? Promise.all([hubConsumePromise, fetchPromise]).then(([, data]) => data)
-        : fetchPromise;
-      await runWithStepperPacing(workPromise);
+      await runWithStepperPacing(fetchPromise);
     } catch (err) {
       pendingSingleConsumeRef.current = null;
       setLoading(false);
