@@ -719,7 +719,7 @@ export function MyPageView() {
                 <p className="text-[12px] leading-relaxed text-zinc-300">
                   {isEn
                     ? 'KKIRI is 100% free with no paid tiers · Support server & AI costs with a coffee'
-                    : 'KKIRI는 유료 결제 없는 1인 무료 프로젝트입니다 · 서버 운영에 도움이 됐다면 커피 한 잔으로 응원해 주세요'}
+                    : 'KKIRI는 유료 결제 없는 100% 무료 음악 AI 플랫폼입니다 · 작업에 도움이 됐다면 커피 한 잔으로 응원해 주세요'}
                 </p>
               </div>
               <a
