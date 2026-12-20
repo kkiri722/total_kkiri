@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, Disc3, Mic, SlidersHorizontal } from 'lucide-react';
 import { API_BASE_URL } from '../utils/studioConstants';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
@@ -1240,7 +1241,7 @@ export default function AiMixingStudio({
                 ? isEn
                   ? 'Fixes mud, vocal masking, and harshness without changing loudness — run before Mastering.'
                   : '음량은 그대로 두고 먹먹함·보컬 묻힘·치찰음만 정리하는 마스터링 전 단계입니다.'
-                : '1트랙 빠른 보정은 1곡 분석 진단 연동으로, 2트랙 AI 믹스는 분석 없이 바로 시작할 수 있어요.'}
+                : '합본 1트랙 빠른 보정 또는 보컬+비트 2트랙 믹스를 선택하세요.'}
             </p>
           )
         )}
@@ -1260,7 +1261,7 @@ export default function AiMixingStudio({
           >
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-[15.5px] font-extrabold tracking-tight text-white">
+                <span className="inline-flex items-center gap-2 text-[15px] font-extrabold tracking-tight text-white">
                   <svg
                     width="16"
                     height="16"
@@ -1279,17 +1280,14 @@ export default function AiMixingStudio({
                   <span>1트랙 빠른 보정</span>
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-                  <span>30초 무료(일 6회) · WAV 저장</span>
+                  <span>30초 무료 · WAV</span>
                   <KkiriShellIcon className="h-3 w-3 shrink-0" strokeWidth={2} />
                   <span>2개</span>
                 </span>
               </div>
               <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-300">
-                합본 데모·AI곡의 먹먹함·보컬 묻힘·치찰음만 깔끔히 정리해요. (음압 유지 · 마스터링 전 단계)
+                합본 음원의 먹먹함·보컬 묻힘·치찰음을 깔끔하게 정리해요.
               </p>
-            </div>
-            <div className="mt-2.5 text-[11.5px] font-medium text-zinc-400">
-              합본 파일 1개만 있을 때 추천 · 1곡 분석 연동
             </div>
           </button>
 
@@ -1304,7 +1302,7 @@ export default function AiMixingStudio({
           >
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-[15.5px] font-extrabold tracking-tight text-white">
+                <span className="inline-flex items-center gap-2 text-[15px] font-extrabold tracking-tight text-white">
                   <svg
                     width="16"
                     height="16"
@@ -1333,11 +1331,8 @@ export default function AiMixingStudio({
                 </span>
               </div>
               <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-200">
-                보컬(아카펠라)과 비트(MR)를 따로 올려 볼륨·싱크·공간감을 프로처럼 직접 믹싱해요.
+                보컬과 비트를 따로 올려 볼륨·싱크·공간감을 프로처럼 믹싱해요.
               </p>
-            </div>
-            <div className="mt-2.5 text-[11.5px] font-semibold text-[#4ade80]">
-              보컬·비트가 따로 있다면 가장 추천 · 대기 없이 무제한 무료
             </div>
           </button>
         </div>
@@ -1416,60 +1411,53 @@ export default function AiMixingStudio({
       {effectiveMixMode === 'polish' && (
         <>
           {!(file && analysisPayload) ? (
-            <div className="rounded-2xl border border-sky-400/25 bg-[#13131a] px-5 py-7 text-center">
+            <div className="rounded-2xl border-2 border-dashed border-sky-400/25 bg-gradient-to-b from-sky-500/[0.06] via-[#121218] to-[#111115] px-6 py-11 text-center">
               <div
-                className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-sky-400/30 bg-sky-500/10"
+                className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border-2 border-sky-400/45 bg-sky-500/12 text-sky-300 shadow-[0_0_28px_rgba(56,189,248,0.22)]"
                 aria-hidden="true"
               >
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="4" y1="21" x2="4" y2="14" />
-                  <line x1="4" y1="10" x2="4" y2="3" />
-                  <line x1="12" y1="21" x2="12" y2="12" />
-                  <line x1="12" y1="8" x2="12" y2="3" />
-                  <line x1="20" y1="21" x2="20" y2="16" />
-                  <line x1="20" y1="12" x2="20" y2="3" />
-                  <line x1="2" y1="14" x2="6" y2="14" />
-                  <line x1="10" y1="8" x2="14" y2="8" />
-                  <line x1="18" y1="16" x2="22" y2="16" />
-                </svg>
+                <SlidersHorizontal className="h-6 w-6" strokeWidth={2.1} />
               </div>
-              <h3 className="text-[16px] font-extrabold text-white">
+              <span className="inline-flex items-center rounded-full border border-sky-400/35 bg-sky-500/10 px-3 py-1 text-[11px] font-bold text-sky-300">
+                {polishOnly && isEn ? 'STEP 1 · TRACK SCAN REQUIRED' : 'STEP 1 · 곡 분석 연동'}
+              </span>
+              <h3 className="mt-3 text-[17px] font-extrabold text-white">
                 {polishOnly && isEn
-                  ? 'Analyze a track in Single Track first to unlock Sound Polish'
-                  : '1곡 분석을 먼저 거치면 처방대로 1트랙 보정이 열립니다'}
+                  ? 'Analyze a track first to unlock Sound Polish'
+                  : '곡 분석 후 맞춤 1트랙 보정이 열려요'}
               </h3>
-              <p className="mx-auto mt-1.5 max-w-lg text-[12.5px] leading-relaxed text-zinc-400">
+              <p className="mx-auto mt-1.5 max-w-md text-[12.5px] leading-relaxed text-zinc-400">
                 {polishOnly && isEn
-                  ? 'Sound Polish uses 1-track diagnosis so tracks that need balance repair get cleaned accurately while commercial masters stay untouched.'
-                  : '1곡 분석의 정밀 진단을 바탕으로 보정이 필요한 곡만 다듬고, 이미 완성된 상업 음원은 과보정을 막아줘요.'}
+                  ? 'Uses your track diagnosis so only needed spots get cleaned while finished masters stay untouched.'
+                  : '진단 수치를 바탕으로 필요한 구간만 다듬고, 이미 완성된 곡은 과보정을 막아줘요.'}
               </p>
-              <div className="mt-4 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                 {onGoSingle ? (
                   <button
                     type="button"
                     onClick={onGoSingle}
-                    className="analyze-btn w-full sm:w-auto sm:px-6"
-                    style={{ marginTop: 0, marginBottom: 0 }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1ed760] px-6 py-3 text-[13.5px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.22)] transition hover:brightness-105"
                   >
-                    {polishOnly && isEn ? 'Go to 1-Track Analysis →' : '1곡 분석하러 가기 →'}
+                    <span>{polishOnly && isEn ? 'Go to Track Scan' : '곡 분석하러 가기'}</span>
+                    <ArrowRight className="h-4 w-4" strokeWidth={2.4} />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="analyze-btn w-full sm:w-auto sm:px-6"
-                    style={{ marginTop: 0, marginBottom: 0 }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1ed760] px-6 py-3 text-[13.5px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.22)] transition hover:brightness-105"
                   >
-                    음원 선택하기
+                    <span>음원 선택하기</span>
+                    <ArrowRight className="h-4 w-4" strokeWidth={2.4} />
                   </button>
                 )}
                 {!polishOnly && (
                   <button
                     type="button"
                     onClick={() => handleSwitchWorkflow('twotrack')}
-                    className="w-full rounded-xl border border-[#1ed760]/35 bg-[#1ed760]/10 px-4 py-3 text-[12.5px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/18 sm:w-auto"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3 text-[13px] font-bold text-zinc-200 transition hover:border-[#1ed760]/45 hover:bg-[#1ed760]/10 hover:text-[#4ade80]"
                   >
-                    분석 없이 2트랙 AI 믹스(보컬+비트) 바로 쓰기 →
+                    <span>2트랙 AI 믹스 바로 쓰기</span>
                   </button>
                 )}
               </div>
@@ -2078,14 +2066,9 @@ export default function AiMixingStudio({
 
         {/* ==================== MODE 2: 2-TRACK (VOCAL + BEAT) ==================== */}
         {!polishOnly && effectiveMixMode === 'twotrack' && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-white/[0.07] bg-[#141419] px-3.5 py-2.5 text-[12px] text-zinc-300">
-              DAW에서 같은 시작점(0:00)으로 뽑은 <strong className="text-white">보컬(아카펠라)</strong>과{' '}
-              <strong className="text-white">비트(MR)</strong> 파일을 올리면 가장 정확합니다. 모든 2트랙 믹싱은 브라우저 안에서 안전하게 처리됩니다.
-            </div>
-
+          <div className="space-y-3.5">
             {/* Dual File Upload Dropzones */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div
                 role="button"
                 tabIndex={0}
@@ -2107,28 +2090,68 @@ export default function AiMixingStudio({
                   const f = e.dataTransfer.files?.[0];
                   if (f && !vocalDecoding) void handleSelectTwoTrackFile('vocal', f);
                 }}
-                className={`flex cursor-pointer flex-col items-start justify-between rounded-xl border px-4 py-4 text-left transition ${
-                  vocalDragActive
-                    ? 'border-[#1ed760] bg-[#1ed760]/12'
-                    : vocalBuffer
-                      ? 'border-[#1ed760]/45 bg-[#1ed760]/[0.07] hover:border-[#1ed760]/70'
-                      : 'border-dashed border-white/20 bg-[#141419] hover:border-[#1ed760]/50 hover:bg-[#17171e]'
-                }`}
+                className={
+                  vocalBuffer && beatBuffer
+                    ? `flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition ${
+                        vocalDragActive
+                          ? 'border-[#1ed760] bg-[#1ed760]/14'
+                          : 'border-[#1ed760]/45 bg-[#1ed760]/[0.07] hover:border-[#1ed760]/70'
+                      }`
+                    : `flex min-h-[215px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition ${
+                        vocalDragActive
+                          ? 'border-[#1ed760] bg-[#1ed760]/12'
+                          : vocalBuffer
+                            ? 'border-[#1ed760]/55 bg-gradient-to-b from-[#1ed760]/[0.10] to-[#121218] hover:border-[#1ed760]/80'
+                            : 'border-[#1ed760]/28 bg-gradient-to-b from-[#1ed760]/[0.05] via-[#121218] to-[#111115] hover:border-[#1ed760]/60 hover:from-[#1ed760]/[0.09]'
+                      }`
+                }
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-[12px] font-bold text-[#4ade80]">TRACK 1 · 보컬 (아카펠라)</span>
-                  <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[10.5px] text-zinc-300">
-                    {vocalDecoding ? '불러오는 중...' : vocalBuffer ? '변경' : '파일 선택 / 드롭'}
-                  </span>
-                </div>
-                <div className="mt-2 w-full truncate py-0.5 text-[13.5px] font-semibold leading-[1.55] text-zinc-100">
-                  {vocalFile ? vocalFile.name : '보컬 트랙 (.wav / .mp3 / .flac)'}
-                </div>
-                <div className="mt-1 text-[11.5px] text-zinc-400">
-                  {vocalBuffer
-                    ? `길이 ${fmtSec(vocalBuffer.duration)} · 준비 완료`
-                    : '반주가 없는 드라이·싱글 보컬 트랙'}
-                </div>
+                {vocalBuffer && beatBuffer ? (
+                  <>
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#1ed760]/45 bg-[#1ed760]/14 text-[#4ade80]">
+                      <CheckCircle2 className="h-5 w-5" strokeWidth={2.2} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-extrabold tracking-wide text-[#4ade80]">
+                        TRACK 1 · 보컬
+                      </div>
+                      <div className="truncate text-[13px] font-bold text-zinc-100">
+                        {vocalFile ? vocalFile.name : '보컬 트랙'}
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        길이 {fmtSec(vocalBuffer.duration)} · 준비 완료
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-zinc-200">
+                      {vocalDecoding ? '로딩...' : '교체'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#1ed760]/45 bg-[#1ed760]/12 text-[#4ade80] shadow-[0_0_26px_rgba(30,215,96,0.22)]">
+                      {vocalBuffer ? (
+                        <CheckCircle2 className="h-7 w-7" strokeWidth={2.1} />
+                      ) : (
+                        <Mic className="h-6 w-6" strokeWidth={2.1} />
+                      )}
+                    </div>
+                    <span className="rounded-full border border-[#1ed760]/35 bg-[#1ed760]/10 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-[#4ade80]">
+                      TRACK 1 · 보컬
+                    </span>
+                    <div className="mt-2.5 w-full max-w-xs truncate text-[14.5px] font-extrabold text-white">
+                      {vocalDecoding
+                        ? '보컬 트랙 불러오는 중...'
+                        : vocalFile
+                          ? vocalFile.name
+                          : '보컬(아카펠라) 선택 또는 끌어다 놓기'}
+                    </div>
+                    <div className="mt-1.5 text-[11.5px] text-zinc-400">
+                      {vocalBuffer
+                        ? `길이 ${fmtSec(vocalBuffer.duration)} · 준비 완료 (클릭해 교체)`
+                        : '드라이 보컬 · .wav, .mp3, .flac'}
+                    </div>
+                  </>
+                )}
               </div>
 
               <div
@@ -2152,30 +2175,76 @@ export default function AiMixingStudio({
                   const f = e.dataTransfer.files?.[0];
                   if (f && !beatDecoding) void handleSelectTwoTrackFile('beat', f);
                 }}
-                className={`flex cursor-pointer flex-col items-start justify-between rounded-xl border px-4 py-4 text-left transition ${
-                  beatDragActive
-                    ? 'border-sky-400 bg-sky-500/12'
-                    : beatBuffer
-                      ? 'border-sky-400/45 bg-sky-500/[0.07] hover:border-sky-400/70'
-                      : 'border-dashed border-white/20 bg-[#141419] hover:border-sky-400/50 hover:bg-[#17171e]'
-                }`}
+                className={
+                  vocalBuffer && beatBuffer
+                    ? `flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition ${
+                        beatDragActive
+                          ? 'border-sky-400 bg-sky-500/14'
+                          : 'border-sky-400/45 bg-sky-500/[0.07] hover:border-sky-400/70'
+                      }`
+                    : `flex min-h-[215px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition ${
+                        beatDragActive
+                          ? 'border-sky-400 bg-sky-500/12'
+                          : beatBuffer
+                            ? 'border-sky-400/55 bg-gradient-to-b from-sky-500/[0.10] to-[#121218] hover:border-sky-400/80'
+                            : 'border-sky-400/28 bg-gradient-to-b from-sky-500/[0.05] via-[#121218] to-[#111115] hover:border-sky-400/60 hover:from-sky-500/[0.09]'
+                      }`
+                }
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-[12px] font-bold text-sky-300">TRACK 2 · 비트 (MR / 반주)</span>
-                  <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[10.5px] text-zinc-300">
-                    {beatDecoding ? '불러오는 중...' : beatBuffer ? '변경' : '파일 선택 / 드롭'}
-                  </span>
-                </div>
-                <div className="mt-2 w-full truncate py-0.5 text-[13.5px] font-semibold leading-[1.55] text-zinc-100">
-                  {beatFile ? beatFile.name : '비트/MR 트랙 (.wav / .mp3 / .flac)'}
-                </div>
-                <div className="mt-1 text-[11.5px] text-zinc-400">
-                  {beatBuffer
-                    ? `길이 ${fmtSec(beatBuffer.duration)} · 준비 완료`
-                    : '보컬이 들어갈 스테레오 인스트루멘탈'}
-                </div>
+                {vocalBuffer && beatBuffer ? (
+                  <>
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sky-400/45 bg-sky-500/14 text-sky-300">
+                      <CheckCircle2 className="h-5 w-5" strokeWidth={2.2} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-extrabold tracking-wide text-sky-300">
+                        TRACK 2 · 비트 (MR)
+                      </div>
+                      <div className="truncate text-[13px] font-bold text-zinc-100">
+                        {beatFile ? beatFile.name : '비트 트랙'}
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        길이 {fmtSec(beatBuffer.duration)} · 준비 완료
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-zinc-200">
+                      {beatDecoding ? '로딩...' : '교체'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-full border-2 border-sky-400/45 bg-sky-500/12 text-sky-300 shadow-[0_0_26px_rgba(56,189,248,0.22)]">
+                      {beatBuffer ? (
+                        <CheckCircle2 className="h-7 w-7" strokeWidth={2.1} />
+                      ) : (
+                        <Disc3 className="h-6 w-6" strokeWidth={2.1} />
+                      )}
+                    </div>
+                    <span className="rounded-full border border-sky-400/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-sky-300">
+                      TRACK 2 · 비트 (MR)
+                    </span>
+                    <div className="mt-2.5 w-full max-w-xs truncate text-[14.5px] font-extrabold text-white">
+                      {beatDecoding
+                        ? '비트 트랙 불러오는 중...'
+                        : beatFile
+                          ? beatFile.name
+                          : '비트(MR) 선택 또는 끌어다 놓기'}
+                    </div>
+                    <div className="mt-1.5 text-[11.5px] text-zinc-400">
+                      {beatBuffer
+                        ? `길이 ${fmtSec(beatBuffer.duration)} · 준비 완료 (클릭해 교체)`
+                        : '반주 · 인스트루멘탈 · .wav, .mp3, .flac'}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
+
+            {!(vocalBuffer && beatBuffer) && (
+              <p className="text-center text-[11.5px] text-zinc-500">
+                DAW에서 같은 시작점(0:00)으로 뽑은 보컬·비트를 올리면 싱크가 정확해요 · 100% 브라우저 로컬 처리
+              </p>
+            )}
 
             {/* Diagnostics & 1-Click Sync Recommendation */}
             {vocalBuffer && beatBuffer && twoTrackDiagnostics && (
