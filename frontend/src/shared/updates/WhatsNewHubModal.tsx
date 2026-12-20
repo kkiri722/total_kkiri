@@ -87,25 +87,37 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
         {/* Scrollable Content */}
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
           <div className="space-y-3.5 rounded-xl border border-white/[0.08] bg-[#18181b]/70 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1ed760]/35 bg-[#1ed760]/12 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#1ed760]">
-                <Sparkles className="h-3 w-3" strokeWidth={2} />
-                {latest.badge}
-              </span>
-              <span className="font-mono-code text-[11.5px] text-zinc-400">{latest.date}</span>
-            </div>
-
-            <h3 className="text-[15.5px] font-semibold leading-snug text-zinc-50">
-              {latest.title}
-            </h3>
+            {latest.badge ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1ed760]/35 bg-[#1ed760]/12 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#1ed760]">
+                    <Sparkles className="h-3 w-3" strokeWidth={2} />
+                    {latest.badge}
+                  </span>
+                  <span className="font-mono-code text-[11.5px] text-zinc-400">{latest.date}</span>
+                </div>
+                <h3 className="text-[15.5px] font-semibold leading-snug text-zinc-50">
+                  {latest.title}
+                </h3>
+              </>
+            ) : (
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-[15.5px] font-semibold leading-snug text-zinc-50">
+                  {latest.title}
+                </h3>
+                <span className="font-mono-code shrink-0 pt-0.5 text-[11.5px] text-zinc-400">
+                  {latest.date}
+                </span>
+              </div>
+            )}
 
             {latest.reassuranceTitle && (
-              <div className="rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-3.5 py-3">
-                <p className="text-[13px] font-semibold text-[#4ade80]">
+              <div className="rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-3 py-2">
+                <p className="text-[12px] font-semibold text-[#4ade80]">
                   {latest.reassuranceTitle}
                 </p>
                 {latest.reassuranceBody && (
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-200">
+                  <p className="mt-0.5 text-[11.5px] leading-snug text-zinc-300">
                     {latest.reassuranceBody}
                   </p>
                 )}

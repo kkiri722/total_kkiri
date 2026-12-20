@@ -7,7 +7,7 @@ export interface HubUpdateHighlight {
 
 export interface HubUpdateEntry {
   id: string;
-  badge: string;
+  badge?: string;
   date: string;
   title: string;
   reassuranceTitle?: string;
@@ -32,27 +32,26 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const HUB_UPDATES: HubUpdateEntry[] = [
   {
     id: '2026-12-20-cover-editor-studio-upgrade',
-    badge: 'NEW FEATURE',
     date: '2026.12.20',
-    title: '커버 에디터 오픈 · AI 믹스+보정 · Deep Coach가 더 정교해졌어요!',
-    reassuranceTitle: '유료 결제 없는 100% 무료 · Zero-Retention 보호',
+    title: '커버 에디터 오픈 · 스튜디오 핵심 기능 개선',
+    reassuranceTitle: '유료 결제 없는 100% 무료 · Zero-Retention',
     reassuranceBody:
-      '커버 에디터와 2트랙 믹스는 브라우저에서 바로 처리되어 서버에 파일이 남지 않으며, 스튜디오 분석·보정·마스터링 음원도 처리 직후 즉시 영구 삭제됩니다.',
+      '로컬 편집과 처리 직후 자동 삭제로 곡·사진이 서버에 남지 않아요.',
     highlights: [
       {
-        title: '커버 에디터 신규 오픈 (무료 무제한 · 로컬 편집)',
+        title: '커버 에디터 오픈 (무료 무제한)',
         description:
-          '크리에이티브에 [커버 에디터]와 [AI 아트워크]가 분리되었어요. 로그인·조개 없이 내 사진에 원클릭 앨범 스타일 6종, 자동 보정, LP·CD 질감, 멀티 텍스트, 손글씨 펜을 더해 3000×3000 유통 규격 커버와 9:16 스토리를 바로 저장하고 릴리즈로 보낼 수 있습니다.',
+          '크리에이티브에 [커버 에디터]와 [AI 아트워크]가 분리됐어요. 내 사진에 룩북·멀티 텍스트·손글씨 펜을 더해 3000px 커버와 9:16 스토리를 바로 저장하세요.',
       },
       {
-        title: 'AI 믹스+보정 개선 (확장 파형 · 조개 안내 명확화)',
+        title: 'AI 믹스+보정 개선',
         description:
-          '보컬+비트 2트랙 믹스(무제한 무료)와 1트랙 30초 무료 비교(일 6회)에 확장 파형 플레이어를 적용하고, 24-bit WAV 저장·마스터링 전달 시 조개 차감 안내를 직관적으로 정리했습니다. 이미 완성도 높은 곡을 과보정하지 않도록 보호 기준도 정교화했어요.',
+          '확장 파형 플레이어를 적용하고 24-bit WAV 저장·마스터링 전달 시 조개 안내를 명확히 정리했어요. 이미 완성된 곡은 과보정하지 않도록 보호합니다.',
       },
       {
-        title: 'Deep Coach 정밀 청음 리뉴얼',
+        title: 'Deep Coach 리뉴얼',
         description:
-          '실제 구간을 바로 재생하며 확인하는 [구간 노트]를 첫 화면으로 배치하고, 타임코드 버튼과 본문 시간 표기를 전곡 기준으로 정확히 맞췄습니다. 프로듀서 청음 디렉팅·실전 처방·3축 정밀 청음 UI를 깔끔하게 정리하고 응답 안정성도 높였습니다.',
+          '바로 들어볼 수 있는 [구간 노트]를 첫 화면으로 두고, 타임코드와 본문 시간 표기를 전곡 기준으로 정확히 맞췄습니다.',
       },
     ],
   },
@@ -121,27 +120,26 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
 export const HUB_UPDATES_EN: HubUpdateEntry[] = [
   {
     id: '2026-12-20-cover-editor-studio-upgrade',
-    badge: 'NEW FEATURE',
     date: '2026.12.20',
-    title: 'Cover Editor Launch · Upgraded AI Mix+Polish & Deep Coach!',
-    reassuranceTitle: '100% Free With No Paid Billing · Zero-Retention Privacy',
+    title: 'Cover Editor Launch & Studio Upgrades',
+    reassuranceTitle: '100% Free · Zero-Retention',
     reassuranceBody:
-      'Cover Editor and 2-Track Mix run locally in your browser with zero uploads, and audio sent for Studio analysis, polish, or mastering is permanently deleted right after processing.',
+      'Local editing & instant deletion—your tracks and photos are never stored.',
     highlights: [
       {
-        title: 'New Cover Editor (Unlimited Free · Local Editing)',
+        title: 'Cover Editor (Unlimited Free)',
         description:
-          'Creative now separates [Cover Editor] and [AI Artwork]. Edit your photos with 6 one-click lookbooks, auto tone, LP/CD sleeve textures, multi-text layers, and handwriting pens—no login or Shells needed—then export 3000×3000 covers, 9:16 stories, or send straight to Release.',
+          'Creative now separates [Cover Editor] and [AI Artwork]. Style your photos with lookbooks, multi-text layers, and handwriting pens, then save 3000px covers & 9:16 stories.',
       },
       {
-        title: 'AI Mix+Polish Upgrades (Wide Waveform · Clear Shell Info)',
+        title: 'AI Mix+Polish Upgrades',
         description:
-          'Added a full-width waveform A/B player to 2-Track Mix (unlimited free) and 1-Track 30s polish (6 free/day), clarified Shell usage badges for 24-bit WAV export and mastering handoff, and refined safeguards so clean tracks are never over-processed.',
+          'Added a wide waveform player, clearer Shell info for 24-bit WAV & mastering handoff, and safeguards so finished tracks are never over-processed.',
       },
       {
-        title: 'Refined Deep Coach Listening Experience',
+        title: 'Refined Deep Coach',
         description:
-          'Now opens straight to playable [Section Notes], aligns body timestamps with full-track timecode chips, polishes the Producer Directing / Prescriptions / 3-Axis UI, and improves response stability.',
+          'Opens straight to playable [Section Notes] with full-track timecodes aligned between buttons and coaching notes.',
       },
     ],
   },
@@ -250,9 +248,10 @@ export function hasUnreadHubUpdate(): boolean {
 export function shouldAutoOpenHubUpdates(opts?: {
   isAuthenticated?: boolean;
   isReturningVisitor?: boolean;
+  isExistingAccount?: boolean;
 }): boolean {
   if (!hasUnreadHubUpdate()) return false;
-  return Boolean(opts?.isAuthenticated && opts?.isReturningVisitor);
+  return Boolean(opts?.isAuthenticated && (opts?.isReturningVisitor || opts?.isExistingAccount));
 }
 
 export function markHubUpdateSeen(id: string): void {

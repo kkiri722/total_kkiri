@@ -205,7 +205,18 @@ export function HubShell() {
 
   useEffect(() => {
     if (autoOpenedNewsRef.current) return;
-    if (!shouldAutoOpenHubUpdates({ isAuthenticated: Boolean(user), isReturningVisitor })) return;
+    const createdMs = user?.created_at ? Date.parse(user.created_at) : NaN;
+    const isExistingAccount =
+      Number.isFinite(createdMs) && Date.now() - createdMs > 10 * 60 * 1000;
+    if (
+      !shouldAutoOpenHubUpdates({
+        isAuthenticated: Boolean(user),
+        isReturningVisitor,
+        isExistingAccount,
+      })
+    ) {
+      return;
+    }
     autoOpenedNewsRef.current = true;
     const timer = window.setTimeout(() => {
       setWhatsNewOpen(true);

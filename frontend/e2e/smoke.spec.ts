@@ -189,10 +189,10 @@ test.describe('KKIRI 4-Layer Smoke Robot (Hub + Standalone)', () => {
     await assertNoErrorBoundary(page);
 
     // Core 4 Standalone Studio tabs must be rendered (supports both KO & headless EN locale)
-    await expect(page.getByRole('button', { name: /1곡.*분석|Single Track/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /곡.*분석|Track Scan|Single Track/i }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /사운드 보정|AI Sound Polish/i }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /마스터링|AI Master/i }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /라임.*체커|Rhyme Checker/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /작사.*라임|라임.*체커|Lyrics & Rhyme|Rhyme Checker/i }).first()).toBeVisible();
 
     expect(errors).toEqual([]);
   });
