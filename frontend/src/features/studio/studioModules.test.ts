@@ -9,6 +9,7 @@ describe('Hub & Studio module smoke imports', () => {
       import('./components/SingleAnalyzer'),
       import('./components/MasteringStudio'),
       import('./components/AlbumCoverStudio'),
+      import('./components/PhotoCoverEditor'),
       import('./components/TitleSelector'),
       import('./components/RhymeChecker'),
     ]);

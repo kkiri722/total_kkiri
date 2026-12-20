@@ -606,3 +606,74 @@ def test_consume_issues_delegation_token_when_secret_configured(
     assert isinstance(tok, str) and tok.startswith("v1|user-123|single_analysis|")
     assert len(tok.split("|")) == 6
 
+
+def test_title_picker_two_tier_pricing_and_refund(
+    isolated_api_economy: HubEconomyStore,
+) -> None:
+    headers = {"Authorization": "Bearer valid-token"}
+
+    # Seed 11 shells across 2 days so we can test both tiers + legacy default
+    day0 = datetime(2026, 12, 18, 10, 0, tzinfo=KST)
+    for k in ("attendance", "single_analysis", "rhyme_checker", "community_activity", "release_compile", "daily_quiz"):
+        isolated_api_economy.complete_mission("user-123", k, now_dt=day0)
+    day1 = datetime(2026, 12, 19, 10, 0, tzinfo=KST)
+    for k in ("attendance", "single_analysis", "rhyme_checker", "community_activity", "release_compile"):
+        isolated_api_economy.complete_mission("user-123", k, now_dt=day1)
+
+    s0 = isolated_api_economy.get_status("user-123")
+    assert s0["daily_pass"]["title_ep_shell_cost"] == 3
+    assert s0["daily_pass"]["title_shell_cost"] == 5
+    bal = s0["mission_shells"]
+
+    # 2–5 tracks cost 3 shells
+    r_two = client.post(
+        "/api/hub/passes/consume",
+        headers=headers,
+        json={"feature": "title_picker", "track_count": 2},
+    )
+    assert r_two.status_code == 200
+    assert r_two.json()["used_source"] == "mission_shells"
+    assert r_two.json()["shells_spent"] == 3
+    assert r_two.json()["economy"]["mission_shells"] == bal - 3
+
+    # Refund restores 3 shells cleanly
+    r_refund = client.post(
+        "/api/hub/passes/refund",
+        headers=headers,
+        json={"feature": "title_picker", "shells_spent": 3},
+    )
+    assert r_refund.status_code == 200
+    assert r_refund.json()["economy"]["mission_shells"] == bal
+
+    # 5 tracks also cost 3 shells
+    r_five = client.post(
+        "/api/hub/passes/consume",
+        headers=headers,
+        json={"feature": "title_picker", "track_count": 5},
+    )
+    assert r_five.status_code == 200
+    assert r_five.json()["shells_spent"] == 3
+    bal -= 3
+    assert r_five.json()["economy"]["mission_shells"] == bal
+
+    # 6–10 tracks cost 5 shells
+    r_six = client.post(
+        "/api/hub/passes/consume",
+        headers=headers,
+        json={"feature": "title_picker", "track_count": 6},
+    )
+    assert r_six.status_code == 200
+    assert r_six.json()["shells_spent"] == 5
+    bal -= 5
+    assert r_six.json()["economy"]["mission_shells"] == bal
+
+    # Omitted track_count preserves legacy 5-shell charge (402 if < 5)
+    assert bal < 5
+    r_legacy = client.post(
+        "/api/hub/passes/consume",
+        headers=headers,
+        json={"feature": "title_picker"},
+    )
+    assert r_legacy.status_code == 402
+
+

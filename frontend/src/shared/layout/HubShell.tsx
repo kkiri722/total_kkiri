@@ -117,8 +117,8 @@ const NAV_ITEMS: NavItem[] = [
     labelEn: 'Creative',
     shortKo: '크리에이티브',
     shortEn: 'Creative',
-    subtitleKo: '타이틀 선정 · 라임 체커 · 앨범 커버',
-    subtitleEn: 'Title Picker · Rhyme Checker · Cover Art',
+    subtitleKo: '커버 에디터 · AI 아트워크 · 타이틀 선정 · 작사 · 라임',
+    subtitleEn: 'Cover Editor · AI Artwork · Title Picker · Lyrics',
     icon: Sparkles,
   },
   {
@@ -248,7 +248,7 @@ export function HubShell() {
   useEffect(() => {
     if (!location.pathname.startsWith('/studio')) return;
     const requested = new URLSearchParams(location.search).get('tab');
-    if (requested === 'title' || requested === 'rhyme' || requested === 'cover') {
+    if (requested === 'title' || requested === 'rhyme' || requested === 'cover' || requested === 'photo-cover') {
       navigate(`/creative?tab=${requested}`, { replace: true });
     }
   }, [location.pathname, location.search, navigate]);

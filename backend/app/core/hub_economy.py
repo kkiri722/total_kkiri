@@ -75,8 +75,21 @@ DAILY_COVER_MAX = 1
 MASTER_EXTRA_SHELL_COST = 2
 MIX_EXTRA_SHELL_COST = 2
 DEEP_COACH_SHELL_COST = 3
+TITLE_EP_SHELL_COST = 3
 TITLE_SHELL_COST = 5
 COVER_SHELL_COST = 5
+
+
+def resolve_title_picker_cost(track_count: int | None) -> tuple[int, str]:
+    """Resolve 2-tier shell cost for `title_picker`: 2-5 tracks = 3 shells, 6-10 tracks = 5 shells.
+
+    Preserves legacy 5-shell flat charge when `track_count` is omitted.
+    """
+    if track_count is None:
+        return TITLE_SHELL_COST, "mission_shells"
+    if int(track_count) <= 5:
+        return TITLE_EP_SHELL_COST, "mission_shells"
+    return TITLE_SHELL_COST, "mission_shells"
 
 FeatureKey = Literal[
     "single_analysis",
@@ -1200,6 +1213,7 @@ class HubEconomyStore:
                 "deep_coach_daily_remaining": deep_total_rem,
                 "deep_coach_shell_cost": DEEP_COACH_SHELL_COST,
                 "title_used": title_used,
+                "title_ep_shell_cost": TITLE_EP_SHELL_COST,
                 "title_shell_cost": TITLE_SHELL_COST,
                 "cover_used": cover_used,
                 "cover_daily_limit": DAILY_COVER_MAX,
@@ -1354,6 +1368,7 @@ class HubEconomyStore:
         now_dt: datetime | None = None,
         *,
         is_admin: bool = False,
+        track_count: int | None = None,
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
@@ -1467,14 +1482,15 @@ class HubEconomyStore:
                     pass_row["deep_coach_used"] = deep_used + 1
 
             elif feature == "title_picker":
-                if tokens < TITLE_SHELL_COST:
+                cost, resolved_source = resolve_title_picker_cost(track_count)
+                if tokens < cost:
                     raise EconomyError(
                         "insufficient_shells",
-                        f"타이틀 선정에는 미션 조개 {TITLE_SHELL_COST}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
+                        f"타이틀 선정에는 조개 {cost}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
                         402,
                     )
-                shells_spent = TITLE_SHELL_COST
-                used_source = "mission_shells"
+                shells_spent = cost
+                used_source = resolved_source
                 pass_row["title_used"] = int(pass_row["title_used"]) + 1
 
             elif feature == "album_cover":

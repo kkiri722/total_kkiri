@@ -48,6 +48,7 @@ export interface HubDailyPassStatus {
   deep_coach_daily_remaining: number;
   deep_coach_shell_cost: number;
   title_used: number;
+  title_ep_shell_cost?: number;
   title_shell_cost: number;
   cover_used: number;
   cover_daily_limit: number;
@@ -113,7 +114,10 @@ interface HubEconomyContextValue {
     missionKey: HubMissionKey,
     opts?: { silent?: boolean },
   ) => Promise<boolean>;
-  consumeFeature: (feature: HubFeatureKey) => Promise<ConsumeResult>;
+  consumeFeature: (
+    feature: HubFeatureKey,
+    options?: { trackCount?: number },
+  ) => Promise<ConsumeResult>;
   refundFeature: (feature: HubFeatureKey, shellsSpent: number) => Promise<void>;
 }
 
@@ -365,7 +369,10 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
   }, [user?.id, refreshEconomy]);
 
   const consumeFeature = useCallback(
-    async (feature: HubFeatureKey): Promise<ConsumeResult> => {
+    async (
+      feature: HubFeatureKey,
+      options?: { trackCount?: number },
+    ): Promise<ConsumeResult> => {
       if (!user?.id) {
         openAuthModal();
         throw new Error('로그인이 필요합니다.');
@@ -375,13 +382,17 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
         openAuthModal();
         throw new Error('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
       }
+      const payload: { feature: HubFeatureKey; track_count?: number } = { feature };
+      if (options?.trackCount && options.trackCount > 0) {
+        payload.track_count = Math.round(options.trackCount);
+      }
       const res = await fetch(resolveApiUrl('/api/hub/passes/consume'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ feature }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const msg = await parseErrorDetail(res, '이용 한도 또는 미션 조개를 확인해 주세요.');

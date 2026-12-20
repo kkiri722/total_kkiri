@@ -1,9 +1,18 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
-import { API_BASE_URL, GENRE_LIST, GENRE_LIST_EN, getKeyName } from '../utils/studioConstants';
+import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { API_BASE_URL, getKeyName } from '../utils/studioConstants';
 import { makePredictCacheKey, getCachedPrediction, setCachedPrediction } from '../utils/predictCache';
+import {
+  buildVersionDeltaRows,
+  computeLoudnessMatchGain,
+  computeTitlePickerCost,
+  renderBattleMatchupCardToCanvas,
+} from '../utils/trackBattleUtils';
 import ShellConfirmModal from './ShellConfirmModal';
 import { localizeVocalMatchEn, localizeFeedbackItemEn } from '../utils/localizeCoachingEn';
 import { validateAudioFileClient } from '../utils/audioValidation';
@@ -588,18 +597,28 @@ export default function TitleSelector({
   onOpenRhyme = null,
 }) {
   const isEn = lang === 'en';
+  const navigate = useNavigate();
+  const { enqueueFile } = useStudioPipeline();
   const { isHubEconomyActive, economy: hubEconomy, consumeFeature, refundFeature, openMissionsModal } = useHubEconomy();
   const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
   const isHubAdmin = Boolean(useUnifiedEconomy && hubEconomy?.is_admin);
-  const effectiveCost = useUnifiedEconomy ? (isHubAdmin ? 0 : 5) : ALBUM_SHELL_COST;
+  const epShellCost = Number(hubEconomy?.daily_pass?.title_ep_shell_cost ?? 3);
+  const fullShellCost = Number(hubEconomy?.daily_pass?.title_shell_cost ?? ALBUM_SHELL_COST);
   const { current: gpCurrent, isPlaying: gpIsPlaying, playTrack } = useGlobalPlayer();
   const funMessages = isEn ? FUN_LOADING_MESSAGES_EN : FUN_LOADING_MESSAGES;
-  const activeGenres = isEn ? GENRE_LIST_EN : GENRE_LIST;
 
   const [files, setFiles] = useState([]);
-  const [genre, setGenre] = useState('auto');
+  const genre = 'auto';
   const explicit = 0;
   const [dragActive, setDragActive] = useState(false);
+
+  const pricing = computeTitlePickerCost(files.length > 0 ? files.length : 2, {
+    useUnifiedEconomy,
+    isHubAdmin,
+    epCost: epShellCost,
+    fullCost: fullShellCost,
+  });
+  const effectiveCost = pricing.cost;
 
   const [analyzing, setAnalyzing] = useState(false);
   const [progressIdx, setProgressIdx] = useState(0);
@@ -612,9 +631,42 @@ export default function TitleSelector({
 
   const [resultTab, setResultTab] = useState('tracklist');
   const [expandedTrack, setExpandedTrack] = useState(null);
+  const [blindMode, setBlindMode] = useState(false);
+  const [blindRevealed, setBlindRevealed] = useState(false);
+  const [abPlayingSide, setAbPlayingSide] = useState(''); // '' | 'A' | 'B'
+  const [showDeltaTable, setShowDeltaTable] = useState(false);
 
   const fileInputRef = useRef(null);
   const fileUrlMapRef = useRef(new Map());
+  const abAudioRef = useRef(null);
+  const abCtxRef = useRef(null);
+  const abGainRef = useRef(null);
+  const abStopTimerRef = useRef(null);
+
+  const stopBlindAb = () => {
+    if (abStopTimerRef.current) {
+      clearTimeout(abStopTimerRef.current);
+      abStopTimerRef.current = null;
+    }
+    if (abAudioRef.current) {
+      try {
+        abAudioRef.current.pause();
+      } catch { /* ignore */ }
+    }
+    setAbPlayingSide('');
+  };
+
+  useEffect(() => {
+    return () => {
+      stopBlindAb();
+      if (abCtxRef.current) {
+        try {
+          void abCtxRef.current.close();
+        } catch { /* ignore */ }
+        abCtxRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const map = fileUrlMapRef.current;
@@ -770,12 +822,16 @@ export default function TitleSelector({
     if (files.length < 2) {
       alert(
         isEn
-          ? 'Please drop at least 2 tracks to run a multi-track title comparison!'
+          ? 'Please drop at least 2 tracks to pick your lead single!'
           : '타이틀곡 선정을 위해 최소 2곡 이상의 음원 파일을 올려주세요!'
       );
       return;
     }
     setShellError('');
+    if (isHubAdmin || effectiveCost === 0) {
+      void handleStartBatchAnalysis();
+      return;
+    }
     setShowShellConfirm(true);
   };
 
@@ -785,6 +841,8 @@ export default function TitleSelector({
     setAnalyzing(true);
     setRawResults([]);
     setShellError('');
+    stopBlindAb();
+    setBlindRevealed(false);
     let hubConsumed = null;
 
     try {
@@ -795,7 +853,7 @@ export default function TitleSelector({
       }
 
       if (useUnifiedEconomy) {
-        hubConsumed = await consumeFeature('title_picker');
+        hubConsumed = await consumeFeature('title_picker', { trackCount: files.length });
       } else {
         const verifyRes = await fetch(`${API_BASE_URL}/api/verify-title-shells`, {
           method: 'POST',
@@ -898,7 +956,7 @@ export default function TitleSelector({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // KKIRI 단일 타이틀 공식 기준 순위 정렬
+  // KKIRI 타이틀 선정 종합 점수 기준 순위 정렬
   const evaluatedList = rawResults.map(evaluateTrackForTitle);
   const rankedList = [...evaluatedList].sort((a, b) => b.titleScore - a.titleScore);
   const rankMap = new Map(rankedList.map((t, idx) => [t.fileName, idx]));
@@ -1092,6 +1150,126 @@ export default function TitleSelector({
   // =====================================================================
   if (rankedList.length >= 2 && winner) {
     const recommendedOrder = buildRecommendedTracklist(rankedList);
+    const deltaRows = runnerUp ? buildVersionDeltaRows(winner, runnerUp, isEn) : [];
+    const fileByName = new Map(files.map((f) => [f.name, f]));
+    const winnerFile = fileByName.get(winner.fileName) || null;
+    const runnerUpFile = runnerUp ? fileByName.get(runnerUp.fileName) || null : null;
+    const canBlindAb = Boolean(winnerFile && runnerUpFile);
+    const abCandidates = canBlindAb
+      ? blindMode
+        ? [
+            { side: 'A', label: isEn ? 'Candidate A' : '후보 A', track: runnerUp, file: runnerUpFile },
+            { side: 'B', label: isEn ? 'Candidate B' : '후보 B', track: winner, file: winnerFile },
+          ]
+        : [
+            { side: 'A', label: winner.cleanName, track: winner, file: winnerFile },
+            { side: 'B', label: runnerUp.cleanName, track: runnerUp, file: runnerUpFile },
+          ]
+      : [];
+
+    const playBlindCandidate = (cand) => {
+      if (!cand?.file) return;
+      if (abPlayingSide === cand.side) {
+        stopBlindAb();
+        return;
+      }
+      stopBlindAb();
+      let url = fileUrlMapRef.current.get(cand.file);
+      if (!url) {
+        url = URL.createObjectURL(cand.file);
+        fileUrlMapRef.current.set(cand.file, url);
+      }
+      try {
+        if (!abAudioRef.current) {
+          const el = new Audio();
+          el.crossOrigin = 'anonymous';
+          abAudioRef.current = el;
+        }
+        const el = abAudioRef.current;
+        el.src = url;
+        const targetGain = computeLoudnessMatchGain(cand.track.loudness, -12);
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          if (!abCtxRef.current) {
+            const ctx = new AudioCtx();
+            const srcNode = ctx.createMediaElementSource(el);
+            const gainNode = ctx.createGain();
+            srcNode.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            abCtxRef.current = ctx;
+            abGainRef.current = gainNode;
+          }
+          if (abCtxRef.current.state === 'suspended') {
+            void abCtxRef.current.resume();
+          }
+          if (abGainRef.current) {
+            abGainRef.current.gain.value = targetGain;
+          }
+        }
+        const startAt = Math.max(0, Number(cand.track.viralStartSec || 0));
+        el.onloadedmetadata = () => {
+          if (startAt > 0 && startAt < (el.duration || 0) - 2) {
+            el.currentTime = startAt;
+          }
+        };
+        el.onended = () => stopBlindAb();
+        void el.play().then(() => {
+          setAbPlayingSide(cand.side);
+          abStopTimerRef.current = setTimeout(() => stopBlindAb(), 15000);
+        }).catch(() => stopBlindAb());
+      } catch {
+        stopBlindAb();
+      }
+    };
+
+    const handleDownloadBattleCard = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        renderBattleMatchupCardToCanvas(canvas, {
+          isEn,
+          rankedList,
+          leadOverRunnerUp: relativeInfo.leadOverRunnerUp,
+        });
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'kkiri_title_picker_card.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          toast.success(isEn ? 'Saved 9:16 result card PNG.' : '9:16 결과 카드 PNG 저장 완료!');
+        }, 'image/png');
+      } catch {
+        toast.error(isEn ? 'Failed to export card.' : '카드 저장 중 오류가 발생했습니다.');
+      }
+    };
+
+    const handleSendToRelease = () => {
+      const toSend = recommendedOrder.map((t) => fileByName.get(t.fileName)).filter(Boolean);
+      if (toSend.length === 0) {
+        toast.info(
+          isEn
+            ? 'Upload your own tracks (not sample) to send to Release.'
+            : '샘플 대신 직접 올린 음원이 있을 때 릴리즈로 보낼 수 있어요.'
+        );
+        return;
+      }
+      toSend.forEach((f) => enqueueFile('audio', f, f.name));
+      toast.success(
+        isEn
+          ? `Queued ${toSend.length} track(s) for Release in recommended order.`
+          : `${toSend.length}곡을 추천 순서대로 릴리즈 대기열에 담았습니다.`,
+        {
+          action: {
+            label: isEn ? 'Open Release' : '릴리즈로 이동',
+            onClick: () => navigate('/release'),
+          },
+        }
+      );
+    };
 
     return (
       <div className="app-stage-container">
@@ -1100,15 +1278,17 @@ export default function TitleSelector({
           <span className="lounge-step-tag" style={{ margin: 0 }}>
             {isEn
               ? `KKIRI TITLE PICKER · ${rankedList.length} TRACKS`
-              : `KKIRI TITLE PICKER · ${rankedList.length}곡 심사 완료`}
+              : `KKIRI 타이틀 선정 · ${rankedList.length}곡 심사 완료`}
           </span>
           <button
             type="button"
             className="title-reset-btn"
             onClick={() => {
+              stopBlindAb();
               setRawResults([]);
               setExpandedTrack(null);
               setResultTab('tracklist');
+              setBlindRevealed(false);
             }}
           >
             {isEn ? '← New Batch' : '← 다른 후보곡 심사하기'}
@@ -1151,8 +1331,8 @@ export default function TitleSelector({
               </div>
               <div className="title-single-score-formula">
                 {isEn
-                  ? 'Weighted across Appeal (45%) · Killing-Part Hook (25%) · Drive (15%) · Mix Polish (15%)'
-                  : '대중성(45%) · 킬링파트(25%) · 후렴·그루브(15%) · 사운드 완성도(15%) 종합 분석'}
+                  ? 'Balanced across chart appeal, killing-part hook, energy & sound polish'
+                  : '대중성 · 킬링파트 · 후렴 에너지 · 사운드 완성도 종합 분석'}
               </div>
             </div>
           </div>
@@ -1169,8 +1349,26 @@ export default function TitleSelector({
               </div>
             ))}
           </div>
-          {onOpenCoverWithTrack && (
-            <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
+
+          {/* 액션 버튼 바: 9:16 결과 카드 · 릴리즈 직송 · 앨범 커버 만들기 */}
+          <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadBattleCard}
+              className="rounded-xl border border-violet-400/45 bg-violet-500/15 px-3.5 py-2 text-[12px] font-bold text-violet-200 transition hover:bg-violet-500/25"
+            >
+              {isEn ? 'Save 9:16 Result Card' : '9:16 결과 카드 저장'}
+            </button>
+            {files.length > 0 && (
+              <button
+                type="button"
+                onClick={handleSendToRelease}
+                className="rounded-xl border border-sky-400/45 bg-sky-500/15 px-3.5 py-2 text-[12px] font-bold text-sky-200 transition hover:bg-sky-500/25"
+              >
+                {isEn ? 'Queue Order to Release →' : '추천 순서로 릴리즈 보내기 →'}
+              </button>
+            )}
+            {onOpenCoverWithTrack && (
               <button
                 type="button"
                 onClick={() =>
@@ -1191,11 +1389,166 @@ export default function TitleSelector({
                   cursor: 'pointer',
                 }}
               >
-                {isEn ? 'Create Cover for #1 Title →' : '1위 타이틀로 앨범 커버 만들기 →'}
+                {isEn ? 'Create Cover for #1 →' : '1위 곡으로 앨범 커버 만들기 →'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
+
+        {/* 동일 음량(LUFS-Matched) 15초 블라인드 A/B 비교 플레이어 */}
+        {canBlindAb && (
+          <div className="mb-3 rounded-2xl border border-white/[0.09] bg-[#131319] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[13px] font-extrabold text-zinc-100">
+                  {isEn
+                    ? 'Loudness-Matched 15s A/B Audition (-12 LUFS)'
+                    : '동일 음량 15초 블라인드 A/B 비교 (-12 LUFS)'}
+                </div>
+                <div className="text-[11.5px] text-zinc-400">
+                  {isEn
+                    ? 'Levels volume automatically so louder masters don’t trick your ears.'
+                    : '음압 차이를 자동 보정해 큰 소리 착각 없이 순수 완성도만 비교해요.'}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopBlindAb();
+                    setBlindMode((v) => !v);
+                    setBlindRevealed(false);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                    blindMode
+                      ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                      : 'border-white/15 bg-white/[0.04] text-zinc-300'
+                  }`}
+                >
+                  {blindMode
+                    ? isEn
+                      ? 'Blind ON'
+                      : '블라인드 ON'
+                    : isEn
+                      ? 'Blind Test'
+                      : '블라인드 모드'}
+                </button>
+                {blindMode && (
+                  <button
+                    type="button"
+                    onClick={() => setBlindRevealed((v) => !v)}
+                    className="rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/12 px-2.5 py-1 text-[11px] font-bold text-[#4ade80]"
+                  >
+                    {blindRevealed
+                      ? isEn
+                        ? 'Hide Names'
+                        : '정답 숨기기'
+                      : isEn
+                        ? 'Reveal Winner'
+                        : '정답 공개'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {abCandidates.map((cand) => {
+                const isPlayingThis = abPlayingSide === cand.side;
+                const displayName =
+                  blindMode && !blindRevealed
+                    ? cand.label
+                    : `${cand.track.cleanName} (${cand.track.titleScore}${isEn ? '' : '점'})`;
+                return (
+                  <button
+                    key={cand.side}
+                    type="button"
+                    onClick={() => playBlindCandidate(cand)}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                      isPlayingThis
+                        ? 'border-[#1ed760]/70 bg-[#1ed760]/15 text-white'
+                        : 'border-white/10 bg-[#0b0b0f] text-zinc-200 hover:border-white/25'
+                    }`}
+                  >
+                    <span className="truncate text-[12.5px] font-bold">
+                      {isPlayingThis ? '⏸ ' : '▶ '}
+                      {displayName}
+                    </span>
+                    <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
+                      {cand.track.viralLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 1위 vs 2위 상세 비교표 (접기/펼치기) */}
+        {runnerUp && deltaRows.length > 0 && showDeltaTable && (
+          <div className="mb-3 overflow-hidden rounded-2xl border border-white/[0.09] bg-[#131319]">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-2.5">
+              <span className="text-[12.5px] font-extrabold text-zinc-100">
+                {isEn ? '#1 vs #2 Detail Comparison' : '1위 vs 2위 상세 비교'}
+              </span>
+              <span className="text-[11px] font-semibold text-zinc-400">
+                {winner.cleanName} vs {runnerUp.cleanName}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[12px]">
+                <thead className="bg-black/30 text-[11px] text-zinc-400">
+                  <tr>
+                    <th className="px-4 py-2 font-semibold">{isEn ? 'Metric' : '비교 항목'}</th>
+                    <th className="px-3 py-2 text-right font-semibold text-[#4ade80]">#1</th>
+                    <th className="px-3 py-2 text-right font-semibold">#2</th>
+                    <th className="px-4 py-2 text-right font-semibold">{isEn ? 'Delta' : '차이'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {deltaRows.map((row) => (
+                    <tr key={row.label}>
+                      <td className="px-4 py-2 font-semibold text-zinc-200">{row.label}</td>
+                      <td className="font-mono-code px-3 py-2 text-right font-bold text-zinc-100">
+                        {row.winnerVal}
+                      </td>
+                      <td className="font-mono-code px-3 py-2 text-right text-zinc-400">
+                        {row.runnerUpVal}
+                      </td>
+                      <td
+                        className={`font-mono-code px-4 py-2 text-right font-bold ${
+                          row.tie
+                            ? 'text-zinc-400'
+                            : row.winnerAhead
+                              ? 'text-[#4ade80]'
+                              : 'text-amber-300'
+                        }`}
+                      >
+                        {row.deltaLabel}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        {runnerUp && (
+          <div className="mb-3 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowDeltaTable((v) => !v)}
+              className="text-[11.5px] font-semibold text-zinc-400 underline underline-offset-4 transition hover:text-zinc-200"
+            >
+              {showDeltaTable
+                ? isEn
+                  ? 'Hide #1 vs #2 Comparison'
+                  : '1위 vs 2위 상세 비교표 접기'
+                : isEn
+                  ? 'Compare #1 vs #2 Metrics'
+                  : '1위 vs 2위 상세 비교표 보기'}
+            </button>
+          </div>
+        )}
 
         {/* 2분할 리포트 탭: 추천 트랙순서(전면) + 선정 근거 */}
         <div className="title-subtabs" role="tablist">
@@ -1441,9 +1794,6 @@ export default function TitleSelector({
   return (
     <div className="app-stage-container">
       <div className="lounge-header">
-        <div className="title-input-eyebrow">
-          AI A&amp;R · {isEn ? 'TITLE TRACK PICKER' : '타이틀곡 선정'}
-        </div>
         <h2 className="lounge-title">
           {isEn
             ? 'Not sure which track should be your lead single?'
@@ -1452,7 +1802,7 @@ export default function TitleSelector({
         <p className="lounge-subtitle">
           {isEn
             ? 'Upload 2 to 10 demos at once and get your #1 chart-fit lead single, relative strengths, and optimal album track order.'
-            : '후보곡 2~10곡을 한꺼번에 올리면, 차트 데이터 기준으로 1위 타이틀과 가장 몰입감 있는 앨범 트랙 순서까지 한 번에 정리해 드려요.'}
+            : '후보곡 2~10곡을 한꺼번에 올리면, 차트 데이터 기준으로 1위 타이틀과 최적 앨범 트랙 순서까지 한 번에 정리해 드려요.'}
         </p>
       </div>
 
@@ -1529,8 +1879,8 @@ export default function TitleSelector({
         </div>
         <div className="dropzone-sub-text">
           {isEn
-            ? '2–10 tracks · max 6 min, 80MB each · 5 Shells per screening'
-            : '2~10곡 · 곡당 최대 6분, 80MB · 전체 비교 분석 조개 5개'}
+            ? '2–10 tracks · max 6 min, 80MB each (.mp3, .wav, .m4a, .flac)'
+            : '2~10곡 업로드 · 곡당 최대 6분, 80MB (.mp3, .wav, .m4a, .flac)'}
         </div>
       </div>
 
@@ -1652,20 +2002,6 @@ export default function TitleSelector({
         </div>
       )}
 
-      {/* 타겟 발매 장르 */}
-      <div style={{ marginBottom: '12px' }}>
-        <label className="control-label">
-          {isEn ? 'Target Release Genre' : '타겟 발매 장르'}
-        </label>
-        <select className="custom-select" value={genre} onChange={(e) => setGenre(e.target.value)}>
-          {activeGenres.map((g) => (
-            <option key={g.value} value={g.value}>
-              {g.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
       {/* 실행 버튼 */}
       <button
         type="button"
@@ -1689,68 +2025,65 @@ export default function TitleSelector({
         }}
       >
         {!user ? (
-          <>
-            <span>{isEn ? 'Sign In & Screen Titles' : '로그인하고 타이틀곡 분석'}</span>
-            <span className="btn-shell-badge muted">
-              {useUnifiedEconomy ? (isEn ? `${effectiveCost} Shells` : `미션 조개 ${effectiveCost}개`) : `🐚 ${effectiveCost}`}
-            </span>
-          </>
-        ) : !isHubAdmin && Number(shellTokens) < effectiveCost ? (
-          <>
-            <span>
-              {useUnifiedEconomy
-                ? isEn
-                  ? `Need ${Math.max(1, effectiveCost - Number(shellTokens))} more (${shellTokens}/${effectiveCost})`
-                  : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 더 필요 (필요 ${effectiveCost}개)`
-                : isEn
-                  ? `Low Shells · ${shellTokens} left`
-                  : `조개 충전 필요 · 보유 ${shellTokens}`}
-            </span>
-            <span className="btn-shell-badge muted">
-              {useUnifiedEconomy ? (isEn ? 'Earn via Missions' : '무료 미션 적립') : `🐚 ${effectiveCost}`}
-            </span>
-          </>
+          <span>{isEn ? 'Sign In & Screen Titles' : '로그인하고 타이틀곡 분석'}</span>
+        ) : !isHubAdmin && effectiveCost > 0 && Number(shellTokens) < effectiveCost ? (
+          <span>
+            {useUnifiedEconomy
+              ? isEn
+                ? `Need ${Math.max(1, effectiveCost - Number(shellTokens))} more (${shellTokens}/${effectiveCost})`
+                : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 더 필요 (필요 ${effectiveCost}개)`
+              : isEn
+                ? `Low Shells · ${shellTokens} left`
+                : `조개 충전 필요 · 보유 ${shellTokens}`}
+          </span>
         ) : (
-          <>
-            <span>
-              {isEn
-                ? `Start Title Screening${files.length > 0 ? ` (${files.length})` : ''}`
-                : `${files.length > 0 ? `${files.length}곡 ` : ''}타이틀곡 분석 시작`}
-            </span>
-            <span className="btn-shell-badge">
-              {useUnifiedEconomy
-                ? isHubAdmin
-                  ? 'ADMIN 무제한'
-                  : isEn
-                    ? `${effectiveCost} Mission Shells`
-                    : `미션 조개 ${effectiveCost}개`
-                : `🐚 ${effectiveCost}`}
-            </span>
-          </>
+          <span>
+            {isEn
+              ? `Start Title Screening${files.length > 0 ? ` (${files.length})` : ''}`
+              : `${files.length > 0 ? `${files.length}곡 ` : ''}타이틀곡 분석 시작`}
+          </span>
         )}
       </button>
 
       <div style={{ fontSize: '11.5px', color: '#71717a', textAlign: 'center', marginBottom: shellError ? '8px' : '12px', lineHeight: 1.45 }}>
         {user ? (
           isEn ? (
-            <>
-              🐚 Balance: <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{useUnifiedEconomy ? `${shellTokens}/${hubEconomy?.max_shells ?? 20}` : shellTokens}</strong> · Cost <strong style={{ color: '#c4b5fd' }}>{isHubAdmin ? '0 (ADMIN)' : effectiveCost}</strong>{useUnifiedEconomy ? ' (Earn via Daily Missions)' : ' (+1 per daily track analysis)'}
-            </>
+            useUnifiedEconomy ? (
+              isHubAdmin ? (
+                <>
+                  Balance: <strong style={{ color: '#4ade80' }}>ADMIN Unlimited</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
+                </>
+              ) : (
+                <>
+                  Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}/{hubEconomy?.max_shells ?? 20}</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
+                </>
+              )
+            ) : (
+              <>
+                Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}</strong> · 1 run: <strong style={{ color: '#c4b5fd' }}>{effectiveCost}</strong>
+              </>
+            )
           ) : useUnifiedEconomy ? (
-            <>
-              미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용 (오늘의 미션으로 적립)</>}
-            </>
+            isHubAdmin ? (
+              <>
+                보유 조개 <strong style={{ color: '#4ade80' }}>ADMIN 무제한</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+              </>
+            ) : (
+              <>
+                보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+              </>
+            )
           ) : (
             <>
-              🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}개</strong> · 1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용 (매일 1곡 분석 시 +1개)
+              🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}개</strong> · 1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용
             </>
           )
         ) : (
           <span style={{ color: '#a1a1aa' }}>
             {useUnifiedEconomy
               ? isEn
-                ? `Sign in · Earn ${effectiveCost} Mission Shells via Daily Missions`
-                : `로그인 후 오늘의 미션 조개 ${effectiveCost}개로 이용 가능`
+                ? `Sign in · 2–5 tracks: ${epShellCost} Shells · 6–10 tracks: ${fullShellCost} Shells`
+                : `로그인 후 이용 가능 · 2~5곡 조개 ${epShellCost}개 · 6~10곡 조개 ${fullShellCost}개`
               : isEn
                 ? `Sign in required · 4 Welcome + 6 on 1st track analysis (10 total)`
                 : `로그인 후 이용 가능 · 웰컴 4개 + 첫 1곡 분석 시 +6개`}

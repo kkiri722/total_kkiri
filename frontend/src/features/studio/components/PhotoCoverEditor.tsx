@@ -1,0 +1,1879 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Eraser,
+  Eye,
+  ImagePlus,
+  Move,
+  PenTool,
+  Play,
+  Plus,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Trash2,
+  Type,
+  Undo2,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import {
+  PHOTO_EDITION_OPTIONS,
+  PHOTO_FONT_OPTIONS,
+  PHOTO_GRADE_PRESETS,
+  PHOTO_LOOKBOOK_PRESETS,
+  PHOTO_PEN_BRUSHES,
+  PHOTO_TEXTURE_OPTIONS,
+  PHOTO_TYPO_OPTIONS,
+  assessPhotoResolution,
+  buildHumanPhotoXmpPacket,
+  checkDistributorCoverText,
+  computeCoverCropRect,
+  drawPhotoCoverToCanvas,
+  drawPhotoStoryCoverToCanvas,
+  exportCoverJpgUnderLimit,
+  findHitTextLayerId,
+  injectPngXmpPacket,
+  loadOrientedPhoto,
+  normalizeStrokePoint,
+  type PhotoEdition,
+  type PhotoFontFamily,
+  type PhotoGradePreset,
+  type PhotoLookbookId,
+  type PhotoLookbookPreset,
+  type PhotoPenBrush,
+  type PhotoPenStroke,
+  type PhotoRenderOptions,
+  type PhotoRenderReport,
+  type PhotoTextLayer,
+  type PhotoTextureOverlay,
+  type PhotoTypoColor,
+  type PhotoTypoPosition,
+  type PhotoTypoStyle,
+} from '../utils/photoCoverEngine';
+
+interface GenreOption {
+  value: string;
+  ko: string;
+  en: string;
+}
+
+const DEFAULT_GENRE_OPTIONS: GenreOption[] = [
+  { value: 'k-pop', ko: 'K-POP', en: 'K-POP' },
+  { value: 'pop', ko: 'POP', en: 'POP' },
+  { value: 'hip-hop', ko: '힙합 (Hip-Hop)', en: 'Hip-Hop' },
+  { value: 'r-n-b', ko: 'R&B / 소울', en: 'R&B / Soul' },
+  { value: 'acoustic', ko: '발라드 · 어쿠스틱', en: 'Ballad / Acoustic' },
+  { value: 'indie-pop', ko: '인디팝', en: 'Indie Pop' },
+  { value: 'edm', ko: 'EDM / 일렉트로닉', en: 'EDM / Electronic' },
+  { value: 'rock', ko: '록 / 밴드', en: 'Rock / Band' },
+  { value: 'jazz', ko: '재즈 (Jazz)', en: 'Jazz' },
+  { value: 'singer-songwriter', ko: '싱어송라이터', en: 'Singer-Songwriter' },
+];
+
+const DEFAULT_GENRE_PALETTES: Record<string, string[]> = {
+  'k-pop': ['#e156bb', '#5767a8', '#d7622f'],
+  pop: ['#e35d8a', '#4f7bd9', '#f2a649'],
+  'hip-hop': ['#454623', '#a947bf', '#5fc5b6'],
+  'r-n-b': ['#56372b', '#68a9c3', '#5a74b4'],
+  'indie-pop': ['#7ba892', '#d48a6a', '#6b7eb8'],
+  edm: ['#273259', '#6db6ce', '#702550'],
+  rock: ['#93a92f', '#338fbf', '#1a4c5d'],
+  jazz: ['#8c6239', '#2b3a4a', '#d4a373'],
+  acoustic: ['#c9ab67', '#cb8d6d', '#5b392a'],
+  'singer-songwriter': ['#b8926a', '#6b7d8c', '#8c5a44'],
+};
+
+const PEN_BASE_COLORS = ['#ffffff', '#111114', '#f5eedc', '#ef4444', '#1ed760'];
+
+export interface PhotoCoverEditorProps {
+  lang?: 'ko' | 'en';
+  onSwitchToAiCover?: () => void;
+}
+
+interface LoadedPhotoState {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  name: string;
+  cleanup: () => void;
+}
+
+type CanvasMode = 'pan' | 'text' | 'pen';
+type DetailTab = 'typo' | 'grade';
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function sanitizeCoverStem(rawTitle: string, fallbackName: string): string {
+  const base = (rawTitle || fallbackName || 'album_cover')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .trim();
+  return base || 'album_cover';
+}
+
+export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverEditorProps) {
+  const isEn = lang === 'en';
+  const navigate = useNavigate();
+  const { enqueueFile } = useStudioPipeline();
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const extraInputRef = useRef<HTMLInputElement | null>(null);
+  const photoRef = useRef<LoadedPhotoState | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    mode: 'pan' | 'text';
+    textLayerId: 'main' | string;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    startTextX: number;
+    startTextY: number;
+  }>({
+    active: false,
+    mode: 'pan',
+    textLayerId: 'main',
+    startX: 0,
+    startY: 0,
+    startPanX: 0,
+    startPanY: 0,
+    startTextX: 0,
+    startTextY: 0,
+  });
+  const drawingRef = useRef<{
+    active: boolean;
+    strokeId: string;
+    lastX: number;
+    lastY: number;
+    lastTime: number;
+  }>({ active: false, strokeId: '', lastX: 0, lastY: 0, lastTime: 0 });
+
+  // Lazy-load cover typography webfonts only when Cover Editor mounts
+  const [fontsVersion, setFontsVersion] = useState(0);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!document.getElementById('kkiri-cover-fonts')) {
+      const link = document.createElement('link');
+      link.id = 'kkiri-cover-fonts';
+      link.rel = 'stylesheet';
+      link.href =
+        'https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Black+Han+Sans&family=Gowun+Batang:wght@400;700&family=Nanum+Pen+Script&family=Playfair+Display:wght@600;700&family=Syne:wght@700;800&display=swap';
+      document.head.appendChild(link);
+    }
+    let cancelled = false;
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) setFontsVersion((v) => v + 1);
+      });
+    }
+    const timer = window.setTimeout(() => {
+      if (!cancelled) setFontsVersion((v) => v + 1);
+    }, 900);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  // Self-contained release metadata state
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState('indie-pop');
+  const [showExplicit, setShowExplicit] = useState(false);
+  const palette = useMemo(
+    () => DEFAULT_GENRE_PALETTES[selectedGenre] || DEFAULT_GENRE_PALETTES['indie-pop'],
+    [selectedGenre],
+  );
+
+  // Loaded photo & UI mode state
+  const [photo, setPhoto] = useState<LoadedPhotoState | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [decoding, setDecoding] = useState(false);
+  const [exporting, setExporting] = useState<'' | 'jpg' | 'png' | 'story' | 'release'>('');
+  const [thumbUrl, setThumbUrl] = useState('');
+  const [canvasMode, setCanvasMode] = useState<CanvasMode>('pan');
+  const [detailTab, setDetailTab] = useState<DetailTab>('typo');
+  const [holdingCompare, setHoldingCompare] = useState(false);
+
+  // Lookbook & grading controls (default: Indie Film lookbook)
+  const [activeLookbook, setActiveLookbook] = useState<PhotoLookbookId | 'custom'>('indie_film');
+  const [preset, setPreset] = useState<PhotoGradePreset>('film35');
+  const [edition, setEdition] = useState<PhotoEdition>('full');
+  const [galleryDark, setGalleryDark] = useState(false);
+  const [texture, setTexture] = useState<PhotoTextureOverlay>('vinyl_paper');
+  const [gradeStrength, setGradeStrength] = useState(0.85);
+  const [grainAmount, setGrainAmount] = useState(0.34);
+  const [vignette, setVignette] = useState(0.3);
+  const [autoTone, setAutoTone] = useState(true);
+  const [exposure, setExposure] = useState(0);
+  const [contrast, setContrast] = useState(0.04);
+  const [warmth, setWarmth] = useState(0.1);
+
+  // Framing controls
+  const [zoom, setZoom] = useState(1);
+  const [panX, setPanX] = useState(0);
+  const [panY, setPanY] = useState(0);
+
+  // Typography controls
+  const [typoStyle, setTypoStyle] = useState<PhotoTypoStyle>('editorial');
+  const [fontFamily, setFontFamily] = useState<PhotoFontFamily>('gowun_batang');
+  const [typoColor, setTypoColor] = useState<PhotoTypoColor>('auto');
+  const [typoPosition, setTypoPosition] = useState<PhotoTypoPosition>('bottom');
+  const [autoScrim, setAutoScrim] = useState(true);
+  const [fontScale, setFontScale] = useState(1);
+  const [letterSpacing, setLetterSpacing] = useState(0.02);
+  const [textOffsetX, setTextOffsetX] = useState(0);
+  const [textOffsetY, setTextOffsetY] = useState(0);
+
+  // Additional independent text layers (each with own font, size, spacing, color & position)
+  const [extraTexts, setExtraTexts] = useState<PhotoTextLayer[]>([]);
+  const [activeTextId, setActiveTextId] = useState<'main' | string>('main');
+  const activeExtraLayer = useMemo(
+    () => (activeTextId === 'main' ? null : extraTexts.find((l) => l.id === activeTextId) || null),
+    [activeTextId, extraTexts],
+  );
+
+  // Vector handwriting / pen strokes
+  const [strokes, setStrokes] = useState<PhotoPenStroke[]>([]);
+  const [penBrush, setPenBrush] = useState<PhotoPenBrush>('marker');
+  const [penColor, setPenColor] = useState('#ffffff');
+  const [penSize, setPenSize] = useState(0.01);
+
+  const penSwatches = useMemo(
+    () => [...PEN_BASE_COLORS, palette[0] || '#1ed760'],
+    [palette],
+  );
+
+  const [renderReport, setRenderReport] = useState<PhotoRenderReport>({
+    contrastRatio: 21,
+    passesContrast: true,
+    resolvedTextColor: '#ffffff',
+  });
+
+  useEffect(() => {
+    photoRef.current = photo;
+  }, [photo]);
+
+  useEffect(() => {
+    return () => {
+      photoRef.current?.cleanup();
+    };
+  }, []);
+
+  const applyLookbook = useCallback((lb: PhotoLookbookPreset) => {
+    const c = lb.config;
+    setActiveLookbook(lb.id);
+    setPreset(c.preset);
+    setEdition(c.edition);
+    setGalleryDark(c.galleryDark);
+    setTexture(c.texture);
+    setGradeStrength(c.gradeStrength);
+    setGrainAmount(c.grainAmount);
+    setVignette(c.vignette);
+    setAutoTone(c.autoTone);
+    setExposure(c.exposure);
+    setContrast(c.contrast);
+    setWarmth(c.warmth);
+    setTypoStyle(c.typoStyle);
+    setFontFamily(c.fontFamily);
+    setTypoPosition(c.typoPosition);
+    setTypoColor(c.typoColor);
+    setAutoScrim(c.autoScrim);
+    setFontScale(c.fontScale);
+    setLetterSpacing(c.letterSpacing);
+    setTextOffsetX(0);
+    setTextOffsetY(0);
+  }, []);
+
+  const handleLoadFile = useCallback(
+    async (file: File | undefined) => {
+      if (!file) return;
+      if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) {
+        toast.error(
+          isEn
+            ? 'Please select an image file (JPG, PNG, WebP).'
+            : '이미지 파일(JPG, PNG, WebP)을 선택해 주세요.',
+        );
+        return;
+      }
+      setDecoding(true);
+      try {
+        const loaded = await loadOrientedPhoto(file);
+        photoRef.current?.cleanup();
+        setPhoto({ ...loaded, name: file.name });
+        setZoom(1);
+        setPanX(0);
+        setPanY(0);
+        setTextOffsetX(0);
+        setTextOffsetY(0);
+        if (!title.trim()) {
+          const guessed = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+          if (guessed && !/^img[-_\s]?\d|^screenshot|^photo|^kak/i.test(guessed)) {
+            setTitle(guessed.slice(0, 48));
+          }
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : isEn
+              ? 'Could not load image file.'
+              : '사진 파일을 불러오지 못했습니다.',
+        );
+      } finally {
+        setDecoding(false);
+      }
+    },
+    [isEn, title],
+  );
+
+  const cropRect = useMemo(() => {
+    if (!photo) return null;
+    return computeCoverCropRect(photo.width, photo.height, zoom, panX, panY);
+  }, [photo, zoom, panX, panY]);
+
+  const resAudit = useMemo(() => {
+    if (!cropRect) return null;
+    return assessPhotoResolution(cropRect.sw);
+  }, [cropRect]);
+
+  const textWarnings = useMemo(() => {
+    const extraStrings = extraTexts.map((t) => t.text);
+    if (typoStyle === 'none') {
+      return checkDistributorCoverText('', '', extraStrings);
+    }
+    return checkDistributorCoverText(title, artist, extraStrings);
+  }, [typoStyle, title, artist, extraTexts]);
+
+  const renderOptions = useMemo<PhotoRenderOptions>(
+    () => ({
+      preset,
+      edition,
+      gradeStrength,
+      grainAmount,
+      vignette,
+      texture,
+      autoTone,
+      exposure,
+      contrast,
+      warmth,
+      zoom,
+      panX,
+      panY,
+      typoStyle,
+      fontFamily,
+      typoColor,
+      typoPosition,
+      autoScrim,
+      fontScale,
+      letterSpacing,
+      textOffsetX,
+      textOffsetY,
+      title,
+      artist,
+      showExplicit,
+      palette,
+      galleryDark,
+      extraTexts,
+      strokes,
+    }),
+    [
+      preset,
+      edition,
+      gradeStrength,
+      grainAmount,
+      vignette,
+      texture,
+      autoTone,
+      exposure,
+      contrast,
+      warmth,
+      zoom,
+      panX,
+      panY,
+      typoStyle,
+      fontFamily,
+      typoColor,
+      typoPosition,
+      autoScrim,
+      fontScale,
+      letterSpacing,
+      textOffsetX,
+      textOffsetY,
+      title,
+      artist,
+      showExplicit,
+      palette,
+      galleryDark,
+      extraTexts,
+      strokes,
+    ],
+  );
+
+  // Real-time 600x600 preview canvas render
+  useEffect(() => {
+    if (!photo || !previewCanvasRef.current) return;
+    const canvas = previewCanvasRef.current;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+
+    const report = drawPhotoCoverToCanvas(ctx, photo.source, photo.width, photo.height, 600, {
+      ...renderOptions,
+      rawOriginalPreview: holdingCompare,
+    });
+    if (!holdingCompare) {
+      setRenderReport(report);
+      try {
+        setThumbUrl(canvas.toDataURL('image/jpeg', 0.8));
+      } catch {
+        // ignore tainted canvas edge case
+      }
+    }
+  }, [photo, renderOptions, holdingCompare, fontsVersion]);
+
+  const isEditedForXmp = useMemo(
+    () =>
+      preset !== 'clean' ||
+      edition !== 'full' ||
+      texture !== 'none' ||
+      grainAmount > 0.01 ||
+      autoTone ||
+      strokes.length > 0 ||
+      extraTexts.some((t) => t.text.trim().length > 0) ||
+      (typoStyle !== 'none' && Boolean(title.trim() || artist.trim())) ||
+      showExplicit,
+    [preset, edition, texture, grainAmount, autoTone, strokes.length, extraTexts, typoStyle, title, artist, showExplicit],
+  );
+
+  const promptPhotoFirst = () => {
+    toast.info(isEn ? 'Please upload a photo on the left first.' : '먼저 왼쪽에 사진을 올려주세요.');
+    fileInputRef.current?.click();
+  };
+
+  const renderExportSquareCanvas = async (): Promise<HTMLCanvasElement> => {
+    if (!photo) throw new Error('No photo loaded');
+    if (document.fonts?.ready) {
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 900))]);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 3000;
+    canvas.height = 3000;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('Canvas unavailable');
+    drawPhotoCoverToCanvas(ctx, photo.source, photo.width, photo.height, 3000, {
+      ...renderOptions,
+      rawOriginalPreview: false,
+      applyExportSharpen: true,
+    });
+    return canvas;
+  };
+
+  const handleExportJpg = async () => {
+    if (!photo) {
+      promptPhotoFirst();
+      return;
+    }
+    if (exporting) return;
+    setExporting('jpg');
+    try {
+      const canvas = await renderExportSquareCanvas();
+      const { blob, quality } = await exportCoverJpgUnderLimit(canvas, 10 * 1024 * 1024);
+      const stem = sanitizeCoverStem(title, photo.name);
+      triggerBlobDownload(blob, `${stem}_3000x3000.jpg`);
+      const mb = (blob.size / (1024 * 1024)).toFixed(2);
+      toast.success(
+        isEn
+          ? `Saved 3000×3000 JPG (${mb} MB, q=${quality})`
+          : `앨범 커버 저장 완료 (3000×3000 JPG · ${mb} MB)`,
+      );
+    } catch {
+      toast.error(isEn ? 'Failed to export JPG cover.' : '앨범 커버 저장 중 오류가 발생했습니다.');
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handleExportPng = async () => {
+    if (!photo) {
+      promptPhotoFirst();
+      return;
+    }
+    if (exporting) return;
+    setExporting('png');
+    try {
+      const canvas = await renderExportSquareCanvas();
+      const rawBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed'))), 'image/png');
+      });
+      const xmp = buildHumanPhotoXmpPacket(isEditedForXmp);
+      const finalBlob = await injectPngXmpPacket(rawBlob, xmp);
+      const stem = sanitizeCoverStem(title, photo.name);
+      triggerBlobDownload(finalBlob, `${stem}_3000x3000.png`);
+      toast.success(
+        isEn
+          ? 'Saved lossless 3000×3000 PNG.'
+          : '무손실 3000×3000 PNG 저장 완료 (AI 태그 미삽입)',
+      );
+    } catch {
+      toast.error(isEn ? 'Failed to export PNG cover.' : 'PNG 저장 중 오류가 발생했습니다.');
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handleExportStory = async () => {
+    if (!photo) {
+      promptPhotoFirst();
+      return;
+    }
+    if (exporting) return;
+    setExporting('story');
+    try {
+      if (document.fonts?.ready) {
+        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 900))]);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      drawPhotoStoryCoverToCanvas(ctx, photo.source, photo.width, photo.height, {
+        ...renderOptions,
+        rawOriginalPreview: false,
+      });
+      const rawBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Story export failed'))), 'image/png');
+      });
+      const xmp = buildHumanPhotoXmpPacket(isEditedForXmp);
+      const finalBlob = await injectPngXmpPacket(rawBlob, xmp);
+      const stem = sanitizeCoverStem(title, photo.name);
+      triggerBlobDownload(finalBlob, `${stem}_1080x1920_story.png`);
+      toast.success(isEn ? 'Saved 9:16 story artwork.' : '9:16 스토리용 홍보 커버 저장 완료');
+    } catch {
+      toast.error(isEn ? 'Failed to export story image.' : '9:16 이미지 저장 중 오류가 발생했습니다.');
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handleSendToRelease = async () => {
+    if (!photo) {
+      promptPhotoFirst();
+      return;
+    }
+    if (exporting) return;
+    setExporting('release');
+    try {
+      const canvas = await renderExportSquareCanvas();
+      const { blob } = await exportCoverJpgUnderLimit(canvas, 10 * 1024 * 1024);
+      const stem = sanitizeCoverStem(title, photo.name);
+      const file = new File([blob], `${stem}_3000x3000.jpg`, { type: 'image/jpeg' });
+      enqueueFile('cover', file, file.name);
+      toast.success(
+        isEn
+          ? '3000×3000 cover queued for Release.'
+          : '3000×3000 앨범 커버를 릴리즈 대기열에 담았습니다.',
+        {
+          action: {
+            label: isEn ? 'Open Release' : '릴리즈로 이동',
+            onClick: () => navigate('/release'),
+          },
+        },
+      );
+    } catch {
+      toast.error(isEn ? 'Failed to queue cover for Release.' : '릴리즈 대기열 전달 중 오류가 발생했습니다.');
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!photo || !previewCanvasRef.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (canvasMode === 'pen') {
+      const rect = previewCanvasRef.current.getBoundingClientRect();
+      const rawPressure = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.65;
+      const pt = normalizeStrokePoint(e.clientX, e.clientY, rect, rawPressure);
+      const id = `s_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      drawingRef.current = {
+        active: true,
+        strokeId: id,
+        lastX: pt.x,
+        lastY: pt.y,
+        lastTime: performance.now(),
+      };
+      const newStroke: PhotoPenStroke = {
+        id,
+        brush: penBrush,
+        color: penColor,
+        size: penSize,
+        points: [pt],
+      };
+      setStrokes((prev) => [...prev, newStroke]);
+      return;
+    }
+
+    if (canvasMode === 'text') {
+      const rect = previewCanvasRef.current.getBoundingClientRect();
+      const pt = normalizeStrokePoint(e.clientX, e.clientY, rect, 0.5);
+      const hitId = findHitTextLayerId(extraTexts, pt.x, pt.y);
+      const targetLayerId = hitId ?? (activeExtraLayer ? activeExtraLayer.id : 'main');
+      const targetLayer = targetLayerId === 'main' ? null : extraTexts.find((l) => l.id === targetLayerId);
+      if (targetLayer) {
+        setActiveTextId(targetLayer.id);
+      }
+      dragStateRef.current = {
+        active: true,
+        mode: 'text',
+        textLayerId: targetLayer ? targetLayer.id : 'main',
+        startX: e.clientX,
+        startY: e.clientY,
+        startPanX: panX,
+        startPanY: panY,
+        startTextX: targetLayer ? targetLayer.x : textOffsetX,
+        startTextY: targetLayer ? targetLayer.y : textOffsetY,
+      };
+      return;
+    }
+
+    dragStateRef.current = {
+      active: true,
+      mode: 'pan',
+      textLayerId: 'main',
+      startX: e.clientX,
+      startY: e.clientY,
+      startPanX: panX,
+      startPanY: panY,
+      startTextX: textOffsetX,
+      startTextY: textOffsetY,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!previewCanvasRef.current) return;
+
+    if (canvasMode === 'pen' && drawingRef.current.active) {
+      const rect = previewCanvasRef.current.getBoundingClientRect();
+      const now = performance.now();
+      const dt = Math.max(4, now - drawingRef.current.lastTime);
+      const tentative = normalizeStrokePoint(e.clientX, e.clientY, rect, 0.5);
+      const dist = Math.hypot(tentative.x - drawingRef.current.lastX, tentative.y - drawingRef.current.lastY);
+      if (dist < 0.0025) return;
+
+      // Real stylus pressure when present; otherwise subtle velocity-based tapering
+      const speed = dist / dt;
+      const mousePressure = Math.max(0.32, Math.min(0.92, 0.88 - speed * 140));
+      const pressure = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : mousePressure;
+      const pt = normalizeStrokePoint(e.clientX, e.clientY, rect, pressure);
+
+      drawingRef.current.lastX = pt.x;
+      drawingRef.current.lastY = pt.y;
+      drawingRef.current.lastTime = now;
+      const activeId = drawingRef.current.strokeId;
+
+      setStrokes((prev) =>
+        prev.map((s) => (s.id === activeId ? { ...s, points: [...s.points, pt] } : s)),
+      );
+      return;
+    }
+
+    if (!dragStateRef.current.active) return;
+    const rect = previewCanvasRef.current.getBoundingClientRect();
+    if (dragStateRef.current.mode === 'text') {
+      const dx = rect.width > 0 ? (e.clientX - dragStateRef.current.startX) / rect.width : 0;
+      const dy = rect.height > 0 ? (e.clientY - dragStateRef.current.startY) / rect.height : 0;
+      const targetId = dragStateRef.current.textLayerId;
+      if (targetId && targetId !== 'main') {
+        const nx = Math.max(0.06, Math.min(0.94, dragStateRef.current.startTextX + dx));
+        const ny = Math.max(0.06, Math.min(0.94, dragStateRef.current.startTextY + dy));
+        setExtraTexts((prev) => prev.map((l) => (l.id === targetId ? { ...l, x: nx, y: ny } : l)));
+        return;
+      }
+      setTextOffsetX(Math.max(-0.35, Math.min(0.35, dragStateRef.current.startTextX + dx)));
+      setTextOffsetY(Math.max(-0.45, Math.min(0.45, dragStateRef.current.startTextY + dy)));
+      return;
+    }
+    const scale = rect.width > 0 ? 1 / (rect.width * 0.45) : 0.005;
+    const dx = (e.clientX - dragStateRef.current.startX) * scale;
+    const dy = (e.clientY - dragStateRef.current.startY) * scale;
+    setPanX(Math.max(-1, Math.min(1, dragStateRef.current.startPanX - dx)));
+    setPanY(Math.max(-1, Math.min(1, dragStateRef.current.startPanY - dy)));
+  };
+
+  const handlePointerUp = () => {
+    dragStateRef.current.active = false;
+    drawingRef.current.active = false;
+  };
+
+  const handleResetFraming = () => {
+    setZoom(1);
+    setPanX(0);
+    setPanY(0);
+  };
+
+  const handleAddTextLayer = () => {
+    if (extraTexts.length >= 6) {
+      toast.info(isEn ? 'Up to 6 extra text layers allowed.' : '추가 텍스트는 최대 6개까지 만들 수 있어요.');
+      return;
+    }
+    const id = `txt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const nextIdx = extraTexts.length;
+    const presetFonts: PhotoFontFamily[] = ['caveat', 'bebas', 'syne', 'gowun_batang', 'mono', 'playfair'];
+    const defaultFont = presetFonts[nextIdx % presetFonts.length];
+    const newLayer: PhotoTextLayer = {
+      id,
+      text: '',
+      x: 0.5,
+      y: Math.min(0.68, 0.28 + nextIdx * 0.1),
+      fontFamily: defaultFont,
+      fontScale: 1,
+      letterSpacing: defaultFont === 'caveat' ? 0 : 0.04,
+      color: '#ffffff',
+      align: 'center',
+    };
+    setExtraTexts((prev) => [...prev, newLayer]);
+    setActiveTextId(id);
+    if (photo) setCanvasMode('text');
+    window.setTimeout(() => extraInputRef.current?.focus(), 40);
+  };
+
+  const handleUpdateExtraLayer = (id: string, patch: Partial<PhotoTextLayer>) => {
+    setExtraTexts((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  };
+
+  const handleDeleteExtraLayer = (id: string) => {
+    setExtraTexts((prev) => prev.filter((l) => l.id !== id));
+    if (activeTextId === id) setActiveTextId('main');
+  };
+
+  const handleUndoStroke = () => {
+    setStrokes((prev) => prev.slice(0, -1));
+  };
+
+  const canvasCursorClass =
+    canvasMode === 'pen'
+      ? 'cursor-crosshair'
+      : canvasMode === 'text'
+        ? 'cursor-move'
+        : 'cursor-grab active:cursor-grabbing';
+
+  return (
+    <div className="app-stage-container space-y-4">
+      <div className="lounge-header" style={{ marginBottom: 0 }}>
+        <h2 className="lounge-title">
+          {isEn ? 'Cover Editor' : '커버 에디터'}
+        </h2>
+        <p className="lounge-subtitle">
+          {isEn
+            ? 'Turn your photo into a 3000×3000 release cover with film grades, typography, and handwriting — free & local.'
+            : '내 사진에 필름 보정·타이포·손글씨를 더해 3000×3000 유통 규격 커버로 완성하세요.'}
+        </p>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = '';
+          void handleLoadFile(picked);
+        }}
+      />
+
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+          {/* Left 5 Cols: Canvas, Tool Switcher, Pen Bar & Streaming Preview */}
+          <div className="space-y-3 lg:sticky lg:top-4 lg:col-span-5">
+            <div className="rounded-2xl border border-white/[0.09] bg-[#131319] p-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.38)] space-y-3">
+              {/* 3-Mode Canvas Bar */}
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
+                {(
+                  [
+                    { id: 'pan', icon: Move, ko: '구도 이동', en: 'Frame' },
+                    { id: 'text', icon: Type, ko: '텍스트 이동', en: 'Text' },
+                    { id: 'pen', icon: PenTool, ko: '펜 그리기', en: 'Draw' },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = canvasMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setCanvasMode(item.id)}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11.5px] font-bold transition ${
+                        active
+                          ? 'bg-[#1ed760]/18 text-[#4ade80] shadow-inner'
+                          : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{isEn ? item.en : item.ko}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Square Preview Canvas or Integrated Dropzone Slot */}
+              {!photo ? (
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragActive(false);
+                    void handleLoadFile(e.dataTransfer?.files?.[0]);
+                  }}
+                  className={`flex aspect-square w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 text-center transition ${
+                    dragActive
+                      ? 'border-[#1ed760] bg-[#1ed760]/10'
+                      : 'border-white/[0.16] bg-[#0b0b0f] hover:border-[#1ed760]/55 hover:bg-[#101614]'
+                  }`}
+                >
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#1ed760]/35 bg-[#1ed760]/12 text-[#4ade80] shadow-[0_0_24px_rgba(30,215,96,0.18)]">
+                    <ImagePlus className="h-6 w-6" strokeWidth={2} />
+                  </div>
+                  <div className="text-[14.5px] font-extrabold text-white">
+                    {decoding
+                      ? isEn
+                        ? 'Loading photo...'
+                        : '사진 불러오는 중...'
+                      : isEn
+                        ? 'Select photo or drop here'
+                        : '내 사진 선택 또는 끌어다 놓기'}
+                  </div>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? 'Local browser edit · Unlimited free'
+                      : '브라우저 로컬 보정 · 무료 무제한'}
+                  </p>
+                  <span className="mt-3 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-semibold text-zinc-400">
+                    JPG · PNG · WebP
+                  </span>
+                  {onSwitchToAiCover && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSwitchToAiCover();
+                      }}
+                      className="mt-5 inline-flex items-center gap-1 text-[11.5px] font-semibold text-zinc-400 underline underline-offset-4 transition hover:text-sky-300"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>
+                        {isEn ? 'No photo? Try AI Artwork →' : '사진이 없다면 AI 아트워크 →'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#0b0b0f]">
+                  <canvas
+                    ref={previewCanvasRef}
+                    width={600}
+                    height={600}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    className={`block aspect-square w-full touch-none select-none ${canvasCursorClass}`}
+                  />
+                  {holdingCompare && (
+                    <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/75 px-2 py-0.5 text-[10.5px] font-bold text-zinc-100 backdrop-blur-sm">
+                      {isEn ? 'ORIGINAL' : '원본 사진'}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      setHoldingCompare(true);
+                    }}
+                    onPointerUp={() => setHoldingCompare(false)}
+                    onPointerLeave={() => setHoldingCompare(false)}
+                    onPointerCancel={() => setHoldingCompare(false)}
+                    className="absolute bottom-2.5 right-2.5 inline-flex select-none items-center gap-1 rounded-lg border border-white/20 bg-black/65 px-2.5 py-1 text-[10.5px] font-bold text-zinc-100 backdrop-blur-sm transition hover:bg-black/80 active:scale-95"
+                  >
+                    <Eye className="h-3 w-3" />
+                    <span>{isEn ? 'Hold Original' : '원본 비교'}</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Inline Pen Drawing Toolbar */}
+              {canvasMode === 'pen' && (
+                <div className="space-y-2.5 rounded-xl border border-white/[0.09] bg-[#0b0b0f] p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      {PHOTO_PEN_BRUSHES.map((b) => {
+                        const active = penBrush === b.id;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => setPenBrush(b.id)}
+                            className={`rounded-md border px-2 py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#4ade80]'
+                                : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                            }`}
+                          >
+                            {isEn ? b.en : b.ko}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={strokes.length === 0}
+                        onClick={handleUndoStroke}
+                        title={isEn ? 'Undo' : '되돌리기'}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2 text-[11px] font-semibold text-zinc-200 transition hover:bg-white/[0.09] disabled:opacity-35"
+                      >
+                        <Undo2 className="h-3 w-3" />
+                        <span>{isEn ? 'Undo' : '되돌리기'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={strokes.length === 0}
+                        onClick={() => setStrokes([])}
+                        title={isEn ? 'Clear drawings' : '지우기'}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2 text-[11px] font-semibold text-zinc-300 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-35"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>{isEn ? 'Clear' : '지우기'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {penSwatches.map((hex, i) => {
+                        const active = penColor.toLowerCase() === hex.toLowerCase();
+                        return (
+                          <button
+                            key={`${hex}-${i}`}
+                            type="button"
+                            onClick={() => setPenColor(hex)}
+                            aria-label={hex}
+                            className={`h-5 w-5 rounded-full border transition ${
+                              active ? 'scale-110 border-[#1ed760] ring-2 ring-[#1ed760]/40' : 'border-white/25'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Eraser className="h-3 w-3 text-zinc-500" />
+                      <input
+                        type="range"
+                        min={0.004}
+                        max={0.028}
+                        step={0.001}
+                        value={penSize}
+                        onChange={(e) => setPenSize(Number(e.target.value))}
+                        className="h-1.5 w-20 cursor-pointer accent-[#1ed760]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Zoom & Framing Controls */}
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 text-[11px] font-bold text-zinc-400">
+                  {isEn ? 'Zoom' : '확대'}
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={2.5}
+                  step={0.02}
+                  value={zoom}
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                  className="h-1.5 flex-1 cursor-pointer accent-[#1ed760]"
+                />
+                <span className="font-mono-code w-9 shrink-0 text-right text-[11px] font-bold text-zinc-300">
+                  {zoom.toFixed(1)}x
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetFraming}
+                  title={isEn ? 'Reset framing' : '구도 초기화'}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-zinc-300 transition hover:border-white/25 hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-white/25 hover:bg-white/[0.08]"
+                >
+                  <Upload className="h-3 w-3" />
+                  <span>{isEn ? 'Replace' : '사진 교체'}</span>
+                </button>
+              </div>
+
+              {/* Compact Quality Audit Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
+                {resAudit && (
+                  <span
+                    title={isEn ? resAudit.noteEn : resAudit.noteKo}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                      resAudit.tier === 'optimal'
+                        ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#4ade80]'
+                        : resAudit.tier === 'good'
+                          ? 'border-sky-400/35 bg-sky-500/10 text-sky-300'
+                          : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
+                    }`}
+                  >
+                    {resAudit.tier === 'low' ? (
+                      <AlertTriangle className="h-3 w-3" />
+                    ) : (
+                      <CheckCircle2 className="h-3 w-3" />
+                    )}
+                    <span>{isEn ? resAudit.labelEn : resAudit.labelKo}</span>
+                  </span>
+                )}
+                {typoStyle !== 'none' && (title.trim() || artist.trim()) && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                      renderReport.passesContrast
+                        ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#4ade80]'
+                        : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
+                    }`}
+                  >
+                    {isEn
+                      ? `Contrast ${renderReport.contrastRatio.toFixed(1)}:1`
+                      : `가독성 ${renderReport.contrastRatio.toFixed(1)}:1`}
+                  </span>
+                )}
+                {strokes.length > 0 && (
+                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-zinc-300">
+                    {isEn ? `${strokes.length} strokes` : `펜 획 ${strokes.length}`}
+                  </span>
+                )}
+              </div>
+
+              {textWarnings.length > 0 && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[11.5px] leading-snug text-amber-100">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <div>
+                    <strong className="text-amber-200">
+                      {isEn ? 'Distributor text alert (COV-02):' : '유통 반려 주의 (COV-02):'}
+                    </strong>{' '}
+                    {textWarnings.map((w) => w.token).join(', ')} —{' '}
+                    {isEn ? textWarnings[0].reasonEn : textWarnings[0].reasonKo}
+                  </div>
+                </div>
+              )}
+
+              {/* Upgraded Streaming App Preview (Now Playing + 48px Chart Row) */}
+              <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#0b0b0f] p-2.5">
+                <div className="flex items-center gap-2.5">
+                  {thumbUrl && photo ? (
+                    <img
+                      src={thumbUrl}
+                      alt=""
+                      className="h-14 w-14 shrink-0 rounded-lg border border-white/10 object-cover shadow-md"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#16161d] text-zinc-600">
+                      <ImagePlus className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] font-extrabold text-zinc-100">
+                      {title.trim() || (isEn ? 'Untitled Release' : '앨범 제목 미입력')}
+                    </div>
+                    <div className="truncate text-[11px] text-zinc-400">
+                      {artist.trim() || (isEn ? 'Artist Name' : '아티스트명')}
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+                        <div className="h-full w-2/5 rounded-full bg-[#1ed760]" />
+                      </div>
+                      <span className="font-mono-code text-[9.5px] text-zinc-500">1:12</span>
+                    </div>
+                  </div>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1ed760] text-[#09090b]">
+                    <Play className="h-3 w-3 fill-current" />
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5 border-t border-white/[0.06] pt-2">
+                  <span className="font-mono-code w-4 text-center text-[11px] font-extrabold text-[#4ade80]">
+                    01
+                  </span>
+                  {thumbUrl && photo ? (
+                    <img
+                      src={thumbUrl}
+                      alt=""
+                      className="h-9 w-9 shrink-0 rounded border border-white/10 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-white/10 bg-[#16161d] text-zinc-600">
+                      <ImagePlus className="h-3.5 w-3.5" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[11.5px] font-bold text-zinc-200">
+                      {title.trim() || (isEn ? 'Untitled Release' : '앨범 제목 미입력')}
+                    </div>
+                    <div className="truncate text-[10.5px] text-zinc-500">
+                      {artist.trim() || (isEn ? 'Artist Name' : '아티스트명')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right 7 Cols: 1. Lookbooks -> 2. Typo / Grade Sub-tabs -> 3. Simplified Export */}
+          <div className="space-y-3 lg:col-span-7">
+            {/* 1. One-Click Album Lookbooks */}
+            <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#131319] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[13px] font-extrabold text-zinc-100">
+                  {isEn ? '1. One-Click Lookbook' : '1. 원클릭 앨범 스타일'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAutoTone((v) => !v);
+                    setActiveLookbook('custom');
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                    autoTone
+                      ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#4ade80]'
+                      : 'border-white/12 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Wand2 className="h-3 w-3" />
+                  <span>{isEn ? 'Auto Tone' : '자동 보정'}</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {PHOTO_LOOKBOOK_PRESETS.map((lb) => {
+                  const active = activeLookbook === lb.id;
+                  return (
+                    <button
+                      key={lb.id}
+                      type="button"
+                      onClick={() => applyLookbook(lb)}
+                      className={`group rounded-xl border p-2.5 text-left transition ${
+                        active
+                          ? 'border-[#1ed760]/70 bg-[#1ed760]/12 text-white'
+                          : 'border-white/[0.08] bg-[#0b0b0f] text-zinc-300 hover:border-white/20'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-full border border-white/25"
+                          style={{
+                            background: `linear-gradient(135deg, ${lb.swatch[0]} 0%, ${lb.swatch[1]} 100%)`,
+                          }}
+                        />
+                        <span className="truncate text-[12px] font-extrabold">
+                          {isEn ? lb.en : lb.ko}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[10.5px] leading-snug text-zinc-400">
+                        {isEn ? lb.descEn : lb.descKo}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Title & Detail Editor (2 Clean Sub-tabs) */}
+            <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#131319] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setDetailTab('typo')}
+                    className={`rounded-lg px-3 py-1.5 text-[12px] font-extrabold transition ${
+                      detailTab === 'typo'
+                        ? 'bg-[#1ed760]/16 text-[#4ade80]'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {isEn ? 'Title & Fonts' : '제목 · 타이포'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDetailTab('grade')}
+                    className={`rounded-lg px-3 py-1.5 text-[12px] font-extrabold transition ${
+                      detailTab === 'grade'
+                        ? 'bg-[#1ed760]/16 text-[#4ade80]'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {isEn ? 'Grade & Texture' : '색보정 · 질감'}
+                  </button>
+                </div>
+                {detailTab === 'typo' && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={showExplicit}
+                      onChange={(e) => setShowExplicit(e.target.checked)}
+                      className="accent-[#1ed760]"
+                    />
+                    <span>19금 (Explicit)</span>
+                  </label>
+                )}
+              </div>
+
+              {detailTab === 'typo' ? (
+                <div className="space-y-3">
+                  {/* Text Layer Strip: Main Title + Added Layers + Add Button */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTextId('main')}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                        activeTextId === 'main'
+                          ? 'border-[#1ed760]/65 bg-[#1ed760]/16 text-[#4ade80]'
+                          : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {isEn ? 'Main Title' : '메인 제목'}
+                    </button>
+                    {extraTexts.map((layer, idx) => {
+                      const active = activeTextId === layer.id;
+                      const label = layer.text.trim()
+                        ? layer.text.trim().slice(0, 10)
+                        : isEn
+                          ? `Text ${idx + 1}`
+                          : `텍스트 ${idx + 1}`;
+                      return (
+                        <span
+                          key={layer.id}
+                          className={`inline-flex items-center gap-1 rounded-lg border pl-2.5 pr-1 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? 'border-sky-400/65 bg-sky-500/18 text-sky-200'
+                              : 'border-white/10 bg-[#0b0b0f] text-zinc-300 hover:border-white/25'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setActiveTextId(layer.id)}
+                            className="cursor-pointer"
+                          >
+                            {label}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExtraLayer(layer.id)}
+                            aria-label={isEn ? 'Delete layer' : '텍스트 삭제'}
+                            className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-red-300"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      disabled={extraTexts.length >= 6}
+                      onClick={handleAddTextLayer}
+                      className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#1ed760]/45 bg-[#1ed760]/[0.07] px-2.5 py-1 text-[11px] font-bold text-[#4ade80] transition hover:bg-[#1ed760]/15 disabled:opacity-40"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{isEn ? 'Add Text' : '텍스트 추가'}</span>
+                    </button>
+                  </div>
+
+                  {activeExtraLayer ? (
+                    <div className="space-y-3 rounded-xl border border-sky-400/25 bg-sky-500/[0.04] p-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={extraInputRef}
+                          type="text"
+                          value={activeExtraLayer.text}
+                          onChange={(e) =>
+                            handleUpdateExtraLayer(activeExtraLayer.id, { text: e.target.value })
+                          }
+                          maxLength={60}
+                          placeholder={
+                            isEn
+                              ? 'Extra text (e.g. feat. Artist, 2026, Side A)'
+                              : '추가할 문구 입력 (예: feat. 이름, 2026, Side A)'
+                          }
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-sky-400/60 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExtraLayer(activeExtraLayer.id)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[11.5px] font-bold text-red-300 transition hover:bg-red-500/20"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>{isEn ? 'Delete' : '삭제'}</span>
+                        </button>
+                      </div>
+
+                      {/* Independent Font Picker */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {PHOTO_FONT_OPTIONS.map((f) => {
+                          const active = activeExtraLayer.fontFamily === f.id;
+                          return (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() =>
+                                handleUpdateExtraLayer(activeExtraLayer.id, { fontFamily: f.id })
+                              }
+                              style={{ fontFamily: f.cssFamily }}
+                              className={`rounded-lg border px-2.5 py-1 text-[12px] font-bold transition ${
+                                active
+                                  ? 'border-sky-400/65 bg-sky-500/20 text-sky-200'
+                                  : 'border-white/[0.08] bg-[#0b0b0f] text-zinc-300 hover:border-white/20'
+                              }`}
+                            >
+                              {isEn ? f.en : f.ko}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Independent Size & Tracking Sliders */}
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                            <span>{isEn ? 'Text Size' : '글자 크기'}</span>
+                            <span className="font-mono-code text-zinc-200">
+                              {Math.round(activeExtraLayer.fontScale * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.6}
+                            max={2}
+                            step={0.02}
+                            value={activeExtraLayer.fontScale}
+                            onChange={(e) =>
+                              handleUpdateExtraLayer(activeExtraLayer.id, {
+                                fontScale: Number(e.target.value),
+                              })
+                            }
+                            className="h-1.5 w-full cursor-pointer accent-sky-400"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                            <span>{isEn ? 'Letter Spacing' : '자간'}</span>
+                            <span className="font-mono-code text-zinc-200">
+                              {Math.round(activeExtraLayer.letterSpacing * 100)}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={0.22}
+                            step={0.01}
+                            value={activeExtraLayer.letterSpacing}
+                            onChange={(e) =>
+                              handleUpdateExtraLayer(activeExtraLayer.id, {
+                                letterSpacing: Number(e.target.value),
+                              })
+                            }
+                            className="h-1.5 w-full cursor-pointer accent-sky-400"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Color Swatches & Center Reset */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          {penSwatches.map((hex, i) => {
+                            const active = activeExtraLayer.color.toLowerCase() === hex.toLowerCase();
+                            return (
+                              <button
+                                key={`${hex}-${i}`}
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateExtraLayer(activeExtraLayer.id, { color: hex })
+                                }
+                                aria-label={hex}
+                                className={`h-5 w-5 rounded-full border transition ${
+                                  active
+                                    ? 'scale-110 border-sky-400 ring-2 ring-sky-400/40'
+                                    : 'border-white/25'
+                                }`}
+                                style={{ backgroundColor: hex }}
+                              />
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateExtraLayer(activeExtraLayer.id, { x: 0.5, y: 0.5 })
+                          }
+                          className="rounded-md border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.08]"
+                        >
+                          {isEn ? 'Center' : '가운데 정렬'}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-zinc-400">
+                        {isEn
+                          ? 'Drag directly in "Text" canvas mode to place this layer anywhere.'
+                          : '왼쪽 캔버스 [텍스트 이동] 모드에서 이 문구를 원하는 위치로 직접 드래그하세요.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          maxLength={48}
+                          placeholder={isEn ? 'Album / Track Title' : '앨범명 또는 곡명'}
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={artist}
+                          onChange={(e) => setArtist(e.target.value)}
+                          maxLength={36}
+                          placeholder={isEn ? 'Artist Name' : '아티스트명'}
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Layout Style Pills */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {PHOTO_TYPO_OPTIONS.map((opt) => {
+                          const active = typoStyle === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setTypoStyle(opt.id);
+                                setActiveLookbook('custom');
+                              }}
+                              className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition ${
+                                active
+                                  ? 'border-[#1ed760]/65 bg-[#1ed760]/15 text-[#4ade80]'
+                                  : 'border-white/[0.1] bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              {isEn ? opt.en : opt.ko}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {typoStyle !== 'none' && (
+                        <>
+                          {/* Pro Font Picker */}
+                          <div className="flex flex-wrap gap-1.5">
+                            {PHOTO_FONT_OPTIONS.map((f) => {
+                              const active = fontFamily === f.id;
+                              return (
+                                <button
+                                  key={f.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setFontFamily(f.id);
+                                    setActiveLookbook('custom');
+                                  }}
+                                  style={{ fontFamily: f.cssFamily }}
+                                  className={`rounded-lg border px-2.5 py-1 text-[12px] font-bold transition ${
+                                    active
+                                      ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                                      : 'border-white/[0.08] bg-[#0b0b0f] text-zinc-300 hover:border-white/20'
+                                  }`}
+                                >
+                                  {isEn ? f.en : f.ko}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Size & Tracking Sliders */}
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                                <span>{isEn ? 'Text Size' : '글자 크기'}</span>
+                                <span className="font-mono-code text-zinc-200">
+                                  {Math.round(fontScale * 100)}%
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.7}
+                                max={1.5}
+                                step={0.02}
+                                value={fontScale}
+                                onChange={(e) => setFontScale(Number(e.target.value))}
+                                className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                                <span>{isEn ? 'Letter Spacing' : '자간'}</span>
+                                <span className="font-mono-code text-zinc-200">
+                                  {Math.round(letterSpacing * 100)}
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0}
+                                max={0.22}
+                                step={0.01}
+                                value={letterSpacing}
+                                onChange={(e) => setLetterSpacing(Number(e.target.value))}
+                                className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Position, Color, Scrim */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {typoStyle !== 'gallery' &&
+                                (['bottom', 'top'] as const).map((pos) => (
+                                  <button
+                                    key={pos}
+                                    type="button"
+                                    onClick={() => {
+                                      setTypoPosition(pos);
+                                      setTextOffsetY(0);
+                                    }}
+                                    className={`rounded-md border px-2 py-1 font-semibold transition ${
+                                      typoPosition === pos
+                                        ? 'border-sky-400/55 bg-sky-500/15 text-sky-300'
+                                        : 'border-white/10 bg-[#0b0b0f] text-zinc-400'
+                                    }`}
+                                  >
+                                    {pos === 'bottom' ? (isEn ? 'Bottom' : '하단') : isEn ? 'Top' : '상단'}
+                                  </button>
+                                ))}
+                              {(['auto', 'white', 'black'] as const).map((col) => (
+                                <button
+                                  key={col}
+                                  type="button"
+                                  onClick={() => setTypoColor(col)}
+                                  className={`rounded-md border px-2 py-1 font-semibold transition ${
+                                    typoColor === col
+                                      ? 'border-sky-400/55 bg-sky-500/15 text-sky-300'
+                                      : 'border-white/10 bg-[#0b0b0f] text-zinc-400'
+                                  }`}
+                                >
+                                  {col === 'auto'
+                                    ? isEn
+                                      ? 'Auto Color'
+                                      : '자동 색상'
+                                    : col === 'white'
+                                      ? isEn
+                                        ? 'White'
+                                        : '화이트'
+                                      : isEn
+                                        ? 'Black'
+                                        : '블랙'}
+                                </button>
+                              ))}
+                              {(Math.abs(textOffsetX) > 0.005 || Math.abs(textOffsetY) > 0.005) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTextOffsetX(0);
+                                    setTextOffsetY(0);
+                                  }}
+                                  className="rounded-md border border-white/12 bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.08]"
+                                >
+                                  {isEn ? 'Reset pos' : '위치 초기화'}
+                                </button>
+                              )}
+                            </div>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-300">
+                              <input
+                                type="checkbox"
+                                checked={autoScrim}
+                                onChange={(e) => setAutoScrim(e.target.checked)}
+                                className="accent-[#1ed760]"
+                              />
+                              <span>{isEn ? 'Auto Scrim' : '가독성 음영'}</span>
+                            </label>
+                          </div>
+                          <p className="text-[11px] text-zinc-500">
+                            {isEn
+                              ? 'Tip: Click "+ Add Text" to add another phrase in a different font, or drag in "Text" mode.'
+                              : '팁: [+ 텍스트 추가]로 다른 폰트의 문구를 겹쳐 넣고, [텍스트 이동]으로 위치를 조절할 수 있어요.'}
+                          </p>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {/* Genre palette & 6 Grades */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-zinc-300">
+                      {isEn ? 'Color Grade' : '필름 · 시네마 색보정'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1">
+                        {palette.slice(0, 3).map((hex, idx) => (
+                          <span
+                            key={`${hex}-${idx}`}
+                            className="h-3 w-3 rounded-full border border-white/25"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      <select
+                        value={selectedGenre}
+                        onChange={(e) => setSelectedGenre(e.target.value)}
+                        aria-label={isEn ? 'Genre color palette' : '장르 색감 팔레트'}
+                        className="rounded-lg border border-white/[0.12] bg-[#0b0b0f] px-2 py-1 text-[11px] font-semibold text-zinc-200 focus:border-[#1ed760]/60 focus:outline-none"
+                      >
+                        {DEFAULT_GENRE_OPTIONS.map((g) => (
+                          <option key={g.value} value={g.value}>
+                            {isEn ? g.en : g.ko}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {PHOTO_GRADE_PRESETS.map((gp) => {
+                      const active = preset === gp.id;
+                      return (
+                        <button
+                          key={gp.id}
+                          type="button"
+                          onClick={() => {
+                            setPreset(gp.id);
+                            setActiveLookbook('custom');
+                          }}
+                          className={`rounded-lg border px-2.5 py-1.5 text-left transition ${
+                            active
+                              ? 'border-[#1ed760]/65 bg-[#1ed760]/12 text-white'
+                              : 'border-white/[0.08] bg-[#0b0b0f] text-zinc-300 hover:border-white/20'
+                          }`}
+                        >
+                          <div className="text-[11.5px] font-bold">{isEn ? gp.en : gp.ko}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Sleeve Editions & Album Textures */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {PHOTO_EDITION_OPTIONS.map((ed) => {
+                        const active = edition === ed.id;
+                        return (
+                          <button
+                            key={ed.id}
+                            type="button"
+                            onClick={() => {
+                              setEdition(ed.id);
+                              setActiveLookbook('custom');
+                            }}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'border-[#1ed760]/65 bg-[#1ed760]/15 text-[#4ade80]'
+                                : 'border-white/[0.1] bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                            }`}
+                          >
+                            {isEn ? ed.en : ed.ko}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {edition === 'gallery' && (
+                      <button
+                        type="button"
+                        onClick={() => setGalleryDark((v) => !v)}
+                        className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/[0.08]"
+                      >
+                        {galleryDark
+                          ? isEn
+                            ? 'Mat: Dark'
+                            : '여백: 다크'
+                          : isEn
+                            ? 'Mat: Ivory'
+                            : '여백: 아이보리'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[11.5px] font-bold text-zinc-300">
+                      {isEn ? 'Analog Sleeve Texture' : '음반 질감 오버레이'}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PHOTO_TEXTURE_OPTIONS.map((tx) => {
+                        const active = texture === tx.id;
+                        return (
+                          <button
+                            key={tx.id}
+                            type="button"
+                            onClick={() => {
+                              setTexture(tx.id);
+                              setActiveLookbook('custom');
+                            }}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                                : 'border-white/[0.1] bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                            }`}
+                          >
+                            {isEn ? tx.en : tx.ko}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Fine Tone Sliders */}
+                  <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
+                    {[
+                      { labelKo: '색보정 강도', labelEn: 'Grade', val: gradeStrength, set: setGradeStrength, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                      { labelKo: '밝기', labelEn: 'Exposure', val: exposure, set: setExposure, min: -0.4, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
+                      { labelKo: '대비', labelEn: 'Contrast', val: contrast, set: setContrast, min: -0.3, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
+                      { labelKo: '색온도', labelEn: 'Warmth', val: warmth, set: setWarmth, min: -0.4, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
+                      { labelKo: '필름 그레인', labelEn: 'Grain', val: grainAmount, set: setGrainAmount, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                      { labelKo: '비네팅', labelEn: 'Vignette', val: vignette, set: setVignette, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                    ].map((s) => (
+                      <div key={s.labelEn} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                          <span>{isEn ? s.labelEn : s.labelKo}</span>
+                          <span className="font-mono-code text-zinc-200">{s.fmt(s.val)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={s.min}
+                          max={s.max}
+                          step={s.step}
+                          value={s.val}
+                          onChange={(e) => {
+                            s.set(Number(e.target.value));
+                            setActiveLookbook('custom');
+                          }}
+                          className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 3. Simplified Export Dock */}
+            <div className="space-y-2.5 rounded-2xl border border-[#1ed760]/28 bg-gradient-to-b from-[#1ed760]/[0.07] to-[#131319] p-4">
+              <div className="text-[12.5px] font-extrabold text-zinc-100">
+                {isEn ? 'Export' : '내보내기'}
+              </div>
+
+              <button
+                type="button"
+                disabled={Boolean(exporting)}
+                onClick={() => void handleExportJpg()}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1ed760] px-4 py-3.5 text-[14px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.22)] transition hover:brightness-105 disabled:opacity-50"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                <span>
+                  {exporting === 'jpg'
+                    ? isEn
+                      ? 'Saving...'
+                      : '저장 중...'
+                    : isEn
+                      ? 'Save Album Cover'
+                      : '앨범 커버 저장'}
+                </span>
+              </button>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={Boolean(exporting)}
+                  onClick={() => void handleSendToRelease()}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2.5 text-[12.5px] font-bold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {exporting === 'release'
+                      ? isEn
+                        ? 'Sending...'
+                        : '전달 중...'
+                      : isEn
+                        ? 'Send to Release →'
+                        : '릴리즈로 보내기 →'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(exporting)}
+                  onClick={() => void handleExportStory()}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-[12.5px] font-semibold text-zinc-200 transition hover:bg-white/[0.08] disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {exporting === 'story'
+                      ? isEn
+                        ? 'Rendering...'
+                        : '생성 중...'
+                      : isEn
+                        ? 'Save 9:16 Story'
+                        : '9:16 스토리 저장'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="pt-0.5 text-center">
+                <button
+                  type="button"
+                  disabled={Boolean(exporting)}
+                  onClick={() => void handleExportPng()}
+                  className="text-[11px] font-medium text-zinc-500 underline underline-offset-4 transition hover:text-zinc-300 disabled:opacity-40"
+                >
+                  {exporting === 'png'
+                    ? isEn
+                      ? 'Saving PNG...'
+                      : 'PNG 저장 중...'
+                    : isEn
+                      ? 'Save as lossless PNG'
+                      : '무손실 PNG로 저장'}
+                </button>
+              </div>
+            </div>
+          </div>
+      </div>
+    </div>
+  );
+}
+
+export default PhotoCoverEditor;

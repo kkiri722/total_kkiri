@@ -31,6 +31,32 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const HUB_UPDATES: HubUpdateEntry[] = [
   {
+    id: '2026-12-20-cover-editor-studio-upgrade',
+    badge: 'NEW FEATURE',
+    date: '2026.12.20',
+    title: '커버 에디터 오픈 · AI 믹스+보정 · Deep Coach가 더 정교해졌어요!',
+    reassuranceTitle: '유료 결제 없는 100% 무료 · Zero-Retention 보호',
+    reassuranceBody:
+      '커버 에디터와 2트랙 믹스는 브라우저에서 바로 처리되어 서버에 파일이 남지 않으며, 스튜디오 분석·보정·마스터링 음원도 처리 직후 즉시 영구 삭제됩니다.',
+    highlights: [
+      {
+        title: '커버 에디터 신규 오픈 (무료 무제한 · 로컬 편집)',
+        description:
+          '크리에이티브에 [커버 에디터]와 [AI 아트워크]가 분리되었어요. 로그인·조개 없이 내 사진에 원클릭 앨범 스타일 6종, 자동 보정, LP·CD 질감, 멀티 텍스트, 손글씨 펜을 더해 3000×3000 유통 규격 커버와 9:16 스토리를 바로 저장하고 릴리즈로 보낼 수 있습니다.',
+      },
+      {
+        title: 'AI 믹스+보정 개선 (확장 파형 · 조개 안내 명확화)',
+        description:
+          '보컬+비트 2트랙 믹스(무제한 무료)와 1트랙 30초 무료 비교(일 6회)에 확장 파형 플레이어를 적용하고, 24-bit WAV 저장·마스터링 전달 시 조개 차감 안내를 직관적으로 정리했습니다. 이미 완성도 높은 곡을 과보정하지 않도록 보호 기준도 정교화했어요.',
+      },
+      {
+        title: 'Deep Coach 정밀 청음 리뉴얼',
+        description:
+          '실제 구간을 바로 재생하며 확인하는 [구간 노트]를 첫 화면으로 배치하고, 타임코드 버튼과 본문 시간 표기를 전곡 기준으로 정확히 맞췄습니다. 프로듀서 청음 디렉팅·실전 처방·3축 정밀 청음 UI를 깔끔하게 정리하고 응답 안정성도 높였습니다.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-ai-mixing-open',
     badge: 'NEW FEATURE',
     date: '2026.12.15',
@@ -93,6 +119,32 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
 ];
 
 export const HUB_UPDATES_EN: HubUpdateEntry[] = [
+  {
+    id: '2026-12-20-cover-editor-studio-upgrade',
+    badge: 'NEW FEATURE',
+    date: '2026.12.20',
+    title: 'Cover Editor Launch · Upgraded AI Mix+Polish & Deep Coach!',
+    reassuranceTitle: '100% Free With No Paid Billing · Zero-Retention Privacy',
+    reassuranceBody:
+      'Cover Editor and 2-Track Mix run locally in your browser with zero uploads, and audio sent for Studio analysis, polish, or mastering is permanently deleted right after processing.',
+    highlights: [
+      {
+        title: 'New Cover Editor (Unlimited Free · Local Editing)',
+        description:
+          'Creative now separates [Cover Editor] and [AI Artwork]. Edit your photos with 6 one-click lookbooks, auto tone, LP/CD sleeve textures, multi-text layers, and handwriting pens—no login or Shells needed—then export 3000×3000 covers, 9:16 stories, or send straight to Release.',
+      },
+      {
+        title: 'AI Mix+Polish Upgrades (Wide Waveform · Clear Shell Info)',
+        description:
+          'Added a full-width waveform A/B player to 2-Track Mix (unlimited free) and 1-Track 30s polish (6 free/day), clarified Shell usage badges for 24-bit WAV export and mastering handoff, and refined safeguards so clean tracks are never over-processed.',
+      },
+      {
+        title: 'Refined Deep Coach Listening Experience',
+        description:
+          'Now opens straight to playable [Section Notes], aligns body timestamps with full-track timecode chips, polishes the Producer Directing / Prescriptions / 3-Axis UI, and improves response stability.',
+      },
+    ],
+  },
   {
     id: '2026-12-15-ai-mixing-open',
     badge: 'NEW FEATURE',

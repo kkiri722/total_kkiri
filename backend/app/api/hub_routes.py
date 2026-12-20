@@ -222,6 +222,7 @@ async def _require_hub_user(request: Request) -> dict[str, Any]:
 
 class ConsumePassRequest(BaseModel):
     feature: FeatureKey
+    track_count: int | None = Field(default=None, ge=1, le=20)
 
 
 class RefundPassRequest(BaseModel):
@@ -260,7 +261,10 @@ async def consume_hub_pass(req: ConsumePassRequest, request: Request) -> dict[st
     user = await _require_hub_user(request)
     try:
         return HUB_ECONOMY.consume_feature(
-            str(user["id"]), req.feature, is_admin=is_admin_email(user.get("email"))
+            str(user["id"]),
+            req.feature,
+            is_admin=is_admin_email(user.get("email")),
+            track_count=req.track_count,
         )
     except EconomyError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
