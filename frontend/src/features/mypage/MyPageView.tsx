@@ -97,13 +97,13 @@ const MYPAGE_TABS: Array<{
 const FAQ_ITEMS_KO = [
   {
     id: 'q1',
-    q: 'Q1. 업로드한 내 미발매 음원이 외부에 유출되거나 AI 학습에 쓰이지 않나요?',
-    a: '절대 안심하세요! 업로드하신 음원은 분석 및 마스터링 처리 직후 서버에서 즉시 영구 삭제(Zero-Retention)되며, 어떠한 경우에도 외부에 공개되거나 AI 모델 학습에 활용되지 않습니다.',
+    q: 'Q1. 업로드한 내 미발매 음원이나 사진이 유출되거나 AI 학습에 쓰이지 않나요?',
+    a: '절대 안심하세요! 커버 에디터와 2트랙 AI 믹스는 100% 브라우저 로컬에서 처리되어 서버에 파일이 업로드되지 않습니다. 곡 분석·1트랙 보정·마스터링으로 전송된 음원도 처리 직후 서버에서 즉시 영구 삭제(Zero-Retention)되며, 외부 공개나 AI 모델 학습에 절대 활용되지 않습니다.',
   },
   {
     id: 'q2',
     q: 'Q2. 종합 점수는 어떤 기준으로 계산되나요?',
-    a: "아티스트 인지도나 마케팅 거품을 배제하고, 곡의 작곡·편곡 구조 경쟁력과 스튜디오 음향 완성도(음압·밸런스·보컬 선명도)를 입체적으로 결합해 산출합니다. 다중 비교 '타이틀곡 선정'은 대중성과 상업적 잠재력에 더욱 무게를 두며, 작곡 잠재력이 뛰어나지만 믹싱만 아쉬운 곡은 '다이아몬드 원석' 배지로 표시해 드립니다.",
+    a: "아티스트 인지도나 마케팅 거품을 배제하고, 곡의 작곡·편곡 구조 경쟁력과 스튜디오 음향 완성도(음압·밸런스·보컬 선명도)를 입체적으로 결합해 산출합니다. 다중 비교 '타이틀 선정'은 대중성과 상업적 잠재력에 더욱 무게를 두며, 작곡 잠재력이 뛰어나지만 믹싱만 아쉬운 곡은 '다이아몬드 원석' 배지로 표시해 드립니다.",
   },
   {
     id: 'q3',
@@ -118,12 +118,12 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q5',
     q: 'Q5. 🐚 미션 조개와 일일 패스는 어떻게 모으고 사용하나요?',
-    a: 'KKIRI the plug 통합웹은 100% 무료 비영리 서비스로 운영됩니다. 로그인 시 매일 00:00(KST)마다 1곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 무료 패스와 1트랙 보정 30초 비교 6회가 리셋되며, 보컬+비트 2트랙 AI 믹스·라임 체커는 무제한 무료입니다. 상단 [오늘의 미션]에서 활동 및 출석(3일 +2 · 7일 +4)을 완료해 미션 조개를 최대 20개까지 모을 수 있고(1트랙 보정·마스터링 추가 2개 / Deep Coach 추가 3개 / 타이틀·커버 5개), 지급일 기준 30일 순차 소멸·현금 환불 불가 정책이 적용됩니다.',
+    a: 'KKIRI the plug 통합웹은 유료 결제 없는 100% 무료 플랫폼입니다. 커버 에디터 · 보컬+비트 2트랙 AI 믹스 · 작사·라임은 무제한 무료이며, 로그인 시 매일 00:00(KST)마다 곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 · 1트랙 비교 6회가 리셋됩니다. 상단 [오늘의 미션]에서 활동 및 출석(3일 +2 · 7일 +4)을 완료해 미션 조개를 최대 20개까지 모을 수 있고(1트랙 WAV·마스터링 추가 2개 / Deep Coach 추가 3개 / 타이틀 선정 2~5곡 3개·6~10곡 5개 / AI 아트워크 5개·일 1회), 지급일 기준 30일 순차 소멸·현금 환불 불가 정책이 적용됩니다.',
   },
   {
     id: 'q6',
     q: 'Q6. AI 분석·커버 결과물과 릴리즈 서류 검수 책임은 어떻게 되나요?',
-    a: '스튜디오 점수·Deep Coach·타이틀 추천과 AI 앨범 커버, 릴리즈 유통 시트/DDEX 결과물은 참고용 자동화 도구이며 상업적 성과나 유통사 승인을 보증하지 않습니다. 업로드 음원의 저작권 적법성, 유통사 AI 생성물 표기(YouTube Content ID 비활성화 권장 등) 및 최종 배포 전 권리 검수 책임은 이용자 본인에게 있습니다.',
+    a: '스튜디오 점수·Deep Coach·타이틀 추천과 AI 아트워크, 릴리즈 유통 시트/DDEX 결과물은 참고용 자동화 도구이며 상업적 성과나 유통사 승인을 보증하지 않습니다. 업로드 음원의 저작권 적법성, 유통사 AI 생성물 표기(YouTube Content ID 비활성화 권장 등) 및 최종 배포 전 권리 검수 책임은 이용자 본인에게 있습니다.',
   },
 ];
 
@@ -145,14 +145,14 @@ const GUIDE_STEPS: Array<{
     id: 'single',
     badge: '스튜디오',
     target: '/studio',
-    title: '1곡 정밀 분석 & Deep Coach',
-    desc: '음원을 올리면 차트 기반 히트 점수, 스튜디오 음향 계측, 하이라이트 킬링파트와 믹싱 처방전을 바로 확인할 수 있습니다.',
+    title: '곡 분석 & Deep Coach (구간 노트 · 3축 청음)',
+    desc: '음원을 올리면 차트 기반 히트 점수, 스튜디오 음향 계측, 하이라이트 킬링파트와 타임코드 기반 믹싱 처방을 바로 확인합니다.',
   },
   {
     id: 'mixing',
     badge: '스튜디오',
     target: '/studio?tab=mixing',
-    title: 'AI 믹스+보정 (2트랙 무제한 무료 · 1트랙 보정 2개)',
+    title: '믹스 · 보정 (2트랙 무제한 무료 · 1트랙 WAV 2개)',
     desc: '보컬+비트 2트랙 믹스는 브라우저에서 무제한 무료, 합본 1트랙 보정은 30초 비교(일 6회 무료) 후 24-bit WAV(조개 2개)로 저장합니다.',
   },
   {
@@ -163,6 +163,34 @@ const GUIDE_STEPS: Array<{
     desc: '밸런스·펀치·선명 3가지 질감과 강도를 선택해 30초 Before/After A/B 비교 청취 후 무손실 WAV 24-bit로 저장합니다.',
   },
   {
+    id: 'photo-cover',
+    badge: '크리에이티브',
+    target: '/creative?tab=photo-cover',
+    title: '커버 에디터 (무제한 무료 · 로컬 편집)',
+    desc: '무료 로그인 후 조개 차감 없이 내 사진에 원클릭 앨범 스타일 6종, 멀티 텍스트, 손글씨 펜을 더해 3000×3000 유통 규격 커버와 9:16 스토리를 바로 저장합니다.',
+  },
+  {
+    id: 'cover',
+    badge: '크리에이티브',
+    target: '/creative?tab=cover',
+    title: 'AI 아트워크 (1곡 분석 연동 · 일 1회 · 조개 5개)',
+    desc: '곡 분석 DNA와 15,824곡 차트 색감 데이터를 바탕으로 3000×3000 맞춤 AI 아트워크 1장을 생성합니다.',
+  },
+  {
+    id: 'title',
+    badge: '크리에이티브',
+    target: '/creative?tab=title',
+    title: '타이틀 선정 · 추천 트랙순서 (2~5곡 3개 · 6~10곡 5개)',
+    desc: '후보곡 2~10곡을 비교해 1위 타이틀, 블라인드 15초 A/B 청음, 9:16 결과 카드와 추천 트랙순서를 정리합니다.',
+  },
+  {
+    id: 'rhyme',
+    badge: '크리에이티브',
+    target: '/creative?tab=rhyme',
+    title: '작사 · 라임 (무제한 무료)',
+    desc: '가사를 붙여넣으면 실시간 음운 라임 맵과 자연스러운 라임 단어 추천을 무제한 무료로 확인합니다.',
+  },
+  {
     id: 'charts',
     badge: '홈 허브',
     target: '/',
@@ -170,32 +198,11 @@ const GUIDE_STEPS: Array<{
     desc: '한국·글로벌 Apple Music TOP 10을 하단 통합 플레이어로 바로 미리듣기하며 최신 사운드 트렌드를 확인하세요.',
   },
   {
-    id: 'title',
-    badge: '크리에이티브',
-    target: '/creative?tab=title',
-    title: '다중 비교 타이틀곡 선정 · 추천 트랙순서 (조개 5개)',
-    desc: '여러 데모나 수록곡(2~10곡)을 비교해 1위 타이틀, 다른 곡 대비 강점, 추천 트랙순서를 한 번에 확인하세요.',
-  },
-  {
-    id: 'rhyme',
-    badge: '크리에이티브',
-    target: '/creative?tab=rhyme',
-    title: '한·영 라임 체커 (무제한)',
-    desc: '가사를 붙여넣으면 실시간 음운 라임 맵과 자연스러운 라임 단어 추천을 무제한 무료로 받아볼 수 있습니다.',
-  },
-  {
-    id: 'cover',
-    badge: '크리에이티브',
-    target: '/creative?tab=cover',
-    title: 'AI 앨범 커버 스튜디오 (일 1회 · 조개 5개)',
-    desc: '미션 조개 5개로 AI 커버 1장을 정밀 생성(일 1회)한 뒤 3000×3000 유통사 규격 아트워크와 9:16 숏폼 커버로 내보냅니다.',
-  },
-  {
     id: 'community',
     badge: '커뮤니티',
     target: '/community',
-    title: '뮤지션 피드백 · AI · 협업 게시판',
-    desc: '트랙 피드백, AI 작업 팁, 보컬·믹싱 협업 글을 한 게시판에서 나누고 댓글 작성 시 오늘의 미션 보상을 받을 수 있습니다.',
+    title: '커뮤니티 · 뮤지션 라운지',
+    desc: '피드백·협업 게시판과 매일 00:00 열리는 3분 퀴즈(조개 +1), 오늘의 영감 뽑기, 1클릭 투표를 이용해 보세요.',
   },
 ];
 
@@ -884,74 +891,125 @@ export function MyPageView() {
         )}
 
         {activeTab === 'account' && (
-          <div className="mx-auto w-full max-w-4xl space-y-4">
+          <div className="w-full space-y-4">
             {/* Profile + Shell Hero Card featuring kkiri-think.webp */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-gradient-to-r from-[#1ed760]/[0.08] via-[#141418] to-[#8b5cf6]/[0.08] px-4 py-3">
-              <div className="flex items-center gap-3.5">
-                <img
-                  src="/assets/kkiri-think.webp"
-                  alt="KKIRI 마스코트"
-                  className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(30,215,96,0.2)] sm:h-24 sm:w-24"
-                />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[15.5px] font-bold text-zinc-100">
-                      {user ? currentNickname : 'KKIRI 통합 계정'}
-                    </h2>
-                    {user && economy?.is_admin && (
-                      <span className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
-                        ADMIN
-                      </span>
-                    )}
-                    {user && isGoogleProvider && (
-                      <span className="rounded border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-medium text-sky-300">
-                        Google 연동
-                      </span>
+            <div className="space-y-3 rounded-xl border border-white/[0.08] bg-gradient-to-r from-[#1ed760]/[0.08] via-[#141418] to-[#8b5cf6]/[0.08] px-4 py-3.5 sm:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5">
+                  <img
+                    src="/assets/kkiri-think.webp"
+                    alt="KKIRI 마스코트"
+                    className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(30,215,96,0.2)] sm:h-24 sm:w-24"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-[15.5px] font-bold text-zinc-100">
+                        {user ? currentNickname : 'KKIRI 통합 계정'}
+                      </h2>
+                      {user && economy?.is_admin && (
+                        <span className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
+                          ADMIN
+                        </span>
+                      )}
+                      {user && isGoogleProvider && (
+                        <span className="rounded border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-medium text-sky-300">
+                          Google 연동
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[12.5px] text-zinc-400">
+                      {user
+                        ? user.email || 'KKIRI AI 스튜디오 통합 계정'
+                        : '기존 KKIRI AI 계정으로 로그인해 조개 잔액과 계정 설정을 관리하세요.'}
+                    </p>
+                    {user && (
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={openMissionsModal}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1 text-[12px] font-semibold text-zinc-100 transition hover:border-[#1ed760]/45"
+                        >
+                          <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
+                          <span className="font-mono-code">
+                            {economy
+                              ? `미션 조개 ${missionShells} / ${economy.max_shells ?? 20}`
+                              : '미션 조개 -- / 20'}
+                          </span>
+                        </button>
+                        <span className="text-[11.5px] text-zinc-500">
+                          {economy?.is_admin
+                            ? '관리자 계정 · 일일 한도 및 조개 차감 무제한'
+                            : economy
+                              ? economy.next_expiry_date
+                                ? `다음 소멸 ${economy.next_expiry_date} (${economy.next_expiry_amount ?? 0}개)`
+                                : '획득일 기준 30일 순차 소멸 · 현금 환불 불가'
+                              : '매일 00:00(KST) 무료 패스 리셋'}
+                        </span>
+                      </div>
                     )}
                   </div>
-                  <p className="text-[12.5px] text-zinc-400">
-                    {user
-                      ? user.email || 'KKIRI AI 스튜디오 통합 계정'
-                      : '기존 KKIRI AI 계정으로 로그인해 조개 잔액과 계정 설정을 관리하세요.'}
-                  </p>
-                  {user && (
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={openMissionsModal}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181b] px-2.5 py-1 text-[12px] font-semibold text-zinc-100 transition hover:border-[#1ed760]/45"
-                      >
-                        <KkiriShellIcon className="h-3.5 w-3.5 text-[#1ed760]" strokeWidth={1.8} />
-                        <span className="font-mono-code">
-                          {economy
-                            ? `미션 조개 ${missionShells} / ${economy.max_shells ?? 20}`
-                            : '미션 조개 -- / 20'}
-                        </span>
-                      </button>
-                      <span className="text-[11.5px] text-zinc-500">
-                        {economy?.is_admin
-                          ? '관리자 계정 · 일일 한도 및 조개 차감 무제한'
-                          : economy
-                            ? economy.next_expiry_date
-                              ? `1곡 분석 ${economy.daily_pass.single_remaining}/10 · 다음 소멸 ${economy.next_expiry_date} (${economy.next_expiry_amount ?? 0}개)`
-                              : `1곡 분석 ${economy.daily_pass.single_remaining}/10 · 획득일 30일 순차 소멸`
-                            : '1곡 분석 10회 · 마스터링 1회 · Deep Coach 1회 무료'}
-                      </span>
-                    </div>
-                  )}
                 </div>
+
+                {user && (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={requestSignOut}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#18181b] px-3.5 py-2 text-[12px] font-medium text-zinc-200 transition hover:bg-[#27272a]"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>로그아웃</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {user && (
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={requestSignOut}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#18181b] px-3.5 py-2 text-[12px] font-medium text-zinc-200 transition hover:bg-[#27272a]"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>로그아웃</span>
-                  </button>
+                <div className="grid grid-cols-2 gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-4">
+                  {[
+                    {
+                      label: '곡 분석',
+                      val: !economy
+                        ? '--'
+                        : economy.is_admin
+                          ? '무제한'
+                          : `${economy.daily_pass.single_remaining} / ${economy.daily_pass.single_limit}`,
+                    },
+                    {
+                      label: 'AI 마스터링',
+                      val: !economy
+                        ? '--'
+                        : economy.is_admin
+                          ? '무제한'
+                          : `${economy.daily_pass.master_free_remaining} / ${economy.daily_pass.master_free_total}`,
+                    },
+                    {
+                      label: 'Deep Coach',
+                      val: !economy
+                        ? '--'
+                        : economy.is_admin
+                          ? '무제한'
+                          : `${economy.daily_pass.deep_coach_free_remaining} / ${economy.daily_pass.deep_coach_free_limit}`,
+                    },
+                    {
+                      label: '1트랙 비교',
+                      val: !economy
+                        ? '--'
+                        : economy.is_admin
+                          ? '무제한'
+                          : `${economy.daily_pass.mix_free_remaining ?? 6} / ${economy.daily_pass.mix_free_limit ?? 6}`,
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#111114]/80 px-3 py-2"
+                    >
+                      <span className="text-[11.5px] font-medium text-zinc-400">{item.label}</span>
+                      <span className="font-mono-code text-[12px] font-bold text-[#4ade80]">
+                        {item.val}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -1123,7 +1181,7 @@ export function MyPageView() {
                       <span>회원 탈퇴 · 계정 영구 삭제</span>
                     </div>
                     <p className="text-[12px] leading-relaxed text-zinc-400">
-                      탈퇴 시 보유 중인 잔여 조개(유료·무료 포함)와 계정 정보·분석 이력·커뮤니티 활동이 즉시 영구 파기되며 복구할 수 없습니다.{' '}
+                      탈퇴 시 보유 중인 미션 조개와 계정 정보·분석 이력·커뮤니티 활동이 즉시 영구 파기되며 복구할 수 없습니다.{' '}
                       <a
                         href="/delete-account.html"
                         target="_blank"

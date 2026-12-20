@@ -32,6 +32,7 @@ import {
   PHOTO_TEXTURE_OPTIONS,
   PHOTO_TYPO_OPTIONS,
   assessPhotoResolution,
+  buildAiCompositeXmpPacket,
   buildHumanPhotoXmpPacket,
   checkDistributorCoverText,
   computeCoverCropRect,
@@ -92,8 +93,21 @@ const DEFAULT_GENRE_PALETTES: Record<string, string[]> = {
 
 const PEN_BASE_COLORS = ['#ffffff', '#111114', '#f5eedc', '#ef4444', '#1ed760'];
 
+export interface IncomingCoverPhotoPayload {
+  file: File;
+  title?: string;
+  artist?: string;
+  genre?: string;
+  isAiOrigin?: boolean;
+  ts?: number;
+}
+
 export interface PhotoCoverEditorProps {
   lang?: 'ko' | 'en';
+  user?: { id?: string; email?: string } | null;
+  onOpenAuth?: () => void;
+  incomingPhoto?: IncomingCoverPhotoPayload | null;
+  onConsumeIncomingPhoto?: () => void;
   onSwitchToAiCover?: () => void;
 }
 
@@ -127,7 +141,14 @@ function sanitizeCoverStem(rawTitle: string, fallbackName: string): string {
   return base || 'album_cover';
 }
 
-export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverEditorProps) {
+export function PhotoCoverEditor({
+  lang = 'ko',
+  user = null,
+  onOpenAuth,
+  incomingPhoto = null,
+  onConsumeIncomingPhoto,
+  onSwitchToAiCover,
+}: PhotoCoverEditorProps) {
   const isEn = lang === 'en';
   const navigate = useNavigate();
   const { enqueueFile } = useStudioPipeline();
@@ -136,6 +157,19 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const extraInputRef = useRef<HTMLInputElement | null>(null);
   const photoRef = useRef<LoadedPhotoState | null>(null);
+  const lastConsumedIncomingTsRef = useRef<number>(0);
+  const [isAiOrigin, setIsAiOrigin] = useState(false);
+
+  const requireLogin = useCallback(() => {
+    if (user) return true;
+    toast.info(
+      isEn
+        ? 'Sign in for free to edit and export covers.'
+        : '무료 로그인 후 커버 에디터를 무제한으로 이용할 수 있어요.',
+    );
+    onOpenAuth?.();
+    return false;
+  }, [user, isEn, onOpenAuth]);
   const dragStateRef = useRef<{
     active: boolean;
     mode: 'pan' | 'text';
@@ -303,7 +337,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
   }, []);
 
   const handleLoadFile = useCallback(
-    async (file: File | undefined) => {
+    async (file: File | undefined, opts?: { isAiOrigin?: boolean; preserveTitle?: boolean }) => {
       if (!file) return;
       if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) {
         toast.error(
@@ -318,12 +352,13 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
         const loaded = await loadOrientedPhoto(file);
         photoRef.current?.cleanup();
         setPhoto({ ...loaded, name: file.name });
+        setIsAiOrigin(Boolean(opts?.isAiOrigin));
         setZoom(1);
         setPanX(0);
         setPanY(0);
         setTextOffsetX(0);
         setTextOffsetY(0);
-        if (!title.trim()) {
+        if (!opts?.preserveTitle && !title.trim()) {
           const guessed = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
           if (guessed && !/^img[-_\s]?\d|^screenshot|^photo|^kak/i.test(guessed)) {
             setTitle(guessed.slice(0, 48));
@@ -343,6 +378,47 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
     },
     [isEn, title],
   );
+
+  // Consume incoming AI Artwork sent from AI 아트워크 tab
+  useEffect(() => {
+    if (!incomingPhoto?.file) return;
+    const stamp = incomingPhoto.ts ?? 1;
+    if (stamp === lastConsumedIncomingTsRef.current) return;
+    lastConsumedIncomingTsRef.current = stamp;
+
+    // Preserve AI artwork's original colors cleanly until user chooses a lookbook
+    setActiveLookbook('clean_original');
+    setPreset('clean');
+    setEdition('full');
+    setTexture('none');
+    setAutoTone(false);
+    setGradeStrength(0.85);
+    setGrainAmount(0);
+    setVignette(0);
+    setExposure(0);
+    setContrast(0);
+    setWarmth(0);
+    if (incomingPhoto.title !== undefined && incomingPhoto.title.trim()) {
+      setTitle(incomingPhoto.title.trim().slice(0, 48));
+    }
+    if (incomingPhoto.artist !== undefined && incomingPhoto.artist.trim()) {
+      setArtist(incomingPhoto.artist.trim().slice(0, 36));
+    }
+    if (incomingPhoto.genre && DEFAULT_GENRE_PALETTES[incomingPhoto.genre]) {
+      setSelectedGenre(incomingPhoto.genre);
+    }
+
+    void handleLoadFile(incomingPhoto.file, {
+      isAiOrigin: Boolean(incomingPhoto.isAiOrigin),
+      preserveTitle: true,
+    });
+    toast.success(
+      isEn
+        ? 'Loaded AI artwork into Cover Editor — add text, drawings, or textures!'
+        : 'AI 아트워크를 커버 에디터로 불러왔어요! 문구·손글씨·질감을 자유롭게 더해 보세요.',
+    );
+    onConsumeIncomingPhoto?.();
+  }, [incomingPhoto, handleLoadFile, isEn, onConsumeIncomingPhoto]);
 
   const cropRect = useMemo(() => {
     if (!photo) return null;
@@ -486,6 +562,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
   };
 
   const handleExportJpg = async () => {
+    if (!requireLogin()) return;
     if (!photo) {
       promptPhotoFirst();
       return;
@@ -511,6 +588,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
   };
 
   const handleExportPng = async () => {
+    if (!requireLogin()) return;
     if (!photo) {
       promptPhotoFirst();
       return;
@@ -522,14 +600,18 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
       const rawBlob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed'))), 'image/png');
       });
-      const xmp = buildHumanPhotoXmpPacket(isEditedForXmp);
+      const xmp = isAiOrigin
+        ? buildAiCompositeXmpPacket()
+        : buildHumanPhotoXmpPacket(isEditedForXmp);
       const finalBlob = await injectPngXmpPacket(rawBlob, xmp);
       const stem = sanitizeCoverStem(title, photo.name);
       triggerBlobDownload(finalBlob, `${stem}_3000x3000.png`);
       toast.success(
         isEn
           ? 'Saved lossless 3000×3000 PNG.'
-          : '무손실 3000×3000 PNG 저장 완료 (AI 태그 미삽입)',
+          : isAiOrigin
+            ? '무손실 3000×3000 PNG 저장 완료 (AI 편집 메타데이터 포함)'
+            : '무손실 3000×3000 PNG 저장 완료 (AI 태그 미삽입)',
       );
     } catch {
       toast.error(isEn ? 'Failed to export PNG cover.' : 'PNG 저장 중 오류가 발생했습니다.');
@@ -539,6 +621,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
   };
 
   const handleExportStory = async () => {
+    if (!requireLogin()) return;
     if (!photo) {
       promptPhotoFirst();
       return;
@@ -561,7 +644,9 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
       const rawBlob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Story export failed'))), 'image/png');
       });
-      const xmp = buildHumanPhotoXmpPacket(isEditedForXmp);
+      const xmp = isAiOrigin
+        ? buildAiCompositeXmpPacket()
+        : buildHumanPhotoXmpPacket(isEditedForXmp);
       const finalBlob = await injectPngXmpPacket(rawBlob, xmp);
       const stem = sanitizeCoverStem(title, photo.name);
       triggerBlobDownload(finalBlob, `${stem}_1080x1920_story.png`);
@@ -574,6 +659,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
   };
 
   const handleSendToRelease = async () => {
+    if (!requireLogin()) return;
     if (!photo) {
       promptPhotoFirst();
       return;
@@ -837,7 +923,10 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
               <div className="mx-auto w-full lg:max-w-[376px]">
               {!photo ? (
                 <div
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => {
+                    if (!requireLogin()) return;
+                    fileInputRef.current?.click();
+                  }}
                   onDragOver={(e) => {
                     e.preventDefault();
                     setDragActive(true);
@@ -846,7 +935,8 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                   onDrop={(e) => {
                     e.preventDefault();
                     setDragActive(false);
-                    void handleLoadFile(e.dataTransfer?.files?.[0]);
+                    if (!requireLogin()) return;
+                    void handleLoadFile(e.dataTransfer?.files?.[0], { isAiOrigin: false });
                   }}
                   className={`flex aspect-square w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 text-center transition ${
                     dragActive
@@ -862,17 +952,25 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                       ? isEn
                         ? 'Loading photo...'
                         : '사진 불러오는 중...'
-                      : isEn
-                        ? 'Select photo or drop here'
-                        : '내 사진 선택 또는 끌어다 놓기'}
+                      : !user
+                        ? isEn
+                          ? 'Sign in to upload your photo'
+                          : '로그인하고 내 사진 올리기'
+                        : isEn
+                          ? 'Select photo or drop here'
+                          : '내 사진 선택 또는 끌어다 놓기'}
                   </div>
                   <p className="mt-1.5 text-[11.5px] leading-relaxed text-zinc-400">
-                    {isEn
-                      ? 'Local browser edit · Unlimited free'
-                      : '브라우저 로컬 보정 · 무료 무제한'}
+                    {!user
+                      ? isEn
+                        ? 'Free account required · Unlimited & 0 Shells'
+                        : '무료 로그인 후 이용 · 조개 0개 무제한'
+                      : isEn
+                        ? 'Local browser edit · Unlimited free'
+                        : '브라우저 로컬 보정 · 무료 무제한'}
                   </p>
                   <span className="mt-2.5 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-semibold text-zinc-400">
-                    JPG · PNG · WebP
+                    {!user ? (isEn ? 'FREE SIGN IN' : '무료 로그인 필요 · 조개 0개') : 'JPG · PNG · WebP'}
                   </span>
                   {onSwitchToAiCover && (
                     <button
@@ -1032,7 +1130,10 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                 </button>
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => {
+                    if (!requireLogin()) return;
+                    fileInputRef.current?.click();
+                  }}
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-white/25 hover:bg-white/[0.08]"
                 >
                   <Upload className="h-3 w-3" />
@@ -1042,6 +1143,11 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
 
               {/* Compact Quality Audit Pills */}
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
+                {isAiOrigin && (
+                  <span className="rounded-md border border-sky-400/40 bg-sky-500/12 px-2 py-0.5 text-sky-200">
+                    {isEn ? 'AI Artwork Linked' : 'AI 아트워크 연동'}
+                  </span>
+                )}
                 {resAudit && (
                   <span
                     title={isEn ? resAudit.noteEn : resAudit.noteKo}
@@ -1811,9 +1917,13 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                     ? isEn
                       ? 'Saving...'
                       : '저장 중...'
-                    : isEn
-                      ? 'Save Album Cover'
-                      : '앨범 커버 저장'}
+                    : !user
+                      ? isEn
+                        ? 'Sign In & Save Cover'
+                        : '로그인하고 커버 저장'
+                      : isEn
+                        ? 'Save Album Cover'
+                        : '앨범 커버 저장'}
                 </span>
               </button>
 

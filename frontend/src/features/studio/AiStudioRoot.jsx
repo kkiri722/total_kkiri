@@ -352,6 +352,7 @@ export default function AiStudioRoot({
   const [latestAnalysisPayload, setLatestAnalysisPayload] = useState(null);
   const [latestAnalyzedTrack, setLatestAnalyzedTrack] = useState(null);
   const [coverIncomingTrack, setCoverIncomingTrack] = useState(null);
+  const [photoCoverIncoming, setPhotoCoverIncoming] = useState(null);
   const [singleStepDone, setSingleStepDone] = useState(false);
   const [masterStepDone, setMasterStepDone] = useState(false);
   const [prewarmedMaster, setPrewarmedMaster] = useState(null);
@@ -1853,6 +1854,10 @@ export default function AiStudioRoot({
             <Suspense fallback={<div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>{isEn ? 'Loading Cover Editor...' : '커버 에디터 불러오는 중...'}</div>}>
               <PhotoCoverEditor
                 lang={lang}
+                user={user}
+                onOpenAuth={requestStudioLogin}
+                incomingPhoto={photoCoverIncoming}
+                onConsumeIncomingPhoto={() => setPhotoCoverIncoming(null)}
                 onSwitchToAiCover={() => setActiveStudioTab('cover')}
               />
             </Suspense>
@@ -1880,6 +1885,10 @@ export default function AiStudioRoot({
                 onSyncShellTokens={activeSyncTokens}
                 onOpenShop={activeOpenShop}
                 onSwitchToPhotoCover={() => setActiveStudioTab('photo-cover')}
+                onSendToPhotoCover={(payload) => {
+                  setPhotoCoverIncoming(payload);
+                  setActiveStudioTab('photo-cover');
+                }}
               />
             </Suspense>
           )}

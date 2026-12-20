@@ -4,6 +4,7 @@ import {
   applyAutoToneAndAdjustments,
   applyPixelColorGrading,
   assessPhotoResolution,
+  buildAiCompositeXmpPacket,
   buildHumanPhotoXmpPacket,
   checkDistributorCoverText,
   computeCoverCropRect,
@@ -94,6 +95,9 @@ describe('photoCoverEngine', () => {
     const raw = buildHumanPhotoXmpPacket(false);
     expect(raw).toContain('digitalCapture');
     expect(raw).not.toContain('trainedAlgorithmicMedia');
+
+    const aiComposite = buildAiCompositeXmpPacket();
+    expect(aiComposite).toContain('compositeWithTrainedAlgorithmicMedia');
   });
 
   it('exposes 6 curated one-click lookbook presets with valid ranges', () => {

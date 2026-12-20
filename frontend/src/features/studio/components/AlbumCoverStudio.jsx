@@ -731,6 +731,7 @@ export default function AlbumCoverStudio({
   onOpenAuth,
   onOpenShop = null,
   onSwitchToPhotoCover = null,
+  onSendToPhotoCover = null,
 }) {
   const isEn = lang === 'en';
   const navigate = useNavigate();
@@ -1281,6 +1282,38 @@ export default function AlbumCoverStudio({
       );
     } catch {
       toast.error(isEn ? 'Failed to prepare cover for Release.' : '커버를 릴리즈에 전달하는 중 오류가 발생했습니다.');
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handleSendToPhotoCover = async () => {
+    if (!selected || !onSendToPhotoCover || exporting) return;
+    setExporting('editor');
+    try {
+      const res = await fetch(selected.image);
+      const blob = await res.blob();
+      const safeStem = (title || activeTrack?.name || 'album_cover')
+        .replace(/\.[^.]+$/, '')
+        .replace(/[\\/:*?"<>|]+/g, '_')
+        .trim() || 'album_cover';
+      const file = new File([blob], `${safeStem}_ai_artwork.png`, {
+        type: blob.type || 'image/png',
+      });
+      onSendToPhotoCover({
+        file,
+        title: title || '',
+        artist: artist || '',
+        genre: selectedGenre,
+        isAiOrigin: true,
+        ts: Date.now(),
+      });
+    } catch {
+      toast.error(
+        isEn
+          ? 'Could not load AI artwork into Cover Editor. Please download and upload it manually.'
+          : 'AI 아트워크를 커버 에디터로 넘기지 못했습니다. 저장 후 직접 업로드해 주세요.',
+      );
     } finally {
       setExporting('');
     }
@@ -2497,6 +2530,27 @@ export default function AlbumCoverStudio({
                       ? (isEn ? 'Exporting...' : '저장 중...')
                       : (isEn ? '↓ Export Vertical Promo Canvas (9:16 PNG)' : '↓ 릴스·쇼츠·틱톡 배경용 세로 버전 저장 (9:16 세로형 PNG)')}
                   </button>
+                  {hubEmbedded && onSendToPhotoCover && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSendToPhotoCover()}
+                      disabled={!!exporting}
+                      style={{
+                        padding: '11px',
+                        borderRadius: '10px',
+                        cursor: 'pointer',
+                        background: 'rgba(56,189,248,0.14)',
+                        border: '1px solid rgba(56,189,248,0.48)',
+                        color: '#bae6fd',
+                        fontWeight: 900,
+                        fontSize: '12.5px',
+                      }}
+                    >
+                      {exporting === 'editor'
+                        ? (isEn ? 'Opening Cover Editor...' : '커버 에디터로 여는 중...')
+                        : (isEn ? 'Edit in Cover Editor →' : '커버 에디터에서 꾸미기 →')}
+                    </button>
+                  )}
                   {hubEmbedded && (
                     <button
                       type="button"
