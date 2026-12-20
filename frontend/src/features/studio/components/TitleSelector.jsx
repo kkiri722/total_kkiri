@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { API_BASE_URL, getKeyName } from '../utils/studioConstants';
@@ -628,6 +629,13 @@ export default function TitleSelector({
   const [showSlowNotice, setShowSlowNotice] = useState(false);
   const [shellError, setShellError] = useState('');
   const [showShellConfirm, setShowShellConfirm] = useState(false);
+
+  useRegisterWorkGuard('creative-title-picker', {
+    active: Boolean(files.length > 0 || analyzing || rawResults.length > 0),
+    processing: Boolean(analyzing),
+    labelKo: '타이틀 선정',
+    labelEn: 'Title Picker',
+  });
 
   const [resultTab, setResultTab] = useState('tracklist');
   const [expandedTrack, setExpandedTrack] = useState(null);

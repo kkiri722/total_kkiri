@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Disc3, Mic, SlidersHorizontal } from 'lucide-
 import { API_BASE_URL } from '../utils/studioConstants';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { StudioAbPlayer } from './StudioAbPlayer';
@@ -293,6 +294,30 @@ export default function AiMixingStudio({
   const [twoTrackRenderLoading, setTwoTrackRenderLoading] = useState(''); // '' | 'wav' | 'master'
   const [twoTrackRenderError, setTwoTrackRenderError] = useState('');
   const [twoTrackDownload, setTwoTrackDownload] = useState(null);
+
+  const isMixProcessing = Boolean(
+    previewLoading ||
+      renderLoading ||
+      vocalDecoding ||
+      beatDecoding ||
+      twoTrackPreviewLoading ||
+      twoTrackRenderLoading,
+  );
+  const hasMixWork = Boolean(
+    isMixProcessing ||
+      previewData ||
+      lastDownload ||
+      vocalFile ||
+      beatFile ||
+      twoTrackPreview ||
+      twoTrackDownload,
+  );
+  useRegisterWorkGuard('studio-mixing', {
+    active: hasMixWork,
+    processing: isMixProcessing,
+    labelKo: '믹스 · 보정',
+    labelEn: 'AI Mix & Polish',
+  });
 
   useEffect(() => {
     abModeRef.current = abMode;

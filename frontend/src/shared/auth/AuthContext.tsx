@@ -12,6 +12,7 @@ import type { User } from '@supabase/supabase-js';
 import { Lock, LogIn, Mail, User as UserIcon, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { resolveApiUrl } from '../../features/release/api/client';
+import { suppressWorkGuardFor } from '../guard/WorkGuardContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getFreshAccessToken, supabase } from './supabaseClient';
 
@@ -387,6 +388,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setFormNotice('');
     setSubmitting(true);
     try {
+      suppressWorkGuardFor(6000);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -395,6 +397,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw error;
     } catch (err) {
+      suppressWorkGuardFor(0);
       setFormError(
         err instanceof Error
           ? err.message

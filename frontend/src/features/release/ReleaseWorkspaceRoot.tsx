@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudioPipeline } from '../../shared/pipeline/StudioPipelineContext';
+import { useRegisterWorkGuard } from '../../shared/guard/WorkGuardContext';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../shared/player/GlobalPlayerContext';
 import {
@@ -215,6 +216,24 @@ export function App() {
   const [isCompiling, setIsCompiling] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [busyNotice, setBusyNotice] = useState(false);
+
+  const isReleaseProcessing = Boolean(isCompiling || isExporting);
+  const hasReleaseWork = Boolean(
+    isReleaseProcessing ||
+      (!isSampleMode &&
+        (classifiedFiles.length > 0 ||
+          detectedTemplates.length > 0 ||
+          uploadedTemplate !== null ||
+          rawMemo.trim().length > 0 ||
+          Object.keys(lyricsFiles).length > 0 ||
+          release !== null)),
+  );
+  useRegisterWorkGuard('release-workspace', {
+    active: hasReleaseWork,
+    processing: isReleaseProcessing,
+    labelKo: '릴리즈 · 유통 서류 작업',
+    labelEn: 'Release Workspace',
+  });
   const [backendStatus, setBackendStatus] = useState<'waking' | 'ready' | 'offline'>('waking');
   const [lastExportSummary, setLastExportSummary] = useState<ExportFolderSummary | null>(null);
 

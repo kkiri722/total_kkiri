@@ -6,14 +6,17 @@ import {
   Download,
   Eraser,
   Eye,
+  FlipHorizontal2,
+  Focus,
   ImagePlus,
   Move,
   PenTool,
   Play,
   Plus,
-  RotateCcw,
+  RotateCw,
   Send,
   Sparkles,
+  Sticker,
   Trash2,
   Type,
   Undo2,
@@ -23,12 +26,15 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import {
   PHOTO_EDITION_OPTIONS,
   PHOTO_FONT_OPTIONS,
   PHOTO_GRADE_PRESETS,
   PHOTO_LOOKBOOK_PRESETS,
   PHOTO_PEN_BRUSHES,
+  PHOTO_STICKER_OPTIONS,
+  PHOTO_TEXT_EFFECT_OPTIONS,
   PHOTO_TEXTURE_OPTIONS,
   PHOTO_TYPO_OPTIONS,
   assessPhotoResolution,
@@ -39,10 +45,13 @@ import {
   drawPhotoCoverToCanvas,
   drawPhotoStoryCoverToCanvas,
   exportCoverJpgUnderLimit,
+  findHitStickerLayerId,
   findHitTextLayerId,
   injectPngXmpPacket,
   loadOrientedPhoto,
+  mapPanToSourceSpace,
   normalizeStrokePoint,
+  snapNormalizedCoord,
   type PhotoEdition,
   type PhotoFontFamily,
   type PhotoGradePreset,
@@ -50,8 +59,12 @@ import {
   type PhotoLookbookPreset,
   type PhotoPenBrush,
   type PhotoPenStroke,
+  type PhotoPreviewOverlay,
   type PhotoRenderOptions,
   type PhotoRenderReport,
+  type PhotoStickerKind,
+  type PhotoStickerLayer,
+  type PhotoTextEffect,
   type PhotoTextLayer,
   type PhotoTextureOverlay,
   type PhotoTypoColor,
@@ -120,7 +133,7 @@ interface LoadedPhotoState {
 }
 
 type CanvasMode = 'pan' | 'text' | 'pen';
-type DetailTab = 'typo' | 'grade';
+type DetailTab = 'typo' | 'grade' | 'sticker';
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -158,7 +171,9 @@ export function PhotoCoverEditor({
   const extraInputRef = useRef<HTMLInputElement | null>(null);
   const photoRef = useRef<LoadedPhotoState | null>(null);
   const lastConsumedIncomingTsRef = useRef<number>(0);
+  const resetAllOnNextLoadRef = useRef(false);
   const [isAiOrigin, setIsAiOrigin] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<null | 'reset' | 'replace'>(null);
 
   const requireLogin = useCallback(() => {
     if (user) return true;
@@ -173,7 +188,8 @@ export function PhotoCoverEditor({
   const dragStateRef = useRef<{
     active: boolean;
     mode: 'pan' | 'text';
-    textLayerId: 'main' | string;
+    targetKind: 'main' | 'extra' | 'sticker';
+    targetId: string;
     startX: number;
     startY: number;
     startPanX: number;
@@ -183,7 +199,8 @@ export function PhotoCoverEditor({
   }>({
     active: false,
     mode: 'pan',
-    textLayerId: 'main',
+    targetKind: 'main',
+    targetId: 'main',
     startX: 0,
     startY: 0,
     startPanX: 0,
@@ -246,43 +263,64 @@ export function PhotoCoverEditor({
   const [detailTab, setDetailTab] = useState<DetailTab>('typo');
   const [holdingCompare, setHoldingCompare] = useState(false);
 
-  // Lookbook & grading controls (default: Indie Film lookbook)
-  const [activeLookbook, setActiveLookbook] = useState<PhotoLookbookId | 'custom'>('indie_film');
-  const [preset, setPreset] = useState<PhotoGradePreset>('film35');
+  // Lookbook & grading controls (default: Clean Original so uploaded photos stay untouched)
+  const [activeLookbook, setActiveLookbook] = useState<PhotoLookbookId | 'custom'>('clean_original');
+  const [preset, setPreset] = useState<PhotoGradePreset>('clean');
   const [edition, setEdition] = useState<PhotoEdition>('full');
   const [galleryDark, setGalleryDark] = useState(false);
-  const [texture, setTexture] = useState<PhotoTextureOverlay>('vinyl_paper');
+  const [texture, setTexture] = useState<PhotoTextureOverlay>('none');
   const [gradeStrength, setGradeStrength] = useState(0.85);
-  const [grainAmount, setGrainAmount] = useState(0.34);
-  const [vignette, setVignette] = useState(0.3);
-  const [autoTone, setAutoTone] = useState(true);
+  const [grainAmount, setGrainAmount] = useState(0);
+  const [vignette, setVignette] = useState(0);
+  const [autoTone, setAutoTone] = useState(false);
   const [exposure, setExposure] = useState(0);
-  const [contrast, setContrast] = useState(0.04);
-  const [warmth, setWarmth] = useState(0.1);
+  const [contrast, setContrast] = useState(0);
+  const [warmth, setWarmth] = useState(0);
 
-  // Framing controls
+  // Framing & transform controls
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
+  const [flipX, setFlipX] = useState(false);
+  const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
+
+  // Optical effects
+  const [softFocus, setSoftFocus] = useState(0);
+  const [rgbSplit, setRgbSplit] = useState(0);
 
   // Typography controls
-  const [typoStyle, setTypoStyle] = useState<PhotoTypoStyle>('editorial');
-  const [fontFamily, setFontFamily] = useState<PhotoFontFamily>('gowun_batang');
+  const [typoStyle, setTypoStyle] = useState<PhotoTypoStyle>('minimal');
+  const [fontFamily, setFontFamily] = useState<PhotoFontFamily>('pretendard');
   const [typoColor, setTypoColor] = useState<PhotoTypoColor>('auto');
   const [typoPosition, setTypoPosition] = useState<PhotoTypoPosition>('bottom');
   const [autoScrim, setAutoScrim] = useState(true);
   const [fontScale, setFontScale] = useState(1);
-  const [letterSpacing, setLetterSpacing] = useState(0.02);
+  const [letterSpacing, setLetterSpacing] = useState(0.04);
   const [textOffsetX, setTextOffsetX] = useState(0);
   const [textOffsetY, setTextOffsetY] = useState(0);
+  const [mainTextEffect, setMainTextEffect] = useState<PhotoTextEffect>('none');
 
-  // Additional independent text layers (each with own font, size, spacing, color & position)
+  // Additional independent text layers (each with own font, size, spacing, effect, rotation & color)
   const [extraTexts, setExtraTexts] = useState<PhotoTextLayer[]>([]);
   const [activeTextId, setActiveTextId] = useState<'main' | string>('main');
   const activeExtraLayer = useMemo(
     () => (activeTextId === 'main' ? null : extraTexts.find((l) => l.id === activeTextId) || null),
     [activeTextId, extraTexts],
   );
+
+  // Vector album stickers & badges
+  const [stickers, setStickers] = useState<PhotoStickerLayer[]>([]);
+  const [activeStickerId, setActiveStickerId] = useState<string | null>(null);
+  const activeSticker = useMemo(
+    () => (activeStickerId ? stickers.find((s) => s.id === activeStickerId) || null : null),
+    [activeStickerId, stickers],
+  );
+
+  // Preview-only magnetic center snap guides while dragging
+  const [dragSnapGuides, setDragSnapGuides] = useState<{ x: boolean; y: boolean }>({
+    x: false,
+    y: false,
+  });
 
   // Vector handwriting / pen strokes
   const [strokes, setStrokes] = useState<PhotoPenStroke[]>([]);
@@ -299,6 +337,23 @@ export function PhotoCoverEditor({
     contrastRatio: 21,
     passesContrast: true,
     resolvedTextColor: '#ffffff',
+  });
+
+  const isCoverProcessing = Boolean(decoding || exporting);
+  const hasCoverWork = Boolean(
+    photo ||
+      isCoverProcessing ||
+      strokes.length > 0 ||
+      stickers.length > 0 ||
+      extraTexts.some((t) => t.text.trim().length > 0) ||
+      title.trim() ||
+      artist.trim(),
+  );
+  useRegisterWorkGuard('creative-cover-editor', {
+    active: hasCoverWork,
+    processing: isCoverProcessing,
+    labelKo: '커버 에디터',
+    labelEn: 'Cover Editor',
   });
 
   useEffect(() => {
@@ -336,10 +391,64 @@ export function PhotoCoverEditor({
     setTextOffsetY(0);
   }, []);
 
+  const resetAllEditsToClean = useCallback(() => {
+    setActiveLookbook('clean_original');
+    setPreset('clean');
+    setEdition('full');
+    setGalleryDark(false);
+    setTexture('none');
+    setGradeStrength(0.85);
+    setGrainAmount(0);
+    setVignette(0);
+    setAutoTone(false);
+    setExposure(0);
+    setContrast(0);
+    setWarmth(0);
+    setSoftFocus(0);
+    setRgbSplit(0);
+    setZoom(1);
+    setPanX(0);
+    setPanY(0);
+    setFlipX(false);
+    setRotationDeg(0);
+    setTypoStyle('minimal');
+    setFontFamily('pretendard');
+    setTypoColor('auto');
+    setTypoPosition('bottom');
+    setAutoScrim(true);
+    setFontScale(1);
+    setLetterSpacing(0.04);
+    setTextOffsetX(0);
+    setTextOffsetY(0);
+    setMainTextEffect('none');
+    setTitle('');
+    setArtist('');
+    setShowExplicit(false);
+    setExtraTexts([]);
+    setActiveTextId('main');
+    setStickers([]);
+    setActiveStickerId(null);
+    setStrokes([]);
+    setCanvasMode('pan');
+    setDragSnapGuides({ x: false, y: false });
+  }, []);
+
+  const handleFullResetPhoto = useCallback(() => {
+    photoRef.current?.cleanup();
+    setPhoto(null);
+    setThumbUrl('');
+    setIsAiOrigin(false);
+    resetAllEditsToClean();
+  }, [resetAllEditsToClean]);
+
   const handleLoadFile = useCallback(
     async (file: File | undefined, opts?: { isAiOrigin?: boolean; preserveTitle?: boolean }) => {
-      if (!file) return;
+      if (!file) {
+        resetAllOnNextLoadRef.current = false;
+        return;
+      }
       if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) {
+        resetAllOnNextLoadRef.current = false;
         toast.error(
           isEn
             ? 'Please select an image file (JPG, PNG, WebP).'
@@ -347,18 +456,25 @@ export function PhotoCoverEditor({
         );
         return;
       }
+      const shouldResetAll = resetAllOnNextLoadRef.current;
+      resetAllOnNextLoadRef.current = false;
       setDecoding(true);
       try {
         const loaded = await loadOrientedPhoto(file);
         photoRef.current?.cleanup();
+        if (shouldResetAll) {
+          resetAllEditsToClean();
+        }
         setPhoto({ ...loaded, name: file.name });
         setIsAiOrigin(Boolean(opts?.isAiOrigin));
         setZoom(1);
         setPanX(0);
         setPanY(0);
+        setFlipX(false);
+        setRotationDeg(0);
         setTextOffsetX(0);
         setTextOffsetY(0);
-        if (!opts?.preserveTitle && !title.trim()) {
+        if (!opts?.preserveTitle && (shouldResetAll || !title.trim())) {
           const guessed = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
           if (guessed && !/^img[-_\s]?\d|^screenshot|^photo|^kak/i.test(guessed)) {
             setTitle(guessed.slice(0, 48));
@@ -376,7 +492,7 @@ export function PhotoCoverEditor({
         setDecoding(false);
       }
     },
-    [isEn, title],
+    [isEn, resetAllEditsToClean, title],
   );
 
   // Consume incoming AI Artwork sent from AI 아트워크 tab
@@ -398,6 +514,8 @@ export function PhotoCoverEditor({
     setExposure(0);
     setContrast(0);
     setWarmth(0);
+    setSoftFocus(0);
+    setRgbSplit(0);
     if (incomingPhoto.title !== undefined && incomingPhoto.title.trim()) {
       setTitle(incomingPhoto.title.trim().slice(0, 48));
     }
@@ -422,8 +540,9 @@ export function PhotoCoverEditor({
 
   const cropRect = useMemo(() => {
     if (!photo) return null;
-    return computeCoverCropRect(photo.width, photo.height, zoom, panX, panY);
-  }, [photo, zoom, panX, panY]);
+    const [sPanX, sPanY] = mapPanToSourceSpace(panX, panY, rotationDeg, flipX);
+    return computeCoverCropRect(photo.width, photo.height, zoom, sPanX, sPanY);
+  }, [photo, zoom, panX, panY, rotationDeg, flipX]);
 
   const resAudit = useMemo(() => {
     if (!cropRect) return null;
@@ -453,6 +572,10 @@ export function PhotoCoverEditor({
       zoom,
       panX,
       panY,
+      flipX,
+      rotationDeg,
+      softFocus,
+      rgbSplit,
       typoStyle,
       fontFamily,
       typoColor,
@@ -462,12 +585,14 @@ export function PhotoCoverEditor({
       letterSpacing,
       textOffsetX,
       textOffsetY,
+      mainTextEffect,
       title,
       artist,
       showExplicit,
       palette,
       galleryDark,
       extraTexts,
+      stickers,
       strokes,
     }),
     [
@@ -484,6 +609,10 @@ export function PhotoCoverEditor({
       zoom,
       panX,
       panY,
+      flipX,
+      rotationDeg,
+      softFocus,
+      rgbSplit,
       typoStyle,
       fontFamily,
       typoColor,
@@ -493,26 +622,56 @@ export function PhotoCoverEditor({
       letterSpacing,
       textOffsetX,
       textOffsetY,
+      mainTextEffect,
       title,
       artist,
       showExplicit,
       palette,
       galleryDark,
       extraTexts,
+      stickers,
       strokes,
     ],
   );
 
-  // Real-time 600x600 preview canvas render
+  // Real-time 600x600 preview canvas render (includes preview-only snap guides & selection box)
   useEffect(() => {
     if (!photo || !previewCanvasRef.current) return;
     const canvas = previewCanvasRef.current;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
+    let previewOverlay: PhotoPreviewOverlay | undefined;
+    if (!holdingCompare) {
+      let selectedBox: PhotoPreviewOverlay['selectedBox'];
+      if (canvasMode === 'text') {
+        if (activeSticker) {
+          selectedBox = {
+            x: activeSticker.x,
+            y: activeSticker.y,
+            radius: 0.08 * Math.max(0.75, Math.min(1.6, activeSticker.scale)),
+          };
+        } else if (activeExtraLayer && activeExtraLayer.text.trim()) {
+          selectedBox = {
+            x: activeExtraLayer.x,
+            y: activeExtraLayer.y,
+            radius: 0.085 * Math.max(0.8, Math.min(1.45, activeExtraLayer.fontScale)),
+          };
+        }
+      }
+      if (dragSnapGuides.x || dragSnapGuides.y || selectedBox) {
+        previewOverlay = {
+          snapX: dragSnapGuides.x,
+          snapY: dragSnapGuides.y,
+          selectedBox,
+        };
+      }
+    }
+
     const report = drawPhotoCoverToCanvas(ctx, photo.source, photo.width, photo.height, 600, {
       ...renderOptions,
       rawOriginalPreview: holdingCompare,
+      previewOverlay,
     });
     if (!holdingCompare) {
       setRenderReport(report);
@@ -522,7 +681,16 @@ export function PhotoCoverEditor({
         // ignore tainted canvas edge case
       }
     }
-  }, [photo, renderOptions, holdingCompare, fontsVersion]);
+  }, [
+    photo,
+    renderOptions,
+    holdingCompare,
+    fontsVersion,
+    canvasMode,
+    activeSticker,
+    activeExtraLayer,
+    dragSnapGuides,
+  ]);
 
   const isEditedForXmp = useMemo(
     () =>
@@ -530,12 +698,34 @@ export function PhotoCoverEditor({
       edition !== 'full' ||
       texture !== 'none' ||
       grainAmount > 0.01 ||
+      softFocus > 0.01 ||
+      rgbSplit > 0.01 ||
+      flipX ||
+      rotationDeg !== 0 ||
       autoTone ||
       strokes.length > 0 ||
+      stickers.length > 0 ||
       extraTexts.some((t) => t.text.trim().length > 0) ||
       (typoStyle !== 'none' && Boolean(title.trim() || artist.trim())) ||
       showExplicit,
-    [preset, edition, texture, grainAmount, autoTone, strokes.length, extraTexts, typoStyle, title, artist, showExplicit],
+    [
+      preset,
+      edition,
+      texture,
+      grainAmount,
+      softFocus,
+      rgbSplit,
+      flipX,
+      rotationDeg,
+      autoTone,
+      strokes.length,
+      stickers.length,
+      extraTexts,
+      typoStyle,
+      title,
+      artist,
+      showExplicit,
+    ],
   );
 
   const promptPhotoFirst = () => {
@@ -557,6 +747,7 @@ export function PhotoCoverEditor({
       ...renderOptions,
       rawOriginalPreview: false,
       applyExportSharpen: true,
+      previewOverlay: undefined,
     });
     return canvas;
   };
@@ -640,6 +831,7 @@ export function PhotoCoverEditor({
       drawPhotoStoryCoverToCanvas(ctx, photo.source, photo.width, photo.height, {
         ...renderOptions,
         rawOriginalPreview: false,
+        previewOverlay: undefined,
       });
       const rawBlob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Story export failed'))), 'image/png');
@@ -720,22 +912,96 @@ export function PhotoCoverEditor({
     if (canvasMode === 'text') {
       const rect = previewCanvasRef.current.getBoundingClientRect();
       const pt = normalizeStrokePoint(e.clientX, e.clientY, rect, 0.5);
-      const hitId = findHitTextLayerId(extraTexts, pt.x, pt.y);
-      const targetLayerId = hitId ?? (activeExtraLayer ? activeExtraLayer.id : 'main');
-      const targetLayer = targetLayerId === 'main' ? null : extraTexts.find((l) => l.id === targetLayerId);
-      if (targetLayer) {
-        setActiveTextId(targetLayer.id);
+
+      // 1. Hit-test stickers topmost-first
+      const hitStickerId = findHitStickerLayerId(stickers, pt.x, pt.y);
+      if (hitStickerId) {
+        const sticker = stickers.find((s) => s.id === hitStickerId);
+        if (sticker) {
+          setActiveStickerId(sticker.id);
+          dragStateRef.current = {
+            active: true,
+            mode: 'text',
+            targetKind: 'sticker',
+            targetId: sticker.id,
+            startX: e.clientX,
+            startY: e.clientY,
+            startPanX: panX,
+            startPanY: panY,
+            startTextX: sticker.x,
+            startTextY: sticker.y,
+          };
+          return;
+        }
       }
+
+      // 2. Hit-test extra text layers topmost-first
+      const hitId = findHitTextLayerId(extraTexts, pt.x, pt.y);
+      if (hitId) {
+        const targetLayer = extraTexts.find((l) => l.id === hitId);
+        if (targetLayer) {
+          setActiveStickerId(null);
+          setActiveTextId(targetLayer.id);
+          dragStateRef.current = {
+            active: true,
+            mode: 'text',
+            targetKind: 'extra',
+            targetId: targetLayer.id,
+            startX: e.clientX,
+            startY: e.clientY,
+            startPanX: panX,
+            startPanY: panY,
+            startTextX: targetLayer.x,
+            startTextY: targetLayer.y,
+          };
+          return;
+        }
+      }
+
+      // 3. Fallback to currently selected element (sticker -> extra -> main)
+      if (detailTab === 'sticker' && activeSticker) {
+        dragStateRef.current = {
+          active: true,
+          mode: 'text',
+          targetKind: 'sticker',
+          targetId: activeSticker.id,
+          startX: e.clientX,
+          startY: e.clientY,
+          startPanX: panX,
+          startPanY: panY,
+          startTextX: activeSticker.x,
+          startTextY: activeSticker.y,
+        };
+        return;
+      }
+
+      if (activeExtraLayer) {
+        dragStateRef.current = {
+          active: true,
+          mode: 'text',
+          targetKind: 'extra',
+          targetId: activeExtraLayer.id,
+          startX: e.clientX,
+          startY: e.clientY,
+          startPanX: panX,
+          startPanY: panY,
+          startTextX: activeExtraLayer.x,
+          startTextY: activeExtraLayer.y,
+        };
+        return;
+      }
+
       dragStateRef.current = {
         active: true,
         mode: 'text',
-        textLayerId: targetLayer ? targetLayer.id : 'main',
+        targetKind: 'main',
+        targetId: 'main',
         startX: e.clientX,
         startY: e.clientY,
         startPanX: panX,
         startPanY: panY,
-        startTextX: targetLayer ? targetLayer.x : textOffsetX,
-        startTextY: targetLayer ? targetLayer.y : textOffsetY,
+        startTextX: textOffsetX,
+        startTextY: textOffsetY,
       };
       return;
     }
@@ -743,7 +1009,8 @@ export function PhotoCoverEditor({
     dragStateRef.current = {
       active: true,
       mode: 'pan',
-      textLayerId: 'main',
+      targetKind: 'main',
+      targetId: 'main',
       startX: e.clientX,
       startY: e.clientY,
       startPanX: panX,
@@ -786,15 +1053,49 @@ export function PhotoCoverEditor({
     if (dragStateRef.current.mode === 'text') {
       const dx = rect.width > 0 ? (e.clientX - dragStateRef.current.startX) / rect.width : 0;
       const dy = rect.height > 0 ? (e.clientY - dragStateRef.current.startY) / rect.height : 0;
-      const targetId = dragStateRef.current.textLayerId;
-      if (targetId && targetId !== 'main') {
-        const nx = Math.max(0.06, Math.min(0.94, dragStateRef.current.startTextX + dx));
-        const ny = Math.max(0.06, Math.min(0.94, dragStateRef.current.startTextY + dy));
-        setExtraTexts((prev) => prev.map((l) => (l.id === targetId ? { ...l, x: nx, y: ny } : l)));
+      const { targetKind, targetId } = dragStateRef.current;
+
+      if (targetKind === 'sticker') {
+        const rawX = Math.max(0.05, Math.min(0.95, dragStateRef.current.startTextX + dx));
+        const rawY = Math.max(0.05, Math.min(0.95, dragStateRef.current.startTextY + dy));
+        const sx = snapNormalizedCoord(rawX, 0.5, 0.02);
+        const sy = snapNormalizedCoord(rawY, 0.5, 0.02);
+        setDragSnapGuides({ x: sx.snapped, y: sy.snapped });
+        setStickers((prev) =>
+          prev.map((s) => (s.id === targetId ? { ...s, x: sx.value, y: sy.value } : s)),
+        );
         return;
       }
-      setTextOffsetX(Math.max(-0.35, Math.min(0.35, dragStateRef.current.startTextX + dx)));
-      setTextOffsetY(Math.max(-0.45, Math.min(0.45, dragStateRef.current.startTextY + dy)));
+
+      if (targetKind === 'extra') {
+        const rawX = Math.max(0.05, Math.min(0.95, dragStateRef.current.startTextX + dx));
+        const rawY = Math.max(0.05, Math.min(0.95, dragStateRef.current.startTextY + dy));
+        const sx = snapNormalizedCoord(rawX, 0.5, 0.02);
+        const sy = snapNormalizedCoord(rawY, 0.5, 0.02);
+        setDragSnapGuides({ x: sx.snapped, y: sy.snapped });
+        setExtraTexts((prev) =>
+          prev.map((l) => (l.id === targetId ? { ...l, x: sx.value, y: sy.value } : l)),
+        );
+        return;
+      }
+
+      // Free full-canvas dragging for main title/artist with magnetic center snap
+      const rawOffX = Math.max(-0.88, Math.min(0.88, dragStateRef.current.startTextX + dx));
+      const rawOffY = Math.max(-0.88, Math.min(0.88, dragStateRef.current.startTextY + dy));
+      const baseX = typoStyle === 'modern' ? 0.075 : 0.5;
+      const baseY =
+        typoStyle === 'gallery'
+          ? edition === 'poster_split'
+            ? 0.86
+            : 0.905
+          : typoPosition === 'top'
+            ? 0.12
+            : 0.88;
+      const sx = snapNormalizedCoord(baseX + rawOffX, 0.5, 0.02);
+      const sy = snapNormalizedCoord(baseY + rawOffY, 0.5, 0.02);
+      setDragSnapGuides({ x: sx.snapped, y: sy.snapped });
+      setTextOffsetX(Math.max(-0.88, Math.min(0.88, sx.value - baseX)));
+      setTextOffsetY(Math.max(-0.88, Math.min(0.88, sy.value - baseY)));
       return;
     }
     const scale = rect.width > 0 ? 1 / (rect.width * 0.45) : 0.005;
@@ -807,12 +1108,53 @@ export function PhotoCoverEditor({
   const handlePointerUp = () => {
     dragStateRef.current.active = false;
     drawingRef.current.active = false;
+    setDragSnapGuides((prev) => (prev.x || prev.y ? { x: false, y: false } : prev));
   };
 
   const handleResetFraming = () => {
     setZoom(1);
     setPanX(0);
     setPanY(0);
+    setFlipX(false);
+    setRotationDeg(0);
+  };
+
+  const handleAddSticker = (kind: PhotoStickerKind) => {
+    if (stickers.length >= 6) {
+      toast.info(isEn ? 'Up to 6 stickers allowed.' : '스티커는 최대 6개까지 추가할 수 있어요.');
+      return;
+    }
+    const id = `stk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const spots: Array<[number, number]> = [
+      [0.8, 0.16],
+      [0.2, 0.16],
+      [0.8, 0.82],
+      [0.2, 0.82],
+      [0.5, 0.22],
+      [0.5, 0.78],
+    ];
+    const [x, y] = spots[stickers.length % spots.length];
+    const newSticker: PhotoStickerLayer = {
+      id,
+      kind,
+      x,
+      y,
+      scale: kind === 'sparkle' || kind === 'heart' ? 0.95 : 1.0,
+      color: kind === 'heart' ? '#ef4444' : '#ffffff',
+      rotationDeg: 0,
+    };
+    setStickers((prev) => [...prev, newSticker]);
+    setActiveStickerId(id);
+    if (photo) setCanvasMode('text');
+  };
+
+  const handleUpdateSticker = (id: string, patch: Partial<PhotoStickerLayer>) => {
+    setStickers((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  };
+
+  const handleDeleteSticker = (id: string) => {
+    setStickers((prev) => prev.filter((s) => s.id !== id));
+    if (activeStickerId === id) setActiveStickerId(null);
   };
 
   const handleAddTextLayer = () => {
@@ -886,16 +1228,16 @@ export function PhotoCoverEditor({
         }}
       />
 
-      <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-12 lg:gap-3.5">
-          {/* Left 5 Cols: Canvas, Tool Switcher, Pen Bar & Streaming Preview */}
-          <div className="space-y-2.5 lg:sticky lg:top-4 lg:col-span-5">
+      <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-12 lg:gap-4">
+          {/* Left 6 Cols: Balanced 50:50 Canvas, Tool Switcher, Pen Bar & Streaming Preview */}
+          <div className="space-y-2.5 lg:sticky lg:top-4 lg:col-span-6">
             <div className="space-y-2.5 rounded-2xl border border-white/[0.09] bg-[#131319] p-3 shadow-[0_12px_36px_rgba(0,0,0,0.38)]">
               {/* 3-Mode Canvas Bar */}
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
                 {(
                   [
                     { id: 'pan', icon: Move, ko: '구도 이동', en: 'Frame' },
-                    { id: 'text', icon: Type, ko: '텍스트 이동', en: 'Text' },
+                    { id: 'text', icon: Type, ko: '요소 이동', en: 'Move' },
                     { id: 'pen', icon: PenTool, ko: '펜 그리기', en: 'Draw' },
                   ] as const
                 ).map((item) => {
@@ -919,8 +1261,8 @@ export function PhotoCoverEditor({
                 })}
               </div>
 
-              {/* Square Preview Canvas or Integrated Dropzone Slot (full-width on mobile, compact on desktop) */}
-              <div className="mx-auto w-full lg:max-w-[376px]">
+              {/* Square Preview Canvas or Integrated Dropzone Slot (full-width on mobile, larger 440px on desktop) */}
+              <div className="mx-auto w-full lg:max-w-[440px]">
               {!photo ? (
                 <div
                   onClick={() => {
@@ -1104,7 +1446,7 @@ export function PhotoCoverEditor({
               )}
 
               {/* Zoom & Framing Controls */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span className="shrink-0 text-[11px] font-bold text-zinc-400">
                   {isEn ? 'Zoom' : '확대'}
                 </span>
@@ -1115,33 +1457,47 @@ export function PhotoCoverEditor({
                   step={0.02}
                   value={zoom}
                   onChange={(e) => setZoom(Number(e.target.value))}
-                  className="h-1.5 flex-1 cursor-pointer accent-[#1ed760]"
+                  className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#1ed760]"
                 />
-                <span className="font-mono-code w-9 shrink-0 text-right text-[11px] font-bold text-zinc-300">
+                <span className="font-mono-code w-8 shrink-0 text-right text-[11px] font-bold text-zinc-300">
                   {zoom.toFixed(1)}x
                 </span>
                 <button
                   type="button"
-                  onClick={handleResetFraming}
-                  title={isEn ? 'Reset framing' : '구도 초기화'}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-zinc-300 transition hover:border-white/25 hover:text-white"
+                  onClick={() => setFlipX((v) => !v)}
+                  title={isEn ? 'Flip horizontally' : '좌우 반전'}
+                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition ${
+                    flipX
+                      ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#4ade80]'
+                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-white/25 hover:text-white'
+                  }`}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <FlipHorizontal2 className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!requireLogin()) return;
-                    fileInputRef.current?.click();
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-white/25 hover:bg-white/[0.08]"
+                  onClick={() => setRotationDeg((d) => (((d + 90) % 360) as 0 | 90 | 180 | 270))}
+                  title={isEn ? 'Rotate 90° clockwise' : '90° 회전'}
+                  className={`inline-flex h-7 shrink-0 items-center justify-center gap-0.5 rounded-lg border px-1.5 transition ${
+                    rotationDeg !== 0
+                      ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#4ade80]'
+                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-white/25 hover:text-white'
+                  }`}
                 >
-                  <Upload className="h-3 w-3" />
-                  <span>{isEn ? 'Replace' : '사진 교체'}</span>
+                  <RotateCw className="h-3 w-3" />
+                  <span className="font-mono-code text-[10px] font-bold">90°</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetFraming}
+                  title={isEn ? 'Reset framing (zoom/pan/flip/rotate)' : '구도 초기화 (확대·이동·반전·회전)'}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-zinc-300 transition hover:border-white/25 hover:text-white"
+                >
+                  <Focus className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              {/* Compact Quality Audit Pills */}
+              {/* Compact Quality Audit Pills + Replace / Full Reset Actions */}
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
                 {isAiOrigin && (
                   <span className="rounded-md border border-sky-400/40 bg-sky-500/12 px-2 py-0.5 text-sky-200">
@@ -1185,6 +1541,37 @@ export function PhotoCoverEditor({
                     {isEn ? `${strokes.length} strokes` : `펜 획 ${strokes.length}`}
                   </span>
                 )}
+                {stickers.length > 0 && (
+                  <span className="rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-sky-200">
+                    {isEn ? `${stickers.length} stickers` : `스티커 ${stickers.length}`}
+                  </span>
+                )}
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!requireLogin()) return;
+                      if (photo) {
+                        setConfirmAction('replace');
+                      } else {
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.04] px-2 py-1 text-[10.5px] font-semibold text-zinc-200 transition hover:border-white/25 hover:bg-white/[0.08]"
+                  >
+                    <Upload className="h-3 w-3" />
+                    <span>{isEn ? 'Replace' : '사진 교체'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!photo}
+                    onClick={() => setConfirmAction('reset')}
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-red-400/25 bg-red-500/[0.08] px-2 py-1 text-[10.5px] font-semibold text-red-200 transition hover:border-red-400/45 hover:bg-red-500/16 disabled:opacity-35"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>{isEn ? 'Reset' : '사진 초기화'}</span>
+                  </button>
+                </div>
               </div>
 
               {textWarnings.length > 0 && (
@@ -1248,8 +1635,8 @@ export function PhotoCoverEditor({
             </div>
           </div>
 
-          {/* Right 7 Cols: 1. Lookbooks -> 2. Typo / Grade Sub-tabs -> 3. Simplified Export */}
-          <div className="space-y-2.5 lg:col-span-7">
+          {/* Right 6 Cols: 1. Lookbooks -> 2. Typo / Grade / Sticker Sub-tabs -> 3. Simplified Export */}
+          <div className="space-y-2.5 lg:col-span-6">
             {/* 1. One-Click Album Lookbooks */}
             <div className="space-y-2 rounded-2xl border border-white/[0.09] bg-[#131319] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1306,14 +1693,14 @@ export function PhotoCoverEditor({
               </div>
             </div>
 
-            {/* 2. Title & Detail Editor (2 Clean Sub-tabs) */}
+            {/* 2. Title & Detail Editor (3 Clean Sub-tabs) */}
             <div className="space-y-2.5 rounded-2xl border border-white/[0.09] bg-[#131319] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
                   <button
                     type="button"
                     onClick={() => setDetailTab('typo')}
-                    className={`rounded-lg px-3 py-1.5 text-[12px] font-extrabold transition ${
+                    className={`rounded-lg px-2.5 py-1.5 text-[11.5px] font-extrabold transition ${
                       detailTab === 'typo'
                         ? 'bg-[#1ed760]/16 text-[#4ade80]'
                         : 'text-zinc-400 hover:text-zinc-200'
@@ -1324,13 +1711,25 @@ export function PhotoCoverEditor({
                   <button
                     type="button"
                     onClick={() => setDetailTab('grade')}
-                    className={`rounded-lg px-3 py-1.5 text-[12px] font-extrabold transition ${
+                    className={`rounded-lg px-2.5 py-1.5 text-[11.5px] font-extrabold transition ${
                       detailTab === 'grade'
                         ? 'bg-[#1ed760]/16 text-[#4ade80]'
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    {isEn ? 'Grade & Texture' : '색보정 · 질감'}
+                    {isEn ? 'Grade & Frame' : '색보정 · 프레임'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDetailTab('sticker')}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11.5px] font-extrabold transition ${
+                      detailTab === 'sticker'
+                        ? 'bg-[#1ed760]/16 text-[#4ade80]'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Sticker className="h-3 w-3" />
+                    <span>{isEn ? 'Stickers' : '스티커'}</span>
                   </button>
                 </div>
                 {detailTab === 'typo' && (
@@ -1458,8 +1857,8 @@ export function PhotoCoverEditor({
                         })}
                       </div>
 
-                      {/* Independent Size & Tracking Sliders */}
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {/* Independent Size, Tracking & Tilt Sliders */}
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
                             <span>{isEn ? 'Text Size' : '글자 크기'}</span>
@@ -1502,6 +1901,53 @@ export function PhotoCoverEditor({
                             className="h-1.5 w-full cursor-pointer accent-sky-400"
                           />
                         </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                            <span>{isEn ? 'Tilt' : '기울기'}</span>
+                            <span className="font-mono-code text-zinc-200">
+                              {Math.round(activeExtraLayer.rotationDeg ?? 0)}°
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-30}
+                            max={30}
+                            step={1}
+                            value={activeExtraLayer.rotationDeg ?? 0}
+                            onChange={(e) =>
+                              handleUpdateExtraLayer(activeExtraLayer.id, {
+                                rotationDeg: Number(e.target.value),
+                              })
+                            }
+                            className="h-1.5 w-full cursor-pointer accent-sky-400"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Text Effect Pills */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="mr-1 text-[10.5px] font-bold text-zinc-400">
+                          {isEn ? 'Effect' : '글자 효과'}
+                        </span>
+                        {PHOTO_TEXT_EFFECT_OPTIONS.map((ef) => {
+                          const active = (activeExtraLayer.effect ?? 'none') === ef.id;
+                          return (
+                            <button
+                              key={ef.id}
+                              type="button"
+                              onClick={() =>
+                                handleUpdateExtraLayer(activeExtraLayer.id, { effect: ef.id })
+                              }
+                              className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                active
+                                  ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                                  : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              {isEn ? ef.en : ef.ko}
+                            </button>
+                          );
+                        })}
                       </div>
 
                       {/* Color Swatches & Center Reset */}
@@ -1530,7 +1976,11 @@ export function PhotoCoverEditor({
                         <button
                           type="button"
                           onClick={() =>
-                            handleUpdateExtraLayer(activeExtraLayer.id, { x: 0.5, y: 0.5 })
+                            handleUpdateExtraLayer(activeExtraLayer.id, {
+                              x: 0.5,
+                              y: 0.5,
+                              rotationDeg: 0,
+                            })
                           }
                           className="rounded-md border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.08]"
                         >
@@ -1539,8 +1989,8 @@ export function PhotoCoverEditor({
                       </div>
                       <p className="text-[11px] text-zinc-400">
                         {isEn
-                          ? 'Drag directly in "Text" canvas mode to place this layer anywhere.'
-                          : '왼쪽 캔버스 [텍스트 이동] 모드에서 이 문구를 원하는 위치로 직접 드래그하세요.'}
+                          ? 'Drag directly in "Move" canvas mode to place this layer anywhere.'
+                          : '왼쪽 캔버스 [요소 이동] 모드에서 화면 어디든 자유롭게 드래그하세요.'}
                       </p>
                     </div>
                   ) : (
@@ -1653,6 +2103,30 @@ export function PhotoCoverEditor({
                             </div>
                           </div>
 
+                          {/* Text Effect Pills */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="mr-1 text-[10.5px] font-bold text-zinc-400">
+                              {isEn ? 'Effect' : '글자 효과'}
+                            </span>
+                            {PHOTO_TEXT_EFFECT_OPTIONS.map((ef) => {
+                              const active = mainTextEffect === ef.id;
+                              return (
+                                <button
+                                  key={ef.id}
+                                  type="button"
+                                  onClick={() => setMainTextEffect(ef.id)}
+                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                    active
+                                      ? 'border-[#1ed760]/60 bg-[#1ed760]/16 text-[#4ade80]'
+                                      : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                                  }`}
+                                >
+                                  {isEn ? ef.en : ef.ko}
+                                </button>
+                              );
+                            })}
+                          </div>
+
                           {/* Position, Color, Scrim */}
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -1726,8 +2200,8 @@ export function PhotoCoverEditor({
                     </>
                   )}
                 </div>
-              ) : (
-                <div className="space-y-3">
+              ) : detailTab === 'grade' ? (
+                <div className="space-y-2.5">
                   {/* Genre palette & 6 Grades */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11.5px] font-bold text-zinc-300">
@@ -1781,8 +2255,28 @@ export function PhotoCoverEditor({
                   </div>
 
                   {/* Sleeve Editions & Album Textures */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-1.5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-zinc-300">
+                        {isEn ? 'Sleeve Frame' : '프레임 에디션'}
+                      </span>
+                      {(edition === 'gallery' || edition === 'polaroid' || edition === 'poster_split') && (
+                        <button
+                          type="button"
+                          onClick={() => setGalleryDark((v) => !v)}
+                          className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-200 hover:bg-white/[0.08]"
+                        >
+                          {galleryDark
+                            ? isEn
+                              ? 'Mat: Dark'
+                              : '여백: 다크'
+                            : isEn
+                              ? 'Mat: Ivory'
+                              : '여백: 아이보리'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                       {PHOTO_EDITION_OPTIONS.map((ed) => {
                         const active = edition === ed.id;
                         return (
@@ -1793,7 +2287,7 @@ export function PhotoCoverEditor({
                               setEdition(ed.id);
                               setActiveLookbook('custom');
                             }}
-                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
                               active
                                 ? 'border-[#1ed760]/65 bg-[#1ed760]/15 text-[#4ade80]'
                                 : 'border-white/[0.1] bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
@@ -1804,21 +2298,6 @@ export function PhotoCoverEditor({
                         );
                       })}
                     </div>
-                    {edition === 'gallery' && (
-                      <button
-                        type="button"
-                        onClick={() => setGalleryDark((v) => !v)}
-                        className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/[0.08]"
-                      >
-                        {galleryDark
-                          ? isEn
-                            ? 'Mat: Dark'
-                            : '여백: 다크'
-                          : isEn
-                            ? 'Mat: Ivory'
-                            : '여백: 아이보리'}
-                      </button>
-                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -1858,6 +2337,8 @@ export function PhotoCoverEditor({
                       { labelKo: '색온도', labelEn: 'Warmth', val: warmth, set: setWarmth, min: -0.4, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
                       { labelKo: '필름 그레인', labelEn: 'Grain', val: grainAmount, set: setGrainAmount, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
                       { labelKo: '비네팅', labelEn: 'Vignette', val: vignette, set: setVignette, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                      { labelKo: '드림 글로우', labelEn: 'Dream Glow', val: softFocus, set: setSoftFocus, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                      { labelKo: 'RGB 색수차', labelEn: 'RGB Split', val: rgbSplit, set: setRgbSplit, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
                     ].map((s) => (
                       <div key={s.labelEn} className="space-y-1">
                         <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
@@ -1879,6 +2360,185 @@ export function PhotoCoverEditor({
                       </div>
                     ))}
                   </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-zinc-300">
+                      {isEn ? 'Vector Album Stickers (click to add)' : '벡터 앨범 스티커 (클릭해서 추가)'}
+                    </span>
+                    <span className="font-mono-code text-[10.5px] text-zinc-400">
+                      {stickers.length}/6
+                    </span>
+                  </div>
+
+                  {/* 4x2 Compact Sticker Pack Grid */}
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {PHOTO_STICKER_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={stickers.length >= 6}
+                        onClick={() => handleAddSticker(opt.id)}
+                        className="flex flex-col items-center justify-center rounded-xl border border-white/[0.09] bg-[#0b0b0f] px-2 py-2.5 text-center transition hover:border-[#1ed760]/60 hover:bg-[#1ed760]/10 disabled:opacity-40"
+                      >
+                        <span className="font-mono-code text-[12px] font-extrabold tracking-wide text-zinc-100">
+                          {opt.badge}
+                        </span>
+                        <span className="mt-0.5 text-[10px] font-semibold text-zinc-400">
+                          {isEn ? opt.en : opt.ko}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Active Stickers Chips */}
+                  {stickers.length > 0 ? (
+                    <div className="space-y-2.5 rounded-xl border border-sky-400/25 bg-sky-500/[0.04] p-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {stickers.map((s) => {
+                          const meta = PHOTO_STICKER_OPTIONS.find((o) => o.id === s.kind);
+                          const active = activeStickerId === s.id;
+                          return (
+                            <span
+                              key={s.id}
+                              className={`inline-flex items-center gap-1 rounded-lg border py-1 pl-2.5 pr-1 text-[11px] font-bold transition ${
+                                active
+                                  ? 'border-sky-400/65 bg-sky-500/20 text-sky-200'
+                                  : 'border-white/10 bg-[#0b0b0f] text-zinc-300 hover:border-white/25'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveStickerId(s.id);
+                                  if (photo) setCanvasMode('text');
+                                }}
+                                className="cursor-pointer"
+                              >
+                                {isEn ? meta?.en || s.kind : meta?.ko || s.kind}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSticker(s.id)}
+                                aria-label={isEn ? 'Remove sticker' : '스티커 삭제'}
+                                className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-red-300"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      {activeSticker && (
+                        <div className="space-y-2.5 border-t border-white/[0.08] pt-2.5">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                                <span>{isEn ? 'Size' : '크기'}</span>
+                                <span className="font-mono-code text-zinc-200">
+                                  {Math.round(activeSticker.scale * 100)}%
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.5}
+                                max={2}
+                                step={0.05}
+                                value={activeSticker.scale}
+                                onChange={(e) =>
+                                  handleUpdateSticker(activeSticker.id, {
+                                    scale: Number(e.target.value),
+                                  })
+                                }
+                                className="h-1.5 w-full cursor-pointer accent-sky-400"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                                <span>{isEn ? 'Angle' : '각도'}</span>
+                                <span className="font-mono-code text-zinc-200">
+                                  {Math.round(activeSticker.rotationDeg ?? 0)}°
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={-30}
+                                max={30}
+                                step={1}
+                                value={activeSticker.rotationDeg ?? 0}
+                                onChange={(e) =>
+                                  handleUpdateSticker(activeSticker.id, {
+                                    rotationDeg: Number(e.target.value),
+                                  })
+                                }
+                                className="h-1.5 w-full cursor-pointer accent-sky-400"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              {penSwatches.map((hex, i) => {
+                                const active = activeSticker.color.toLowerCase() === hex.toLowerCase();
+                                return (
+                                  <button
+                                    key={`${hex}-${i}`}
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateSticker(activeSticker.id, { color: hex })
+                                    }
+                                    aria-label={hex}
+                                    className={`h-5 w-5 rounded-full border transition ${
+                                      active
+                                        ? 'scale-110 border-sky-400 ring-2 ring-sky-400/40'
+                                        : 'border-white/25'
+                                    }`}
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                );
+                              })}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateSticker(activeSticker.id, {
+                                    x: 0.5,
+                                    y: 0.5,
+                                    rotationDeg: 0,
+                                  })
+                                }
+                                className="rounded-md border border-white/12 bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.08]"
+                              >
+                                {isEn ? 'Center' : '가운데'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSticker(activeSticker.id)}
+                                className="inline-flex items-center gap-1 rounded-md border border-red-400/30 bg-red-500/10 px-2 py-1 text-[11px] font-bold text-red-300 hover:bg-red-500/20"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>{isEn ? 'Delete' : '삭제'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      <p className="text-[10.5px] text-zinc-400">
+                        {isEn
+                          ? 'Drag stickers freely in "Move" canvas mode.'
+                          : '캔버스 [요소 이동] 모드에서 스티커를 원하는 위치로 자유롭게 드래그하세요.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-white/12 bg-[#0b0b0f]/60 px-3 py-3 text-center text-[11.5px] text-zinc-400">
+                      {isEn
+                        ? 'Crisp 100% vector stickers — stays razor-sharp at 3000×3000 export.'
+                        : '위 스티커를 눌러 추가하세요. 3000×3000 저장 시에도 선명한 벡터로 합성됩니다.'}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1966,6 +2626,90 @@ export function PhotoCoverEditor({
             </div>
           </div>
       </div>
+
+      {/* Confirmation Modal for Photo Reset / Photo Replace */}
+      {confirmAction && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={() => setConfirmAction(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-white/[0.12] bg-[#15151c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/12 text-amber-300">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-[15px] font-extrabold text-white">
+                  {confirmAction === 'reset'
+                    ? isEn
+                      ? 'Reset Cover?'
+                      : '사진 초기화'
+                    : isEn
+                      ? 'Replace Photo?'
+                      : '사진 교체'}
+                </h4>
+                <p className="mt-1.5 text-[13px] font-semibold text-zinc-100">
+                  {isEn
+                    ? 'All current edits will be reset.'
+                    : '현재 진행 중인 편집이 모두 초기화됩니다.'}
+                </p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-zinc-400">
+                  {confirmAction === 'reset'
+                    ? isEn
+                      ? 'The uploaded photo, text, stickers, drawings, and color adjustments will return to the initial state.'
+                      : '업로드된 사진과 텍스트·스티커·손글씨·보정 내용이 모두 처음 상태로 돌아갑니다.'
+                    : isEn
+                      ? 'Loading a new photo will clear all current text, stickers, drawings, and color adjustments.'
+                      : '새 사진을 불러오면 기존 텍스트·스티커·손글씨·보정 내용이 모두 초기화됩니다.'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-[12px] font-bold text-zinc-200 transition hover:bg-white/[0.08]"
+              >
+                {isEn ? 'Cancel' : '취소'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = confirmAction;
+                  setConfirmAction(null);
+                  if (action === 'reset') {
+                    handleFullResetPhoto();
+                    toast.success(
+                      isEn ? 'Cover reset to initial state.' : '처음 상태로 초기화되었습니다.',
+                    );
+                  } else {
+                    resetAllOnNextLoadRef.current = true;
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className={`rounded-xl px-4 py-2 text-[12px] font-extrabold transition ${
+                  confirmAction === 'reset'
+                    ? 'bg-red-500 text-white hover:bg-red-400'
+                    : 'bg-[#1ed760] text-[#09090b] hover:brightness-105'
+                }`}
+              >
+                {confirmAction === 'reset'
+                  ? isEn
+                    ? 'Reset All'
+                    : '확인 및 초기화'
+                  : isEn
+                    ? 'Continue'
+                    : '확인 및 교체'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

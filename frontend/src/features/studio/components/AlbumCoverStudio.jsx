@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
 import { resolveApiUrl } from '../../release/api/client';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import ShellConfirmModal from './ShellConfirmModal';
 import {
@@ -799,6 +800,17 @@ export default function AlbumCoverStudio({
   const [localPro, setLocalPro] = useState(() => localStorage.getItem('anr_is_pro') === 'true');
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [showShellConfirm, setShowShellConfirm] = useState(false);
+
+  const isAiCoverProcessing = Boolean(loading || exporting);
+  const hasAiCoverWork = Boolean(
+    isAiCoverProcessing || result || userPrompt.trim().length > 0,
+  );
+  useRegisterWorkGuard('creative-ai-cover', {
+    active: hasAiCoverWork,
+    processing: isAiCoverProcessing,
+    labelKo: 'AI 아트워크',
+    labelEn: 'AI Artwork',
+  });
   const isPro = Boolean(isProProp || localPro);
   const locked = PAYWALL_ENABLED && !isPro;
 

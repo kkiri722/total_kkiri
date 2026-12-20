@@ -20,11 +20,21 @@ export type PhotoGradePreset =
   | 'noir'
   | 'chart_duotone';
 
-export type PhotoEdition = 'full' | 'framed' | 'gallery';
+export type PhotoEdition = 'full' | 'framed' | 'gallery' | 'polaroid' | 'film_strip' | 'poster_split';
 export type PhotoTypoStyle = 'none' | 'minimal' | 'modern' | 'editorial' | 'gallery';
 export type PhotoTypoColor = 'auto' | 'white' | 'black';
 export type PhotoTypoPosition = 'bottom' | 'top';
 export type PhotoTextureOverlay = 'none' | 'vinyl_paper' | 'light_leak' | 'jewel_case';
+export type PhotoTextEffect = 'none' | 'outline' | 'neon' | 'tape';
+export type PhotoStickerKind =
+  | 'stereo'
+  | 'hifi'
+  | 'side_a'
+  | 'vol_01'
+  | 'barcode'
+  | 'sparkle'
+  | 'heart'
+  | 'parental';
 export type PhotoFontFamily =
   | 'auto'
   | 'pretendard'
@@ -92,13 +102,62 @@ export const PHOTO_FONT_OPTIONS: PhotoFontOptionMeta[] = [
 export interface PhotoTextLayer {
   id: string;
   text: string;
-  x: number; // 0.06..0.94 normalized center X
-  y: number; // 0.06..0.94 normalized center Y
+  x: number; // 0.05..0.95 normalized center X
+  y: number; // 0.05..0.95 normalized center Y
   fontFamily: PhotoFontFamily;
   fontScale: number; // 0.6..2.0
   letterSpacing: number; // 0..0.22
   color: string; // hex color e.g. '#ffffff'
   align?: 'left' | 'center' | 'right';
+  effect?: PhotoTextEffect;
+  rotationDeg?: number; // -30..30
+}
+
+export interface PhotoTextEffectMeta {
+  id: PhotoTextEffect;
+  ko: string;
+  en: string;
+}
+
+export const PHOTO_TEXT_EFFECT_OPTIONS: PhotoTextEffectMeta[] = [
+  { id: 'none', ko: '기본', en: 'Clean' },
+  { id: 'outline', ko: '외곽선', en: 'Outline' },
+  { id: 'neon', ko: '네온', en: 'Neon' },
+  { id: 'tape', ko: '라벨 테이프', en: 'Label Tape' },
+];
+
+export interface PhotoStickerLayer {
+  id: string;
+  kind: PhotoStickerKind;
+  x: number; // 0.05..0.95 normalized center X
+  y: number; // 0.05..0.95 normalized center Y
+  scale: number; // 0.5..2.2
+  color: string; // hex color
+  rotationDeg?: number; // -30..30
+}
+
+export interface PhotoStickerMeta {
+  id: PhotoStickerKind;
+  ko: string;
+  en: string;
+  badge: string;
+}
+
+export const PHOTO_STICKER_OPTIONS: PhotoStickerMeta[] = [
+  { id: 'stereo', ko: 'STEREO', en: 'STEREO', badge: 'STEREO' },
+  { id: 'hifi', ko: 'HI-FI', en: 'HI-FI', badge: 'HI-FI' },
+  { id: 'side_a', ko: 'SIDE A', en: 'SIDE A', badge: 'SIDE A' },
+  { id: 'vol_01', ko: 'VOL. 01', en: 'VOL. 01', badge: 'VOL.01' },
+  { id: 'barcode', ko: '미니 바코드', en: 'Barcode', badge: '||||' },
+  { id: 'sparkle', ko: '스파클', en: 'Sparkle', badge: '✦' },
+  { id: 'heart', ko: '하트', en: 'Heart', badge: '♥' },
+  { id: 'parental', ko: '19금 배지', en: 'Explicit', badge: 'PA' },
+];
+
+export interface PhotoPreviewOverlay {
+  snapX?: boolean;
+  snapY?: boolean;
+  selectedBox?: { x: number; y: number; radius?: number };
 }
 
 export interface PhotoPenBrushMeta {
@@ -376,6 +435,9 @@ export const PHOTO_EDITION_OPTIONS: PhotoEditionMeta[] = [
   { id: 'full', ko: '전면 (Full)', en: 'Full Bleed' },
   { id: 'framed', ko: '블러 액자', en: 'Framed Sleeve' },
   { id: 'gallery', ko: '갤러리 보더', en: 'Gallery Border' },
+  { id: 'polaroid', ko: '폴라로이드', en: 'Polaroid' },
+  { id: 'film_strip', ko: '35mm 필름', en: '35mm Film' },
+  { id: 'poster_split', ko: '매거진 스플릿', en: 'Editorial Split' },
 ];
 
 export interface PhotoTypoStyleMeta {
@@ -442,11 +504,18 @@ export interface PhotoRenderOptions {
   fontFamily?: PhotoFontFamily;
   fontScale?: number; // 0.7..1.5
   letterSpacing?: number; // 0..0.22 (em ratio)
-  textOffsetX?: number; // -0.35..0.35 normalized
-  textOffsetY?: number; // -0.45..0.45 normalized
+  textOffsetX?: number; // -0.88..0.88 normalized
+  textOffsetY?: number; // -0.88..0.88 normalized
+  mainTextEffect?: PhotoTextEffect;
+  flipX?: boolean;
+  rotationDeg?: 0 | 90 | 180 | 270;
+  softFocus?: number; // 0..1
+  rgbSplit?: number; // 0..1
   extraTexts?: PhotoTextLayer[];
+  stickers?: PhotoStickerLayer[];
   strokes?: PhotoPenStroke[];
   rawOriginalPreview?: boolean;
+  previewOverlay?: PhotoPreviewOverlay; // Preview-only! Never pass on export.
 }
 
 export interface PhotoRenderReport {
@@ -1459,6 +1528,108 @@ function resolveFontSpec(
   return found ? found.cssFamily : '"Pretendard", -apple-system, sans-serif';
 }
 
+/**
+ * Magnetic snap helper for normalized canvas coordinates (e.g. snapping to 0.5 center).
+ */
+export function snapNormalizedCoord(
+  val: number,
+  center = 0.5,
+  threshold = 0.02,
+): { value: number; snapped: boolean } {
+  if (!Number.isFinite(val)) return { value: center, snapped: true };
+  if (Math.abs(val - center) <= threshold + 1e-9) {
+    return { value: center, snapped: true };
+  }
+  return { value: val, snapped: false };
+}
+
+/**
+ * Map UI pan direction back into un-rotated/un-flipped source photo space so dragging feels natural.
+ */
+export function mapPanToSourceSpace(
+  panX: number,
+  panY: number,
+  rotationDeg: 0 | 90 | 180 | 270 = 0,
+  flipX = false,
+): [number, number] {
+  const px1 = flipX ? -panX : panX;
+  const py1 = panY;
+  switch (rotationDeg) {
+    case 90:
+      return [py1, -px1];
+    case 180:
+      return [-px1, -py1];
+    case 270:
+      return [-py1, px1];
+    default:
+      return [px1, py1];
+  }
+}
+
+/**
+ * Subtle horizontal RGB chromatic aberration offset (Red shifted left, Blue shifted right).
+ */
+export function applyRgbSplitEffect(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  amount: number,
+): void {
+  const a = clamp(amount, 0, 1);
+  if (a <= 0.005 || width < 4 || height < 1) return;
+  const dx = Math.max(1, Math.round(a * width * 0.012));
+  const copy = new Uint8ClampedArray(data);
+  const rowStride = width * 4;
+  for (let y = 0; y < height; y += 1) {
+    const rowOff = y * rowStride;
+    for (let x = 0; x < width; x += 1) {
+      const rx = Math.max(0, Math.min(width - 1, x - dx));
+      const bx = Math.max(0, Math.min(width - 1, x + dx));
+      const dst = rowOff + x * 4;
+      data[dst] = copy[rowOff + rx * 4];
+      data[dst + 2] = copy[rowOff + bx * 4 + 2];
+    }
+  }
+}
+
+function drawCroppedTransformedSource(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  imgW: number,
+  imgH: number,
+  targetSize: number,
+  opts: PhotoRenderOptions,
+): { cropSw: number } {
+  const rot = opts.rotationDeg ?? 0;
+  const flipX = Boolean(opts.flipX);
+  const [sPanX, sPanY] = mapPanToSourceSpace(opts.panX, opts.panY, rot, flipX);
+  const crop = computeCoverCropRect(imgW, imgH, opts.zoom, sPanX, sPanY);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  if (flipX || rot !== 0) {
+    ctx.translate(targetSize / 2, targetSize / 2);
+    if (flipX) ctx.scale(-1, 1);
+    if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
+    ctx.drawImage(
+      source,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      -targetSize / 2,
+      -targetSize / 2,
+      targetSize,
+      targetSize,
+    );
+  } else {
+    ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, targetSize, targetSize);
+  }
+  ctx.restore();
+  return { cropSw: crop.sw };
+}
+
 function drawTrackedText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -1467,37 +1638,106 @@ function drawTrackedText(
   fontSize: number,
   letterSpacingEm = 0,
   maxWidth?: number,
+  effect: PhotoTextEffect = 'none',
+  isLightText = true,
 ): void {
   const str = String(text || '');
   if (!str) return;
   const tracking = letterSpacingEm * fontSize;
-  if (Math.abs(tracking) < 0.25) {
-    if (maxWidth !== undefined) ctx.fillText(str, x, y, maxWidth);
-    else ctx.fillText(str, x, y);
+  const chars = Array.from(str);
+  const useTracking = Math.abs(tracking) >= 0.25;
+  const widths = useTracking ? chars.map((ch) => ctx.measureText(ch).width) : [];
+  const rawMeasured = useTracking
+    ? widths.reduce((sum, w) => sum + w, 0) + tracking * Math.max(0, chars.length - 1)
+    : ctx.measureText(str).width;
+  const scaleX = maxWidth && rawMeasured > maxWidth ? maxWidth / rawMeasured : 1;
+  const drawW = rawMeasured * scaleX;
+
+  ctx.save();
+
+  // Optional label-tape background pill
+  if (effect === 'tape') {
+    const padX = Math.max(4, fontSize * 0.34);
+    const padY = Math.max(2, fontSize * 0.18);
+    let left = x;
+    if (ctx.textAlign === 'center') left = x - drawW / 2;
+    else if (ctx.textAlign === 'right' || ctx.textAlign === 'end') left = x - drawW;
+    let top = y - fontSize / 2;
+    if (ctx.textBaseline === 'top') top = y;
+    else if (ctx.textBaseline === 'bottom') top = y - fontSize;
+    const prevShadowColor = ctx.shadowColor;
+    const prevShadowBlur = ctx.shadowBlur;
+    const prevFill = ctx.fillStyle;
+    const prevAlpha = ctx.globalAlpha;
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = isLightText ? 'rgba(9,9,11,0.84)' : 'rgba(248,246,240,0.92)';
+    const rx = left - padX;
+    const ry = top - padY;
+    const rw = drawW + padX * 2;
+    const rh = fontSize + padY * 2;
+    const rad = Math.max(2, fontSize * 0.12);
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, rad);
+    ctx.fill();
+    ctx.fillStyle = prevFill;
+    ctx.shadowColor = prevShadowColor;
+    ctx.shadowBlur = prevShadowBlur;
+    ctx.globalAlpha = prevAlpha;
+  }
+
+  const paintPass = (mode: 'fill' | 'stroke') => {
+    if (!useTracking) {
+      if (mode === 'stroke') {
+        if (maxWidth !== undefined) ctx.strokeText(str, x, y, maxWidth);
+        else ctx.strokeText(str, x, y);
+      } else if (maxWidth !== undefined) {
+        ctx.fillText(str, x, y, maxWidth);
+      } else {
+        ctx.fillText(str, x, y);
+      }
+      return;
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (scaleX < 1) ctx.scale(scaleX, 1);
+
+    const align = ctx.textAlign;
+    let cursor = 0;
+    if (align === 'center') cursor = -rawMeasured / 2;
+    else if (align === 'right' || align === 'end') cursor = -rawMeasured;
+
+    const prevAlign = ctx.textAlign;
+    ctx.textAlign = 'left';
+    for (let i = 0; i < chars.length; i += 1) {
+      if (mode === 'stroke') ctx.strokeText(chars[i], cursor, 0);
+      else ctx.fillText(chars[i], cursor, 0);
+      cursor += widths[i] + tracking;
+    }
+    ctx.textAlign = prevAlign;
+    ctx.restore();
+  };
+
+  if (effect === 'outline') {
+    ctx.strokeStyle = isLightText ? '#09090b' : '#ffffff';
+    ctx.lineWidth = Math.max(2, fontSize * 0.11);
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    paintPass('stroke');
+  } else if (effect === 'neon') {
+    const col = typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '#ffffff';
+    ctx.shadowColor = col;
+    ctx.shadowBlur = Math.max(10, fontSize * 0.34);
+    paintPass('fill');
+    ctx.shadowBlur = Math.max(4, fontSize * 0.14);
+    paintPass('fill');
+    ctx.restore();
     return;
   }
 
-  const chars = Array.from(str);
-  const widths = chars.map((ch) => ctx.measureText(ch).width);
-  const totalRaw = widths.reduce((sum, w) => sum + w, 0) + tracking * Math.max(0, chars.length - 1);
-  const scaleX = maxWidth && totalRaw > maxWidth ? maxWidth / totalRaw : 1;
-
-  ctx.save();
-  ctx.translate(x, y);
-  if (scaleX < 1) ctx.scale(scaleX, 1);
-
-  const align = ctx.textAlign;
-  let cursor = 0;
-  if (align === 'center') cursor = -totalRaw / 2;
-  else if (align === 'right' || align === 'end') cursor = -totalRaw;
-
-  const prevAlign = ctx.textAlign;
-  ctx.textAlign = 'left';
-  for (let i = 0; i < chars.length; i += 1) {
-    ctx.fillText(chars[i], cursor, 0);
-    cursor += widths[i] + tracking;
-  }
-  ctx.textAlign = prevAlign;
+  paintPass('fill');
   ctx.restore();
 }
 
@@ -1508,26 +1748,24 @@ function renderGradedCropCanvas(
   targetSize: number,
   opts: PhotoRenderOptions,
 ): HTMLCanvasElement {
-  const crop = computeCoverCropRect(imgW, imgH, opts.zoom, opts.panX, opts.panY);
   const hasToneOps =
     Boolean(opts.autoTone) ||
     Math.abs(opts.exposure ?? 0) > 0.002 ||
     Math.abs(opts.contrast ?? 0) > 0.002 ||
     Math.abs(opts.warmth ?? 0) > 0.002;
   const needGrade = opts.preset !== 'clean' && opts.gradeStrength > 0.001;
-  const workSize = Math.min(targetSize, !needGrade && !hasToneOps ? targetSize : 1500);
+  const needRgbSplit = (opts.rgbSplit ?? 0) > 0.005;
+  const workSize = Math.min(targetSize, !needGrade && !hasToneOps && !needRgbSplit ? targetSize : 1500);
   const off = document.createElement('canvas');
   off.width = workSize;
   off.height = workSize;
   const octx = off.getContext('2d', { willReadFrequently: true });
   if (!octx) return off;
 
-  octx.imageSmoothingEnabled = true;
-  octx.imageSmoothingQuality = 'high';
-  octx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, workSize, workSize);
+  const { cropSw } = drawCroppedTransformedSource(octx, source, imgW, imgH, workSize, opts);
 
-  const needSharpen = Boolean(opts.applyExportSharpen && crop.sw < 2200 && workSize >= 1000);
-  if (hasToneOps || needGrade || needSharpen) {
+  const needSharpen = Boolean(opts.applyExportSharpen && cropSw < 2200 && workSize >= 1000);
+  if (hasToneOps || needGrade || needRgbSplit || needSharpen) {
     const imgData = octx.getImageData(0, 0, workSize, workSize);
     if (hasToneOps) {
       applyAutoToneAndAdjustments(imgData.data, {
@@ -1540,8 +1778,11 @@ function renderGradedCropCanvas(
     if (needGrade) {
       applyPixelColorGrading(imgData.data, opts.preset, opts.palette, opts.gradeStrength);
     }
+    if (needRgbSplit) {
+      applyRgbSplitEffect(imgData.data, workSize, workSize, opts.rgbSplit ?? 0);
+    }
     if (needSharpen) {
-      applyMildUnsharpMask(imgData.data, workSize, workSize, crop.sw < 1200 ? 0.34 : 0.24);
+      applyMildUnsharpMask(imgData.data, workSize, workSize, cropSw < 1200 ? 0.34 : 0.24);
     }
     octx.putImageData(imgData, 0, 0);
   }
@@ -1580,6 +1821,28 @@ function renderGradedCropCanvas(
         octx.filter = `blur(${Math.max(4, Math.round(workSize * 0.016))}px)`;
       }
       octx.drawImage(bloom, 0, 0, workSize, workSize);
+      if ('filter' in octx) octx.filter = 'none';
+      octx.restore();
+    }
+  }
+
+  // Dream Glow / Soft Focus dreamy screen blur pass
+  const softFocus = clamp(opts.softFocus ?? 0, 0, 1);
+  if (softFocus > 0.01) {
+    const sfSize = Math.max(64, Math.round(workSize / 4));
+    const sfCanvas = document.createElement('canvas');
+    sfCanvas.width = sfSize;
+    sfCanvas.height = sfSize;
+    const sfCtx = sfCanvas.getContext('2d');
+    if (sfCtx) {
+      sfCtx.drawImage(off, 0, 0, sfSize, sfSize);
+      octx.save();
+      octx.globalCompositeOperation = 'screen';
+      octx.globalAlpha = softFocus * 0.48;
+      if ('filter' in octx) {
+        octx.filter = `blur(${Math.max(4, Math.round(workSize * 0.022))}px)`;
+      }
+      octx.drawImage(sfCanvas, 0, 0, workSize, workSize);
       if ('filter' in octx) octx.filter = 'none';
       octx.restore();
     }
@@ -1628,12 +1891,9 @@ export function drawPhotoCoverToCanvas(
   opts: PhotoRenderOptions,
 ): PhotoRenderReport {
   if (opts.rawOriginalPreview) {
-    const crop = computeCoverCropRect(imgW, imgH, opts.zoom, opts.panX, opts.panY);
     ctx.save();
     ctx.clearRect(0, 0, size, size);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, size, size);
+    drawCroppedTransformedSource(ctx, source, imgW, imgH, size, opts);
     ctx.restore();
     return {
       contrastRatio: 21,
@@ -1699,6 +1959,73 @@ export function drawPhotoCoverToCanvas(
     ctx.lineWidth = Math.max(1, size * 0.002);
     ctx.strokeRect(innerX, innerY, innerSize, innerSize);
     void matX;
+  } else if (opts.edition === 'polaroid') {
+    const isDarkMat = Boolean(opts.galleryDark);
+    ctx.fillStyle = isDarkMat ? '#111116' : '#f6f4ee';
+    ctx.fillRect(0, 0, size, size);
+    innerSize = Math.round(size * 0.84);
+    innerX = Math.round((size - innerSize) / 2);
+    innerY = Math.round(size * 0.068);
+    ctx.drawImage(graded, innerX, innerY, innerSize, innerSize);
+    ctx.strokeStyle = isDarkMat ? 'rgba(255,255,255,0.14)' : 'rgba(17,17,20,0.12)';
+    ctx.lineWidth = Math.max(1, size * 0.0022);
+    ctx.strokeRect(innerX, innerY, innerSize, innerSize);
+    // Subtle inner shadow along top edge of instant print
+    const topSh = ctx.createLinearGradient(0, innerY, 0, innerY + innerSize * 0.06);
+    topSh.addColorStop(0, 'rgba(0,0,0,0.18)');
+    topSh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = topSh;
+    ctx.fillRect(innerX, innerY, innerSize, innerSize * 0.06);
+  } else if (opts.edition === 'film_strip') {
+    ctx.fillStyle = '#0a0a0d';
+    ctx.fillRect(0, 0, size, size);
+    const holeCount = 8;
+    const holeW = size * 0.066;
+    const holeH = size * 0.048;
+    const holeGap = (size - holeW * holeCount) / (holeCount + 1);
+    const holeRadius = Math.max(2, size * 0.009);
+    ctx.fillStyle = '#1d1d24';
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = Math.max(1, size * 0.0018);
+    for (let i = 0; i < holeCount; i += 1) {
+      const hx = holeGap + i * (holeW + holeGap);
+      for (const hy of [size * 0.032, size * 0.92]) {
+        ctx.beginPath();
+        ctx.roundRect(hx, hy, holeW, holeH, holeRadius);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    // Faint analog film rebate markings (no brand names -> COV-02 safe)
+    ctx.save();
+    ctx.fillStyle = 'rgba(245, 182, 92, 0.45)';
+    ctx.font = `700 ${Math.round(size * 0.018)}px "JetBrains Mono", monospace`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText('35MM · 400', size * 0.055, size * 0.105);
+    ctx.fillText('▶ 24A', size * 0.055, size * 0.895);
+    ctx.textAlign = 'right';
+    ctx.fillText('24', size * 0.945, size * 0.105);
+    ctx.fillText('25A', size * 0.945, size * 0.895);
+    ctx.restore();
+
+    innerSize = Math.round(size * 0.74);
+    innerX = Math.round((size - innerSize) / 2);
+    innerY = Math.round((size - innerSize) / 2);
+    ctx.drawImage(graded, innerX, innerY, innerSize, innerSize);
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = Math.max(1, size * 0.002);
+    ctx.strokeRect(innerX, innerY, innerSize, innerSize);
+  } else if (opts.edition === 'poster_split') {
+    const isDarkMat = Boolean(opts.galleryDark);
+    const splitY = Math.round(size * 0.72);
+    ctx.fillStyle = isDarkMat ? '#0e0e13' : '#f3f0e8';
+    ctx.fillRect(0, 0, size, size);
+    const srcSliceY = Math.round(graded.height * 0.14);
+    const srcSliceH = Math.round(graded.height * 0.72);
+    ctx.drawImage(graded, 0, srcSliceY, graded.width, srcSliceH, 0, 0, size, splitY);
+    ctx.fillStyle = isDarkMat ? 'rgba(255,255,255,0.16)' : 'rgba(17,17,20,0.14)';
+    ctx.fillRect(0, splitY, size, Math.max(1.5, size * 0.0025));
   } else {
     ctx.drawImage(graded, 0, 0, size, size);
   }
@@ -1749,8 +2076,9 @@ export function drawPhotoCoverToCanvas(
   const padX = Math.round(size * 0.075);
   const fScale = clamp(opts.fontScale ?? 1, 0.7, 1.5);
   const trackingEm = clamp(opts.letterSpacing ?? 0, 0, 0.22);
-  const offX = clamp(opts.textOffsetX ?? 0, -0.35, 0.35) * size;
-  const offY = clamp(opts.textOffsetY ?? 0, -0.45, 0.45) * size;
+  const offX = clamp(opts.textOffsetX ?? 0, -0.88, 0.88) * size;
+  const offY = clamp(opts.textOffsetY ?? 0, -0.88, 0.88) * size;
+  const mainEffect: PhotoTextEffect = opts.mainTextEffect ?? 'none';
   const titleFontCss = resolveFontSpec(opts.fontFamily, opts.typoStyle);
   const titleWeight = opts.fontFamily === 'bebas' ? 400 : opts.typoStyle === 'modern' ? 900 : 700;
 
@@ -1819,8 +2147,18 @@ export function drawPhotoCoverToCanvas(
     if (opts.typoStyle === 'gallery') {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const baseCenterY = (opts.edition === 'gallery' ? size * 0.905 : size * 0.91) + offY;
-      if (opts.edition !== 'gallery') {
+      const ax = clamp(size / 2 + offX, size * 0.08, size * 0.92);
+      const baseCenterY = clamp(
+        (opts.edition === 'gallery' ? size * 0.905 : opts.edition === 'poster_split' ? size * 0.86 : size * 0.91) + offY,
+        size * 0.08,
+        size * 0.93,
+      );
+      if (
+        opts.edition !== 'gallery' &&
+        opts.edition !== 'polaroid' &&
+        opts.edition !== 'poster_split' &&
+        Math.abs(opts.textOffsetY ?? 0) <= 0.05
+      ) {
         const bandH = Math.round(size * 0.16);
         ctx.fillStyle = isLightText ? 'rgba(10,10,14,0.88)' : 'rgba(244,242,236,0.92)';
         ctx.fillRect(0, size - bandH, size, bandH);
@@ -1830,25 +2168,25 @@ export function drawPhotoCoverToCanvas(
         const baseSz = cleanTitle.length > 22 ? size * 0.032 : size * 0.038;
         const fSize = Math.round(baseSz * fScale);
         ctx.font = `${titleWeight} ${fSize}px ${titleFontCss}`;
-        drawTrackedText(ctx, cleanTitle, size / 2 + offX, cleanArtist ? baseCenterY - size * 0.018 : baseCenterY, fSize, trackingEm, maxW);
+        drawTrackedText(ctx, cleanTitle, ax, cleanArtist ? baseCenterY - size * 0.018 : baseCenterY, fSize, trackingEm, maxW, mainEffect, isLightText);
       }
       if (cleanArtist) {
         ctx.globalAlpha = 0.72;
         const aSize = Math.round(size * 0.022);
         ctx.font = `600 ${aSize}px "Pretendard", sans-serif`;
-        drawTrackedText(ctx, cleanArtist.toUpperCase(), size / 2 + offX, cleanTitle ? baseCenterY + size * 0.024 : baseCenterY, aSize, Math.max(0.06, trackingEm), maxW);
+        drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, cleanTitle ? baseCenterY + size * 0.024 : baseCenterY, aSize, Math.max(0.06, trackingEm), maxW, 'none', isLightText);
       }
     } else if (opts.typoStyle === 'minimal') {
       ctx.textAlign = 'center';
       ctx.textBaseline = isTop ? 'top' : 'bottom';
-      const ax = size / 2 + offX;
+      const ax = clamp(size / 2 + offX, size * 0.08, size * 0.92);
       if (isTop) {
-        let curY = Math.round(size * 0.072) + offY;
+        let curY = clamp(Math.round(size * 0.072) + offY, size * 0.04, size * 0.84);
         if (cleanArtist) {
           ctx.globalAlpha = 0.88;
           const aSize = Math.round(size * 0.024);
           ctx.font = `600 ${aSize}px "Pretendard", sans-serif`;
-          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, curY, aSize, Math.max(0.14, trackingEm), maxW);
+          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, curY, aSize, Math.max(0.14, trackingEm), maxW, 'none', isLightText);
           curY += Math.round(size * 0.04);
         }
         if (cleanTitle) {
@@ -1857,17 +2195,17 @@ export function drawPhotoCoverToCanvas(
           const fSize = Math.round(baseSz * fScale);
           ctx.font = `${opts.fontFamily && opts.fontFamily !== 'auto' ? titleWeight : 700} ${fSize}px ${titleFontCss}`;
           wrapLines(ctx, cleanTitle, maxW, 2).forEach((ln) => {
-            drawTrackedText(ctx, ln, ax, curY, fSize, trackingEm, maxW);
+            drawTrackedText(ctx, ln, ax, curY, fSize, trackingEm, maxW, mainEffect, isLightText);
             curY += Math.round(fSize * 1.18);
           });
         }
       } else {
-        let bottomY = size - Math.round(size * 0.07) + offY;
+        let bottomY = clamp(size - Math.round(size * 0.07) + offY, size * 0.14, size * 0.96);
         if (cleanArtist) {
           ctx.globalAlpha = 0.86;
           const aSize = Math.round(size * 0.024);
           ctx.font = `600 ${aSize}px "Pretendard", sans-serif`;
-          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, bottomY, aSize, Math.max(0.14, trackingEm), maxW);
+          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, bottomY, aSize, Math.max(0.14, trackingEm), maxW, 'none', isLightText);
           bottomY -= Math.round(size * 0.044);
         }
         if (cleanTitle) {
@@ -1877,7 +2215,7 @@ export function drawPhotoCoverToCanvas(
           ctx.font = `${opts.fontFamily && opts.fontFamily !== 'auto' ? titleWeight : 700} ${fSize}px ${titleFontCss}`;
           const lines = wrapLines(ctx, cleanTitle, maxW, 2);
           for (let i = lines.length - 1; i >= 0; i -= 1) {
-            drawTrackedText(ctx, lines[i], ax, bottomY, fSize, trackingEm, maxW);
+            drawTrackedText(ctx, lines[i], ax, bottomY, fSize, trackingEm, maxW, mainEffect, isLightText);
             bottomY -= Math.round(fSize * 1.18);
           }
         }
@@ -1885,9 +2223,10 @@ export function drawPhotoCoverToCanvas(
     } else if (opts.typoStyle === 'modern') {
       ctx.textAlign = 'left';
       ctx.textBaseline = isTop ? 'top' : 'bottom';
-      const lx = padX + offX;
+      const lx = clamp(padX + offX, size * 0.04, size * 0.78);
+      const lineMaxW = Math.max(size * 0.2, size - lx - size * 0.04);
       if (isTop) {
-        let curY = Math.round(size * 0.072) + offY;
+        let curY = clamp(Math.round(size * 0.072) + offY, size * 0.04, size * 0.84);
         if (cleanTitle) {
           const baseSz =
             cleanTitle.length > 18
@@ -1897,8 +2236,8 @@ export function drawPhotoCoverToCanvas(
                 : size * 0.09;
           const fSize = Math.round(baseSz * fScale);
           ctx.font = `${titleWeight} ${fSize}px ${titleFontCss}`;
-          wrapLines(ctx, cleanTitle, maxW, 2).forEach((ln) => {
-            drawTrackedText(ctx, ln, lx, curY, fSize, trackingEm, maxW);
+          wrapLines(ctx, cleanTitle, lineMaxW, 2).forEach((ln) => {
+            drawTrackedText(ctx, ln, lx, curY, fSize, trackingEm, lineMaxW, mainEffect, isLightText);
             curY += Math.round(fSize * 1.08);
           });
         }
@@ -1906,15 +2245,15 @@ export function drawPhotoCoverToCanvas(
           ctx.globalAlpha = 0.88;
           const aSize = Math.round(size * 0.028);
           ctx.font = `700 ${aSize}px "Pretendard", sans-serif`;
-          drawTrackedText(ctx, cleanArtist.toUpperCase(), lx, curY + Math.round(size * 0.01), aSize, Math.max(0.06, trackingEm * 0.6), maxW);
+          drawTrackedText(ctx, cleanArtist.toUpperCase(), lx, curY + Math.round(size * 0.01), aSize, Math.max(0.06, trackingEm * 0.6), lineMaxW, 'none', isLightText);
         }
       } else {
-        let bottomY = size - Math.round(size * 0.068) + offY;
+        let bottomY = clamp(size - Math.round(size * 0.068) + offY, size * 0.14, size * 0.96);
         if (cleanArtist) {
           ctx.globalAlpha = 0.88;
           const aSize = Math.round(size * 0.028);
           ctx.font = `700 ${aSize}px "Pretendard", sans-serif`;
-          drawTrackedText(ctx, cleanArtist.toUpperCase(), lx, bottomY, aSize, Math.max(0.06, trackingEm * 0.6), maxW);
+          drawTrackedText(ctx, cleanArtist.toUpperCase(), lx, bottomY, aSize, Math.max(0.06, trackingEm * 0.6), lineMaxW, 'none', isLightText);
           bottomY -= Math.round(size * 0.046);
         }
         if (cleanTitle) {
@@ -1927,9 +2266,9 @@ export function drawPhotoCoverToCanvas(
                 : size * 0.09;
           const fSize = Math.round(baseSz * fScale);
           ctx.font = `${titleWeight} ${fSize}px ${titleFontCss}`;
-          const lines = wrapLines(ctx, cleanTitle, maxW, 2);
+          const lines = wrapLines(ctx, cleanTitle, lineMaxW, 2);
           for (let i = lines.length - 1; i >= 0; i -= 1) {
-            drawTrackedText(ctx, lines[i], lx, bottomY, fSize, trackingEm, maxW);
+            drawTrackedText(ctx, lines[i], lx, bottomY, fSize, trackingEm, lineMaxW, mainEffect, isLightText);
             bottomY -= Math.round(fSize * 1.08);
           }
         }
@@ -1938,14 +2277,14 @@ export function drawPhotoCoverToCanvas(
       // 'editorial' (default serif showcase)
       ctx.textAlign = 'center';
       ctx.textBaseline = isTop ? 'top' : 'bottom';
-      const ax = size / 2 + offX;
+      const ax = clamp(size / 2 + offX, size * 0.08, size * 0.92);
       if (isTop) {
-        let curY = Math.round(size * 0.076) + offY;
+        let curY = clamp(Math.round(size * 0.076) + offY, size * 0.04, size * 0.84);
         if (cleanArtist) {
           ctx.globalAlpha = 0.86;
           const aSize = Math.round(size * 0.026);
           ctx.font = `600 ${aSize}px "Pretendard", sans-serif`;
-          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, curY, aSize, Math.max(0.08, trackingEm), maxW);
+          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, curY, aSize, Math.max(0.08, trackingEm), maxW, 'none', isLightText);
           curY += Math.round(size * 0.04);
         }
         if (cleanTitle) {
@@ -1954,17 +2293,17 @@ export function drawPhotoCoverToCanvas(
           const fSize = Math.round(baseSz * fScale);
           ctx.font = `${titleWeight} ${fSize}px ${titleFontCss}`;
           wrapLines(ctx, cleanTitle, maxW, 2).forEach((ln) => {
-            drawTrackedText(ctx, ln, ax, curY, fSize, trackingEm, maxW);
+            drawTrackedText(ctx, ln, ax, curY, fSize, trackingEm, maxW, mainEffect, isLightText);
             curY += Math.round(fSize * 1.12);
           });
         }
       } else {
-        let bottomY = size - Math.round(size * 0.07) + offY;
+        let bottomY = clamp(size - Math.round(size * 0.07) + offY, size * 0.14, size * 0.96);
         if (cleanArtist) {
           ctx.globalAlpha = 0.86;
           const aSize = Math.round(size * 0.026);
           ctx.font = `600 ${aSize}px "Pretendard", sans-serif`;
-          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, bottomY, aSize, Math.max(0.08, trackingEm), maxW);
+          drawTrackedText(ctx, cleanArtist.toUpperCase(), ax, bottomY, aSize, Math.max(0.08, trackingEm), maxW, 'none', isLightText);
           bottomY -= Math.round(size * 0.044);
         }
         if (cleanTitle) {
@@ -1974,7 +2313,7 @@ export function drawPhotoCoverToCanvas(
           ctx.font = `${titleWeight} ${fSize}px ${titleFontCss}`;
           const lines = wrapLines(ctx, cleanTitle, maxW, 2);
           for (let i = lines.length - 1; i >= 0; i -= 1) {
-            drawTrackedText(ctx, lines[i], ax, bottomY, fSize, trackingEm, maxW);
+            drawTrackedText(ctx, lines[i], ax, bottomY, fSize, trackingEm, maxW, mainEffect, isLightText);
             bottomY -= Math.round(fSize * 1.12);
           }
         }
@@ -1983,14 +2322,53 @@ export function drawPhotoCoverToCanvas(
     ctx.restore();
   }
 
-  // Extra independent text layers (each with own font, size, spacing, color & position)
+  // Extra independent text layers (each with own font, size, spacing, effect, rotation & color)
   drawExtraTextLayersToCanvas(ctx, size, opts.extraTexts);
 
   // Vector handwriting / pen strokes (scaled crisply for 600px, 3000px & 9:16 exports)
   drawPenStrokesToCanvas(ctx, size, opts.strokes);
 
+  // Crisp 100% vector album sticker & badge pack
+  drawStickersToCanvas(ctx, size, opts.stickers);
+
   if (opts.showExplicit) {
     drawParentalBadge(ctx, size, Math.round(size * 0.065), size - Math.round(size * 0.065));
+  }
+
+  // Preview-only magnetic center snap guides & selection indicator (NEVER passed on export)
+  if (opts.previewOverlay) {
+    const ov = opts.previewOverlay;
+    ctx.save();
+    if (ov.snapX) {
+      ctx.strokeStyle = 'rgba(30, 215, 96, 0.85)';
+      ctx.lineWidth = Math.max(1.2, size * 0.0025);
+      ctx.setLineDash([Math.max(5, size * 0.012), Math.max(4, size * 0.009)]);
+      ctx.beginPath();
+      ctx.moveTo(size / 2, 0);
+      ctx.lineTo(size / 2, size);
+      ctx.stroke();
+    }
+    if (ov.snapY) {
+      ctx.strokeStyle = 'rgba(30, 215, 96, 0.85)';
+      ctx.lineWidth = Math.max(1.2, size * 0.0025);
+      ctx.setLineDash([Math.max(5, size * 0.012), Math.max(4, size * 0.009)]);
+      ctx.beginPath();
+      ctx.moveTo(0, size / 2);
+      ctx.lineTo(size, size / 2);
+      ctx.stroke();
+    }
+    if (ov.selectedBox) {
+      const bx = clamp(ov.selectedBox.x, 0.04, 0.96) * size;
+      const by = clamp(ov.selectedBox.y, 0.04, 0.96) * size;
+      const rad = (ov.selectedBox.radius ?? 0.085) * size;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+      ctx.lineWidth = Math.max(1.4, size * 0.0028);
+      ctx.setLineDash([Math.max(4, size * 0.009), Math.max(3, size * 0.007)]);
+      ctx.beginPath();
+      ctx.roundRect(bx - rad * 1.15, by - rad * 0.72, rad * 2.3, rad * 1.44, Math.max(6, size * 0.014));
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   ctx.restore();
@@ -2000,6 +2378,177 @@ export function drawPhotoCoverToCanvas(
     passesContrast: contrastRatio >= 3.0,
     resolvedTextColor,
   };
+}
+
+export function findHitStickerLayerId(
+  stickers: PhotoStickerLayer[],
+  normX: number,
+  normY: number,
+  radius = 0.11,
+): string | null {
+  for (let i = stickers.length - 1; i >= 0; i -= 1) {
+    const s = stickers[i];
+    if (!s) continue;
+    const hitR = radius * Math.max(0.75, Math.min(1.75, (s.scale ?? 1) * 0.92));
+    if (Math.hypot(normX - s.x, normY - s.y) <= hitR) return s.id;
+  }
+  return null;
+}
+
+export function drawStickersToCanvas(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  stickers: PhotoStickerLayer[] | undefined,
+): void {
+  if (!stickers || stickers.length === 0) return;
+
+  for (const s of stickers) {
+    const cx = clamp(s.x, 0.05, 0.95) * size;
+    const cy = clamp(s.y, 0.05, 0.95) * size;
+    const sc = clamp(s.scale ?? 1, 0.5, 2.2);
+    const col = s.color || '#ffffff';
+    const rgb = hexToRgb(col, [255, 255, 255]);
+    const isLight = computeRelativeLuminance(rgb[0], rgb[1], rgb[2]) > 0.35;
+    const contrastCol = isLight ? '#09090b' : '#f4f4f5';
+    const u = size * 0.095 * sc; // base unit
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (s.rotationDeg) {
+      ctx.rotate((clamp(s.rotationDeg, -30, 30) * Math.PI) / 180);
+    }
+
+    if (s.kind === 'stereo' || s.kind === 'hifi' || s.kind === 'side_a' || s.kind === 'vol_01') {
+      const lw = Math.max(1.5, u * 0.036);
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.lineWidth = lw;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (s.kind === 'stereo') {
+        const w = u * 1.48;
+        const h = u * 0.5;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -h / 2, w, h, h / 2);
+        ctx.stroke();
+        // Twin speaker dots
+        ctx.beginPath();
+        ctx.arc(-w * 0.35, 0, h * 0.14, 0, Math.PI * 2);
+        ctx.arc(w * 0.35, 0, h * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = `800 ${Math.round(h * 0.48)}px "Pretendard", sans-serif`;
+        ctx.fillText('STEREO', 0, h * 0.03);
+      } else if (s.kind === 'hifi') {
+        const w = u * 1.18;
+        const h = u * 0.52;
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+        ctx.strokeRect(-w / 2 + lw * 2, -h / 2 + lw * 2, w - lw * 4, h - lw * 4);
+        ctx.font = `900 ${Math.round(h * 0.5)}px "JetBrains Mono", monospace`;
+        ctx.fillText('HI-FI', 0, h * 0.04);
+      } else if (s.kind === 'side_a') {
+        const w = u * 1.32;
+        const h = u * 0.46;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -h / 2, w, h, h * 0.18);
+        ctx.fill();
+        ctx.fillStyle = contrastCol;
+        ctx.beginPath();
+        ctx.arc(-w * 0.34, 0, h * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = `900 ${Math.round(h * 0.48)}px "Pretendard", sans-serif`;
+        ctx.fillText('SIDE A', w * 0.07, h * 0.04);
+      } else {
+        const w = u * 1.24;
+        const h = u * 0.44;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -h / 2, w, h, h / 2);
+        ctx.fill();
+        ctx.fillStyle = contrastCol;
+        ctx.font = `800 ${Math.round(h * 0.48)}px "JetBrains Mono", monospace`;
+        ctx.fillText('VOL. 01', 0, h * 0.04);
+      }
+    } else if (s.kind === 'barcode') {
+      const w = u * 1.46;
+      const h = u * 0.78;
+      ctx.fillStyle = isLight ? col : '#111114';
+      ctx.strokeStyle = isLight ? 'rgba(9,9,11,0.18)' : 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = Math.max(1, u * 0.018);
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      // Deterministic crisp 26-bar pattern
+      const barPattern = [2, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1, 2, 1, 1, 2, 1, 3, 1, 2, 1, 1, 2, 1, 3, 1, 2];
+      const totalUnits = barPattern.reduce((sum, n) => sum + n, 0);
+      const padX = w * 0.08;
+      const barAreaW = w - padX * 2;
+      const barUnit = barAreaW / totalUnits;
+      let bx = -w / 2 + padX;
+      ctx.fillStyle = isLight ? '#09090b' : '#f4f4f5';
+      for (let i = 0; i < barPattern.length; i += 1) {
+        const bw = barPattern[i] * barUnit;
+        if (i % 2 === 0) {
+          ctx.fillRect(bx, -h / 2 + h * 0.1, Math.max(1, bw * 0.92), h * 0.62);
+        }
+        bx += bw;
+      }
+      ctx.font = `700 ${Math.round(h * 0.19)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('880926 202601', 0, h / 2 - h * 0.05);
+    } else if (s.kind === 'sparkle') {
+      const drawFourPointStar = (ox: number, oy: number, r: number) => {
+        const inner = r * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy - r);
+        ctx.quadraticCurveTo(ox + inner, oy - inner, ox + r, oy);
+        ctx.quadraticCurveTo(ox + inner, oy + inner, ox, oy + r);
+        ctx.quadraticCurveTo(ox - inner, oy + inner, ox - r, oy);
+        ctx.quadraticCurveTo(ox - inner, oy - inner, ox, oy - r);
+        ctx.closePath();
+        ctx.fill();
+      };
+      ctx.fillStyle = col;
+      ctx.shadowColor = isLight ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.24)';
+      ctx.shadowBlur = Math.max(2, u * 0.08);
+      drawFourPointStar(0, 0, u * 0.56);
+      drawFourPointStar(u * 0.44, -u * 0.36, u * 0.18);
+      drawFourPointStar(-u * 0.42, u * 0.32, u * 0.14);
+    } else if (s.kind === 'heart') {
+      const r = u * 0.52;
+      ctx.fillStyle = col;
+      ctx.shadowColor = isLight ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.2)';
+      ctx.shadowBlur = Math.max(2, u * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.72);
+      ctx.bezierCurveTo(-r * 1.15, r * 0.02, -r * 0.95, -r * 0.95, 0, -r * 0.28);
+      ctx.bezierCurveTo(r * 0.95, -r * 0.95, r * 1.15, r * 0.02, 0, r * 0.72);
+      ctx.closePath();
+      ctx.fill();
+    } else if (s.kind === 'parental') {
+      const w = u * 1.48;
+      const h = w * 0.62;
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.5, u * 0.032);
+      ctx.strokeRect(-w / 2 + ctx.lineWidth / 2, -h / 2 + ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 ${Math.round(h * 0.2)}px "Pretendard", Arial, sans-serif`;
+      ctx.fillText('PARENTAL', 0, -h * 0.25);
+      ctx.fillStyle = '#f4f4f5';
+      ctx.fillRect(-w * 0.44, -h * 0.11, w * 0.88, h * 0.24);
+      ctx.fillStyle = '#09090b';
+      ctx.font = `900 ${Math.round(h * 0.19)}px "Pretendard", Arial, sans-serif`;
+      ctx.fillText('ADVISORY', 0, h * 0.015);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${Math.round(h * 0.145)}px "Pretendard", Arial, sans-serif`;
+      ctx.fillText('EXPLICIT CONTENT', 0, h * 0.29);
+    }
+
+    ctx.restore();
+  }
 }
 
 export function findHitTextLayerId(
@@ -2042,16 +2591,23 @@ export function drawExtraTextLayersToCanvas(
     const rgb = hexToRgb(layer.color, [255, 255, 255]);
     const isLight = computeRelativeLuminance(rgb[0], rgb[1], rgb[2]) > 0.32;
     const maxW = size * 0.86;
-    const anchorX = clamp(layer.x, 0.06, 0.94) * size;
-    const anchorY = clamp(layer.y, 0.06, 0.94) * size;
+    const anchorX = clamp(layer.x, 0.05, 0.95) * size;
+    const anchorY = clamp(layer.y, 0.05, 0.95) * size;
+    const layerEffect: PhotoTextEffect = layer.effect ?? 'none';
 
     ctx.save();
+    ctx.translate(anchorX, anchorY);
+    if (layer.rotationDeg) {
+      ctx.rotate((clamp(layer.rotationDeg, -30, 30) * Math.PI) / 180);
+    }
     ctx.font = `${weight} ${fontSize}px ${cssFont}`;
     ctx.fillStyle = layer.color || '#ffffff';
     ctx.textAlign = layer.align || 'center';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = isLight ? 'rgba(0,0,0,0.48)' : 'rgba(255,255,255,0.38)';
-    ctx.shadowBlur = Math.max(4, size * 0.014);
+    if (layerEffect === 'none') {
+      ctx.shadowColor = isLight ? 'rgba(0,0,0,0.48)' : 'rgba(255,255,255,0.38)';
+      ctx.shadowBlur = Math.max(4, size * 0.014);
+    }
 
     const paragraphs = raw.split(/\r?\n/).slice(0, 3);
     const lines: string[] = [];
@@ -2066,9 +2622,9 @@ export function drawExtraTextLayersToCanvas(
     }
 
     const lineHeight = Math.round(fontSize * 1.18);
-    const startY = anchorY - ((lines.length - 1) * lineHeight) / 2;
+    const startY = -((lines.length - 1) * lineHeight) / 2;
     for (let i = 0; i < lines.length; i += 1) {
-      drawTrackedText(ctx, lines[i], anchorX, startY + i * lineHeight, fontSize, tracking, maxW);
+      drawTrackedText(ctx, lines[i], 0, startY + i * lineHeight, fontSize, tracking, maxW, layerEffect, isLight);
     }
     ctx.restore();
   }
@@ -2095,7 +2651,10 @@ export function drawPhotoStoryCoverToCanvas(
     ctx.restore();
     return;
   }
-  drawPhotoCoverToCanvas(sqCtx, source, imgW, imgH, 1080, opts);
+  drawPhotoCoverToCanvas(sqCtx, source, imgW, imgH, 1080, {
+    ...opts,
+    previewOverlay: undefined,
+  });
 
   // Ambient blurred vertical backdrop
   if ('filter' in ctx) {

@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PHOTO_EDITION_OPTIONS,
   PHOTO_LOOKBOOK_PRESETS,
+  PHOTO_STICKER_OPTIONS,
   applyAutoToneAndAdjustments,
   applyPixelColorGrading,
+  applyRgbSplitEffect,
   assessPhotoResolution,
   buildAiCompositeXmpPacket,
   buildHumanPhotoXmpPacket,
   checkDistributorCoverText,
   computeCoverCropRect,
   computeWcagContrastRatio,
+  findHitStickerLayerId,
   findHitTextLayerId,
+  mapPanToSourceSpace,
   normalizeStrokePoint,
+  snapNormalizedCoord,
 } from './photoCoverEngine';
 
 describe('photoCoverEngine', () => {
@@ -175,5 +181,65 @@ describe('photoCoverEngine', () => {
     const tokens = warnings.map((w) => w.token.toLowerCase());
     expect(tokens).toContain('@spam_id');
     expect(tokens).toContain('spotify');
+  });
+
+  it('exposes 6 sleeve editions and 8 vector album stickers', () => {
+    expect(PHOTO_EDITION_OPTIONS.map((e) => e.id)).toEqual([
+      'full',
+      'framed',
+      'gallery',
+      'polaroid',
+      'film_strip',
+      'poster_split',
+    ]);
+    expect(PHOTO_STICKER_OPTIONS).toHaveLength(8);
+    expect(new Set(PHOTO_STICKER_OPTIONS.map((s) => s.id)).size).toBe(8);
+  });
+
+  it('snaps normalized coordinates magnetically only within threshold', () => {
+    expect(snapNormalizedCoord(0.512, 0.5, 0.02)).toEqual({ value: 0.5, snapped: true });
+    expect(snapNormalizedCoord(0.48, 0.5, 0.02)).toEqual({ value: 0.5, snapped: true });
+    expect(snapNormalizedCoord(0.55, 0.5, 0.02)).toEqual({ value: 0.55, snapped: false });
+    expect(snapNormalizedCoord(0.12, 0.5, 0.02)).toEqual({ value: 0.12, snapped: false });
+  });
+
+  it('hit-tests vector stickers topmost-first and ignores misses', () => {
+    const stickers = [
+      { id: 'stk_1', kind: 'stereo' as const, x: 0.5, y: 0.5, scale: 1, color: '#ffffff' },
+      { id: 'stk_2', kind: 'heart' as const, x: 0.52, y: 0.51, scale: 1.1, color: '#ef4444' },
+    ];
+    expect(findHitStickerLayerId(stickers, 0.51, 0.505)).toBe('stk_2');
+    expect(findHitStickerLayerId(stickers, 0.1, 0.1)).toBeNull();
+  });
+
+  it('shifts red and blue channels horizontally in applyRgbSplitEffect without altering alpha', () => {
+    const width = 10;
+    const height = 1;
+    const data = new Uint8ClampedArray(width * 4);
+    for (let x = 0; x < width; x += 1) {
+      const i = x * 4;
+      data[i] = x === 4 ? 255 : 0; // Red spike at x=4
+      data[i + 1] = 100; // Green constant
+      data[i + 2] = x === 4 ? 255 : 0; // Blue spike at x=4
+      data[i + 3] = 255;
+    }
+    applyRgbSplitEffect(data, width, height, 1);
+    // Green & Alpha stay intact everywhere
+    for (let x = 0; x < width; x += 1) {
+      expect(data[x * 4 + 1]).toBe(100);
+      expect(data[x * 4 + 3]).toBe(255);
+    }
+    // Red shifted right in dst (sampling left from x-dx), Blue shifted left in dst (sampling right from x+dx)
+    expect(data[5 * 4]).toBe(255);
+    expect(data[3 * 4 + 2]).toBe(255);
+  });
+
+  it('maps UI pan coordinates back into source photo space under flipX and 90/180/270 rotations', () => {
+    expect(mapPanToSourceSpace(0.3, -0.2, 0, false)).toEqual([0.3, -0.2]);
+    expect(mapPanToSourceSpace(0.3, -0.2, 0, true)).toEqual([-0.3, -0.2]);
+    expect(mapPanToSourceSpace(0.3, -0.2, 90, false)).toEqual([-0.2, -0.3]);
+    expect(mapPanToSourceSpace(0.3, -0.2, 180, false)).toEqual([-0.3, 0.2]);
+    expect(mapPanToSourceSpace(0.3, -0.2, 270, false)).toEqual([0.2, 0.3]);
+    expect(mapPanToSourceSpace(0.3, -0.2, 90, true)).toEqual([-0.2, 0.3]);
   });
 });

@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useRegisterWorkGuard } from '../guard/WorkGuardContext';
 
 export type PipelineArtifactKind = 'audio' | 'cover' | 'lyrics' | 'memo';
 
@@ -29,6 +30,13 @@ const StudioPipelineContext = createContext<StudioPipelineContextValue | null>(n
 export function StudioPipelineProvider({ children }: { children: ReactNode }) {
   const [pendingFiles, setPendingFiles] = useState<PipelineArtifact[]>([]);
   const pendingRef = useRef<PipelineArtifact[]>([]);
+
+  useRegisterWorkGuard('studio-pipeline', {
+    active: pendingFiles.length > 0,
+    processing: false,
+    labelKo: '릴리즈 전달 대기 파일',
+    labelEn: 'Queued Release Files',
+  });
 
   const enqueueFile = useCallback(
     (kind: PipelineArtifactKind, file: File, label?: string) => {

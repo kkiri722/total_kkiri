@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
+import { suppressWorkGuardFor } from '../../../shared/guard/WorkGuardContext';
 
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
@@ -196,6 +197,7 @@ export default function AuthModal({
     setErrorMsg('');
     setLoading(true);
     try {
+      suppressWorkGuardFor(6000);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -204,6 +206,7 @@ export default function AuthModal({
       });
       if (error) throw error;
     } catch (err) {
+      suppressWorkGuardFor(0);
       setErrorMsg(err.message || 'Google 로그인 중 오류가 발생했습니다.');
       setLoading(false);
     }

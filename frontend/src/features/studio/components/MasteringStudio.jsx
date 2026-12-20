@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { trackEvent } from '../../../shared/analytics/ga4';
 import ShellConfirmModal from './ShellConfirmModal';
@@ -179,6 +180,17 @@ export default function MasteringStudio({
   const [lastDownload, setLastDownload] = useState(null); // { url, name, metrics }
   const [incomingMixHandoff, setIncomingMixHandoff] = useState(null);
   const mixHandoffRef = useRef(null);
+
+  const isMasterProcessing = Boolean(previewLoading || fullLoading);
+  const hasMasterWork = Boolean(
+    file instanceof File || isMasterProcessing || previewData || lastDownload,
+  );
+  useRegisterWorkGuard('studio-mastering', {
+    active: hasMasterWork,
+    processing: isMasterProcessing,
+    labelKo: 'AI 마스터링',
+    labelEn: 'AI Mastering',
+  });
 
   useEffect(() => {
     if (previewData) {

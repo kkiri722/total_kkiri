@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '../utils/studioConstants';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { buildSafeLyricsFilename } from '../../../shared/studioHistorySync';
 import {
@@ -334,6 +335,19 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
   const [editingBarIdx, setEditingBarIdx] = useState(null);
   const [editingText, setEditingText] = useState('');
   const [copied, setCopied] = useState(false);
+
+  const trimmedLyrics = lyrics.trim();
+  const isSampleLyrics =
+    trimmedLyrics === SAMPLE_WILDCARD_KO.trim() ||
+    trimmedLyrics === SAMPLE_WILDCARD_EN.trim() ||
+    trimmedLyrics === SAMPLE_PRO_KO.trim() ||
+    trimmedLyrics === SAMPLE_VERSE16_KO.trim();
+  useRegisterWorkGuard('creative-rhyme', {
+    active: Boolean(loading || (trimmedLyrics.length >= 10 && !isSampleLyrics)),
+    processing: Boolean(loading),
+    labelKo: '작사 · 라임',
+    labelEn: 'Lyrics & Rhyme',
+  });
 
   const parsedLines = useMemo(
     () => lyrics.split(/\r?\n/).map((ln) => ln.trim()).filter(Boolean),

@@ -22,6 +22,7 @@ import {
 import { validateAudioFileClient } from '../utils/audioValidation';
 import { toast } from 'sonner';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
+import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import {
   KkiriBusyBanner,
@@ -343,6 +344,13 @@ export default function SingleAnalyzer({
   const [deepCoachLoadStep, setDeepCoachLoadStep] = useState(0);
   const [deepCoachElapsedSec, setDeepCoachElapsedSec] = useState(0);
   const [deepCoachError, setDeepCoachError] = useState('');
+
+  useRegisterWorkGuard('studio-single', {
+    active: Boolean(file instanceof File || loading || deepCoachLoading),
+    processing: Boolean(loading || deepCoachLoading),
+    labelKo: deepCoachLoading ? 'Deep Coach 정밀 코칭' : '1곡 정밀 분석',
+    labelEn: deepCoachLoading ? 'Deep Coach Session' : 'Track Analysis',
+  });
 
   useEffect(() => {
     if (!deepCoachLoading) {

@@ -5,6 +5,7 @@ import { AuthProvider } from './shared/auth/AuthContext';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { HubEconomyProvider } from './shared/economy/HubEconomyContext';
 import { DailyMissionsModal } from './shared/economy/DailyMissionsModal';
+import { WorkGuardProvider } from './shared/guard/WorkGuardContext';
 import { LanguageProvider } from './shared/i18n/LanguageContext';
 import { StudioPipelineProvider } from './shared/pipeline/StudioPipelineContext';
 import { GlobalPlayerProvider } from './shared/player/GlobalPlayerContext';
@@ -44,6 +45,7 @@ export default function App() {
     return (
       <ErrorBoundary sectionName="KKIRI AI 스튜디오">
         <LanguageProvider>
+          <WorkGuardProvider>
           <AuthProvider>
             <StudioPipelineProvider>
               <GlobalPlayerProvider>
@@ -65,6 +67,7 @@ export default function App() {
               </GlobalPlayerProvider>
             </StudioPipelineProvider>
           </AuthProvider>
+          </WorkGuardProvider>
         </LanguageProvider>
       </ErrorBoundary>
     );
@@ -73,6 +76,7 @@ export default function App() {
   return (
     <ErrorBoundary sectionName="KKIRI the plug">
       <LanguageProvider>
+        <WorkGuardProvider>
         <AuthProvider>
           <StudioPipelineProvider>
             <GlobalPlayerProvider>
@@ -102,6 +106,7 @@ export default function App() {
             </GlobalPlayerProvider>
           </StudioPipelineProvider>
         </AuthProvider>
+        </WorkGuardProvider>
       </LanguageProvider>
     </ErrorBoundary>
   );
