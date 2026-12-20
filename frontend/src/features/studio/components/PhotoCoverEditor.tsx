@@ -776,14 +776,14 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
         : 'cursor-grab active:cursor-grabbing';
 
   return (
-    <div className="app-stage-container space-y-4">
-      <div className="lounge-header" style={{ marginBottom: 0 }}>
-        <h2 className="lounge-title">
+    <div className="app-stage-container space-y-3 lg:space-y-2.5">
+      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
+        <h2 className="shrink-0 text-[18px] font-extrabold tracking-tight text-white">
           {isEn ? 'Cover Editor' : '커버 에디터'}
         </h2>
-        <p className="lounge-subtitle">
+        <p className="text-[12px] text-zinc-400">
           {isEn
-            ? 'Turn your photo into a 3000×3000 release cover with film grades, typography, and handwriting — free & local.'
+            ? 'Turn your photo into a 3000×3000 cover with film grades, typography & handwriting — free & local.'
             : '내 사진에 필름 보정·타이포·손글씨를 더해 3000×3000 유통 규격 커버로 완성하세요.'}
         </p>
       </div>
@@ -800,10 +800,10 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
         }}
       />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-12 lg:gap-3.5">
           {/* Left 5 Cols: Canvas, Tool Switcher, Pen Bar & Streaming Preview */}
-          <div className="space-y-3 lg:sticky lg:top-4 lg:col-span-5">
-            <div className="rounded-2xl border border-white/[0.09] bg-[#131319] p-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.38)] space-y-3">
+          <div className="space-y-2.5 lg:sticky lg:top-4 lg:col-span-5">
+            <div className="space-y-2.5 rounded-2xl border border-white/[0.09] bg-[#131319] p-3 shadow-[0_12px_36px_rgba(0,0,0,0.38)]">
               {/* 3-Mode Canvas Bar */}
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
                 {(
@@ -833,7 +833,8 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                 })}
               </div>
 
-              {/* Square Preview Canvas or Integrated Dropzone Slot */}
+              {/* Square Preview Canvas or Integrated Dropzone Slot (full-width on mobile, compact on desktop) */}
+              <div className="mx-auto w-full lg:max-w-[376px]">
               {!photo ? (
                 <div
                   onClick={() => fileInputRef.current?.click()}
@@ -870,7 +871,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                       ? 'Local browser edit · Unlimited free'
                       : '브라우저 로컬 보정 · 무료 무제한'}
                   </p>
-                  <span className="mt-3 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-semibold text-zinc-400">
+                  <span className="mt-2.5 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-semibold text-zinc-400">
                     JPG · PNG · WebP
                   </span>
                   {onSwitchToAiCover && (
@@ -880,7 +881,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                         e.stopPropagation();
                         onSwitchToAiCover();
                       }}
-                      className="mt-5 inline-flex items-center gap-1 text-[11.5px] font-semibold text-zinc-400 underline underline-offset-4 transition hover:text-sky-300"
+                      className="mt-4 inline-flex items-center gap-1 text-[11.5px] font-semibold text-zinc-400 underline underline-offset-4 transition hover:text-sky-300"
                     >
                       <Sparkles className="h-3 w-3" />
                       <span>
@@ -922,6 +923,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                   </button>
                 </div>
               )}
+              </div>
 
               {/* Inline Pen Drawing Toolbar */}
               {canvasMode === 'pen' && (
@@ -1092,72 +1094,60 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                 </div>
               )}
 
-              {/* Upgraded Streaming App Preview (Now Playing + 48px Chart Row) */}
-              <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#0b0b0f] p-2.5">
-                <div className="flex items-center gap-2.5">
-                  {thumbUrl && photo ? (
-                    <img
-                      src={thumbUrl}
-                      alt=""
-                      className="h-14 w-14 shrink-0 rounded-lg border border-white/10 object-cover shadow-md"
-                    />
-                  ) : (
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#16161d] text-zinc-600">
-                      <ImagePlus className="h-5 w-5" />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12.5px] font-extrabold text-zinc-100">
-                      {title.trim() || (isEn ? 'Untitled Release' : '앨범 제목 미입력')}
-                    </div>
-                    <div className="truncate text-[11px] text-zinc-400">
-                      {artist.trim() || (isEn ? 'Artist Name' : '아티스트명')}
-                    </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-                        <div className="h-full w-2/5 rounded-full bg-[#1ed760]" />
-                      </div>
-                      <span className="font-mono-code text-[9.5px] text-zinc-500">1:12</span>
-                    </div>
+              {/* Compact 1-Row Streaming App Preview (Now Playing + 01 Chart Thumb) */}
+              <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-[#0b0b0f] p-2">
+                {thumbUrl && photo ? (
+                  <img
+                    src={thumbUrl}
+                    alt=""
+                    className="h-11 w-11 shrink-0 rounded-lg border border-white/10 object-cover shadow-md"
+                  />
+                ) : (
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#16161d] text-zinc-600">
+                    <ImagePlus className="h-4 w-4" />
                   </div>
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1ed760] text-[#09090b]">
-                    <Play className="h-3 w-3 fill-current" />
-                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] font-extrabold text-zinc-100">
+                    {title.trim() || (isEn ? 'Untitled Release' : '앨범 제목 미입력')}
+                  </div>
+                  <div className="truncate text-[10.5px] text-zinc-400">
+                    {artist.trim() || (isEn ? 'Artist Name' : '아티스트명')}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full w-2/5 rounded-full bg-[#1ed760]" />
+                    </div>
+                    <span className="font-mono-code text-[9px] text-zinc-500">1:12</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2.5 border-t border-white/[0.06] pt-2">
-                  <span className="font-mono-code w-4 text-center text-[11px] font-extrabold text-[#4ade80]">
-                    01
-                  </span>
+                <span className="flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full bg-[#1ed760] text-[#09090b]">
+                  <Play className="h-3 w-3 fill-current" />
+                </span>
+                <div className="hidden items-center gap-1.5 border-l border-white/[0.07] pl-2.5 sm:flex" title={isEn ? 'Chart list size' : '차트 목록 크기 미리보기'}>
+                  <span className="font-mono-code text-[10.5px] font-extrabold text-[#4ade80]">01</span>
                   {thumbUrl && photo ? (
                     <img
                       src={thumbUrl}
                       alt=""
-                      className="h-9 w-9 shrink-0 rounded border border-white/10 object-cover"
+                      className="h-8 w-8 shrink-0 rounded border border-white/10 object-cover"
                     />
                   ) : (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-white/10 bg-[#16161d] text-zinc-600">
-                      <ImagePlus className="h-3.5 w-3.5" />
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/10 bg-[#16161d] text-zinc-600">
+                      <ImagePlus className="h-3 w-3" />
                     </div>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[11.5px] font-bold text-zinc-200">
-                      {title.trim() || (isEn ? 'Untitled Release' : '앨범 제목 미입력')}
-                    </div>
-                    <div className="truncate text-[10.5px] text-zinc-500">
-                      {artist.trim() || (isEn ? 'Artist Name' : '아티스트명')}
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Right 7 Cols: 1. Lookbooks -> 2. Typo / Grade Sub-tabs -> 3. Simplified Export */}
-          <div className="space-y-3 lg:col-span-7">
+          <div className="space-y-2.5 lg:col-span-7">
             {/* 1. One-Click Album Lookbooks */}
-            <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#131319] p-4">
+            <div className="space-y-2 rounded-2xl border border-white/[0.09] bg-[#131319] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13px] font-extrabold text-zinc-100">
+                <h3 className="text-[12.5px] font-extrabold text-zinc-100">
                   {isEn ? '1. One-Click Lookbook' : '1. 원클릭 앨범 스타일'}
                 </h3>
                 <button
@@ -1166,7 +1156,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                     setAutoTone((v) => !v);
                     setActiveLookbook('custom');
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
                     autoTone
                       ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#4ade80]'
                       : 'border-white/12 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
@@ -1176,7 +1166,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                   <span>{isEn ? 'Auto Tone' : '자동 보정'}</span>
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 {PHOTO_LOOKBOOK_PRESETS.map((lb) => {
                   const active = activeLookbook === lb.id;
                   return (
@@ -1184,24 +1174,24 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                       key={lb.id}
                       type="button"
                       onClick={() => applyLookbook(lb)}
-                      className={`group rounded-xl border p-2.5 text-left transition ${
+                      className={`group rounded-xl border px-2.5 py-2 text-left transition lg:py-1.5 ${
                         active
                           ? 'border-[#1ed760]/70 bg-[#1ed760]/12 text-white'
                           : 'border-white/[0.08] bg-[#0b0b0f] text-zinc-300 hover:border-white/20'
                       }`}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         <span
-                          className="h-4 w-4 shrink-0 rounded-full border border-white/25"
+                          className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/25"
                           style={{
                             background: `linear-gradient(135deg, ${lb.swatch[0]} 0%, ${lb.swatch[1]} 100%)`,
                           }}
                         />
-                        <span className="truncate text-[12px] font-extrabold">
+                        <span className="truncate text-[11.5px] font-extrabold">
                           {isEn ? lb.en : lb.ko}
                         </span>
                       </div>
-                      <div className="mt-1 text-[10.5px] leading-snug text-zinc-400">
+                      <div className="mt-0.5 truncate text-[10px] text-zinc-400">
                         {isEn ? lb.descEn : lb.descKo}
                       </div>
                     </button>
@@ -1211,7 +1201,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
             </div>
 
             {/* 2. Title & Detail Editor (2 Clean Sub-tabs) */}
-            <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#131319] p-4">
+            <div className="space-y-2.5 rounded-2xl border border-white/[0.09] bg-[#131319] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
                   <button
@@ -1449,14 +1439,14 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                     </div>
                   ) : (
                     <>
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <input
                           type="text"
                           value={title}
                           onChange={(e) => setTitle(e.target.value)}
                           maxLength={48}
                           placeholder={isEn ? 'Album / Track Title' : '앨범명 또는 곡명'}
-                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none"
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none lg:py-1.5"
                         />
                         <input
                           type="text"
@@ -1464,7 +1454,7 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                           onChange={(e) => setArtist(e.target.value)}
                           maxLength={36}
                           placeholder={isEn ? 'Artist Name' : '아티스트명'}
-                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none"
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none lg:py-1.5"
                         />
                       </div>
 
@@ -1625,11 +1615,6 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                               <span>{isEn ? 'Auto Scrim' : '가독성 음영'}</span>
                             </label>
                           </div>
-                          <p className="text-[11px] text-zinc-500">
-                            {isEn
-                              ? 'Tip: Click "+ Add Text" to add another phrase in a different font, or drag in "Text" mode.'
-                              : '팁: [+ 텍스트 추가]로 다른 폰트의 문구를 겹쳐 넣고, [텍스트 이동]으로 위치를 조절할 수 있어요.'}
-                          </p>
                         </>
                       )}
                     </>
@@ -1793,16 +1778,32 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
             </div>
 
             {/* 3. Simplified Export Dock */}
-            <div className="space-y-2.5 rounded-2xl border border-[#1ed760]/28 bg-gradient-to-b from-[#1ed760]/[0.07] to-[#131319] p-4">
-              <div className="text-[12.5px] font-extrabold text-zinc-100">
-                {isEn ? 'Export' : '내보내기'}
+            <div className="space-y-2 rounded-2xl border border-[#1ed760]/28 bg-gradient-to-b from-[#1ed760]/[0.07] to-[#131319] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-extrabold text-zinc-100">
+                  {isEn ? 'Export' : '내보내기'}
+                </span>
+                <button
+                  type="button"
+                  disabled={Boolean(exporting)}
+                  onClick={() => void handleExportPng()}
+                  className="text-[11px] font-medium text-zinc-400 underline underline-offset-4 transition hover:text-zinc-200 disabled:opacity-40"
+                >
+                  {exporting === 'png'
+                    ? isEn
+                      ? 'Saving PNG...'
+                      : 'PNG 저장 중...'
+                    : isEn
+                      ? 'Save as lossless PNG'
+                      : '무손실 PNG로 저장'}
+                </button>
               </div>
 
               <button
                 type="button"
                 disabled={Boolean(exporting)}
                 onClick={() => void handleExportJpg()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1ed760] px-4 py-3.5 text-[14px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.22)] transition hover:brightness-105 disabled:opacity-50"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1ed760] px-4 py-3 text-[13.5px] font-extrabold text-[#09090b] shadow-[0_8px_24px_rgba(30,215,96,0.22)] transition hover:brightness-105 disabled:opacity-50 lg:py-2.5"
               >
                 <Download className="h-4 w-4 shrink-0" />
                 <span>
@@ -1816,21 +1817,21 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                 </span>
               </button>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={Boolean(exporting)}
                   onClick={() => void handleSendToRelease()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2.5 text-[12.5px] font-bold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2.5 text-[12px] font-bold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50 lg:py-2"
                 >
                   <Send className="h-3.5 w-3.5 shrink-0" />
-                  <span>
+                  <span className="truncate">
                     {exporting === 'release'
                       ? isEn
                         ? 'Sending...'
                         : '전달 중...'
                       : isEn
-                        ? 'Send to Release →'
+                        ? 'Release →'
                         : '릴리즈로 보내기 →'}
                   </span>
                 </button>
@@ -1838,35 +1839,18 @@ export function PhotoCoverEditor({ lang = 'ko', onSwitchToAiCover }: PhotoCoverE
                   type="button"
                   disabled={Boolean(exporting)}
                   onClick={() => void handleExportStory()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-[12.5px] font-semibold text-zinc-200 transition hover:bg-white/[0.08] disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2.5 text-[12px] font-semibold text-zinc-200 transition hover:bg-white/[0.08] disabled:opacity-50 lg:py-2"
                 >
                   <Download className="h-3.5 w-3.5 shrink-0" />
-                  <span>
+                  <span className="truncate">
                     {exporting === 'story'
                       ? isEn
                         ? 'Rendering...'
                         : '생성 중...'
                       : isEn
-                        ? 'Save 9:16 Story'
+                        ? '9:16 Story'
                         : '9:16 스토리 저장'}
                   </span>
-                </button>
-              </div>
-
-              <div className="pt-0.5 text-center">
-                <button
-                  type="button"
-                  disabled={Boolean(exporting)}
-                  onClick={() => void handleExportPng()}
-                  className="text-[11px] font-medium text-zinc-500 underline underline-offset-4 transition hover:text-zinc-300 disabled:opacity-40"
-                >
-                  {exporting === 'png'
-                    ? isEn
-                      ? 'Saving PNG...'
-                      : 'PNG 저장 중...'
-                    : isEn
-                      ? 'Save as lossless PNG'
-                      : '무손실 PNG로 저장'}
                 </button>
               </div>
             </div>

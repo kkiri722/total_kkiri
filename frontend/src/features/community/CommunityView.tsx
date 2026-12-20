@@ -1757,30 +1757,26 @@ export function CommunityView() {
             </div>
           </div>
         ) : activeTab === 'lounge' ? (
-          <div className="space-y-5">
+          <div className="space-y-4 lg:space-y-3">
             {/* Lounge Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-              <div>
-                <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 라운지</h2>
-                <p className="mt-1 text-[12.5px] text-zinc-400">
-                  가벼운 3분 퀴즈로 미션 조개도 챙기고, 막힌 작업에 새로운 방향과 다른 뮤지션들의 생각을 엿보세요.
-                </p>
-              </div>
+            <div className="flex flex-col gap-0.5 border-b border-white/[0.08] pb-2.5 sm:flex-row sm:items-baseline sm:gap-3">
+              <h2 className="shrink-0 text-[16px] font-semibold text-zinc-100">뮤지션 라운지</h2>
+              <p className="text-[12px] text-zinc-400">
+                3분 퀴즈로 미션 조개도 챙기고, 영감 뽑기와 투표로 작업 방향을 바꿔보세요.
+              </p>
             </div>
 
             {/* 1. [3분 퀴즈] (120문제 · 40일 비중복 로테이션) */}
-            <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-[14.5px] font-semibold text-zinc-100">3분 퀴즈</h3>
-                    <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
-                      2문항+ 통과 시 조개 +1
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[12px] text-zinc-400">
-                    재밌는 음악 상식부터 믹싱·마스터링·유통 팁까지 매일 00:00 새로운 3문제가 출제됩니다.
-                  </p>
+            <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <h3 className="text-[14px] font-semibold text-zinc-100">3분 퀴즈</h3>
+                  <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+                    2문항+ 통과 시 조개 +1
+                  </span>
+                  <span className="text-[11.5px] text-zinc-400">
+                    매일 00:00 새로운 3문제 출제
+                  </span>
                 </div>
                 {quizQuestions.length > 0 && (
                   <button
@@ -1795,23 +1791,23 @@ export function CommunityView() {
               </div>
 
               {quizQuestions.length > 0 ? (
-                <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+                <div className="mt-3 grid grid-cols-1 gap-2.5 lg:grid-cols-3">
                   {quizQuestions.map((q, qIdx) => {
                     const graded = quizResult?.results.find((r) => r.question_id === q.id);
                     return (
                       <div
                         key={q.id}
-                        className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3.5"
+                        className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3"
                       >
                         <div>
                           <div className="flex items-center justify-between text-[11px] text-zinc-400">
                             <span className="font-semibold text-[#4ade80]">{q.category}</span>
                             <span className="font-mono-code">Q{qIdx + 1}</span>
                           </div>
-                          <p className="mt-1.5 text-[12.5px] font-medium leading-relaxed text-zinc-100">
+                          <p className="mt-1 text-[12px] font-medium leading-snug text-zinc-100">
                             {q.prompt}
                           </p>
-                          <div className="mt-3 space-y-1.5">
+                          <div className="mt-2 space-y-1.5 lg:space-y-1">
                             {q.options.map((opt, optIdx) => {
                               const picked = quizAnswers[q.id] === optIdx;
                               return (
@@ -1821,7 +1817,7 @@ export function CommunityView() {
                                   onClick={() =>
                                     setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
                                   }
-                                  className={`w-full cursor-pointer rounded-md border px-2.5 py-1.5 text-left text-[12px] transition ${
+                                  className={`w-full cursor-pointer rounded-md border px-2.5 py-2 text-left text-[12px] transition lg:py-1 lg:text-[11.5px] ${
                                     picked
                                       ? 'border-[#1ed760]/60 bg-[#1ed760]/12 font-semibold text-[#4ade80]'
                                       : 'border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.22]'
@@ -1835,7 +1831,7 @@ export function CommunityView() {
                         </div>
                         {graded && (
                           <div
-                            className={`mt-3 rounded-md border px-2.5 py-2 text-[11.5px] leading-relaxed ${
+                            className={`mt-2.5 rounded-md border px-2.5 py-1.5 text-[11.5px] leading-snug ${
                               graded.is_correct
                                 ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#86efac]'
                                 : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
@@ -1849,34 +1845,27 @@ export function CommunityView() {
                   })}
                 </div>
               ) : (
-                <div className="mt-4 rounded-lg border border-dashed border-white/[0.08] bg-[#111114] px-4 py-6 text-center text-[12.5px] text-zinc-400">
+                <div className="mt-3 rounded-lg border border-dashed border-white/[0.08] bg-[#111114] px-4 py-5 text-center text-[12.5px] text-zinc-400">
                   오늘의 3분 퀴즈를 불러오는 중입니다. 잠시 후 다시 확인해 주세요.
                 </div>
               )}
             </section>
 
             {/* 2. Bottom Split: 오늘의 영감 뽑기 + 뮤지션 1클릭 투표 */}
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-3.5">
               {/* Left: 작업이 잘 안되시나요? (오늘의 영감 뽑기) */}
-              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-[14.5px] font-semibold text-zinc-100">
-                          작업이 잘 안되시나요?
-                        </h3>
-                        <span className="rounded border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
-                          오늘의 영감 뽑기
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[12px] text-zinc-400">
-                        막힐 땐 억지로 쥐어짜지 말고, 가볍게 방향만 바꿔보세요. 오늘의 영감을 한 번 뽑아볼까요?
-                      </p>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-2">
+                    <h3 className="text-[14px] font-semibold text-zinc-100">
+                      작업이 잘 안되시나요?
+                    </h3>
+                    <span className="rounded border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
+                      오늘의 영감 뽑기
+                    </span>
                   </div>
 
-                  <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#111114] p-4">
+                  <div className="mt-2.5 rounded-xl border border-white/[0.07] bg-[#111114] p-3">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[11px] font-semibold text-[#4ade80]">
                         {inspiration.genre}
@@ -1889,17 +1878,17 @@ export function CommunityView() {
                       </span>
                     </div>
 
-                    <p className="mt-3.5 text-[14.5px] font-semibold leading-relaxed text-zinc-100">
+                    <p className="mt-2 text-[13.5px] font-semibold leading-snug text-zinc-100">
                       “{inspiration.moodLine}”
                     </p>
 
-                    <div className="mt-3 space-y-1.5 border-t border-white/[0.06] pt-3 text-[12px]">
+                    <div className="mt-2.5 space-y-1 border-t border-white/[0.06] pt-2.5 text-[11.5px]">
                       <div className="text-zinc-400">
                         <span className="font-medium text-zinc-300">추천 사운드</span>
                         <span className="mx-1.5 text-zinc-600">·</span>
                         <span>{inspiration.instruments}</span>
                       </div>
-                      <div className="leading-relaxed text-zinc-400">
+                      <div className="leading-snug text-zinc-400">
                         <span className="font-medium text-[#4ade80]">작업 팁</span>
                         <span className="mx-1.5 text-zinc-600">·</span>
                         <span>{inspiration.tip}</span>
@@ -1908,31 +1897,31 @@ export function CommunityView() {
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setInspiration((prev) => pickRandomInspiration(prev.id))}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12.5px] font-bold text-[#09090b] transition hover:brightness-105"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12px] font-bold text-[#09090b] transition hover:brightness-105 lg:py-1.5"
                   >
                     <Shuffle className="h-3.5 w-3.5" strokeWidth={2.2} />
                     <span>오늘의 영감 뽑기</span>
                   </button>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => navigate('/creative?tab=rhyme')}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
                     >
-                      <span>라임 체커로 쓰기</span>
+                      <span>작사 · 라임</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate('/creative?tab=cover')}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
+                      onClick={() => navigate('/creative?tab=photo-cover')}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
                     >
-                      <span>앨범 커버 뽑기</span>
+                      <span>커버 에디터</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>
@@ -1940,12 +1929,12 @@ export function CommunityView() {
               </section>
 
               {/* Right: 뮤지션 1클릭 밸런스 투표 */}
-              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
+              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
                     <div className="flex items-center gap-2">
                       <BarChart3 className="h-4 w-4 text-[#4ade80]" strokeWidth={2} />
-                      <h3 className="text-[14.5px] font-semibold text-zinc-100">
+                      <h3 className="text-[14px] font-semibold text-zinc-100">
                         뮤지션 1클릭 투표
                       </h3>
                       <span className="rounded border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
@@ -1957,7 +1946,7 @@ export function CommunityView() {
                     </span>
                   </div>
 
-                  <p className="mt-3.5 text-[13.5px] font-semibold leading-relaxed text-zinc-100">
+                  <p className="mt-2.5 text-[13px] font-semibold leading-snug text-zinc-100">
                     {currentPoll.question}
                   </p>
 
@@ -1966,7 +1955,7 @@ export function CommunityView() {
                       currentPoll.options.reduce((acc, o) => acc + o.baseVotes, 0) +
                       (selectedPollOptionId ? 1 : 0);
                     return (
-                      <div className="mt-3.5 space-y-2">
+                      <div className="mt-2.5 space-y-1.5">
                         {currentPoll.options.map((opt) => {
                           const isSelected = selectedPollOptionId === opt.id;
                           const count = opt.baseVotes + (isSelected ? 1 : 0);
@@ -1977,7 +1966,7 @@ export function CommunityView() {
                               key={opt.id}
                               type="button"
                               onClick={() => handleVotePoll(opt.id)}
-                              className={`relative w-full cursor-pointer overflow-hidden rounded-lg border px-3.5 py-2.5 text-left transition ${
+                              className={`relative w-full cursor-pointer overflow-hidden rounded-lg border px-3 py-2.5 text-left transition lg:py-1.5 ${
                                 isSelected
                                   ? 'border-[#1ed760]/60 bg-[#1ed760]/10 text-white'
                                   : 'border-white/[0.08] bg-[#111114] text-zinc-200 hover:border-white/[0.22]'
@@ -1992,14 +1981,14 @@ export function CommunityView() {
                                 />
                               )}
                               <div className="relative flex items-center justify-between gap-3">
-                                <span className="flex items-center gap-2 text-[12.5px] font-medium">
+                                <span className="flex items-center gap-2 text-[12px] font-medium">
                                   {isSelected && (
                                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#4ade80]" />
                                   )}
                                   <span>{opt.label}</span>
                                 </span>
                                 {selectedPollOptionId && (
-                                  <span className="font-mono-code shrink-0 text-[11.5px] font-semibold text-zinc-300">
+                                  <span className="font-mono-code shrink-0 text-[11px] font-semibold text-zinc-300">
                                     {pct}% ({count})
                                   </span>
                                 )}
@@ -2012,7 +2001,7 @@ export function CommunityView() {
                   })()}
                 </div>
 
-                <p className="mt-4 text-[11.5px] text-zinc-500">
+                <p className="mt-2.5 text-[11px] text-zinc-500">
                   {selectedPollOptionId
                     ? '참여 완료 · 다른 항목을 누르면 선택을 바꿀 수 있습니다.'
                     : '클릭 한 번으로 참여하고 다른 뮤지션들의 선택 비율을 확인해 보세요.'}
