@@ -63,16 +63,16 @@ function prefetchTab(tabId: NavItem['id']): void {
   if (prefetchedTabs.has(tabId)) return;
   prefetchedTabs.add(tabId);
   if (tabId === 'studio') {
-    void loadAiStudioRoot();
-    void loadSingleAnalyzer();
+    void loadAiStudioRoot().catch(() => {});
+    void loadSingleAnalyzer().catch(() => {});
   } else if (tabId === 'creative') {
-    void loadAiStudioRoot();
+    void loadAiStudioRoot().catch(() => {});
   } else if (tabId === 'release') {
-    void loadReleaseWorkspaceRoot();
+    void loadReleaseWorkspaceRoot().catch(() => {});
   } else if (tabId === 'community') {
-    void loadCommunityView();
+    void loadCommunityView().catch(() => {});
   } else if (tabId === 'mypage') {
-    void loadMyPageView();
+    void loadMyPageView().catch(() => {});
   }
 }
 

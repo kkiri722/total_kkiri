@@ -5,8 +5,9 @@ import App from './App';
 import { reloadOnceForChunkError } from './shared/utils/lazyWithRetry';
 
 window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault();
-  reloadOnceForChunkError();
+  if (reloadOnceForChunkError()) {
+    event.preventDefault();
+  }
 });
 
 createRoot(document.getElementById('root')!).render(

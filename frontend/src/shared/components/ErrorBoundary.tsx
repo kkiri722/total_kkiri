@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
+import { suppressWorkGuardFor } from '../guard/WorkGuardContext';
 import { isChunkLoadError, reloadOnceForChunkError } from '../utils/lazyWithRetry';
 
 interface ErrorBoundaryProps {
@@ -41,6 +42,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   private handleReset = (): void => {
     if (isChunkLoadError(this.state.errorMessage)) {
+      suppressWorkGuardFor(5000);
       window.location.reload();
       return;
     }
