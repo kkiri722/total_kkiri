@@ -198,10 +198,17 @@ const GUIDE_STEPS: Array<{
     desc: '한국·글로벌 Apple Music TOP 10을 하단 통합 플레이어로 바로 미리듣기하며 최신 사운드 트렌드를 확인하세요.',
   },
   {
-    id: 'community',
+    id: 'studio-room',
     badge: '커뮤니티',
     target: '/community',
-    title: '커뮤니티 · 뮤지션 라운지',
+    title: '내 작업실 (Beta) · 영구 꾸미기 · 구경하기',
+    desc: '로그인 후 4종 테마·소품·업적 트로피·벽면 앨범 액자로 나만의 작업실을 꾸미고 영구 저장하세요. 오픈 이벤트로 꾸미고 공개 전환 시 AI 아트워크 1회 무료 이용권(조개 0개)을 드립니다.',
+  },
+  {
+    id: 'community',
+    badge: '커뮤니티',
+    target: '/community?tab=board',
+    title: '피드백·협업 게시판 & 뮤지션 라운지',
     desc: '피드백·협업 게시판과 매일 00:00 열리는 3분 퀴즈(조개 +1), 오늘의 영감 뽑기, 1클릭 투표를 이용해 보세요.',
   },
 ];
@@ -897,7 +904,13 @@ export function MyPageView() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3.5">
                   <img
-                    src="/assets/kkiri-think.webp"
+                    src={
+                      user && (economy?.is_admin || (economy?.streak?.longest ?? 0) >= 7)
+                        ? '/assets/studio/kkiri/kkiri-crown.webp'
+                        : user && (economy?.streak?.current ?? 0) >= 3
+                          ? '/assets/studio/kkiri/kkiri-engineer.webp'
+                          : '/assets/studio/kkiri/kkiri-classic.webp'
+                    }
                     alt="KKIRI 마스코트"
                     className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(30,215,96,0.2)] sm:h-24 sm:w-24"
                   />

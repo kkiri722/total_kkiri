@@ -1286,9 +1286,11 @@ export function PhotoCoverEditor({
                       : 'border-white/[0.16] bg-[#0b0b0f] hover:border-[#1ed760]/55 hover:bg-[#101614]'
                   }`}
                 >
-                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#1ed760]/35 bg-[#1ed760]/12 text-[#4ade80] shadow-[0_0_24px_rgba(30,215,96,0.18)]">
-                    <ImagePlus className="h-6 w-6" strokeWidth={2} />
-                  </div>
+                  <img
+                    src="/assets/studio/kkiri/kkiri-artist.webp"
+                    alt="KKIRI 커버 아티스트"
+                    className="mb-2.5 h-20 w-20 object-contain drop-shadow-[0_8px_18px_rgba(30,215,96,0.22)]"
+                  />
                   <div className="text-[14.5px] font-extrabold text-white">
                     {decoding
                       ? isEn

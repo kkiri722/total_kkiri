@@ -54,6 +54,8 @@ export interface HubDailyPassStatus {
   cover_daily_limit: number;
   cover_daily_remaining: number;
   cover_shell_cost: number;
+  cover_free_vouchers?: number;
+  studio_cover_event_claimed?: boolean;
 }
 
 export interface HubMissionItem {

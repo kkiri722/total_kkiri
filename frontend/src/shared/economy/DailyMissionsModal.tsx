@@ -6,7 +6,6 @@ import {
   Check,
   Clock,
   Flame,
-  Gift,
   LogIn,
   Sparkles,
   X,
@@ -39,7 +38,7 @@ const MISSION_EN_COPY: Record<
   community_activity: {
     title: 'Community Feedback',
     description: 'Post a track or leave a helpful comment in Community',
-    ctaLabel: 'Open Community',
+    ctaLabel: 'Open Board',
   },
   release_compile: {
     title: 'Release Sheet Check',
@@ -52,6 +51,13 @@ const MISSION_EN_COPY: Record<
     ctaLabel: 'Take Quiz',
   },
 };
+
+function pickMissionKkiriAsset(isAdmin: boolean, currentStreak: number): string {
+  if (isAdmin || currentStreak >= 7) return '/assets/studio/kkiri/kkiri-crown.webp';
+  if (currentStreak >= 3) return '/assets/studio/kkiri/kkiri-dj.webp';
+  if (new Date().getHours() < 6) return '/assets/studio/kkiri/kkiri-pajama.webp';
+  return '/assets/studio/kkiri/kkiri-classic.webp';
+}
 
 export function DailyMissionsModal() {
   const navigate = useNavigate();
@@ -125,9 +131,11 @@ export function DailyMissionsModal() {
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#1ed760]/35 bg-[#1ed760]/12 text-[#1ed760]">
-              <Gift className="h-4.5 w-4.5" strokeWidth={1.8} />
-            </div>
+            <img
+              src={pickMissionKkiriAsset(isAdmin, streak?.current ?? 0)}
+              alt="KKIRI"
+              className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_4px_12px_rgba(30,215,96,0.25)]"
+            />
             <div>
               <h2 className="text-[16px] font-semibold text-zinc-100">
                 {isEn ? "Today's Missions · Daily Pass" : '오늘의 미션 · 일일 패스'}

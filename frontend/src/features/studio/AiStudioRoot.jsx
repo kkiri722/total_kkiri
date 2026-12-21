@@ -1920,7 +1920,7 @@ export default function AiStudioRoot({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateHub('/community')}
+              onClick={() => onNavigateHub('/community?tab=board')}
               className="studio-hub-bridge-btn"
             >
               커뮤니티 피드백

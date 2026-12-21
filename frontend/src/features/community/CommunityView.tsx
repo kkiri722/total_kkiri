@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Flag,
-  HelpCircle,
+  Headphones,
   Link2,
   Lock,
   MessageSquare,
@@ -24,9 +24,10 @@ import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { getFreshAccessToken, supabase } from '../../shared/auth/supabaseClient';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
+import { useWorkGuard } from '../../shared/guard/WorkGuardContext';
 import { resolveApiUrl } from '../release/api/client';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
-import AiMixingComingSoon from '../studio/components/AiMixingComingSoon';
+import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
 import {
   checkContentSafety,
   checkRateLimit,
@@ -44,12 +45,29 @@ import {
   type InspirationCard,
 } from './loungeData';
 
-type CommunityTabId = 'board' | 'lounge' | 'next';
+const PersonalStudioView = lazyWithRetry(() =>
+  import('./studio/PersonalStudioView').then((m) => ({
+    default: m.PersonalStudioView,
+  })),
+);
+
+type CommunityTabId = 'room' | 'board' | 'lounge';
 function parseCommunityTab(raw: string | null): CommunityTabId {
-  if (raw === 'lounge' || raw === 'next' || raw === 'board') return raw;
-  return 'board';
+  if (raw === 'board' || raw === 'lounge') return raw;
+  return 'room';
 }
 const LOUNGE_POLL_STORAGE_KEY = 'kkiri_lounge_poll_votes_v1';
+
+function pickInspirationKkiri(genre: string): string {
+  if (/힙합|트랩|붐뱁|랩|Hip|Trap/i.test(genre)) return '/assets/studio/kkiri/kkiri-hoodie.webp';
+  if (/인디|어쿠스틱|발라드|포크|록|Indie|Acoustic|Rock|Ballad/i.test(genre)) {
+    return '/assets/studio/kkiri/kkiri-indie.webp';
+  }
+  if (/EDM|하우스|신스|일렉|팝|Pop|Synth|House|Disco|Funk/i.test(genre)) {
+    return '/assets/studio/kkiri/kkiri-dj.webp';
+  }
+  return '/assets/studio/kkiri/kkiri-engineer.webp';
+}
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
 type TopicFilterId = 'ALL' | BoardCategoryId;
@@ -237,18 +255,22 @@ export function CommunityView() {
     [user],
   );
   const [searchParams, setSearchParams] = useSearchParams();
+  const { confirmNavigation } = useWorkGuard();
   const activeTab = parseCommunityTab(searchParams.get('tab'));
   const handleSelectTab = useCallback(
     (tabId: CommunityTabId) => {
-      const next = new URLSearchParams(searchParams);
-      if (tabId === 'board') {
-        next.delete('tab');
-      } else {
-        next.set('tab', tabId);
-      }
-      setSearchParams(next, { replace: true });
+      if (tabId === activeTab) return;
+      confirmNavigation(() => {
+        const next = new URLSearchParams(searchParams);
+        if (tabId === 'room') {
+          next.delete('tab');
+        } else {
+          next.set('tab', tabId);
+        }
+        setSearchParams(next, { replace: true });
+      });
     },
-    [searchParams, setSearchParams],
+    [activeTab, confirmNavigation, searchParams, setSearchParams],
   );
   const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
@@ -1078,9 +1100,9 @@ export function CommunityView() {
       >
         {(
           [
+            { id: 'room', label: '내 작업실', icon: Headphones, badge: 'Beta' },
             { id: 'board', label: '게시판', icon: MessageSquare, badge: '' },
             { id: 'lounge', label: '라운지', icon: Sparkles, badge: '' },
-            { id: 'next', label: '???', icon: HelpCircle, badge: 'Next' },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -1866,21 +1888,30 @@ export function CommunityView() {
                   </div>
 
                   <div className="mt-2.5 rounded-xl border border-white/[0.07] bg-[#111114] p-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[11px] font-semibold text-[#4ade80]">
-                        {inspiration.genre}
-                      </span>
-                      <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
-                        {inspiration.bpm}
-                      </span>
-                      <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
-                        {inspiration.musicalKey}
-                      </span>
-                    </div>
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[11px] font-semibold text-[#4ade80]">
+                            {inspiration.genre}
+                          </span>
+                          <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
+                            {inspiration.bpm}
+                          </span>
+                          <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
+                            {inspiration.musicalKey}
+                          </span>
+                        </div>
 
-                    <p className="mt-2 text-[13.5px] font-semibold leading-snug text-zinc-100">
-                      “{inspiration.moodLine}”
-                    </p>
+                        <p className="mt-2 text-[13.5px] font-semibold leading-snug text-zinc-100">
+                          “{inspiration.moodLine}”
+                        </p>
+                      </div>
+                      <img
+                        src={pickInspirationKkiri(inspiration.genre)}
+                        alt="KKIRI 영감 캐릭터"
+                        className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_4px_10px_rgba(30,215,96,0.18)]"
+                      />
+                    </div>
 
                     <div className="mt-2.5 space-y-1 border-t border-white/[0.06] pt-2.5 text-[11.5px]">
                       <div className="text-zinc-400">
@@ -2010,13 +2041,18 @@ export function CommunityView() {
             </div>
           </div>
         ) : (
-          <AiMixingComingSoon
-            onGoBoard={() => {
-              handleSelectTab('board');
-              setComposeOpen(true);
-            }}
-            onGoMixing={() => navigate('/studio?tab=mixing')}
-          />
+          <Suspense
+            fallback={
+              <div className="flex min-h-[420px] flex-1 items-center justify-center text-sm text-zinc-400">
+                <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#14141b] px-4 py-3">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#1ed760]" />
+                  <span>내 작업실을 불러오는 중입니다...</span>
+                </div>
+              </div>
+            }
+          >
+            <PersonalStudioView />
+          </Suspense>
         )}
       </div>
 

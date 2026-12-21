@@ -22,6 +22,7 @@ from app.core.hub_economy import (
     MAX_MISSION_SHELLS,
     is_admin_email,
 )
+from app.core.studio_room import STUDIO_ROOMS
 from app.data.quiz_bank import QUIZ_BANK
 from app.core.security import (
     HUB_CIRCUIT_BREAKER,
@@ -698,11 +699,21 @@ async def generate_hub_single_cover(
                 signature_colors=parsed_colors,
             )
         except Exception as exc:
-            HUB_ECONOMY.refund_feature(uid, "album_cover", COVER_SHELL_COST, is_admin=admin_user)
+            shells_to_refund = int(consumed.get("shells_spent", 0))
+            is_voucher = consumed.get("used_source") == "event_voucher"
+            HUB_ECONOMY.refund_feature(
+                uid,
+                "album_cover",
+                shells_to_refund,
+                is_admin=admin_user,
+                refund_voucher=is_voucher,
+            )
             refund_note = (
                 "관리자 계정은 차감 없이 처리되었습니다."
                 if admin_user
-                else f"미션 조개 {COVER_SHELL_COST}개가 즉시 환불되었습니다."
+                else "이벤트 무료 이용권이 즉시 복구되었습니다."
+                if is_voucher
+                else f"미션 조개 {shells_to_refund}개가 즉시 환불되었습니다."
             )
             raise HTTPException(
                 status_code=502,
@@ -807,3 +818,94 @@ async def admin_delete_community_comment(comment_id: str, request: Request) -> d
             detail=f"댓글 삭제에 실패했습니다. ({resp.status_code})",
         )
     return {"deleted": True, "comment_id": comment_id}
+
+
+class StudioRoomSaveRequest(BaseModel):
+    room_name: str = Field(default="MY STUDIO", max_length=32)
+    room_theme: str = Field(default="room_wood", max_length=32)
+    lighting_mood: str = Field(default="warm", max_length=24)
+    kkiri_id: str = Field(default="kkiri_classic", max_length=32)
+    kkiri_pos: dict[str, Any] = Field(default_factory=dict)
+    placed_items: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
+    wall_frames: list[dict[str, Any]] = Field(default_factory=list, max_length=5)
+    is_public: bool = False
+
+
+class StudioPurchaseRequest(BaseModel):
+    item_id: str = Field(min_length=1, max_length=48)
+
+
+def _display_name_from_user(user: dict[str, Any]) -> str:
+    meta = user.get("user_metadata")
+    if isinstance(meta, dict):
+        dn = str(meta.get("display_name") or meta.get("full_name") or "").strip()
+        if dn:
+            return dn[:16]
+    email = str(user.get("email") or "").strip()
+    if "@" in email:
+        return email.split("@", 1)[0][:16]
+    return "아티스트"
+
+
+@hub_router.get("/studio-room")
+async def get_my_studio_room(request: Request) -> dict[str, Any]:
+    """Return authenticated user's permanent studio room, inventory, and trophy unlocks."""
+    user = await _require_hub_user(request)
+    return STUDIO_ROOMS.get_room_state(
+        str(user["id"]),
+        _display_name_from_user(user),
+        is_admin=is_admin_email(user.get("email")),
+    )
+
+
+@hub_router.put("/studio-room")
+async def save_my_studio_room(req: StudioRoomSaveRequest, request: Request) -> dict[str, Any]:
+    """Persist user's studio room layout, theme, KKIRI edition, and wall albums permanently."""
+    user = await _require_hub_user(request)
+    admin_user = is_admin_email(user.get("email"))
+    if not admin_user:
+        allowed, retry_after = HUB_RATE_LIMITER.check(f"studio_save:{user['id']}")
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"저장이 너무 잦습니다. {retry_after}초 후 다시 시도해 주세요.",
+            )
+    return STUDIO_ROOMS.save_room_state(
+        str(user["id"]),
+        _display_name_from_user(user),
+        req.model_dump(),
+        is_admin=admin_user,
+    )
+
+
+@hub_router.post("/studio-room/purchase")
+async def purchase_studio_room_item(req: StudioPurchaseRequest, request: Request) -> dict[str, Any]:
+    """Purchase a permanent studio room theme, prop, or KKIRI edition with mission shells."""
+    user = await _require_hub_user(request)
+    admin_user = is_admin_email(user.get("email"))
+    try:
+        return STUDIO_ROOMS.purchase_item(
+            str(user["id"]),
+            req.item_id.strip(),
+            is_admin=admin_user,
+        )
+    except EconomyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@hub_router.get("/studio-room/public")
+async def list_public_studio_rooms(request: Request, limit: int = 12) -> dict[str, Any]:
+    """List public studios for signed-in visitors & hearts (no chat)."""
+    user = await _require_hub_user(request)
+    rooms = STUDIO_ROOMS.list_public_rooms(viewer_user_id=str(user["id"]), limit=limit)
+    return {"rooms": rooms}
+
+
+@hub_router.post("/studio-room/{owner_id}/heart")
+async def toggle_studio_room_heart(owner_id: str, request: Request) -> dict[str, Any]:
+    """Toggle visitor heart on a public studio room."""
+    user = await _require_hub_user(request)
+    try:
+        return STUDIO_ROOMS.toggle_heart(owner_id, str(user["id"]))
+    except EconomyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

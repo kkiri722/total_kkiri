@@ -25,6 +25,7 @@ import { useAuth } from '../auth/AuthContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { KkiriShellIcon } from '../components/KkiriShellIcon';
 import { useHubEconomy } from '../economy/HubEconomyContext';
+import { useWorkGuard } from '../guard/WorkGuardContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useStudioPipeline } from '../pipeline/StudioPipelineContext';
 import { GlobalPlayerBar } from '../player/GlobalPlayerBar';
@@ -139,8 +140,8 @@ const NAV_ITEMS: NavItem[] = [
     labelEn: 'Community',
     shortKo: '커뮤니티',
     shortEn: 'Feed',
-    subtitleKo: 'DAW / AI 분리 믹스 피드백',
-    subtitleEn: 'DAW / AI Mix Feedback Lounge',
+    subtitleKo: '내 작업실 · 게시판 · 라운지',
+    subtitleEn: 'My Studio · Board · Lounge',
     icon: MessageSquare,
   },
   {
@@ -190,6 +191,7 @@ export function HubShell() {
   const { pendingCount } = useStudioPipeline();
   const { user, openAuthModal, requestSignOut } = useAuth();
   const { economy, openMissionsModal } = useHubEconomy();
+  const { confirmNavigation } = useWorkGuard();
   const { current: activePlayerTrack } = useGlobalPlayer();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -281,8 +283,19 @@ export function HubShell() {
   }, []);
 
   const go = (path: string) => {
-    navigate(path);
-    setCmdOpen(false);
+    const curFull = `${location.pathname}${location.search}`;
+    const isSameRoomDefault =
+      path === '/community' &&
+      location.pathname === '/community' &&
+      (location.search === '' || location.search === '?tab=room');
+    if (path === curFull || isSameRoomDefault) {
+      setCmdOpen(false);
+      return;
+    }
+    confirmNavigation(() => {
+      navigate(path);
+      setCmdOpen(false);
+    });
   };
 
   return (

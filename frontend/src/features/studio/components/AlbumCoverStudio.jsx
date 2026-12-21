@@ -755,7 +755,14 @@ export default function AlbumCoverStudio({
   } = useHubEconomy();
   const useUnifiedEconomy = Boolean(hubEmbedded || isHubEconomyActive);
   const isHubAdmin = Boolean(useUnifiedEconomy && hubEconomy?.is_admin);
-  const effectiveCost = useUnifiedEconomy ? (isHubAdmin ? 0 : 5) : COVER_SHELL_COST;
+  const hasFreeCoverVoucher = Boolean(
+    useUnifiedEconomy && !isHubAdmin && (hubEconomy?.daily_pass?.cover_free_vouchers ?? 0) > 0,
+  );
+  const effectiveCost = useUnifiedEconomy
+    ? isHubAdmin || hasFreeCoverVoucher
+      ? 0
+      : 5
+    : COVER_SHELL_COST;
   const coverDailyRemaining = isHubAdmin ? 999 : (hubEconomy?.daily_pass?.cover_daily_remaining ?? 1);
   const activeArtStyles = isEn ? ART_STYLES_EN : ART_STYLES;
   const activeScenePresets = isEn ? SCENE_PRESETS_EN : SCENE_PRESETS_KO;
@@ -1499,6 +1506,11 @@ export default function AlbumCoverStudio({
             gap: '14px',
           }}
         >
+          <img
+            src="/assets/studio/kkiri/kkiri-artist.webp"
+            alt="KKIRI 커버 아티스트"
+            style={{ width: '76px', height: '76px', objectFit: 'contain', filter: 'drop-shadow(0 8px 18px rgba(30,215,96,0.22))' }}
+          />
           <span
             style={{
               fontSize: '11px',
@@ -1569,6 +1581,11 @@ export default function AlbumCoverStudio({
             gap: '14px',
           }}
         >
+          <img
+            src="/assets/studio/kkiri/kkiri-artist.webp"
+            alt="KKIRI 커버 아티스트"
+            style={{ width: '76px', height: '76px', objectFit: 'contain', filter: 'drop-shadow(0 8px 18px rgba(30,215,96,0.22))' }}
+          />
           <span
             style={{
               fontSize: '11px',
@@ -2170,9 +2187,15 @@ export default function AlbumCoverStudio({
                       🐚 Balance: <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{useUnifiedEconomy ? `${shellTokens}/${hubEconomy?.max_shells ?? 20}` : shellTokens}</strong> / Cost: <strong style={{ color: '#f9a8d4' }}>{isHubAdmin ? '0 (ADMIN)' : effectiveCost}</strong>
                     </>
                   ) : useUnifiedEconomy ? (
-                    <>
-                      미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1장 생성 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> (일 1회 제한)</>}
-                    </>
+                    hasFreeCoverVoucher ? (
+                      <>
+                        <strong style={{ color: '#4ade80' }}>🎁 오픈 이벤트 무료 이용권 적용</strong> · 조개 소모 없음 (일 1회 제한)
+                      </>
+                    ) : (
+                      <>
+                        미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1장 생성 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> (일 1회 제한)</>}
+                      </>
+                    )
                   ) : (
                     <>
                       🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens}개</strong> / 1회 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> 사용
@@ -2277,17 +2300,25 @@ export default function AlbumCoverStudio({
               ) : (
                 <>
                   <span>
-                    {isEn
-                      ? 'Generate 1 Custom Album Cover'
-                      : '앨범 커버 1장 정밀 생성'}
+                    {hasFreeCoverVoucher
+                      ? isEn
+                        ? 'Generate with Free Event Voucher'
+                        : '무료 이용권으로 앨범 커버 생성'
+                      : isEn
+                        ? 'Generate 1 Custom Album Cover'
+                        : '앨범 커버 1장 정밀 생성'}
                   </span>
                   <span className="btn-shell-badge">
                     {useUnifiedEconomy
                       ? isHubAdmin
                         ? 'ADMIN 무제한'
-                        : isEn
-                          ? `${effectiveCost} Mission Shells`
-                          : `미션 조개 ${effectiveCost}개`
+                        : hasFreeCoverVoucher
+                          ? isEn
+                            ? '0 Shells · Free Voucher'
+                            : '조개 0개 · 무료 이용권'
+                          : isEn
+                            ? `${effectiveCost} Mission Shells`
+                            : `미션 조개 ${effectiveCost}개`
                       : `🐚 ${effectiveCost}`}
                   </span>
                 </>
@@ -2303,7 +2334,7 @@ export default function AlbumCoverStudio({
           {loading && (
             <div style={{ padding: '28px 20px', borderRadius: '12px', background: 'rgba(15, 15, 22, 0.75)', border: '1px solid rgba(30,215,96,0.35)', textAlign: 'center' }}>
               <div className="kkiri-loading-stage" style={{ width: '84px', height: '84px', marginBottom: '10px' }}>
-                <img src="/kkiri-loading.webp" alt="KKIRI" />
+                <img src="/assets/studio/kkiri/kkiri-artist.webp" alt="KKIRI" style={{ objectFit: 'contain' }} />
               </div>
 
               <div style={{ fontSize: '15px', fontWeight: 900, color: '#1ed760', marginBottom: '6px' }}>
@@ -2715,9 +2746,13 @@ export default function AlbumCoverStudio({
           useUnifiedEconomy
             ? isHubAdmin
               ? 'ADMIN 무제한 생성'
-              : isEn
-                ? `Use ${effectiveCost} Mission Shells`
-                : `미션 조개 ${effectiveCost}개 사용`
+              : hasFreeCoverVoucher
+                ? isEn
+                  ? 'Use Free Event Voucher (0 Shells)'
+                  : '🎁 오픈 이벤트 무료 이용권 사용'
+                : isEn
+                  ? `Use ${effectiveCost} Mission Shells`
+                  : `미션 조개 ${effectiveCost}개 사용`
             : isEn
               ? `🐚 ${effectiveCost} Shells required`
               : `🐚 조개 ${effectiveCost}개가 필요해요!`
@@ -2726,9 +2761,13 @@ export default function AlbumCoverStudio({
           useUnifiedEconomy
             ? isHubAdmin
               ? '관리자 계정으로 조개 차감 없이 앨범 커버 1장을 바로 생성합니다.\n지금 바로 시작할까요?'
-              : isEn
-                ? `Create 1 custom album cover artwork using ${effectiveCost} Mission Shells. (1/day limit)\nReady to start?`
-                : `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
+              : hasFreeCoverVoucher
+                ? isEn
+                  ? 'Use your 1-time My Studio launch event voucher to generate 1 custom album cover with 0 Shells. (1/day limit)\nReady to start?'
+                  : '내 작업실 공개 이벤트 무료 이용권으로 조개 소모 없이 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?'
+                : isEn
+                  ? `Create 1 custom album cover artwork using ${effectiveCost} Mission Shells. (1/day limit)\nReady to start?`
+                  : `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
             : isEn
               ? 'KKIRI will paint 1 custom cover artwork.\nReady to start?'
               : 'KKIRI가 물감 풀어서 앨범 커버 1장을 그려드릴게요.\n지금 바로 시작할까요?'
@@ -2737,9 +2776,13 @@ export default function AlbumCoverStudio({
           useUnifiedEconomy
             ? isHubAdmin
               ? '바로 생성 시작'
-              : isEn
-                ? `Spend ${effectiveCost} Shells & Start`
-                : `미션 조개 ${effectiveCost}개 쓰고 시작`
+              : hasFreeCoverVoucher
+                ? isEn
+                  ? 'Generate Free (0 Shells)'
+                  : '무료 이용권으로 생성 시작'
+                : isEn
+                  ? `Spend ${effectiveCost} Shells & Start`
+                  : `미션 조개 ${effectiveCost}개 쓰고 시작`
             : isEn
               ? `🐚 Spend ${effectiveCost} & Start`
               : `🐚 ${effectiveCost}개 쓰고 시작`

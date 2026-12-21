@@ -9,22 +9,43 @@ import {
   suppressWorkGuardFor,
   summarizeWorkGuards,
   useRegisterWorkGuard,
+  useWorkGuard,
 } from './WorkGuardContext';
+
+function TestNavButton({ onProceed }: { onProceed: () => void }) {
+  const { confirmNavigation } = useWorkGuard();
+  return (
+    <button type="button" onClick={() => confirmNavigation(onProceed)}>
+      navigate-away
+    </button>
+  );
+}
 
 function TestWorker({
   id,
   active,
   processing = false,
+  blockTabLeave = false,
+  unsavedOnly = false,
   labelKo = '커버 에디터',
   labelEn = 'Cover Editor',
 }: {
   id: string;
   active: boolean;
   processing?: boolean;
+  blockTabLeave?: boolean;
+  unsavedOnly?: boolean;
   labelKo?: string;
   labelEn?: string;
 }) {
-  useRegisterWorkGuard(id, { active, processing, labelKo, labelEn });
+  useRegisterWorkGuard(id, {
+    active,
+    processing,
+    blockTabLeave,
+    unsavedOnly,
+    labelKo,
+    labelEn,
+  });
   return <div>worker</div>;
 }
 
@@ -185,5 +206,106 @@ describe('WorkGuardContext', () => {
     const bypassed = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(bypassed);
     expect(bypassed.defaultPrevented).toBe(false);
+  });
+
+  it('intercepts tab navigation when blockTabLeave is active and honors cancel/proceed', () => {
+    const onProceed = vi.fn();
+    act(() => {
+      root?.render(
+        <LanguageProvider>
+          <WorkGuardProvider>
+            <TestWorker
+              id="personal-studio"
+              active={true}
+              blockTabLeave={true}
+              unsavedOnly={true}
+              labelKo="내 작업실 (저장 안 됨)"
+              labelEn="My Studio (Unsaved)"
+            />
+            <TestNavButton onProceed={onProceed} />
+          </WorkGuardProvider>
+        </LanguageProvider>,
+      );
+    });
+
+    const navBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('navigate-away'),
+    );
+    expect(navBtn).toBeTruthy();
+
+    act(() => {
+      navBtn?.click();
+    });
+    expect(onProceed).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('저장하지 않고 이동하면 변경 내용이 사라집니다');
+
+    const keepBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('계속 작업하기'),
+    );
+    act(() => {
+      keepBtn?.click();
+    });
+    expect(onProceed).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain('저장하지 않고 이동하면 변경 내용이 사라집니다');
+
+    act(() => {
+      navBtn?.click();
+    });
+    const leaveBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('저장 안 하고 이동'),
+    );
+    act(() => {
+      leaveBtn?.click();
+    });
+    expect(onProceed).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows immediate tab navigation when only a non-blockTabLeave guard is active', () => {
+    const onProceed = vi.fn();
+    act(() => {
+      root?.render(
+        <LanguageProvider>
+          <WorkGuardProvider>
+            <TestWorker id="cover" active={true} labelKo="커버 에디터" />
+            <TestNavButton onProceed={onProceed} />
+          </WorkGuardProvider>
+        </LanguageProvider>,
+      );
+    });
+
+    const navBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('navigate-away'),
+    );
+    act(() => {
+      navBtn?.click();
+    });
+    expect(onProceed).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain('저장하지 않고 이동하면 변경 내용이 사라집니다');
+  });
+
+  it('shows unsaved-changes copy on F5 when only unsavedOnly guards are active', () => {
+    act(() => {
+      root?.render(
+        <LanguageProvider>
+          <WorkGuardProvider>
+            <TestWorker
+              id="personal-studio"
+              active={true}
+              blockTabLeave={true}
+              unsavedOnly={true}
+              labelKo="내 작업실 (저장 안 됨)"
+            />
+          </WorkGuardProvider>
+        </LanguageProvider>,
+      );
+    });
+
+    const f5 = new KeyboardEvent('keydown', { key: 'F5', cancelable: true, bubbles: true });
+    act(() => {
+      window.dispatchEvent(f5);
+    });
+    expect(f5.defaultPrevented).toBe(true);
+    expect(document.body.textContent).toContain('저장하지 않고 새로고침하면 변경 내용이 사라집니다');
+    expect(document.body.textContent).toContain('내 작업실 (저장 안 됨)');
   });
 });

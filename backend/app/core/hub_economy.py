@@ -78,6 +78,9 @@ DEEP_COACH_SHELL_COST = 3
 TITLE_EP_SHELL_COST = 3
 TITLE_SHELL_COST = 5
 COVER_SHELL_COST = 5
+EVENT_SENTINEL_DATE = "2000-01-01"
+EVENT_STUDIO_COVER_GRANTED_KEY = "event_studio_cover_pass_granted"
+EVENT_STUDIO_COVER_USED_KEY = "event_studio_cover_pass_used"
 
 
 def resolve_title_picker_cost(track_count: int | None) -> tuple[int, str]:
@@ -134,7 +137,7 @@ MISSION_DEFS: list[dict[str, Any]] = [
         "description": "게시판 글 또는 피드백 댓글 작성 시 AI 마스터링 +1회 추가",
         "reward_shells": 1,
         "reward_master_bonus": 1,
-        "action_path": "/community",
+        "action_path": "/community?tab=board",
         "cta_label": "게시판으로 이동",
     },
     {
@@ -209,6 +212,7 @@ class _EconomyRepo(Protocol):
     ) -> None: ...
     def update_lot_remaining(self, lot_id: int, remaining: int) -> None: ...
     def get_daily_pass(self, user_id: str, pass_date: str) -> dict[str, Any] | None: ...
+    def list_all_daily_passes(self, user_id: str) -> list[dict[str, Any]]: ...
     def upsert_daily_pass(self, row: dict[str, Any]) -> None: ...
     def list_daily_missions(self, user_id: str, mission_date: str) -> list[dict[str, Any]]: ...
     def insert_daily_mission(
@@ -219,6 +223,12 @@ class _EconomyRepo(Protocol):
         reward_shells: int,
         reward_master_bonus: int,
         completed_at: str,
+    ) -> None: ...
+    def delete_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
     ) -> None: ...
     def get_streak(self, user_id: str) -> dict[str, Any] | None: ...
     def upsert_streak(
@@ -398,6 +408,17 @@ class _SqliteRepo:
         finally:
             conn.close()
 
+    def list_all_daily_passes(self, user_id: str) -> list[dict[str, Any]]:
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM hub_daily_passes WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
     def upsert_daily_pass(self, row: dict[str, Any]) -> None:
         conn = self._connect()
         try:
@@ -476,6 +497,24 @@ class _SqliteRepo:
                     reward_master_bonus,
                     completed_at,
                 ),
+            )
+        finally:
+            conn.close()
+
+    def delete_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
+    ) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                """
+                DELETE FROM hub_daily_missions
+                WHERE user_id = ? AND mission_date = ? AND mission_key = ?
+                """,
+                (user_id, mission_date, mission_key),
             )
         finally:
             conn.close()
@@ -729,6 +768,31 @@ class _SupabaseRestRepo:
         )
         return list(rows) if isinstance(rows, list) else []
 
+    def list_all_daily_passes(self, user_id: str) -> list[dict[str, Any]]:
+        select_cols = (
+            "single_used,master_used,mix_used,title_used,cover_used"
+            if self._mix_col_supported
+            else "single_used,master_used,title_used,cover_used"
+        )
+        try:
+            rows = self._request(
+                "GET",
+                "hub_daily_passes",
+                params={"user_id": f"eq.{user_id}", "select": select_cols},
+            )
+            return list(rows) if isinstance(rows, list) else []
+        except _MissingMixColumnError:
+            self._mix_col_supported = False
+            rows = self._request(
+                "GET",
+                "hub_daily_passes",
+                params={
+                    "user_id": f"eq.{user_id}",
+                    "select": "single_used,master_used,title_used,cover_used",
+                },
+            )
+            return list(rows) if isinstance(rows, list) else []
+
     def insert_daily_mission(
         self,
         user_id: str,
@@ -751,6 +815,22 @@ class _SupabaseRestRepo:
                 "completed_at": completed_at,
             },
             prefer="resolution=ignore-duplicates,return=minimal",
+        )
+
+    def delete_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
+    ) -> None:
+        self._request(
+            "DELETE",
+            "hub_daily_missions",
+            params={
+                "user_id": f"eq.{user_id}",
+                "mission_date": f"eq.{mission_date}",
+                "mission_key": f"eq.{mission_key}",
+            },
         )
 
     def get_streak(self, user_id: str) -> dict[str, Any] | None:
@@ -803,16 +883,18 @@ class _RequestScopedRepo:
         """Fetch independent per-user economy records concurrently for remote Supabase REST repos."""
         if not isinstance(self._inner, _SupabaseRestRepo):
             return
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        with ThreadPoolExecutor(max_workers=6) as pool:
             f_wallet = pool.submit(self._inner.get_wallet, user_id)
             f_lots = pool.submit(self._inner.list_lots, user_id)
             f_pass = pool.submit(self._inner.get_daily_pass, user_id, date_str)
             f_missions = pool.submit(self._inner.list_daily_missions, user_id, date_str)
+            f_events = pool.submit(self._inner.list_daily_missions, user_id, EVENT_SENTINEL_DATE)
             f_streak = pool.submit(self._inner.get_streak, user_id)
             self._wallets[user_id] = f_wallet.result()
             self._lots[user_id] = f_lots.result()
             self._passes[(user_id, date_str)] = f_pass.result()
             self._missions[(user_id, date_str)] = f_missions.result()
+            self._missions[(user_id, EVENT_SENTINEL_DATE)] = f_events.result()
             self._streaks[user_id] = f_streak.result()
 
     def get_wallet(self, user_id: str) -> dict[str, Any] | None:
@@ -859,6 +941,9 @@ class _RequestScopedRepo:
             self._passes[key] = self._inner.get_daily_pass(user_id, pass_date)
         return self._passes[key]
 
+    def list_all_daily_passes(self, user_id: str) -> list[dict[str, Any]]:
+        return self._inner.list_all_daily_passes(user_id)
+
     def upsert_daily_pass(self, row: dict[str, Any]) -> None:
         self._inner.upsert_daily_pass(row)
         self._passes[(row["user_id"], row["pass_date"])] = dict(row)
@@ -892,6 +977,19 @@ class _RequestScopedRepo:
                 self._missions[key].append(
                     {"mission_key": mission_key, "completed_at": completed_at}
                 )
+
+    def delete_daily_mission(
+        self,
+        user_id: str,
+        mission_date: str,
+        mission_key: str,
+    ) -> None:
+        self._inner.delete_daily_mission(user_id, mission_date, mission_key)
+        key = (user_id, mission_date)
+        if key in self._missions:
+            self._missions[key] = [
+                r for r in self._missions[key] if r.get("mission_key") != mission_key
+            ]
 
     def get_streak(self, user_id: str) -> dict[str, Any] | None:
         if user_id not in self._streaks:
@@ -1143,6 +1241,15 @@ class HubEconomyStore:
         completed_rows = repo.list_daily_missions(user_id, date_str)
         completed_map = {str(r["mission_key"]): str(r["completed_at"]) for r in completed_rows}
 
+        event_rows = repo.list_daily_missions(user_id, EVENT_SENTINEL_DATE)
+        event_keys = {str(r["mission_key"]) for r in event_rows}
+        studio_event_claimed = EVENT_STUDIO_COVER_GRANTED_KEY in event_keys
+        cover_free_vouchers = (
+            1
+            if (studio_event_claimed and EVENT_STUDIO_COVER_USED_KEY not in event_keys)
+            else 0
+        )
+
         streak_row = repo.get_streak(user_id)
         raw_streak = int(streak_row["current_streak"]) if streak_row else 0
         longest_streak = int(streak_row["longest_streak"]) if streak_row else 0
@@ -1219,6 +1326,8 @@ class HubEconomyStore:
                 "cover_daily_limit": DAILY_COVER_MAX,
                 "cover_daily_remaining": cover_rem,
                 "cover_shell_cost": COVER_SHELL_COST,
+                "cover_free_vouchers": cover_free_vouchers,
+                "studio_cover_event_claimed": studio_event_claimed,
             },
             "streak": {
                 "current": effective_streak,
@@ -1241,6 +1350,31 @@ class HubEconomyStore:
             repo = self._scoped_repo()
             repo.preload(user_id, date_str)
             return self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
+
+    def grant_studio_cover_event_voucher(
+        self, user_id: str, now_dt: datetime | None = None, *, is_admin: bool = False
+    ) -> dict[str, Any]:
+        """Idempotently grant one-time free AI Album Cover voucher for publishing My Studio."""
+        now_kst = _to_kst_dt(now_dt)
+        date_str = now_kst.strftime("%Y-%m-%d")
+        iso_now = now_kst.isoformat()
+        with self._lock:
+            repo = self._scoped_repo()
+            repo.preload(user_id, date_str)
+            event_rows = repo.list_daily_missions(user_id, EVENT_SENTINEL_DATE)
+            event_keys = {str(r["mission_key"]) for r in event_rows}
+            newly_granted = EVENT_STUDIO_COVER_GRANTED_KEY not in event_keys
+            if newly_granted:
+                repo.insert_daily_mission(
+                    user_id,
+                    EVENT_SENTINEL_DATE,
+                    EVENT_STUDIO_COVER_GRANTED_KEY,
+                    0,
+                    0,
+                    iso_now,
+                )
+            economy = self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
+            return {"newly_granted": newly_granted, "economy": economy}
 
     def complete_mission(
         self,
@@ -1500,15 +1634,34 @@ class HubEconomyStore:
                         "AI 앨범 커버는 조개를 보유해도 하루 최대 1회만 생성할 수 있습니다. 내일 0시(KST)에 리셋됩니다.",
                         429,
                     )
-                if tokens < COVER_SHELL_COST:
-                    raise EconomyError(
-                        "insufficient_shells",
-                        f"AI 앨범 커버(1장 정밀 생성)에는 미션 조개 {COVER_SHELL_COST}개가 필요합니다.",
-                        402,
+                event_rows = repo.list_daily_missions(user_id, EVENT_SENTINEL_DATE)
+                event_keys = {str(r["mission_key"]) for r in event_rows}
+                has_free_voucher = (
+                    EVENT_STUDIO_COVER_GRANTED_KEY in event_keys
+                    and EVENT_STUDIO_COVER_USED_KEY not in event_keys
+                )
+                if has_free_voucher:
+                    repo.insert_daily_mission(
+                        user_id,
+                        EVENT_SENTINEL_DATE,
+                        EVENT_STUDIO_COVER_USED_KEY,
+                        0,
+                        0,
+                        iso_now,
                     )
-                shells_spent = COVER_SHELL_COST
-                used_source = "mission_shells"
-                pass_row["cover_used"] = cover_used + 1
+                    shells_spent = 0
+                    used_source = "event_voucher"
+                    pass_row["cover_used"] = cover_used + 1
+                else:
+                    if tokens < COVER_SHELL_COST:
+                        raise EconomyError(
+                            "insufficient_shells",
+                            f"AI 앨범 커버(1장 정밀 생성)에는 미션 조개 {COVER_SHELL_COST}개가 필요합니다.",
+                            402,
+                        )
+                    shells_spent = COVER_SHELL_COST
+                    used_source = "mission_shells"
+                    pass_row["cover_used"] = cover_used + 1
 
             else:
                 raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
@@ -1546,6 +1699,7 @@ class HubEconomyStore:
         *,
         is_admin: bool = False,
         require_receipt: bool = False,
+        refund_voucher: bool = False,
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
@@ -1589,6 +1743,13 @@ class HubEconomyStore:
             pass_row["updated_at"] = iso_now
             repo.upsert_daily_pass(pass_row)
 
+            if feature == "album_cover" and refund_voucher:
+                repo.delete_daily_mission(
+                    user_id,
+                    EVENT_SENTINEL_DATE,
+                    EVENT_STUDIO_COVER_USED_KEY,
+                )
+
             if safe_refund > 0:
                 next_tokens = min(MAX_MISSION_SHELLS, tokens + safe_refund)
                 actual_refund_shells = next_tokens - tokens
@@ -1605,6 +1766,90 @@ class HubEconomyStore:
 
             economy = self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
             return {"refunded": True, "economy": economy}
+
+    def spend_shells(
+        self,
+        user_id: str,
+        amount: int,
+        *,
+        reason: str = "studio_item",
+        is_admin: bool = False,
+        now_dt: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Atomically deduct mission shells (FIFO lots) for permanent studio purchases."""
+        cost = max(0, int(amount))
+        if cost <= 0:
+            raise EconomyError("invalid_amount", "차감 조개 수량이 올바르지 않습니다.", 400)
+        now_kst = _to_kst_dt(now_dt)
+        date_str = now_kst.strftime("%Y-%m-%d")
+        iso_now = now_kst.isoformat()
+
+        with self._lock:
+            repo = self._scoped_repo()
+            repo.preload(user_id, date_str)
+            tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
+                repo, user_id, now_kst
+            )
+            if is_admin:
+                return self._build_status_payload(
+                    repo,
+                    user_id,
+                    now_kst,
+                    expired_shells_recently=expired_shells_now,
+                    is_admin=True,
+                )
+            if tokens < cost:
+                raise EconomyError(
+                    "insufficient_shells",
+                    f"조개가 부족합니다. ({cost}개 필요 · 현재 {tokens}개)",
+                    402,
+                )
+            self._deduct_lots_fifo(repo, user_id, cost)
+            repo.upsert_wallet(user_id, max(0, tokens - cost), iso_now, iso_now)
+            logger.info("Spent %d shells for user=%s reason=%s", cost, user_id, reason)
+            return self._build_status_payload(
+                repo,
+                user_id,
+                now_kst,
+                expired_shells_recently=expired_shells_now,
+                is_admin=False,
+            )
+
+    def get_lifetime_activity_stats(self, user_id: str) -> dict[str, int]:
+        """Aggregate lifetime counts for permanent studio trophy unlocks."""
+        try:
+            with self._lock:
+                repo = self._scoped_repo()
+                rows = repo.list_all_daily_passes(user_id)
+                streak = repo.get_streak(user_id) or {}
+        except Exception as exc:
+            logger.warning("Failed to aggregate lifetime stats for %s: %s", user_id, exc)
+            return {
+                "total_analyses": 0,
+                "total_mix_masters": 0,
+                "total_covers": 0,
+                "total_actions": 0,
+                "longest_streak": 0,
+            }
+
+        total_analyses = 0
+        total_mix_masters = 0
+        total_covers = 0
+        total_titles = 0
+        for row in rows:
+            total_analyses += int(row.get("single_used") or 0)
+            total_mix_masters += int(row.get("master_used") or 0) + int(row.get("mix_used") or 0)
+            total_covers += int(row.get("cover_used") or 0)
+            total_titles += int(row.get("title_used") or 0)
+        longest_streak = int(streak.get("longest_streak") or 0)
+        total_actions = total_analyses + total_mix_masters + total_covers + total_titles
+        return {
+            "total_analyses": total_analyses,
+            "total_mix_masters": total_mix_masters,
+            "total_covers": total_covers,
+            "total_actions": total_actions,
+            "longest_streak": longest_streak,
+        }
 
 
 HUB_ECONOMY = HubEconomyStore()

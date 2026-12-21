@@ -31,6 +31,31 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const HUB_UPDATES: HubUpdateEntry[] = [
   {
+    id: '2026-12-21-personal-studio-beta',
+    date: '2026.12.21',
+    title: '커뮤니티에 [내 작업실 (Beta)]가 열렸어요!',
+    reassuranceTitle: '로그인하고 나만의 작업실을 멋있게 꾸며보세요',
+    reassuranceBody:
+      '음원·사진은 서버에 남기지 않으면서, 내 작업실과 소장 소품은 클라우드에 영구 보관돼요.',
+    highlights: [
+      {
+        title: '내 작업실 (Beta) 오픈',
+        description:
+          '커뮤니티 첫 탭에 나만의 작업실이 생겼어요. 4종 작업실 테마와 20여 종 소품, 업적 트로피, 벽면 앨범 액자로 작업실을 자유롭게 꾸미고 WASD로 끼리를 움직여 보세요.',
+      },
+      {
+        title: '오픈 이벤트 · AI 아트워크 1회 무료 이용권',
+        description:
+          '작업실을 꾸미고 [공개]로 저장하면 최고의 AI 아트워크 1회 무료 이용권(조개 0개)을 바로 드려요. 다른 아티스트 작업실 구경·하트와 스크린샷 저장도 함께 이용하세요.',
+      },
+      {
+        title: '미저장 이탈 보호',
+        description:
+          '저장하지 않고 다른 탭으로 이동하거나 새로고침(F5)할 때 변경 내용이 사라지지 않도록 안내 모달이 안전하게 지켜드려요.',
+      },
+    ],
+  },
+  {
     id: '2026-12-20-cover-editor-studio-upgrade',
     date: '2026.12.20',
     title: '커버 에디터 오픈 · 스튜디오 핵심 기능 개선',
@@ -118,6 +143,31 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
 ];
 
 export const HUB_UPDATES_EN: HubUpdateEntry[] = [
+  {
+    id: '2026-12-21-personal-studio-beta',
+    date: '2026.12.21',
+    title: '[My Studio (Beta)] is now live in Community!',
+    reassuranceTitle: 'Sign in and design your own studio space',
+    reassuranceBody:
+      'Audio and photos are never stored, while your studio layout and unlocked gear stay permanently saved.',
+    highlights: [
+      {
+        title: 'My Studio (Beta) Launch',
+        description:
+          'Your personal studio now sits first in Community. Customize 4 room themes, 20+ props, trophies, and wall album frames, and walk KKIRI around with WASD.',
+      },
+      {
+        title: 'Launch Event · Free AI Artwork Voucher',
+        description:
+          'Publish your decorated studio to get a 1-time free AI Artwork voucher (0 Shells). Browse other studios, leave hearts, and save screenshots anytime.',
+      },
+      {
+        title: 'Unsaved Changes Guard',
+        description:
+          'If you switch tabs or refresh (F5) before hitting Save, a confirmation modal protects your changes from being lost.',
+      },
+    ],
+  },
   {
     id: '2026-12-20-cover-editor-studio-upgrade',
     date: '2026.12.20',
