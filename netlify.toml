@@ -10,12 +10,12 @@
 
 [[redirects]]
   from = "/assets/*"
-  to = "/404.html"
+  to = "/assets/404.html"
   status = 404
 
 [[redirects]]
   from = "/audio/*"
-  to = "/404.html"
+  to = "/audio/404.html"
   status = 404
 
 [[redirects]]
