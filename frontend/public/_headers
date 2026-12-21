@@ -29,3 +29,9 @@
 /sw.js
   Cache-Control: no-cache
 
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/404.html
+  Cache-Control: no-store
+

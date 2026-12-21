@@ -299,7 +299,7 @@ export function HubShell() {
   };
 
   return (
-    <div className="flex min-h-screen w-full bg-[#09090b] text-zinc-100">
+    <div data-hub-rev="20261222" className="flex min-h-screen w-full bg-[#09090b] text-zinc-100">
       {/* Desktop Left Sidebar */}
       <aside
         className={`hidden shrink-0 flex-col border-r border-white/[0.08] bg-[#111114] transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen ${

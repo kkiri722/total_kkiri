@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kkiri-plug-sw-v3';
+const CACHE_NAME = 'kkiri-plug-sw-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
