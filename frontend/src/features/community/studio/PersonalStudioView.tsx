@@ -123,6 +123,7 @@ export function PersonalStudioView() {
   const [clearAllConfirmOpen, setClearAllConfirmOpen] = useState(false);
   const [purchaseConfirmOpen, setPurchaseConfirmOpen] = useState(false);
   const [purchasingBatch, setPurchasingBatch] = useState(false);
+  const [voucherGrantedOpen, setVoucherGrantedOpen] = useState(false);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [publicRooms, setPublicRooms] = useState<StudioRoomData[]>([]);
@@ -208,9 +209,8 @@ export function PersonalStudioView() {
           applyEconomyPayload(res.economy);
         }
         if (res.event_voucher_newly_granted) {
-          toast.success(
-            '🎉 오픈 이벤트 달성! AI 아트워크 1회 무료 이용권(조개 0개)이 지급되었어요!',
-          );
+          setVoucherGrantedOpen(true);
+          toast.success('🎉 AI 아트워크 1회 무료 이용권이 지급되었습니다!');
         } else if (!opts?.silent) {
           toast.success('내 작업실이 저장되었습니다.');
         }
@@ -819,7 +819,7 @@ export function PersonalStudioView() {
               <span className="text-zinc-200">
                 <strong className="text-[#4ade80]">오픈 이벤트</strong> · 내 작업실을 꾸미고{' '}
                 <strong className="text-white">[공개]</strong>로 저장하면{' '}
-                <strong className="text-[#4ade80]">최고의 AI 아트워크 1회 무료 이용권(조개 0개)</strong>을 바로 드려요!
+                <strong className="text-[#4ade80]">AI 아트워크 1회 무료 이용권</strong>을 바로 드려요!
               </span>
             )}
           </div>
@@ -1603,6 +1603,50 @@ export function PersonalStudioView() {
                 {purchasingBatch
                   ? '결제·저장 중...'
                   : `조개 ${pendingShellTotal}개 사용하고 저장`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Lightweight Voucher Earned Quick-Jump Modal */}
+      {voucherGrantedOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setVoucherGrantedOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-[#1ed760]/35 bg-[#121417] p-5 text-center shadow-2xl"
+          >
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-[#1ed760]/40 bg-[#1ed760]/12 text-[#4ade80]">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <h3 className="mt-3 text-[15.5px] font-extrabold text-white">
+              AI 아트워크 1회 무료 이용권 지급!
+            </h3>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-300">
+              작업실을 공개해 주셔서 감사해요.
+              <br />
+              크리에이티브의 <strong className="text-white">[AI 아트워크]</strong>로
+              바로 이동해 무료로 만들어 볼까요?
+            </p>
+            <div className="mt-5 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVoucherGrantedOpen(false)}
+                className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-[12px] font-semibold text-zinc-300 hover:bg-white/10"
+              >
+                나중에 하기
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVoucherGrantedOpen(false);
+                  navigate('/creative?tab=cover');
+                }}
+                className="rounded-xl bg-[#1ed760] px-4 py-2 text-[12px] font-extrabold text-[#09090b] transition hover:brightness-105"
+              >
+                바로 이동하기 →
               </button>
             </div>
           </div>
