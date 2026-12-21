@@ -835,6 +835,10 @@ class StudioPurchaseRequest(BaseModel):
     item_id: str = Field(min_length=1, max_length=48)
 
 
+class StudioBatchPurchaseRequest(BaseModel):
+    item_ids: list[str] = Field(min_length=1, max_length=30)
+
+
 def _display_name_from_user(user: dict[str, Any]) -> str:
     meta = user.get("user_metadata")
     if isinstance(meta, dict):
@@ -887,6 +891,23 @@ async def purchase_studio_room_item(req: StudioPurchaseRequest, request: Request
         return STUDIO_ROOMS.purchase_item(
             str(user["id"]),
             req.item_id.strip(),
+            is_admin=admin_user,
+        )
+    except EconomyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@hub_router.post("/studio-room/purchase-batch")
+async def purchase_studio_room_items_batch(
+    req: StudioBatchPurchaseRequest, request: Request
+) -> dict[str, Any]:
+    """Atomically purchase multiple previewed studio themes/props on finish/save."""
+    user = await _require_hub_user(request)
+    admin_user = is_admin_email(user.get("email"))
+    try:
+        return STUDIO_ROOMS.purchase_items(
+            str(user["id"]),
+            req.item_ids,
             is_admin=admin_user,
         )
     except EconomyError as exc:

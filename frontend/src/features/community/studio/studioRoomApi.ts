@@ -26,6 +26,13 @@ export interface StudioPurchaseResponse {
   economy: HubEconomyStatus;
 }
 
+export interface StudioBatchPurchaseResponse {
+  purchased_item_ids: string[];
+  shells_spent: number;
+  owned_item_ids: string[];
+  economy: HubEconomyStatus;
+}
+
 export function loadGuestStudioRoom(displayName?: string): StudioRoomData {
   try {
     const raw = localStorage.getItem(GUEST_STORAGE_KEY);
@@ -100,6 +107,21 @@ export async function purchaseStudioItem(itemId: string): Promise<StudioPurchase
     throw new Error(data?.detail || `구매에 실패했습니다. (${res.status})`);
   }
   return data as StudioPurchaseResponse;
+}
+
+export async function purchaseStudioItemsBatch(
+  itemIds: string[],
+): Promise<StudioBatchPurchaseResponse> {
+  const res = await fetch(resolveApiUrl('/api/hub/studio-room/purchase-batch'), {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ item_ids: itemIds }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.detail || `일괄 구매에 실패했습니다. (${res.status})`);
+  }
+  return data as StudioBatchPurchaseResponse;
 }
 
 export async function fetchPublicStudioRooms(limit = 12): Promise<StudioRoomData[]> {

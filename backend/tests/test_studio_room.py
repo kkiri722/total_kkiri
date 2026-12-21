@@ -182,3 +182,45 @@ def test_publish_studio_grants_free_ai_cover_voucher_and_refund_restores(
     refunded = econ.refund_feature(uid, "album_cover", 0, refund_voucher=True)
     assert refunded["refunded"] is True
     assert refunded["economy"]["daily_pass"]["cover_free_vouchers"] == 1
+
+
+def test_studio_batch_purchase_atomic_and_deduplicated(tmp_path: Path, monkeypatch) -> None:
+    import pytest
+    from app.core.hub_economy import EconomyError
+
+    econ = HubEconomyStore(db_path=tmp_path / "econ_batch.sqlite3")
+    studio = StudioRoomStore(db_path=tmp_path / "studio_batch.sqlite3")
+    monkeypatch.setattr("app.core.studio_room.HUB_ECONOMY", econ)
+
+    uid = "batch-user-1"
+    # Give only 3 shells (short for monitor_speaker(2) + cozy_armchair(3) = 5)
+    econ.complete_mission(uid, "attendance")
+    econ.complete_mission(uid, "single_analysis")
+    econ.complete_mission(uid, "rhyme_checker")
+    assert econ.get_status(uid)["mission_shells"] == 3
+
+    with pytest.raises(EconomyError) as exc:
+        studio.purchase_items(uid, ["monitor_speaker", "monitor_speaker", "cozy_armchair"])
+    assert exc.value.code == "insufficient_shells"
+    assert exc.value.status_code == 402
+    assert econ.get_status(uid)["mission_shells"] == 3
+    owned_after_fail = studio.get_room_state(uid, "BATCH")["owned_item_ids"]
+    assert "monitor_speaker" not in owned_after_fail
+    assert "cozy_armchair" not in owned_after_fail
+
+    # Grant 2 more shells (total 5) and buy deduplicated batch (2 + 3 = 5, NOT 7!)
+    econ.complete_mission(uid, "community_activity")
+    econ.complete_mission(uid, "release_compile")
+    assert econ.get_status(uid)["mission_shells"] == 5
+
+    bought = studio.purchase_items(uid, ["monitor_speaker", "monitor_speaker", "cozy_armchair"])
+    assert bought["purchased_item_ids"] == ["monitor_speaker", "cozy_armchair"]
+    assert bought["shells_spent"] == 5
+    assert bought["economy"]["mission_shells"] == 0
+    assert "monitor_speaker" in bought["owned_item_ids"]
+    assert "cozy_armchair" in bought["owned_item_ids"]
+
+    # Re-calling batch with already-owned items charges 0
+    repeat = studio.purchase_items(uid, ["monitor_speaker", "cozy_armchair"])
+    assert repeat["purchased_item_ids"] == []
+    assert repeat["shells_spent"] == 0

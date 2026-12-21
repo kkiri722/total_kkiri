@@ -814,6 +814,67 @@ class StudioRoomStore:
             "persisted_to": backend,
         }
 
+    def purchase_items(
+        self, user_id: str, item_ids: list[str], *, is_admin: bool = False
+    ) -> dict[str, Any]:
+        """Atomically purchase multiple shell_shop studio items in a single checkout."""
+        seen: set[str] = set()
+        unique_ids: list[str] = []
+        for raw_id in item_ids:
+            clean = str(raw_id or "").strip()
+            if not clean or clean in seen:
+                continue
+            meta = STUDIO_CATALOG_ITEMS.get(clean)
+            if not meta:
+                raise EconomyError("invalid_item", f"존재하지 않는 작업실 아이템입니다. ({clean})", 404)
+            if meta["source"] != "shell_shop":
+                raise EconomyError(
+                    "not_purchasable",
+                    f"조개로 구매하는 상점 아이템이 아닙니다. ({clean})",
+                    400,
+                )
+            seen.add(clean)
+            unique_ids.append(clean)
+
+        with self._lock:
+            def _check(repo):
+                return set(repo.list_inventory(user_id))
+
+            owned, _ = self._with_fallback(_check)
+            to_buy = [i for i in unique_ids if i not in owned]
+            if not to_buy:
+                economy = HUB_ECONOMY.get_status(user_id, is_admin=is_admin)
+                return {
+                    "purchased_item_ids": [],
+                    "shells_spent": 0,
+                    "owned_item_ids": sorted(owned),
+                    "economy": economy,
+                }
+
+        total_cost = sum(int(STUDIO_CATALOG_ITEMS[i]["cost"]) for i in to_buy)
+        economy = HUB_ECONOMY.spend_shells(
+            user_id,
+            total_cost,
+            reason=f"studio_batch:{len(to_buy)}",
+            is_admin=is_admin,
+        )
+
+        with self._lock:
+            def _grant(repo):
+                for item_id in to_buy:
+                    repo.add_inventory_item(user_id, item_id, "shell_shop")
+                return sorted(set(repo.list_inventory(user_id)))
+
+            owned_list, backend = self._with_fallback(_grant)
+
+        return {
+            "purchased_item_ids": to_buy,
+            "shells_spent": 0 if is_admin else total_cost,
+            "owned_item_ids": owned_list,
+            "economy": economy,
+            "persisted_to": backend,
+        }
+
     def list_public_rooms(
         self, viewer_user_id: str | None = None, limit: int = 12
     ) -> list[dict[str, Any]]:

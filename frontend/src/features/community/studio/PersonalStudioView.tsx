@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../shared/auth/AuthContext';
+import { KkiriShellIcon } from '../../../shared/components/KkiriShellIcon';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import {
@@ -44,7 +45,7 @@ import {
 import {
   fetchMyStudioRoom,
   fetchPublicStudioRooms,
-  purchaseStudioItem,
+  purchaseStudioItemsBatch,
   saveMyStudioRoom,
   toggleStudioRoomHeart,
 } from './studioRoomApi';
@@ -84,7 +85,7 @@ function compressImageToDataUrl(file: File, maxSize = 256): Promise<string> {
 export function PersonalStudioView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
-  const { economy, applyEconomyPayload } = useHubEconomy();
+  const { economy, applyEconomyPayload, openMissionsModal } = useHubEconomy();
   const isAdmin = Boolean(economy?.is_admin);
   const studioEventClaimed = Boolean(economy?.daily_pass?.studio_cover_event_claimed);
   const coverFreeVouchers = Number(economy?.daily_pass?.cover_free_vouchers ?? 0);
@@ -119,14 +120,16 @@ export function PersonalStudioView() {
   const [dockTab, setDockTab] = useState<DockTab>('room');
   const [propFilter, setPropFilter] = useState<PropFilter>('all');
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
-  const [purchasingId, setPurchasingId] = useState<string | null>(null);
   const [clearAllConfirmOpen, setClearAllConfirmOpen] = useState(false);
+  const [purchaseConfirmOpen, setPurchaseConfirmOpen] = useState(false);
+  const [purchasingBatch, setPurchasingBatch] = useState(false);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [publicRooms, setPublicRooms] = useState<StudioRoomData[]>([]);
   const [previewRoom, setPreviewRoom] = useState<StudioRoomData | null>(null);
 
   const canvasRef = useRef<StudioRoomCanvasHandle | null>(null);
+  const lastOwnedThemeRef = useRef<StudioRoomData['room_theme']>('room_neon');
   const latestRoomRef = useRef<StudioRoomData>(room);
   latestRoomRef.current = room;
 
@@ -156,8 +159,12 @@ export function PersonalStudioView() {
     fetchMyStudioRoom()
       .then((res) => {
         if (cancelled) return;
-        setRoom({ ...normalizeRoomPositions(res.room), kkiri_id: 'kkiri_classic' });
+        const hydrated = { ...normalizeRoomPositions(res.room), kkiri_id: 'kkiri_classic' };
+        setRoom(hydrated);
         setOwnedIds(res.owned_item_ids);
+        if (isAdmin || res.owned_item_ids.includes(hydrated.room_theme)) {
+          lastOwnedThemeRef.current = hydrated.room_theme;
+        }
         setStats(res.stats);
         setHasUnsavedChanges(false);
         setSaveState('saved');
@@ -196,6 +203,7 @@ export function PersonalStudioView() {
         const res = await saveMyStudioRoom(payload);
         setHasUnsavedChanges(false);
         setSaveState('saved');
+        lastOwnedThemeRef.current = res.room.room_theme;
         if (res.economy) {
           applyEconomyPayload(res.economy);
         }
@@ -235,43 +243,105 @@ export function PersonalStudioView() {
     toast.info('공개 설정이 변경되었습니다. 상단 [저장] 버튼을 눌러 반영해 주세요.');
   };
 
-  const handlePurchase = async (itemId: string, label: string, cost: number): Promise<boolean> => {
-    if (!user) {
-      toast.info('로그인 후 조개로 영구 소품을 구매할 수 있어요.');
-      openAuthModal();
-      return false;
+  const pendingPurchases = useMemo(() => {
+    if (isAdmin) return [];
+    const items: Array<{ id: string; name: string; cost: number; kind: 'room' | 'item' }> = [];
+    const seen = new Set<string>();
+
+    const themeMeta = ROOM_THEMES.find((t) => t.id === room.room_theme);
+    if (themeMeta && !isOwned(themeMeta.id) && themeMeta.shellCost > 0) {
+      seen.add(themeMeta.id);
+      items.push({
+        id: themeMeta.id,
+        name: themeMeta.name,
+        cost: themeMeta.shellCost,
+        kind: 'room',
+      });
     }
-    if (purchasingId) return false;
-    setPurchasingId(itemId);
+
+    for (const placed of room.placed_items) {
+      if (seen.has(placed.itemId)) continue;
+      const meta = ITEM_BY_ID[placed.itemId];
+      if (!meta || meta.unlockSource !== 'shell_shop' || meta.shellCost <= 0) continue;
+      if (isOwned(meta.id)) continue;
+      seen.add(meta.id);
+      items.push({
+        id: meta.id,
+        name: meta.name,
+        cost: meta.shellCost,
+        kind: 'item',
+      });
+    }
+    return items;
+  }, [isAdmin, room.room_theme, room.placed_items, isOwned]);
+
+  const pendingPurchaseIds = useMemo(
+    () => new Set(pendingPurchases.map((p) => p.id)),
+    [pendingPurchases],
+  );
+  const pendingShellTotal = useMemo(
+    () => pendingPurchases.reduce((sum, p) => sum + p.cost, 0),
+    [pendingPurchases],
+  );
+  const currentShells = Number(economy?.mission_shells ?? 0);
+  const canAffordPending = isAdmin || currentShells >= pendingShellTotal;
+
+  useEffect(() => {
+    if (isOwned(room.room_theme)) {
+      lastOwnedThemeRef.current = room.room_theme;
+    }
+  }, [room.room_theme, isOwned]);
+
+  const handleConfirmBatchPurchaseAndSave = async () => {
+    if (!user || pendingPurchases.length === 0 || purchasingBatch) return;
+    if (!canAffordPending) {
+      toast.error(`조개가 ${pendingShellTotal - currentShells}개 부족합니다.`);
+      return;
+    }
+    setPurchasingBatch(true);
     try {
-      const res = await purchaseStudioItem(itemId);
+      const res = await purchaseStudioItemsBatch(pendingPurchases.map((p) => p.id));
       setOwnedIds(res.owned_item_ids);
       applyEconomyPayload(res.economy);
-      toast.success(
-        res.already_owned
-          ? `${label} (이미 영구 소장 중)`
-          : `${label} 영구 소장 완료! (-${cost} 조개)`,
-      );
-      return true;
+      setPurchaseConfirmOpen(false);
+      setSelectedUid(null);
+      setEditMode(false);
+      lastOwnedThemeRef.current = latestRoomRef.current.room_theme;
+      await flushSave(latestRoomRef.current);
+      if (res.shells_spent > 0) {
+        toast.success(`조개 ${res.shells_spent}개로 영구 소장 및 저장 완료!`);
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '구매에 실패했습니다.');
-      return false;
+      toast.error(err instanceof Error ? err.message : '구매 처리에 실패했습니다.');
     } finally {
-      setPurchasingId(null);
+      setPurchasingBatch(false);
     }
   };
 
-  const handlePlaceItem = async (itemId: string) => {
+  const handleStripUnownedAndFinish = () => {
+    const fallbackTheme = isOwned(lastOwnedThemeRef.current)
+      ? lastOwnedThemeRef.current
+      : 'room_neon';
+    setRoom((prev) =>
+      normalizeRoomPositions({
+        ...prev,
+        room_theme: isOwned(prev.room_theme) ? prev.room_theme : fallbackTheme,
+        placed_items: prev.placed_items.filter((it) => isOwned(it.itemId)),
+      }),
+    );
+    setPurchaseConfirmOpen(false);
+    setSelectedUid(null);
+    setEditMode(false);
+    toast.info('미구매 체험 소품을 정리했습니다.');
+  };
+
+  const handlePlaceItem = (itemId: string) => {
     const meta = ITEM_BY_ID[itemId];
     if (!meta) return;
 
-    if (!isOwned(itemId)) {
-      if (meta.unlockSource === 'trophy') {
-        toast.info(`${meta.name} 해금 조건: ${meta.trophyHint}`);
-        return;
-      }
-      const bought = await handlePurchase(itemId, meta.name, meta.shellCost);
-      if (!bought) return;
+    if (!isOwned(itemId) && meta.unlockSource === 'trophy') {
+      toast.info(`${meta.name} 해금 조건: ${meta.trophyHint}`);
+      return;
     }
 
     const uid = `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -301,14 +371,10 @@ export function PersonalStudioView() {
     setSelectedUid(uid);
   };
 
-  const handleSelectTheme = async (themeId: StudioRoomData['room_theme']) => {
+  const handleSelectTheme = (themeId: StudioRoomData['room_theme']) => {
     const meta = ROOM_THEMES.find((t) => t.id === themeId);
     if (!meta) return;
-    if (!isOwned(themeId)) {
-      const bought = await handlePurchase(themeId, meta.name, meta.shellCost);
-      if (!bought) return;
-    }
-    // Auto-reclamp every placed item, wall frame, and KKIRI so nothing floats onto walls!
+    // Free preview! Auto-reclamp every placed item, wall frame, and KKIRI so nothing floats onto walls!
     updateRoom((prev) =>
       normalizeRoomPositions({
         ...prev,
@@ -640,6 +706,22 @@ export function PersonalStudioView() {
         <h2 className="text-[16px] font-bold text-zinc-100">내 작업실</h2>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {!isAdmin && pendingShellTotal > 0 && (
+            <button
+              type="button"
+              onClick={() => setPurchaseConfirmOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition ${
+                canAffordPending
+                  ? 'border-amber-400/45 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20'
+                  : 'border-rose-400/45 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20'
+              }`}
+            >
+              <KkiriShellIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                사용 예정 {pendingShellTotal}개{!canAffordPending ? ' (부족)' : ''}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleTogglePublic}
@@ -663,8 +745,14 @@ export function PersonalStudioView() {
           </button>
           <button
             type="button"
-            disabled={saveState === 'saving'}
-            onClick={() => void flushSave()}
+            disabled={saveState === 'saving' || purchasingBatch}
+            onClick={() => {
+              if (!isAdmin && pendingPurchases.length > 0) {
+                setPurchaseConfirmOpen(true);
+                return;
+              }
+              void flushSave();
+            }}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition disabled:opacity-50 ${
               hasUnsavedChanges
                 ? 'border-[#1ed760]/65 bg-[#1ed760]/18 text-[#4ade80] shadow-[0_0_16px_rgba(30,215,96,0.18)]'
@@ -681,6 +769,10 @@ export function PersonalStudioView() {
             type="button"
             onClick={() => {
               if (editMode) {
+                if (!isAdmin && pendingPurchases.length > 0) {
+                  setPurchaseConfirmOpen(true);
+                  return;
+                }
                 setSelectedUid(null);
               } else {
                 const live = canvasRef.current?.getLiveKkiriPos();
@@ -1017,16 +1109,18 @@ export function PersonalStudioView() {
                         {ROOM_THEMES.map((t) => {
                           const owned = isOwned(t.id);
                           const active = room.room_theme === t.id;
+                          const previewing = !owned && pendingPurchaseIds.has(t.id);
                           return (
                             <button
                               key={t.id}
                               type="button"
-                              disabled={purchasingId === t.id}
-                              onClick={() => void handleSelectTheme(t.id)}
+                              onClick={() => handleSelectTheme(t.id)}
                               className={`overflow-hidden rounded-xl border text-left transition ${
-                                active
-                                  ? 'border-[#1ed760] bg-[#1ed760]/10'
-                                  : 'border-white/10 bg-[#17191d] hover:border-white/25'
+                                previewing
+                                  ? 'border-amber-400/70 bg-amber-500/10'
+                                  : active
+                                    ? 'border-[#1ed760] bg-[#1ed760]/10'
+                                    : 'border-white/10 bg-[#17191d] hover:border-white/25'
                               }`}
                             >
                               <img
@@ -1039,8 +1133,18 @@ export function PersonalStudioView() {
                                 <div className="truncate text-[10.5px] font-bold text-zinc-100">
                                   {t.name}
                                 </div>
-                                <div className="text-[9.5px] font-semibold text-zinc-400">
-                                  {active ? '적용 중' : owned ? '소장 중' : `조개 ${t.shellCost}개`}
+                                <div
+                                  className={`text-[9.5px] font-semibold ${
+                                    previewing ? 'text-amber-300' : 'text-zinc-400'
+                                  }`}
+                                >
+                                  {previewing
+                                    ? `체험 중 · 조개 ${t.shellCost}개`
+                                    : active
+                                      ? '적용 중'
+                                      : owned
+                                        ? '소장 중'
+                                        : `체험 · 조개 ${t.shellCost}개`}
                                 </div>
                               </div>
                             </button>
@@ -1108,13 +1212,17 @@ export function PersonalStudioView() {
                     <div className="grid grid-cols-2 gap-2">
                       {decorProps.map((item) => {
                         const owned = isOwned(item.id);
+                        const previewing = !owned && pendingPurchaseIds.has(item.id);
                         return (
                           <button
                             key={item.id}
                             type="button"
-                            disabled={purchasingId === item.id}
-                            onClick={() => void handlePlaceItem(item.id)}
-                            className="flex flex-col items-center rounded-xl border border-white/10 bg-[#17191d] p-2 text-center transition hover:border-[#1ed760]/60"
+                            onClick={() => handlePlaceItem(item.id)}
+                            className={`flex flex-col items-center rounded-xl border p-2 text-center transition ${
+                              previewing
+                                ? 'border-amber-400/65 bg-amber-500/10 hover:border-amber-300'
+                                : 'border-white/10 bg-[#17191d] hover:border-[#1ed760]/60'
+                            }`}
                           >
                             <img
                               src={item.assetUrl}
@@ -1130,7 +1238,11 @@ export function PersonalStudioView() {
                                 owned ? 'text-[#4ade80]' : 'text-amber-300'
                               }`}
                             >
-                              {owned ? '+ 배치' : `조개 ${item.shellCost}개`}
+                              {owned
+                                ? '+ 배치'
+                                : previewing
+                                  ? `체험 중 · 조개 ${item.shellCost}개`
+                                  : `체험 · 조개 ${item.shellCost}개`}
                             </div>
                           </button>
                         );
@@ -1382,6 +1494,116 @@ export function PersonalStudioView() {
                   })}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Batch Shell Purchase Confirmation Modal (Try-Before-You-Buy Checkout) */}
+      {purchaseConfirmOpen && pendingPurchases.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => !purchasingBatch && setPurchaseConfirmOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-white/12 bg-[#121417] p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/12 text-amber-300">
+                  <KkiriShellIcon className="h-4 w-4" />
+                </span>
+                <h3 className="text-[15px] font-extrabold text-white">
+                  꾸미기 완료 · 조개 사용 확인
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={purchasingBatch}
+                onClick={() => setPurchaseConfirmOpen(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-[13px] leading-relaxed text-zinc-200">
+              꾸미기 완료 시 총{' '}
+              <strong className="text-amber-300">{pendingShellTotal}개</strong>의 조개가
+              사용됩니다. 사용하시겠습니까?
+            </p>
+            <p className="mt-1 text-[11px] text-zinc-400">
+              구매한 테마·소품은 계정에 영구 보관되며, 같은 소품을 여러 개 배치해도 1회만 차감됩니다.
+            </p>
+
+            <div className="mt-3 max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#0c0e11] p-2.5">
+              {pendingPurchases.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 text-[12px]"
+                >
+                  <span className="truncate text-zinc-200">
+                    {p.name}
+                    {p.kind === 'room' && (
+                      <span className="ml-1.5 text-[10px] text-zinc-500">테마</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 font-bold text-amber-300">
+                    조개 {p.cost}개
+                  </span>
+                </div>
+              ))}
+              <div className="mt-1.5 flex items-center justify-between border-t border-white/[0.08] pt-2 text-[12px]">
+                <span className="text-zinc-400">보유 조개 {currentShells}개</span>
+                <span className="font-extrabold text-white">
+                  합계 <span className="text-amber-300">{pendingShellTotal}개</span>
+                </span>
+              </div>
+            </div>
+
+            {!canAffordPending && (
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+                <span>조개가 {pendingShellTotal - currentShells}개 부족합니다.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPurchaseConfirmOpen(false);
+                    openMissionsModal();
+                  }}
+                  className="shrink-0 font-bold text-amber-200 underline hover:text-white"
+                >
+                  오늘의 미션 보기
+                </button>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={purchasingBatch}
+                onClick={() => setPurchaseConfirmOpen(false)}
+                className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-[12px] font-semibold text-zinc-200 hover:bg-white/10"
+              >
+                계속 꾸미기
+              </button>
+              <button
+                type="button"
+                disabled={purchasingBatch}
+                onClick={handleStripUnownedAndFinish}
+                className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-[12px] font-semibold text-zinc-300 hover:bg-white/10"
+              >
+                미구매 빼고 완료
+              </button>
+              <button
+                type="button"
+                disabled={!canAffordPending || purchasingBatch}
+                onClick={() => void handleConfirmBatchPurchaseAndSave()}
+                className="rounded-xl bg-[#1ed760] px-3.5 py-2 text-[12px] font-extrabold text-[#09090b] transition hover:brightness-105 disabled:opacity-40"
+              >
+                {purchasingBatch
+                  ? '결제·저장 중...'
+                  : `조개 ${pendingShellTotal}개 사용하고 저장`}
+              </button>
             </div>
           </div>
         </div>
