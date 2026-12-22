@@ -45,7 +45,6 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
 
   if (!isOpen || !latest) return null;
 
-  const previousUpdates = updates.slice(1);
 
   return (
     <div
@@ -171,30 +170,6 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
             )}
           </div>
 
-          {previousUpdates.length > 0 && (
-            <div className="space-y-2 pt-1">
-              <p className="text-[11.5px] font-semibold tracking-wide text-zinc-500">
-                {isEn ? 'Previous Updates' : '이전 업데이트'}
-              </p>
-              <div className="space-y-2">
-                {previousUpdates.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-xl border border-white/[0.06] bg-[#18181b]/40 px-3.5 py-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-semibold text-zinc-200">
-                        {entry.title}
-                      </span>
-                      <span className="font-mono-code shrink-0 text-[11px] text-zinc-500">
-                        {entry.date}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Footer */}
