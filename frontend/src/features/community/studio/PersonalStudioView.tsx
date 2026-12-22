@@ -1606,7 +1606,6 @@ export function PersonalStudioView() {
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {publicRooms.map((pr) => {
-                    const theme = ROOM_THEMES.find((t) => t.id === pr.room_theme) ?? ROOM_THEMES[0];
                     return (
                       <div
                         key={pr.user_id}
@@ -1617,11 +1616,9 @@ export function PersonalStudioView() {
                           onClick={() => setPreviewRoom(pr)}
                           className="block w-full text-left"
                         >
-                          <img
-                            src={theme.assetUrl}
-                            alt={pr.room_name}
-                            className="aspect-[16/9] w-full object-cover"
-                          />
+                          <div className="pointer-events-none aspect-[16/9] w-full overflow-hidden">
+                            <StudioRoomCanvas room={pr} editable={false} />
+                          </div>
                         </button>
                         <div className="flex items-center justify-between gap-2 p-3">
                           <button
