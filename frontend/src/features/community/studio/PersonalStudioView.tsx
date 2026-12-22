@@ -210,6 +210,8 @@ export function PersonalStudioView() {
       setSaveState('saving');
       try {
         const res = await saveMyStudioRoom(payload);
+        setRoom((prev) => ({ ...prev, sign_link: res.room.sign_link ?? null }));
+        setSignLinkDraft(res.room.sign_link ?? '');
         setHasUnsavedChanges(false);
         setSaveState('saved');
         lastOwnedThemeRef.current = res.room.room_theme;

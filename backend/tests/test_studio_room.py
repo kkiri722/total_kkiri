@@ -343,3 +343,105 @@ def test_new_free_assets_auto_granted_and_stack_persist(tmp_path: Path, monkeypa
     by_uid = {it["uid"]: it for it in saved["room"]["placed_items"]}
     assert set(by_uid.keys()) == {"pdesk1", "laptop1"}
     assert by_uid["laptop1"]["parentUid"] == "pdesk1"
+
+
+def test_studio_room_http_put_get_roundtrip_persists_all_fields(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fastapi.testclient import TestClient
+    from app.api import hub_routes
+    from app.main import app
+
+    econ = HubEconomyStore(db_path=tmp_path / "econ_http.sqlite3")
+    studio = StudioRoomStore(db_path=tmp_path / "studio_http.sqlite3")
+    monkeypatch.setattr("app.core.studio_room.HUB_ECONOMY", econ)
+    monkeypatch.setattr(hub_routes, "STUDIO_ROOMS", studio)
+    monkeypatch.setattr(hub_routes.HUB_RATE_LIMITER, "check", lambda _key: (True, 0))
+
+    async def fake_verify(token: str | None):
+        if token == "user-token":
+            return {
+                "id": "http-user-1",
+                "email": "artist@kkiri.app",
+                "user_metadata": {"display_name": "HTTP_ARTIST"},
+            }
+        return None
+
+    monkeypatch.setattr(hub_routes, "verify_supabase_access_token", fake_verify)
+    headers = {"Authorization": "Bearer user-token"}
+    client = TestClient(app)
+
+    # 1. Save full room payload including sign_link, stacking, fine rotation, wall frame
+    r_put = client.put(
+        "/api/hub/studio-room",
+        headers=headers,
+        json={
+            "room_name": "SNOWY LAB",
+            "room_theme": "room_snowy_night",
+            "lighting_mood": "emerald",
+            "kkiri_id": "kkiri_classic",
+            "kkiri_pos": {"x": 0.52, "y": 0.84, "scale": 1.0, "flipX": False},
+            "placed_items": [
+                {
+                    "uid": "desk1",
+                    "itemId": "producer_desk",
+                    "x": 0.4,
+                    "y": 0.78,
+                    "scale": 1.0,
+                    "flipX": False,
+                    "rotation": 0,
+                },
+                {
+                    "uid": "lap1",
+                    "itemId": "daw_laptop",
+                    "x": 0.4,
+                    "y": 0.78,
+                    "scale": 1.0,
+                    "flipX": False,
+                    "rotation": 17,
+                    "parentUid": "desk1",
+                },
+            ],
+            "wall_frames": [
+                {"slot": 0, "title": "Single", "memo": "2026", "coverDataUrl": None, "x": 0.62, "y": 0.54, "scale": 1.0}
+            ],
+            "sign_link": "https://youtu.be/dQw4w9WgXcQ",
+            "is_public": True,
+        },
+    )
+    assert r_put.status_code == 200
+    saved_room = r_put.json()["room"]
+    assert saved_room["sign_link"] == "https://youtu.be/dQw4w9WgXcQ"
+    assert "signLink" not in saved_room["kkiri_pos"]
+    assert saved_room["room_theme"] == "room_snowy_night"
+    by_uid = {it["uid"]: it for it in saved_room["placed_items"]}
+    assert by_uid["lap1"]["rotation"] == 17
+    assert by_uid["lap1"]["parentUid"] == "desk1"
+
+    # 2. GET /studio-room and /studio-room/public return persisted sign_link & fields
+    r_get = client.get("/api/hub/studio-room", headers=headers)
+    assert r_get.status_code == 200
+    assert r_get.json()["room"]["sign_link"] == "https://youtu.be/dQw4w9WgXcQ"
+    assert r_get.json()["room"]["wall_frames"][0]["title"] == "Single"
+
+    r_pub = client.get("/api/hub/studio-room/public", headers=headers)
+    assert r_pub.status_code == 200
+    assert r_pub.json()["rooms"][0]["sign_link"] == "https://youtu.be/dQw4w9WgXcQ"
+
+    # 3. PUT omitting sign_link preserves existing value
+    r_omit = client.put(
+        "/api/hub/studio-room",
+        headers=headers,
+        json={"room_name": "SNOWY LAB V2"},
+    )
+    assert r_omit.status_code == 200
+    assert r_omit.json()["room"]["sign_link"] == "https://youtu.be/dQw4w9WgXcQ"
+
+    # 4. PUT with explicit sign_link=None clears it
+    r_clear = client.put(
+        "/api/hub/studio-room",
+        headers=headers,
+        json={"sign_link": None},
+    )
+    assert r_clear.status_code == 200
+    assert r_clear.json()["room"]["sign_link"] is None

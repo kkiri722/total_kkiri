@@ -822,12 +822,13 @@ async def admin_delete_community_comment(comment_id: str, request: Request) -> d
 
 class StudioRoomSaveRequest(BaseModel):
     room_name: str = Field(default="MY STUDIO", max_length=32)
-    room_theme: str = Field(default="room_wood", max_length=32)
+    room_theme: str = Field(default="room_neon", max_length=32)
     lighting_mood: str = Field(default="warm", max_length=24)
     kkiri_id: str = Field(default="kkiri_classic", max_length=32)
     kkiri_pos: dict[str, Any] = Field(default_factory=dict)
     placed_items: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
     wall_frames: list[dict[str, Any]] = Field(default_factory=list, max_length=5)
+    sign_link: str | None = Field(default=None, max_length=320)
     is_public: bool = False
 
 
@@ -874,10 +875,13 @@ async def save_my_studio_room(req: StudioRoomSaveRequest, request: Request) -> d
                 status_code=429,
                 detail=f"저장이 너무 잦습니다. {retry_after}초 후 다시 시도해 주세요.",
             )
+    payload = req.model_dump()
+    if "sign_link" not in req.model_fields_set:
+        payload.pop("sign_link", None)
     return STUDIO_ROOMS.save_room_state(
         str(user["id"]),
         _display_name_from_user(user),
-        req.model_dump(),
+        payload,
         is_admin=admin_user,
     )
 
