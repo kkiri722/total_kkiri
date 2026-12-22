@@ -16,6 +16,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -33,32 +34,48 @@ UnlockSource = Literal["starter", "shell_shop", "trophy"]
 
 # Server-authoritative catalog matching frontend studioRoomCatalog.ts
 STUDIO_CATALOG_ITEMS: dict[str, dict[str, Any]] = {
-    # 4 Room Themes
+    # 7 Room Themes
     "room_neon": {"kind": "room", "source": "starter", "cost": 0},
     "room_wood": {"kind": "room", "source": "starter", "cost": 0},
-    "room_loft": {"kind": "room", "source": "shell_shop", "cost": 3},
+    "room_snowy_night": {"kind": "room", "source": "starter", "cost": 0},
+    "room_loft": {"kind": "room", "source": "shell_shop", "cost": 4},
     "room_sunlight": {"kind": "room", "source": "shell_shop", "cost": 4},
-    # 20 Props (Gear, Cozy, Music, Vibe, Pro)
+    "room_rooftop": {"kind": "room", "source": "shell_shop", "cost": 4},
+    "room_rehearsal": {"kind": "room", "source": "shell_shop", "cost": 4},
+    # 20 Props (Gear, Cozy, Music, Vibe, Pro) — small: 1 shell, mid/large: 2 shells
     "desk_midi": {"kind": "item", "source": "starter", "cost": 0},
     "rug_emerald": {"kind": "item", "source": "starter", "cost": 0},
-    "turntable_console": {"kind": "item", "source": "shell_shop", "cost": 3},
-    "monitor_speaker": {"kind": "item", "source": "shell_shop", "cost": 2},
+    "turntable_console": {"kind": "item", "source": "shell_shop", "cost": 2},
+    "monitor_speaker": {"kind": "item", "source": "shell_shop", "cost": 1},
     "lp_crate": {"kind": "item", "source": "shell_shop", "cost": 2},
     "floor_lamp": {"kind": "item", "source": "starter", "cost": 0},
     "monstera_plant": {"kind": "item", "source": "starter", "cost": 0},
-    "cozy_armchair": {"kind": "item", "source": "shell_shop", "cost": 3},
-    "acoustic_guitar": {"kind": "item", "source": "shell_shop", "cost": 3},
-    "analog_synth": {"kind": "item", "source": "shell_shop", "cost": 4},
-    "condenser_mic": {"kind": "item", "source": "shell_shop", "cost": 2},
+    "cozy_armchair": {"kind": "item", "source": "shell_shop", "cost": 2},
+    "acoustic_guitar": {"kind": "item", "source": "shell_shop", "cost": 2},
+    "analog_synth": {"kind": "item", "source": "shell_shop", "cost": 1},
+    "condenser_mic": {"kind": "item", "source": "shell_shop", "cost": 1},
     "coffee_table": {"kind": "item", "source": "shell_shop", "cost": 2},
-    "reel_tape": {"kind": "item", "source": "shell_shop", "cost": 4},
-    "neon_note": {"kind": "item", "source": "shell_shop", "cost": 3},
-    "studio_cat": {"kind": "item", "source": "shell_shop", "cost": 5},
-    "rug_boho": {"kind": "item", "source": "shell_shop", "cost": 3},
-    "mpc_pad": {"kind": "item", "source": "shell_shop", "cost": 3},
-    "guitar_amp": {"kind": "item", "source": "shell_shop", "cost": 3},
+    "reel_tape": {"kind": "item", "source": "shell_shop", "cost": 1},
+    "neon_note": {"kind": "item", "source": "shell_shop", "cost": 1},
+    "studio_cat": {"kind": "item", "source": "shell_shop", "cost": 1},
+    "rug_boho": {"kind": "item", "source": "shell_shop", "cost": 2},
+    "mpc_pad": {"kind": "item", "source": "shell_shop", "cost": 1},
+    "guitar_amp": {"kind": "item", "source": "shell_shop", "cost": 2},
     "wall_shelf": {"kind": "item", "source": "shell_shop", "cost": 2},
-    "sunset_orb": {"kind": "item", "source": "shell_shop", "cost": 2},
+    "sunset_orb": {"kind": "item", "source": "shell_shop", "cost": 1},
+    # 12 Free items (season, desks, desk-top props)
+    "xmas_tree": {"kind": "item", "source": "starter", "cost": 0},
+    "gift_stack": {"kind": "item", "source": "starter", "cost": 0},
+    "snow_globe": {"kind": "item", "source": "starter", "cost": 0},
+    "neon_2027": {"kind": "item", "source": "starter", "cost": 0},
+    "producer_desk": {"kind": "item", "source": "starter", "cost": 0},
+    "record_sideboard": {"kind": "item", "source": "starter", "cost": 0},
+    "oak_side_table": {"kind": "item", "source": "starter", "cost": 0},
+    "keyboard_stand": {"kind": "item", "source": "starter", "cost": 0},
+    "kkiri_mug": {"kind": "item", "source": "starter", "cost": 0},
+    "audio_interface": {"kind": "item", "source": "starter", "cost": 0},
+    "daw_laptop": {"kind": "item", "source": "starter", "cost": 0},
+    "metronome": {"kind": "item", "source": "starter", "cost": 0},
     # 4 Permanent Achievement Trophies
     "trophy_bronze": {"kind": "item", "source": "trophy", "cost": 0},
     "trophy_gold_lp": {"kind": "item", "source": "trophy", "cost": 0},
@@ -83,6 +100,52 @@ STARTER_ITEM_IDS = [
 ]
 
 VALID_LIGHTING_MOODS = {"warm", "emerald", "dawn", "vintage"}
+
+_SIGN_LINK_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+    "soundcloud.com",
+    "www.soundcloud.com",
+    "m.soundcloud.com",
+    "on.soundcloud.com",
+}
+
+
+def _sanitize_sign_link(raw: Any) -> str | None:
+    """Allow only clean YouTube / SoundCloud URLs (max 300 chars, no userinfo/port)."""
+    if not isinstance(raw, str):
+        return None
+    trimmed = raw.strip()
+    if not trimmed or len(trimmed) > 300:
+        return None
+    candidate = trimmed if "://" in trimmed else f"https://{trimmed}"
+    try:
+        parts = urlsplit(candidate)
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https"):
+        return None
+    if parts.username or parts.password or parts.port is not None:
+        return None
+    host = (parts.hostname or "").lower()
+    if host not in _SIGN_LINK_HOSTS:
+        return None
+    path = parts.path or ""
+    query = f"?{parts.query}" if parts.query else ""
+    return f"https://{host}{path}{query}"
+
+
+def _expose_room(room: dict[str, Any]) -> dict[str, Any]:
+    """Expose signLink stored inside kkiri_pos JSON as top-level sign_link (zero migration)."""
+    out = dict(room)
+    kpos = dict(room.get("kkiri_pos") or {})
+    sign_link = _sanitize_sign_link(kpos.pop("signLink", None))
+    out["kkiri_pos"] = kpos
+    out["sign_link"] = sign_link
+    return out
 
 DEFAULT_PLACED_ITEMS: list[dict[str, Any]] = [
     {"uid": "starter_rug", "itemId": "rug_emerald", "x": 0.50, "y": 0.83, "scale": 1.0, "flipX": False, "flipY": False, "rotation": 0},
@@ -169,10 +232,12 @@ def _sanitize_placed_items(
             continue
         uid = str(entry.get("uid") or f"item_{i}_{item_id}")[:48]
         try:
-            raw_rot = int(entry.get("rotation") or 0)
+            raw_rot = int(round(float(entry.get("rotation") or 0)))
         except (TypeError, ValueError):
             raw_rot = 0
-        rotation = ((raw_rot // 90) * 90) % 360
+        rotation = ((raw_rot + 180) % 360) - 180
+        raw_parent = entry.get("parentUid")
+        parent_uid = str(raw_parent)[:48] if raw_parent else None
         result.append(
             {
                 "uid": uid,
@@ -183,8 +248,18 @@ def _sanitize_placed_items(
                 "flipX": bool(entry.get("flipX", False)),
                 "flipY": bool(entry.get("flipY", False)),
                 "rotation": rotation,
+                "parentUid": parent_uid,
             }
         )
+    by_uid = {r["uid"]: r for r in result}
+    for r in result:
+        puid = r.get("parentUid")
+        if not puid or puid == r["uid"]:
+            r["parentUid"] = None
+            continue
+        parent = by_uid.get(puid)
+        if not parent or parent.get("parentUid"):
+            r["parentUid"] = None
     return result
 
 
@@ -661,7 +736,7 @@ class StudioRoomStore:
         if is_admin:
             owned = sorted(k for k in STUDIO_CATALOG_ITEMS.keys() if k != "none")
         return {
-            "room": room,
+            "room": _expose_room(room),
             "owned_item_ids": owned,
             "stats": stats,
             "newly_unlocked_trophy_ids": newly_unlocked,
@@ -706,12 +781,21 @@ class StudioRoomStore:
                     kkiri_id = existing["kkiri_id"]
 
                 raw_kpos = payload.get("kkiri_pos") or existing["kkiri_pos"]
-                kkiri_pos = {
+                # Persist signLink inside kkiri_pos JSON to avoid a DB schema migration
+                if "sign_link" in payload:
+                    sign_link = _sanitize_sign_link(payload.get("sign_link"))
+                else:
+                    sign_link = _sanitize_sign_link(
+                        (existing.get("kkiri_pos") or {}).get("signLink")
+                    )
+                kkiri_pos: dict[str, Any] = {
                     "x": round(_clamp(raw_kpos.get("x"), 0.05, 0.95, 0.52), 4),
                     "y": round(_clamp(raw_kpos.get("y"), 0.45, 0.97, 0.79), 4),
                     "scale": round(_clamp(raw_kpos.get("scale"), 0.65, 1.5, 1.0), 3),
                     "flipX": bool(raw_kpos.get("flipX", False)),
                 }
+                if sign_link:
+                    kkiri_pos["signLink"] = sign_link
 
                 room_name = str(payload.get("room_name") or existing["room_name"]).strip()[:24]
                 if not room_name:
@@ -758,7 +842,7 @@ class StudioRoomStore:
             economy_payload = voucher_res.get("economy")
 
         out: dict[str, Any] = {
-            "room": updated,
+            "room": _expose_room(updated),
             "owned_item_ids": owned_list,
             "stats": stats,
             "persisted_to": backend,
@@ -889,9 +973,12 @@ class StudioRoomStore:
                 return rooms, hearted
 
             (rooms, hearted), _ = self._with_fallback(_op)
+        exposed: list[dict[str, Any]] = []
         for r in rooms:
-            r["hearted_by_me"] = r["user_id"] in hearted
-        return rooms
+            item = _expose_room(r)
+            item["hearted_by_me"] = item["user_id"] in hearted
+            exposed.append(item)
+        return exposed
 
     def toggle_heart(self, owner_id: str, visitor_id: str) -> dict[str, Any]:
         if owner_id == visitor_id:

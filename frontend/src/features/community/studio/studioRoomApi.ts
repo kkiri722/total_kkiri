@@ -86,6 +86,7 @@ export async function saveMyStudioRoom(room: StudioRoomData): Promise<StudioRoom
       kkiri_pos: room.kkiri_pos,
       placed_items: room.placed_items,
       wall_frames: room.wall_frames,
+      sign_link: room.sign_link ?? null,
       is_public: room.is_public,
     }),
   });

@@ -14,9 +14,15 @@ import {
   WALK_SHEET_URL,
   clampToIsometricFloor,
   clampToRightWall,
+  isInsideFootprints,
+  parseSignLink,
+  pushOutOfFootprints,
+  resolveKkiriStep,
   resolveWalkSpriteRowAndFlip,
   sortStudioDrawables,
+  type FloorFootprint,
   type RoomThemeId,
+  type SignLinkInfo,
   type StudioDrawableEntry,
   type StudioRoomData,
 } from './studioRoomCatalog';
@@ -34,9 +40,21 @@ interface StudioRoomCanvasProps {
   editable?: boolean;
   selectedUid?: string | null;
   onSelectUid?: (uid: string | null) => void;
-  onMoveItem?: (uid: string, x: number, y: number) => void;
+  onMoveItem?: (uid: string, x: number, y: number, parentUid?: string | null) => void;
   onDraggingChange?: (dragging: boolean) => void;
+  onOpenSignLink?: (info: SignLinkInfo) => void;
   className?: string;
+}
+
+interface StudioSurfaceRect {
+  uid: string;
+  x0: number;
+  x1: number;
+  seatY: number;
+  parentY: number;
+  cxPx: number;
+  seatPx: number;
+  halfWPx: number;
 }
 
 interface DrawHitBox {
@@ -94,10 +112,20 @@ function splitTwoLinesBalanced(text: string): [string, string] | null {
   return [words.slice(0, bestIdx).join(' '), words.slice(bestIdx).join(' ')];
 }
 
-function pickWanderPoint(roomTheme: RoomThemeId): { x: number; y: number } {
-  const rawX = 0.2 + Math.random() * 0.6;
-  const rawY = 0.68 + Math.random() * 0.24;
-  return clampToIsometricFloor(rawX, rawY, roomTheme);
+function pickWanderPoint(
+  roomTheme: RoomThemeId,
+  fps: FloorFootprint[],
+): { x: number; y: number } {
+  let candidate = clampToIsometricFloor(0.5, 0.82, roomTheme);
+  for (let i = 0; i < 12; i += 1) {
+    const rawX = 0.2 + Math.random() * 0.6;
+    const rawY = 0.68 + Math.random() * 0.24;
+    candidate = clampToIsometricFloor(rawX, rawY, roomTheme);
+    if (!isInsideFootprints(candidate.x, candidate.y, fps)) {
+      return candidate;
+    }
+  }
+  return pushOutOfFootprints(candidate.x, candidate.y, fps, roomTheme);
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -170,6 +198,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
       onSelectUid,
       onMoveItem,
       onDraggingChange,
+      onOpenSignLink,
       className = '',
     },
     ref,
@@ -177,7 +206,12 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+    const failedImgRef = useRef<Set<string>>(new Set());
     const hitBoxesRef = useRef<DrawHitBox[]>([]);
+    const footprintsRef = useRef<FloorFootprint[]>([]);
+    const surfacesRef = useRef<StudioSurfaceRect[]>([]);
+    const visualBaseRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+    const hoverSurfaceUidRef = useRef<string | null>(null);
     const keysDownRef = useRef<Set<string>>(new Set());
     const dragStateRef = useRef<{
       uid: string;
@@ -240,20 +274,36 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
       };
     }, [room.kkiri_pos.x, room.kkiri_pos.y, room.kkiri_pos.flipX, room.kkiri_id, room.room_theme]);
 
-    const getImage = useCallback((url: string | null | undefined): HTMLImageElement | null => {
-      if (!url) return null;
-      const cache = imgCacheRef.current;
-      const existing = cache.get(url);
-      if (existing) {
-        return existing.complete && existing.naturalWidth > 0 ? existing : null;
-      }
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => setAssetVersion((v) => v + 1);
-      cache.set(url, img);
-      img.src = url;
-      return null;
-    }, []);
+    const getImage = useCallback(
+      (url: string | null | undefined, opts?: { crossOrigin?: boolean }): HTMLImageElement | null => {
+        if (!url) return null;
+        if (failedImgRef.current.has(url)) return null;
+        const cache = imgCacheRef.current;
+        const existing = cache.get(url);
+        if (existing) {
+          return existing.complete && existing.naturalWidth > 0 ? existing : null;
+        }
+        const img = new Image();
+        img.decoding = 'async';
+        if (opts?.crossOrigin) {
+          img.crossOrigin = 'anonymous';
+        }
+        img.onload = () => setAssetVersion((v) => v + 1);
+        img.onerror = () => {
+          failedImgRef.current.add(url);
+          setAssetVersion((v) => v + 1);
+        };
+        cache.set(url, img);
+        img.src = url;
+        return null;
+      },
+      [],
+    );
+
+    const isImageFailed = useCallback(
+      (url: string | null | undefined): boolean => Boolean(url && failedImgRef.current.has(url)),
+      [],
+    );
 
     useEffect(() => {
       if (room.kkiri_id === 'kkiri_classic') {
@@ -340,6 +390,52 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
           ctx.drawImage(roomImg, 0, 0, LOGICAL_W, LOGICAL_H);
         }
 
+        // 2b. Ultra-lightweight clipped snow animation outside the window glass (zero allocations)
+        if (theme.snowWindowPoly && theme.snowWindowPoly.length >= 3) {
+          const poly = theme.snowWindowPoly;
+          const reducedMotion =
+            typeof window !== 'undefined' &&
+            Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+          const t = options.animateLive && !reducedMotion ? animSecRef.current : 0;
+
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          ctx.save();
+          ctx.beginPath();
+          for (let i = 0; i < poly.length; i += 1) {
+            const px = poly[i][0] * LOGICAL_W;
+            const py = poly[i][1] * LOGICAL_H;
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.clip();
+
+          const spanX = Math.max(1, maxX - minX);
+          const spanY = Math.max(1, maxY - minY);
+          for (let i = 0; i < 26; i += 1) {
+            const baseX = (i * 0.61803398875) % 1;
+            const baseY = (i * 0.38196601125 + 0.13) % 1;
+            const speed = 0.032 + (i % 7) * 0.006;
+            const sway = Math.sin(t * 0.85 + i * 1.7) * 0.024;
+            const u = (((baseX + sway + t * 0.007) % 1) + 1) % 1;
+            const v = (((baseY + t * speed) % 1) + 1) % 1;
+            const radius = 1.4 + (i % 4) * 0.6;
+            const alpha = 0.38 + (i % 5) * 0.1;
+            ctx.fillStyle = `rgba(235, 245, 255, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(minX + u * spanX, minY + v * spanY, radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
         // 3. Soft click-target floor ripples
         if (options.animateLive && ripplesRef.current.length > 0) {
           for (const r of ripplesRef.current) {
@@ -384,53 +480,169 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
           ctx.restore();
         }
 
-        // 5. Right-wall signboard text — strictly clipped & auto-fitted
+        // 5. Right-wall signboard — YouTube/SoundCloud link frame or room-name text
         const sign = theme.signAnchor;
-        const cleanTitle = (room.room_name || 'MY STUDIO').trim().slice(0, 24);
-        if (cleanTitle) {
+        const signLink = parseSignLink(room.sign_link);
+        if (signLink) {
+          const halfW = sign.innerW / 2;
+          const halfH = sign.innerH / 2;
           ctx.save();
           ctx.translate(sign.x * LOGICAL_W, sign.y * LOGICAL_H);
           ctx.transform(1, sign.skewY, 0, 1, 0, 0);
           ctx.beginPath();
-          ctx.rect(-sign.innerW / 2, -sign.innerH / 2, sign.innerW, sign.innerH);
+          ctx.rect(-halfW, -halfH, sign.innerW, sign.innerH);
           ctx.clip();
 
-          const maxTextW = sign.innerW - 18;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.shadowColor = theme.signGlowColor;
-          ctx.shadowBlur = 12;
-          ctx.fillStyle = theme.signTextColor;
-
-          let fontSize = 24;
-          ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
-          const singleW = ctx.measureText(cleanTitle).width;
-
-          if (singleW <= maxTextW) {
-            ctx.fillText(cleanTitle, 0, 0);
-          } else {
-            const pair = splitTwoLinesBalanced(cleanTitle);
-            if (pair) {
-              const [line1, line2] = pair;
-              fontSize = 19;
-              ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
-              const widest = Math.max(
-                ctx.measureText(line1).width,
-                ctx.measureText(line2).width,
-              );
-              const finalSize =
-                widest > maxTextW ? Math.max(11, fontSize * (maxTextW / widest)) : fontSize;
-              ctx.font = `800 ${finalSize}px system-ui, -apple-system, sans-serif`;
-              const lineGap = Math.max(14, finalSize * 1.18);
-              ctx.fillText(line1, 0, -lineGap * 0.5);
-              ctx.fillText(line2, 0, lineGap * 0.5);
+          if (signLink.kind === 'youtube') {
+            const thumbUrl = signLink.youtubeId
+              ? `https://i.ytimg.com/vi/${signLink.youtubeId}/mqdefault.jpg`
+              : null;
+            const thumbImg =
+              thumbUrl && !isImageFailed(thumbUrl)
+                ? getImage(thumbUrl, { crossOrigin: true })
+                : null;
+            if (thumbImg) {
+              ctx.fillStyle = '#000000';
+              ctx.fillRect(-halfW, -halfH, sign.innerW, sign.innerH);
+              const imgAspect = thumbImg.naturalWidth / Math.max(1, thumbImg.naturalHeight);
+              const boxAspect = sign.innerW / Math.max(1, sign.innerH);
+              let dw = sign.innerW;
+              let dh = sign.innerH;
+              if (imgAspect > boxAspect) {
+                dh = sign.innerH;
+                dw = dh * imgAspect;
+              } else {
+                dw = sign.innerW;
+                dh = dw / imgAspect;
+              }
+              ctx.drawImage(thumbImg, -dw / 2, -dh / 2, dw, dh);
+              // Small ▶ badge at bottom-right
+              const bw = 34;
+              const bh = 24;
+              const bx = halfW - bw - 8;
+              const by = halfH - bh - 8;
+              ctx.save();
+              ctx.shadowColor = 'rgba(0,0,0,0.55)';
+              ctx.shadowBlur = 6;
+              ctx.fillStyle = '#ff0033';
+              ctx.beginPath();
+              ctx.roundRect(bx, by, bw, bh, 6);
+              ctx.fill();
+              ctx.restore();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.moveTo(bx + 13, by + 6.5);
+              ctx.lineTo(bx + 13, by + bh - 6.5);
+              ctx.lineTo(bx + 24, by + bh / 2);
+              ctx.closePath();
+              ctx.fill();
             } else {
-              const finalSize = Math.max(11, fontSize * (maxTextW / singleW));
-              ctx.font = `800 ${finalSize}px system-ui, -apple-system, sans-serif`;
-              ctx.fillText(cleanTitle, 0, 0);
+              // Clean YouTube fallback card (channel/@handle/playlist or thumbnail loading/failed)
+              ctx.fillStyle = '#14161a';
+              ctx.fillRect(-halfW, -halfH, sign.innerW, sign.innerH);
+              const bw = 40;
+              const bh = 28;
+              const totalLabelW = bw + 10 + 78;
+              const startX = -totalLabelW / 2;
+              ctx.fillStyle = '#ff0033';
+              ctx.beginPath();
+              ctx.roundRect(startX, -bh / 2, bw, bh, 7);
+              ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.moveTo(startX + 15, -7);
+              ctx.lineTo(startX + 15, 7);
+              ctx.lineTo(startX + 28, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.fillStyle = '#f4f4f5';
+              ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('YouTube', startX + bw + 10, 1);
             }
+          } else {
+            // SoundCloud orange gradient card with subtle waveform bars
+            const grad = ctx.createLinearGradient(-halfW, -halfH, halfW, halfH);
+            grad.addColorStop(0, '#ff8800');
+            grad.addColorStop(1, '#ff3300');
+            ctx.fillStyle = grad;
+            ctx.fillRect(-halfW, -halfH, sign.innerW, sign.innerH);
+
+            const heights = [12, 22, 34, 18, 40, 28, 44, 24, 30, 16];
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            const barW = 4;
+            const gap = 3;
+            const waveStartX = -halfW + 14;
+            for (let i = 0; i < heights.length; i += 1) {
+              const h = heights[i];
+              ctx.beginPath();
+              ctx.roundRect(waveStartX + i * (barW + gap), -h / 2 + 2, barW, h, 2);
+              ctx.fill();
+            }
+
+            const label = 'SoundCloud ▶';
+            const rightAvail = sign.innerW - (waveStartX + heights.length * (barW + gap) + halfW) - 18;
+            let fs = 17;
+            ctx.font = `800 ${fs}px system-ui, -apple-system, sans-serif`;
+            const tw = ctx.measureText(label).width;
+            if (tw > rightAvail) {
+              fs = Math.max(11, fs * (rightAvail / Math.max(1, tw)));
+              ctx.font = `800 ${fs}px system-ui, -apple-system, sans-serif`;
+            }
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, halfW - 12, 1);
           }
           ctx.restore();
+        } else {
+          const cleanTitle = (room.room_name || 'MY STUDIO').trim().slice(0, 24);
+          if (cleanTitle) {
+            ctx.save();
+            ctx.translate(sign.x * LOGICAL_W, sign.y * LOGICAL_H);
+            ctx.transform(1, sign.skewY, 0, 1, 0, 0);
+            ctx.beginPath();
+            ctx.rect(-sign.innerW / 2, -sign.innerH / 2, sign.innerW, sign.innerH);
+            ctx.clip();
+
+            const maxTextW = sign.innerW - 18;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = theme.signGlowColor;
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = theme.signTextColor;
+
+            let fontSize = 24;
+            ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+            const singleW = ctx.measureText(cleanTitle).width;
+
+            if (singleW <= maxTextW) {
+              ctx.fillText(cleanTitle, 0, 0);
+            } else {
+              const pair = splitTwoLinesBalanced(cleanTitle);
+              if (pair) {
+                const [line1, line2] = pair;
+                fontSize = 19;
+                ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+                const widest = Math.max(
+                  ctx.measureText(line1).width,
+                  ctx.measureText(line2).width,
+                );
+                const finalSize =
+                  widest > maxTextW ? Math.max(11, fontSize * (maxTextW / widest)) : fontSize;
+                ctx.font = `800 ${finalSize}px system-ui, -apple-system, sans-serif`;
+                const lineGap = Math.max(14, finalSize * 1.18);
+                ctx.fillText(line1, 0, -lineGap * 0.5);
+                ctx.fillText(line2, 0, lineGap * 0.5);
+              } else {
+                const finalSize = Math.max(11, fontSize * (maxTextW / singleW));
+                ctx.font = `800 ${finalSize}px system-ui, -apple-system, sans-serif`;
+                ctx.fillText(cleanTitle, 0, 0);
+              }
+            }
+            ctx.restore();
+          }
         }
 
         const hitBoxes: DrawHitBox[] = [];
@@ -490,7 +702,88 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
           }
         }
 
-        // 7. Painter-sorted sprites (rugs -> wall decor -> floor props & KKIRI)
+        // 7. Pre-pass: compute item sprite dimensions, floor collision footprints, and stack surfaces
+        const placedList = room.placed_items || [];
+        const sizeByUid = new Map<string, { drawW: number; drawH: number; img: HTMLImageElement | null }>();
+        const placedByUid = new Map(placedList.map((it) => [it.uid, it]));
+        const footprints: FloorFootprint[] = [];
+        const surfaces: StudioSurfaceRect[] = [];
+        const surfaceByUid = new Map<string, StudioSurfaceRect>();
+        const visualBase = new Map<string, { x: number; y: number }>();
+
+        for (const it of placedList) {
+          const meta = ITEM_BY_ID[it.itemId];
+          if (!meta) continue;
+          const img = getImage(meta.assetUrl);
+          const maxDim = meta.basePx * it.scale;
+          let drawW = maxDim;
+          let drawH = maxDim;
+          if (img) {
+            const aspect = img.naturalWidth / img.naturalHeight;
+            if (aspect >= 1) {
+              drawW = maxDim;
+              drawH = maxDim / aspect;
+            } else {
+              drawH = maxDim;
+              drawW = maxDim * aspect;
+            }
+          }
+          sizeByUid.set(it.uid, { drawW, drawH, img });
+
+          const parentCandidate = it.parentUid ? placedByUid.get(it.parentUid) : undefined;
+          const parentMeta = parentCandidate ? ITEM_BY_ID[parentCandidate.itemId] : undefined;
+          const isValidChild =
+            Boolean(parentCandidate) &&
+            parentCandidate!.uid !== it.uid &&
+            Boolean(parentMeta?.surface) &&
+            !parentCandidate!.parentUid &&
+            Boolean(meta.stackable);
+
+          if (meta.layer === 'floor' && !isValidChild) {
+            const px = it.x * LOGICAL_W;
+            const py = it.y * LOGICAL_H;
+            const depth = Math.max(14, Math.min(70, drawH * 0.26));
+            footprints.push({
+              cx: px / LOGICAL_W,
+              cy: (py - depth * 0.5) / LOGICAL_H,
+              rx: (drawW * 0.42 + 16) / LOGICAL_W,
+              ry: (depth * 0.5 + 7) / LOGICAL_H,
+            });
+            if (meta.surface) {
+              const topPx = py - drawH + 8;
+              const seatPx = topPx + meta.surface.seatY * drawH;
+              const halfWPx = meta.surface.halfW * drawW;
+              const rect: StudioSurfaceRect = {
+                uid: it.uid,
+                x0: (px - halfWPx) / LOGICAL_W,
+                x1: (px + halfWPx) / LOGICAL_W,
+                seatY: seatPx / LOGICAL_H,
+                parentY: it.y,
+                cxPx: px,
+                seatPx,
+                halfWPx,
+              };
+              surfaces.push(rect);
+              surfaceByUid.set(it.uid, rect);
+            }
+          }
+        }
+
+        for (const it of placedList) {
+          const surface = it.parentUid ? surfaceByUid.get(it.parentUid) : undefined;
+          const meta = ITEM_BY_ID[it.itemId];
+          if (surface && meta?.stackable) {
+            visualBase.set(it.uid, { x: it.x, y: surface.seatY });
+          } else {
+            visualBase.set(it.uid, { x: it.x, y: it.y });
+          }
+        }
+
+        footprintsRef.current = footprints;
+        surfacesRef.current = surfaces;
+        visualBaseRef.current = visualBase;
+
+        // Painter-sorted sprites (rugs -> wall decor -> floor props & KKIRI)
         const live = kkiriLiveRef.current;
         const rawKkiriPos =
           options.animateLive || options.useLiveKkiriPos
@@ -513,7 +806,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
         };
 
         const drawables: StudioDrawableEntry[] = sortStudioDrawables(
-          room.placed_items || [],
+          placedList,
           room.kkiri_id,
           effectiveKkiriPos,
         );
@@ -524,7 +817,10 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
 
         for (const d of drawables) {
           const px = d.x * LOGICAL_W;
-          const py = d.y * LOGICAL_H;
+          const stackedSurface =
+            d.kind === 'item' && d.parentUid ? surfaceByUid.get(d.parentUid) : undefined;
+          const isStacked = Boolean(stackedSurface);
+          const py = stackedSurface ? stackedSurface.seatPx : d.y * LOGICAL_H;
 
           // 16-frame 4-direction animated walking + vibing for classic KKIRI
           if (d.kind === 'kkiri' && walkSheet) {
@@ -573,24 +869,30 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             continue;
           }
 
-          const url =
-            d.kind === 'kkiri'
-              ? KKIRI_BY_ID[d.itemId]?.assetUrl
-              : ITEM_BY_ID[d.itemId]?.assetUrl;
-          const img = getImage(url);
-          const basePx = d.kind === 'kkiri' ? 114 : ITEM_BY_ID[d.itemId]?.basePx ?? 128;
-          const maxDim = basePx * d.scale;
-
-          let drawW = maxDim;
-          let drawH = maxDim;
-          if (img) {
-            const aspect = img.naturalWidth / img.naturalHeight;
-            if (aspect >= 1) {
-              drawW = maxDim;
-              drawH = maxDim / aspect;
-            } else {
-              drawH = maxDim;
-              drawW = maxDim * aspect;
+          let img: HTMLImageElement | null = null;
+          let drawW = 114 * d.scale;
+          let drawH = 114 * d.scale;
+          if (d.kind === 'kkiri') {
+            img = getImage(KKIRI_BY_ID[d.itemId]?.assetUrl);
+            const maxDim = 114 * d.scale;
+            drawW = maxDim;
+            drawH = maxDim;
+            if (img) {
+              const aspect = img.naturalWidth / img.naturalHeight;
+              if (aspect >= 1) {
+                drawW = maxDim;
+                drawH = maxDim / aspect;
+              } else {
+                drawH = maxDim;
+                drawW = maxDim * aspect;
+              }
+            }
+          } else {
+            const cachedSize = sizeByUid.get(d.uid);
+            if (cachedSize) {
+              img = cachedSize.img;
+              drawW = cachedSize.drawW;
+              drawH = cachedSize.drawH;
             }
           }
 
@@ -611,7 +913,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             }
           }
 
-          // Grounded soft radial ambient-occlusion shadow (eliminates floating dark-oval look!)
+          // Grounded soft radial ambient-occlusion shadow (compact when stacked on a surface)
           if (d.layer === 'floor') {
             if (d.kind === 'kkiri') {
               const shadowScale = 1 - hopY * 0.025;
@@ -622,6 +924,15 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
                 drawW * 0.34 * shadowScale,
                 Math.max(8, drawW * 0.115 * shadowScale),
                 0.38,
+              );
+            } else if (isStacked) {
+              drawSoftRadialShadow(
+                ctx,
+                px,
+                py - 2,
+                drawW * 0.32,
+                Math.max(5, drawH * 0.07),
+                0.26,
               );
             } else {
               drawSoftRadialShadow(
@@ -644,9 +955,9 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             // Tight contact drop-shadow hugging every leg/edge of floor furniture
             if (d.layer === 'floor' && d.kind === 'item') {
               ctx.shadowColor = 'rgba(8, 5, 3, 0.44)';
-              ctx.shadowBlur = 10;
+              ctx.shadowBlur = isStacked ? 6 : 10;
               ctx.shadowOffsetX = 0;
-              ctx.shadowOffsetY = 5;
+              ctx.shadowOffsetY = isStacked ? 3 : 5;
             } else if (d.layer === 'wall') {
               ctx.shadowColor = 'rgba(8, 5, 3, 0.34)';
               ctx.shadowBlur = 8;
@@ -662,6 +973,23 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             if (selectedUid && d.uid === selectedUid) {
               drawSelectionBrackets(ctx, x0, y0, drawW, drawH);
             }
+          }
+        }
+
+        // Highlight target surface while dragging a stackable prop over it
+        if (options.showEditorGuides && dragging && hoverSurfaceUidRef.current) {
+          const hovered = surfaceByUid.get(hoverSurfaceUidRef.current);
+          if (hovered) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(30, 215, 96, 0.12)';
+            ctx.strokeStyle = 'rgba(30, 215, 96, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.ellipse(hovered.cxPx, hovered.seatPx, hovered.halfWPx, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
           }
         }
 
@@ -695,7 +1023,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
 
         ctx.restore();
       },
-      [room, dragging, selectedUid, getImage],
+      [room, dragging, selectedUid, getImage, isImageFailed],
     );
 
     const redraw = useCallback(() => {
@@ -740,7 +1068,17 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
         const nowEpoch = Date.now();
 
         const live = kkiriLiveRef.current;
+        const fps = footprintsRef.current;
         if (room.kkiri_id !== 'none') {
+          // If KKIRI ended up inside furniture (e.g. a prop was moved onto it), push out smoothly
+          if (isInsideFootprints(live.x, live.y, fps)) {
+            const safe = pushOutOfFootprints(live.x, live.y, fps, room.room_theme);
+            live.x = safe.x;
+            live.y = safe.y;
+            live.targetX = safe.x;
+            live.targetY = safe.y;
+          }
+
           let kx = 0;
           let ky = 0;
           const keys = keysDownRef.current;
@@ -755,21 +1093,23 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             const nx = live.x + (kx / len) * speed * dt;
             const ny = live.y + (ky / len) * speed * dt;
             const clamped = clampToIsometricFloor(nx, ny, room.room_theme);
-            live.x = clamped.x;
-            live.y = clamped.y;
-            live.targetX = clamped.x;
-            live.targetY = clamped.y;
+            const resolved = resolveKkiriStep(live.x, live.y, clamped.x, clamped.y, fps);
+            const moved = Math.hypot(resolved.x - live.x, resolved.y - live.y) > 1e-5;
+            live.x = resolved.x;
+            live.y = resolved.y;
+            live.targetX = resolved.x;
+            live.targetY = resolved.y;
             live.facingDx = kx / len;
             live.facingDy = ky / len;
-            live.stride += speed * dt * 20;
-            live.moving = true;
+            if (moved) live.stride += speed * dt * 20;
+            live.moving = moved;
             if (Math.abs(kx) > 0.01) {
               live.flipX = kx < 0;
             }
             live.nextWanderAtMs = nowEpoch + 6500;
           } else {
             if (nowEpoch >= live.nextWanderAtMs) {
-              const dest = pickWanderPoint(room.room_theme);
+              const dest = pickWanderPoint(room.room_theme, fps);
               live.targetX = dest.x;
               live.targetY = dest.y;
               live.nextWanderAtMs = nowEpoch + 5200 + Math.random() * 3600;
@@ -781,14 +1121,24 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             if (dist > 0.003) {
               const speed = 0.14;
               const step = Math.min(dist, speed * dt);
-              live.x += (dx / dist) * step;
-              live.y += (dy / dist) * step;
-              live.facingDx = dx / dist;
-              live.facingDy = dy / dist;
-              live.stride += step * 20;
-              live.moving = true;
-              if (Math.abs(dx) > 0.002) {
-                live.flipX = dx < 0;
+              const nextX = live.x + (dx / dist) * step;
+              const nextY = live.y + (dy / dist) * step;
+              const resolved = resolveKkiriStep(live.x, live.y, nextX, nextY, fps);
+              if (resolved.blocked) {
+                live.targetX = live.x;
+                live.targetY = live.y;
+                live.moving = false;
+                live.nextWanderAtMs = nowEpoch + 900;
+              } else {
+                live.x = resolved.x;
+                live.y = resolved.y;
+                live.facingDx = dx / dist;
+                live.facingDy = dy / dist;
+                live.stride += step * 20;
+                live.moving = true;
+                if (Math.abs(dx) > 0.002) {
+                  live.flipX = dx < 0;
+                }
               }
             } else {
               live.x = live.targetX;
@@ -869,12 +1219,21 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             useLiveKkiriPos: true,
             nowEpoch: Date.now(),
           });
-          return off.toDataURL('image/png');
+          try {
+            return off.toDataURL('image/png');
+          } catch {
+            return null;
+          }
         },
         getLiveKkiriPos: () => {
           const live = kkiriLiveRef.current;
-          const clamped = clampToIsometricFloor(live.x, live.y, room.room_theme);
-          return { x: clamped.x, y: clamped.y, flipX: live.flipX };
+          const safe = pushOutOfFootprints(
+            live.x,
+            live.y,
+            footprintsRef.current,
+            room.room_theme,
+          );
+          return { x: safe.x, y: safe.y, flipX: live.flipX };
         },
       }),
       [drawSceneToContext, room.room_theme],
@@ -896,8 +1255,19 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
       if (!pt) return;
 
       if (!editable) {
+        const signLink = parseSignLink(room.sign_link);
+        if (signLink && onOpenSignLink) {
+          const theme = ROOM_THEME_BY_ID[room.room_theme] ?? ROOM_THEME_BY_ID.room_neon;
+          const sign = theme.signAnchor;
+          const lx0 = pt.lx - sign.x * LOGICAL_W;
+          const ly0 = pt.ly - sign.y * LOGICAL_H - sign.skewY * lx0;
+          if (Math.abs(lx0) <= sign.innerW / 2 && Math.abs(ly0) <= sign.innerH / 2) {
+            onOpenSignLink(signLink);
+            return;
+          }
+        }
         if (room.kkiri_id !== 'none') {
-          const dest = clampToIsometricFloor(pt.nx, pt.ny, room.room_theme);
+          const dest = pushOutOfFootprints(pt.nx, pt.ny, footprintsRef.current, room.room_theme);
           kkiriLiveRef.current.targetX = dest.x;
           kkiriLiveRef.current.targetY = dest.y;
           kkiriLiveRef.current.nextWanderAtMs = Date.now() + 7000;
@@ -923,7 +1293,9 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
               itemCenter = { x: f.x ?? anchor.x, y: f.y ?? anchor.y };
             }
           } else {
-            itemCenter = room.placed_items.find((it) => it.uid === b.uid);
+            itemCenter =
+              visualBaseRef.current.get(b.uid) ??
+              room.placed_items.find((it) => it.uid === b.uid);
           }
 
           if (itemCenter) {
@@ -949,6 +1321,33 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
       if (!pt) return;
       const rawX = pt.nx - drag.offsetX;
       const rawY = pt.ny - drag.offsetY;
+
+      if (drag.uid !== 'kkiri' && !drag.uid.startsWith('frame_')) {
+        const draggedItem = room.placed_items.find((it) => it.uid === drag.uid);
+        const draggedMeta = draggedItem ? ITEM_BY_ID[draggedItem.itemId] : undefined;
+        if (draggedMeta?.stackable) {
+          const hitSurface = surfacesRef.current.find(
+            (s) =>
+              s.uid !== drag.uid &&
+              rawX >= s.x0 &&
+              rawX <= s.x1 &&
+              rawY >= s.seatY - 0.07 &&
+              rawY <= s.seatY + 0.05,
+          );
+          if (hitSurface) {
+            hoverSurfaceUidRef.current = hitSurface.uid;
+            const snappedX = Math.max(hitSurface.x0, Math.min(hitSurface.x1, rawX));
+            onMoveItem(drag.uid, snappedX, hitSurface.parentY, hitSurface.uid);
+            return;
+          }
+          hoverSurfaceUidRef.current = null;
+          const clamped = clampToIsometricFloor(rawX, rawY, room.room_theme);
+          onMoveItem(drag.uid, clamped.x, clamped.y, null);
+          return;
+        }
+      }
+
+      hoverSurfaceUidRef.current = null;
       const clamped =
         drag.layer === 'wall'
           ? clampToRightWall(rawX, rawY, room.room_theme)
@@ -957,9 +1356,24 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
     };
 
     const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (dragStateRef.current) {
+      const drag = dragStateRef.current;
+      if (drag) {
         dragStateRef.current = null;
+        hoverSurfaceUidRef.current = null;
+        if (drag.uid === 'kkiri' && onMoveItem) {
+          const fps = footprintsRef.current;
+          if (isInsideFootprints(room.kkiri_pos.x, room.kkiri_pos.y, fps)) {
+            const safe = pushOutOfFootprints(
+              room.kkiri_pos.x,
+              room.kkiri_pos.y,
+              fps,
+              room.room_theme,
+            );
+            onMoveItem('kkiri', safe.x, safe.y);
+          }
+        }
         updateDragging(false);
+        redraw();
         try {
           e.currentTarget.releasePointerCapture(e.pointerId);
         } catch {

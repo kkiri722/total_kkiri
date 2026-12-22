@@ -15,6 +15,7 @@ import {
   PanelRightOpen,
   PencilLine,
   Plus,
+  RotateCcw,
   RotateCw,
   Save,
   Sparkles,
@@ -37,7 +38,11 @@ import {
   clampToIsometricFloor,
   clampToRightWall,
   createDefaultStudioRoom,
+  detachStackChildren,
   normalizeRoomPositions,
+  normalizeRotationDeg,
+  parseSignLink,
+  type SignLinkInfo,
   type StudioLifetimeStats,
   type StudioRoomData,
   type StudioWallFrame,
@@ -52,7 +57,7 @@ import {
 import { StudioRoomCanvas, type StudioRoomCanvasHandle } from './StudioRoomCanvas';
 
 type DockTab = 'room' | 'props' | 'trophy';
-type PropFilter = 'all' | 'gear' | 'cozy' | 'music' | 'vibe' | 'pro';
+type PropFilter = 'all' | 'season' | 'gear' | 'cozy' | 'music' | 'vibe' | 'pro';
 
 function compressImageToDataUrl(file: File, maxSize = 256): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -124,6 +129,8 @@ export function PersonalStudioView() {
   const [purchaseConfirmOpen, setPurchaseConfirmOpen] = useState(false);
   const [purchasingBatch, setPurchasingBatch] = useState(false);
   const [voucherGrantedOpen, setVoucherGrantedOpen] = useState(false);
+  const [signLinkDraft, setSignLinkDraft] = useState('');
+  const [pendingExternalLink, setPendingExternalLink] = useState<SignLinkInfo | null>(null);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [publicRooms, setPublicRooms] = useState<StudioRoomData[]>([]);
@@ -162,6 +169,7 @@ export function PersonalStudioView() {
         if (cancelled) return;
         const hydrated = { ...normalizeRoomPositions(res.room), kkiri_id: 'kkiri_classic' };
         setRoom(hydrated);
+        setSignLinkDraft(hydrated.sign_link ?? '');
         setOwnedIds(res.owned_item_ids);
         if (isAdmin || res.owned_item_ids.includes(hydrated.room_theme)) {
           lastOwnedThemeRef.current = hydrated.room_theme;
@@ -365,6 +373,9 @@ export function PersonalStudioView() {
           y: defaultPos.y,
           scale: meta.defaultScale,
           flipX: false,
+          flipY: false,
+          rotation: 0,
+          parentUid: null,
         },
       ],
     }));
@@ -384,7 +395,7 @@ export function PersonalStudioView() {
   };
 
   const handleMoveDrawable = useCallback(
-    (uid: string, x: number, y: number) => {
+    (uid: string, x: number, y: number, parentUid?: string | null) => {
       updateRoom((prev) => {
         if (uid === 'kkiri') {
           return { ...prev, kkiri_pos: { ...prev.kkiri_pos, x, y } };
@@ -398,19 +409,51 @@ export function PersonalStudioView() {
             ),
           };
         }
+        const target = prev.placed_items.find((it) => it.uid === uid);
+        const dx = target ? x - target.x : 0;
         return {
           ...prev,
-          placed_items: prev.placed_items.map((it) =>
-            it.uid === uid ? { ...it, x, y } : it,
-          ),
+          placed_items: prev.placed_items.map((it) => {
+            if (it.uid === uid) {
+              return {
+                ...it,
+                x,
+                y,
+                ...(parentUid !== undefined ? { parentUid } : {}),
+              };
+            }
+            if (it.parentUid === uid) {
+              return {
+                ...it,
+                x: Math.max(0.06, Math.min(0.94, it.x + dx)),
+                y,
+              };
+            }
+            return it;
+          }),
         };
       });
     },
     [updateRoom],
   );
 
+  const handleSetRotation = useCallback(
+    (deg: number) => {
+      if (!selectedUid || selectedUid === 'kkiri' || selectedUid.startsWith('frame_')) return;
+      let r = normalizeRotationDeg(deg);
+      if (Math.abs(r) <= 2) r = 0;
+      updateRoom((prev) => ({
+        ...prev,
+        placed_items: prev.placed_items.map((it) =>
+          it.uid === selectedUid ? { ...it, rotation: r } : it,
+        ),
+      }));
+    },
+    [selectedUid, updateRoom],
+  );
+
   const handleAdjustSelected = (
-    action: 'smaller' | 'larger' | 'flip' | 'flipY' | 'rotate90' | 'remove',
+    action: 'smaller' | 'larger' | 'flip' | 'flipY' | 'remove',
   ) => {
     if (!selectedUid) return;
     if (selectedUid === 'kkiri') {
@@ -458,7 +501,10 @@ export function PersonalStudioView() {
     if (action === 'remove') {
       updateRoom((prev) => ({
         ...prev,
-        placed_items: prev.placed_items.filter((it) => it.uid !== selectedUid),
+        placed_items: detachStackChildren(
+          prev.placed_items.filter((it) => it.uid !== selectedUid),
+          selectedUid,
+        ),
       }));
       setSelectedUid(null);
       return;
@@ -478,10 +524,6 @@ export function PersonalStudioView() {
           scale,
           flipX: action === 'flip' ? !it.flipX : it.flipX,
           flipY: action === 'flipY' ? !it.flipY : Boolean(it.flipY),
-          rotation:
-            action === 'rotate90'
-              ? ((it.rotation ?? 0) + 90) % 360
-              : it.rotation ?? 0,
         };
       }),
     }));
@@ -531,7 +573,7 @@ export function PersonalStudioView() {
     toast.success('작업실 스크린샷을 저장했습니다.');
   };
 
-  // Delete / Backspace shortcut to remove selected item in Edit Mode
+  // Delete/Backspace to remove selected item & Q/E to fine-rotate selected placed item in Edit Mode
   useEffect(() => {
     if (!editMode || !selectedUid || clearAllConfirmOpen) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -541,6 +583,22 @@ export function PersonalStudioView() {
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable) {
           return;
         }
+      }
+      const key = e.key.toLowerCase();
+      if ((key === 'q' || key === 'e') && selectedUid !== 'kkiri' && !selectedUid.startsWith('frame_')) {
+        e.preventDefault();
+        const step = e.shiftKey ? 1 : 5;
+        const delta = key === 'q' ? -step : step;
+        updateRoom((prev) => ({
+          ...prev,
+          placed_items: prev.placed_items.map((it) => {
+            if (it.uid !== selectedUid) return it;
+            let nextRot = normalizeRotationDeg((it.rotation ?? 0) + delta);
+            if (Math.abs(nextRot) <= 2 && !e.shiftKey) nextRot = 0;
+            return { ...it, rotation: nextRot };
+          }),
+        }));
+        return;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selectedUid === 'kkiri') return;
@@ -554,7 +612,10 @@ export function PersonalStudioView() {
         } else {
           updateRoom((prev) => ({
             ...prev,
-            placed_items: prev.placed_items.filter((it) => it.uid !== selectedUid),
+            placed_items: detachStackChildren(
+              prev.placed_items.filter((it) => it.uid !== selectedUid),
+              selectedUid,
+            ),
           }));
         }
         setSelectedUid(null);
@@ -626,6 +687,11 @@ export function PersonalStudioView() {
   const isSelectedPlacedItem = Boolean(
     selectedUid && selectedUid !== 'kkiri' && !selectedUid.startsWith('frame_'),
   );
+  const selectedRotation = useMemo(() => {
+    if (!isSelectedPlacedItem) return 0;
+    const found = room.placed_items.find((it) => it.uid === selectedUid);
+    return found ? normalizeRotationDeg(found.rotation) : 0;
+  }, [isSelectedPlacedItem, room.placed_items, selectedUid]);
   const isSelectedFrame = Boolean(selectedUid && selectedUid.startsWith('frame_'));
 
   const decorProps = useMemo(() => {
@@ -859,6 +925,7 @@ export function PersonalStudioView() {
                 onSelectUid={setSelectedUid}
                 onMoveItem={handleMoveDrawable}
                 onDraggingChange={setIsDraggingOnCanvas}
+                onOpenSignLink={setPendingExternalLink}
               />
             )}
 
@@ -934,14 +1001,36 @@ export function PersonalStudioView() {
                       <FlipVertical2 className="h-3 w-3" />
                       상하 반전
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustSelected('rotate90')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-white/[0.06] px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/12"
+                    <div
+                      title="미세 회전 (Q/E: 5°, Shift+Q/E: 1°)"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.06] px-2 py-1"
                     >
-                      <RotateCw className="h-3 w-3" />
-                      90° 회전
-                    </button>
+                      <RotateCw className="h-3 w-3 text-zinc-300" />
+                      <input
+                        type="range"
+                        min={-180}
+                        max={180}
+                        step={1}
+                        value={selectedRotation}
+                        onChange={(e) => handleSetRotation(Number(e.target.value))}
+                        aria-label="미세 회전"
+                        className="h-1 w-24 cursor-pointer accent-[#1ed760]"
+                      />
+                      <span className="w-9 text-right font-mono text-[11px] text-zinc-200">
+                        {selectedRotation}°
+                      </span>
+                      {selectedRotation !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleSetRotation(0)}
+                          title="회전 초기화"
+                          aria-label="회전 초기화"
+                          className="rounded p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   </>
                 )}
                 {selectedUid !== 'kkiri' && (
@@ -1102,8 +1191,70 @@ export function PersonalStudioView() {
                     </div>
 
                     <div>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="block text-[11px] font-bold text-zinc-300">
+                          간판 링크 (유튜브·사운드클라우드)
+                        </label>
+                        {signLinkDraft.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSignLinkDraft('');
+                              updateRoom((prev) => ({ ...prev, sign_link: null }));
+                            }}
+                            className="text-[10.5px] font-semibold text-zinc-400 hover:text-white"
+                          >
+                            링크 지우기
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="url"
+                        maxLength={300}
+                        value={signLinkDraft}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setSignLinkDraft(v);
+                          if (!v.trim()) {
+                            updateRoom((prev) => ({ ...prev, sign_link: null }));
+                            return;
+                          }
+                          const parsed = parseSignLink(v);
+                          if (parsed) {
+                            updateRoom((prev) => ({ ...prev, sign_link: parsed.url }));
+                          }
+                        }}
+                        placeholder="https://youtube.com/... 또는 soundcloud.com/..."
+                        className="w-full rounded-lg border border-white/12 bg-[#0a0b0d] px-2.5 py-1.5 text-[11.5px] text-zinc-100 focus:border-[#1ed760]/60 focus:outline-none"
+                      />
+                      {(() => {
+                        const trimmed = signLinkDraft.trim();
+                        if (!trimmed) {
+                          return (
+                            <p className="mt-1 text-[10.5px] leading-snug text-zinc-400">
+                              방문자가 간판을 누르면 이동해요. 유튜브·사운드클라우드 링크만 걸 수 있어요.
+                            </p>
+                          );
+                        }
+                        const parsed = parseSignLink(trimmed);
+                        if (!parsed) {
+                          return (
+                            <p className="mt-1 text-[10.5px] text-rose-300">
+                              유튜브 또는 사운드클라우드 링크만 가능해요.
+                            </p>
+                          );
+                        }
+                        return (
+                          <p className="mt-1 text-[10.5px] font-semibold text-[#4ade80]">
+                            ✓ {parsed.kind === 'youtube' ? '유튜브' : '사운드클라우드'} 링크 연결됨
+                          </p>
+                        );
+                      })()}
+                    </div>
+
+                    <div>
                       <span className="mb-1.5 block text-[11px] font-bold text-zinc-300">
-                        작업실 테마 (4종)
+                        작업실 테마 ({ROOM_THEMES.length}종)
                       </span>
                       <div className="grid grid-cols-2 gap-2">
                         {ROOM_THEMES.map((t) => {
@@ -1187,6 +1338,7 @@ export function PersonalStudioView() {
                       {(
                         [
                           { id: 'all', label: '전체' },
+                          { id: 'season', label: '시즌' },
                           { id: 'gear', label: '장비' },
                           { id: 'cozy', label: '인테리어' },
                           { id: 'music', label: '악기' },
@@ -1413,7 +1565,11 @@ export function PersonalStudioView() {
                   >
                     ← 목록으로 돌아가기
                   </button>
-                  <StudioRoomCanvas room={previewRoom} editable={false} />
+                  <StudioRoomCanvas
+                  room={previewRoom}
+                  editable={false}
+                  onOpenSignLink={setPendingExternalLink}
+                />
                   <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#17191d] px-4 py-2.5">
                     <div>
                       <div className="text-[14px] font-extrabold text-white">
@@ -1695,6 +1851,56 @@ export function PersonalStudioView() {
                 className="rounded-xl bg-rose-500 px-3.5 py-2 text-[12px] font-extrabold text-white hover:bg-rose-400"
               >
                 전체 삭제
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* External Sign Link Confirm Modal */}
+      {pendingExternalLink && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setPendingExternalLink(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-white/12 bg-[#121417] p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-[15px] font-extrabold text-white">외부 사이트로 이동합니다</h3>
+              <button
+                type="button"
+                onClick={() => setPendingExternalLink(null)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-2.5 text-[12.5px] leading-relaxed text-zinc-300">
+              <strong className="font-mono text-[#4ade80]">{pendingExternalLink.host}</strong>
+              <br />
+              KKIRI 밖의 페이지가 새 탭으로 열려요.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingExternalLink(null)}
+                className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-[12px] font-semibold text-zinc-200 hover:bg-white/10"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const verified = parseSignLink(pendingExternalLink.url);
+                  setPendingExternalLink(null);
+                  if (verified) {
+                    window.open(verified.url, '_blank', 'noopener,noreferrer');
+                  }
+                }}
+                className="rounded-xl bg-[#1ed760] px-3.5 py-2 text-[12px] font-extrabold text-[#09090b] hover:brightness-105"
+              >
+                이동하기
               </button>
             </div>
           </div>

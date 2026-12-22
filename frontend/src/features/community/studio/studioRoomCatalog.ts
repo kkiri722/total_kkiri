@@ -1,8 +1,15 @@
-export type RoomThemeId = 'room_wood' | 'room_loft' | 'room_sunlight' | 'room_neon';
+export type RoomThemeId =
+  | 'room_wood'
+  | 'room_loft'
+  | 'room_sunlight'
+  | 'room_neon'
+  | 'room_snowy_night'
+  | 'room_rooftop'
+  | 'room_rehearsal';
 export type LightingMoodId = 'warm' | 'emerald' | 'dawn' | 'vintage';
 export type StudioItemLayer = 'floor_rug' | 'wall' | 'floor';
 export type StudioUnlockSource = 'starter' | 'shell_shop' | 'trophy';
-export type StudioItemCategory = 'gear' | 'cozy' | 'music' | 'vibe' | 'pro' | 'trophy';
+export type StudioItemCategory = 'season' | 'gear' | 'cozy' | 'music' | 'vibe' | 'pro' | 'trophy';
 
 export interface StudioSignAnchor {
   x: number;
@@ -31,6 +38,7 @@ export interface StudioRoomThemeMeta {
   wallSlope: number;
   signAnchor: StudioSignAnchor;
   wallFrameAnchors: StudioWallFrameAnchor[];
+  snowWindowPoly?: Array<[number, number]>;
   unlockSource: StudioUnlockSource;
   shellCost: number;
 }
@@ -41,6 +49,13 @@ export interface StudioMoodMeta {
   swatch: string;
   overlayColor: string;
   overlayComposite: GlobalCompositeOperation;
+}
+
+export interface StudioSurfaceMeta {
+  /** Fraction of drawn sprite height from the TOP where a stacked child's bottom rests. */
+  seatY: number;
+  /** Fraction of drawn sprite width (each side of center) usable for stacked children. */
+  halfW: number;
 }
 
 export interface StudioItemMeta {
@@ -54,6 +69,8 @@ export interface StudioItemMeta {
   unlockSource: StudioUnlockSource;
   shellCost: number;
   trophyHint?: string;
+  surface?: StudioSurfaceMeta;
+  stackable?: boolean;
 }
 
 export interface StudioKkiriMeta {
@@ -74,6 +91,14 @@ export interface PlacedStudioItem {
   flipX: boolean;
   flipY?: boolean;
   rotation?: number;
+  parentUid?: string | null;
+}
+
+export interface FloorFootprint {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
 }
 
 export interface StudioKkiriPos {
@@ -93,6 +118,78 @@ export interface StudioWallFrame {
   scale?: number;
 }
 
+export interface SignLinkInfo {
+  kind: 'youtube' | 'soundcloud';
+  url: string;
+  youtubeId: string | null;
+  host: string;
+}
+
+const YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+  'youtu.be',
+]);
+const SOUNDCLOUD_HOSTS = new Set([
+  'soundcloud.com',
+  'www.soundcloud.com',
+  'm.soundcloud.com',
+  'on.soundcloud.com',
+]);
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Strictly validates a signboard link against the YouTube / SoundCloud allowlist.
+ * Returns normalized https URL + optional YouTube video ID, or null if disallowed/invalid.
+ */
+export function parseSignLink(raw: unknown): SignLinkInfo | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 300) return null;
+  const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password || parsed.port) return null;
+  const host = parsed.hostname.toLowerCase();
+  const isYt = YOUTUBE_HOSTS.has(host);
+  const isSc = SOUNDCLOUD_HOSTS.has(host);
+  if (!isYt && !isSc) return null;
+
+  const url = `https://${host}${parsed.pathname}${parsed.search}`;
+  let youtubeId: string | null = null;
+  if (isYt) {
+    const segs = parsed.pathname.split('/').filter(Boolean);
+    if (host === 'youtu.be' && segs[0] && YOUTUBE_ID_RE.test(segs[0])) {
+      youtubeId = segs[0];
+    } else if (segs[0] === 'watch') {
+      const v = parsed.searchParams.get('v');
+      if (v && YOUTUBE_ID_RE.test(v)) youtubeId = v;
+    } else if (
+      (segs[0] === 'shorts' || segs[0] === 'embed' || segs[0] === 'live') &&
+      segs[1] &&
+      YOUTUBE_ID_RE.test(segs[1])
+    ) {
+      youtubeId = segs[1];
+    }
+  }
+
+  return {
+    kind: isYt ? 'youtube' : 'soundcloud',
+    url,
+    youtubeId,
+    host,
+  };
+}
+
 export interface StudioRoomData {
   user_id?: string;
   display_name?: string;
@@ -103,6 +200,7 @@ export interface StudioRoomData {
   kkiri_pos: StudioKkiriPos;
   placed_items: PlacedStudioItem[];
   wall_frames: StudioWallFrame[];
+  sign_link?: string | null;
   is_public: boolean;
   heart_count: number;
   hearted_by_me?: boolean;
@@ -162,6 +260,32 @@ export const ROOM_THEMES: StudioRoomThemeMeta[] = [
     shellCost: 0,
   },
   {
+    id: 'room_snowy_night',
+    name: '눈 내리는 겨울 밤',
+    subtitle: '창밖으로 함박눈이 내리는 심야 스튜디오 (무료)',
+    assetUrl: '/assets/studio/rooms/room-snowy-night.webp',
+    bleedTop: '#3c2a20',
+    bleedBottom: '#473931',
+    signTextColor: '#e8fff0',
+    signGlowColor: 'rgba(30, 215, 96, 0.55)',
+    floorCornerY: 0.665,
+    wallSlope: 0.48,
+    signAnchor: { x: 0.731, y: 0.36, innerW: 256, innerH: 136, skewY: 0.215 },
+    wallFrameAnchors: [
+      { x: 0.59, y: 0.535, size: 78 },
+      { x: 0.7, y: 0.568, size: 78 },
+      { x: 0.81, y: 0.6, size: 78 },
+    ],
+    snowWindowPoly: [
+      [0.082, 0.242],
+      [0.432, 0.138],
+      [0.432, 0.625],
+      [0.091, 0.8],
+    ],
+    unlockSource: 'starter',
+    shellCost: 0,
+  },
+  {
     id: 'room_loft',
     name: '브루클린 브릭 로프트',
     subtitle: '붉은 벽돌과 도시 야경',
@@ -179,7 +303,7 @@ export const ROOM_THEMES: StudioRoomThemeMeta[] = [
       { x: 0.805, y: 0.52, size: 82 },
     ],
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 4,
   },
   {
     id: 'room_sunlight',
@@ -197,6 +321,46 @@ export const ROOM_THEMES: StudioRoomThemeMeta[] = [
       { x: 0.585, y: 0.46, size: 82 },
       { x: 0.695, y: 0.5, size: 82 },
       { x: 0.805, y: 0.54, size: 82 },
+    ],
+    unlockSource: 'shell_shop',
+    shellCost: 4,
+  },
+  {
+    id: 'room_rooftop',
+    name: '서울 루프탑 작업실',
+    subtitle: '남산 야경이 보이는 루프탑',
+    assetUrl: '/assets/studio/rooms/room-rooftop.webp',
+    bleedTop: '#5a544c',
+    bleedBottom: '#563d2d',
+    signTextColor: '#e8fff0',
+    signGlowColor: 'rgba(30, 215, 96, 0.55)',
+    floorCornerY: 0.662,
+    wallSlope: 0.48,
+    signAnchor: { x: 0.731, y: 0.36, innerW: 256, innerH: 136, skewY: 0.215 },
+    wallFrameAnchors: [
+      { x: 0.59, y: 0.535, size: 78 },
+      { x: 0.7, y: 0.568, size: 78 },
+      { x: 0.81, y: 0.6, size: 78 },
+    ],
+    unlockSource: 'shell_shop',
+    shellCost: 4,
+  },
+  {
+    id: 'room_rehearsal',
+    name: '홍대 지하 합주실',
+    subtitle: '흡음재와 붉은 벽돌의 밴드 합주실',
+    assetUrl: '/assets/studio/rooms/room-rehearsal.webp',
+    bleedTop: '#3f3b32',
+    bleedBottom: '#41403a',
+    signTextColor: '#e8fff0',
+    signGlowColor: 'rgba(30, 215, 96, 0.55)',
+    floorCornerY: 0.665,
+    wallSlope: 0.48,
+    signAnchor: { x: 0.731, y: 0.36, innerW: 256, innerH: 136, skewY: 0.215 },
+    wallFrameAnchors: [
+      { x: 0.59, y: 0.535, size: 78 },
+      { x: 0.7, y: 0.568, size: 78 },
+      { x: 0.81, y: 0.6, size: 78 },
     ],
     unlockSource: 'shell_shop',
     shellCost: 4,
@@ -235,6 +399,54 @@ export const LIGHTING_MOODS: StudioMoodMeta[] = [
 ];
 
 export const STUDIO_ITEMS: StudioItemMeta[] = [
+  // Season (4 free items)
+  {
+    id: 'xmas_tree',
+    name: '레코드 크리스마스 트리',
+    category: 'season',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/xmas-tree.webp',
+    basePx: 150,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    stackable: true,
+  },
+  {
+    id: 'gift_stack',
+    name: '선물 상자 더미',
+    category: 'season',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/gift-stack.webp',
+    basePx: 95,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    stackable: true,
+  },
+  {
+    id: 'snow_globe',
+    name: '턴테이블 스노우볼',
+    category: 'season',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/snow-globe.webp',
+    basePx: 75,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    stackable: true,
+  },
+  {
+    id: 'neon_2027',
+    name: '2027 네온사인',
+    category: 'season',
+    layer: 'wall',
+    assetUrl: '/assets/studio/items/neon-2027.webp',
+    basePx: 130,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+  },
   // Gear (4)
   {
     id: 'desk_midi',
@@ -246,6 +458,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     defaultScale: 1.0,
     unlockSource: 'starter',
     shellCost: 0,
+    surface: { seatY: 0.58, halfW: 0.3 },
   },
   {
     id: 'turntable_console',
@@ -256,7 +469,8 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 175,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 2,
+    surface: { seatY: 0.4, halfW: 0.36 },
   },
   {
     id: 'monitor_speaker',
@@ -267,7 +481,8 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 122,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 2,
+    shellCost: 1,
+    stackable: true,
   },
   {
     id: 'lp_crate',
@@ -279,6 +494,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
     shellCost: 2,
+    surface: { seatY: 0.33, halfW: 0.3 },
   },
   // Cozy (4)
   {
@@ -323,7 +539,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 155,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 2,
   },
   // Music (4)
   {
@@ -335,7 +551,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 132,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 2,
   },
   {
     id: 'analog_synth',
@@ -346,7 +562,8 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 152,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 4,
+    shellCost: 1,
+    stackable: true,
   },
   {
     id: 'condenser_mic',
@@ -357,7 +574,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 148,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 2,
+    shellCost: 1,
   },
   {
     id: 'coffee_table',
@@ -369,6 +586,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
     shellCost: 2,
+    surface: { seatY: 0.42, halfW: 0.34 },
   },
   // Vibe (4)
   {
@@ -380,7 +598,8 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 148,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 4,
+    shellCost: 1,
+    stackable: true,
   },
   {
     id: 'neon_note',
@@ -391,7 +610,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 102,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 1,
   },
   {
     id: 'studio_cat',
@@ -402,7 +621,8 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 106,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 5,
+    shellCost: 1,
+    stackable: true,
   },
   {
     id: 'rug_boho',
@@ -413,7 +633,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 270,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 2,
   },
   // Pro (4)
   {
@@ -425,7 +645,8 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 124,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 1,
+    stackable: true,
   },
   {
     id: 'guitar_amp',
@@ -436,7 +657,8 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 112,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 3,
+    shellCost: 2,
+    surface: { seatY: 0.24, halfW: 0.3 },
   },
   {
     id: 'wall_shelf',
@@ -458,7 +680,105 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     basePx: 92,
     defaultScale: 1.0,
     unlockSource: 'shell_shop',
-    shellCost: 2,
+    shellCost: 1,
+    stackable: true,
+  },
+  // Free desks & desk-top props (8 free items)
+  {
+    id: 'producer_desk',
+    name: '프로듀서 와이드 데스크',
+    category: 'gear',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/producer-desk.webp',
+    basePx: 190,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    surface: { seatY: 0.45, halfW: 0.32 },
+  },
+  {
+    id: 'record_sideboard',
+    name: '월넛 레코드 콘솔',
+    category: 'cozy',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/record-sideboard.webp',
+    basePx: 180,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    surface: { seatY: 0.29, halfW: 0.3 },
+  },
+  {
+    id: 'oak_side_table',
+    name: '오크 사이드 테이블',
+    category: 'cozy',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/oak-side-table.webp',
+    basePx: 120,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    surface: { seatY: 0.24, halfW: 0.3 },
+  },
+  {
+    id: 'keyboard_stand',
+    name: 'X자 키보드 스탠드',
+    category: 'music',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/keyboard-stand.webp',
+    basePx: 160,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    surface: { seatY: 0.3, halfW: 0.25 },
+  },
+  {
+    id: 'kkiri_mug',
+    name: '끼리 머그컵',
+    category: 'cozy',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/kkiri-mug.webp',
+    basePx: 70,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    stackable: true,
+  },
+  {
+    id: 'audio_interface',
+    name: '오디오 인터페이스',
+    category: 'gear',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/audio-interface.webp',
+    basePx: 80,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    stackable: true,
+  },
+  {
+    id: 'daw_laptop',
+    name: 'DAW 노트북',
+    category: 'gear',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/daw-laptop.webp',
+    basePx: 95,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    stackable: true,
+  },
+  {
+    id: 'metronome',
+    name: '빈티지 메트로놈',
+    category: 'music',
+    layer: 'floor',
+    assetUrl: '/assets/studio/items/metronome.webp',
+    basePx: 75,
+    defaultScale: 1.0,
+    unlockSource: 'starter',
+    shellCost: 0,
+    stackable: true,
   },
   // Trophies (4)
   {
@@ -472,6 +792,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     unlockSource: 'trophy',
     shellCost: 0,
     trophyHint: '1곡 분석 1회 이상 달성',
+    stackable: true,
   },
   {
     id: 'trophy_gold_lp',
@@ -508,6 +829,7 @@ export const STUDIO_ITEMS: StudioItemMeta[] = [
     unlockSource: 'trophy',
     shellCost: 0,
     trophyHint: '출석 연속 3일 달성',
+    stackable: true,
   },
 ];
 
@@ -599,11 +921,24 @@ export const KKIRI_BY_ID: Record<string, StudioKkiriMeta> = Object.fromEntries(
 export const STARTER_OWNED_IDS = [
   'room_neon',
   'room_wood',
+  'room_snowy_night',
   'desk_midi',
   'rug_emerald',
   'floor_lamp',
   'monstera_plant',
   'kkiri_classic',
+  'xmas_tree',
+  'gift_stack',
+  'snow_globe',
+  'neon_2027',
+  'producer_desk',
+  'record_sideboard',
+  'oak_side_table',
+  'keyboard_stand',
+  'kkiri_mug',
+  'audio_interface',
+  'daw_laptop',
+  'metronome',
 ];
 
 /**
@@ -644,12 +979,148 @@ export function clampToRightWall(
 }
 
 /**
+ * Normalize any rotation angle into integer degrees in [-180, 179].
+ * E.g. 270 -> -90, 90 -> 90, 180 -> -180, NaN -> 0.
+ */
+export function normalizeRotationDeg(v: unknown): number {
+  const num = Number(v);
+  if (!Number.isFinite(num)) return 0;
+  const r = Math.round(num);
+  return ((((r + 180) % 360) + 360) % 360) - 180;
+}
+
+export function isInsideFootprints(
+  x: number,
+  y: number,
+  fps: FloorFootprint[],
+): boolean {
+  for (const fp of fps) {
+    if (fp.rx <= 0 || fp.ry <= 0) continue;
+    const dx = (x - fp.cx) / fp.rx;
+    const dy = (y - fp.cy) / fp.ry;
+    if (dx * dx + dy * dy < 1) return true;
+  }
+  return false;
+}
+
+export function pushOutOfFootprints(
+  x: number,
+  y: number,
+  fps: FloorFootprint[],
+  roomTheme: RoomThemeId = 'room_neon',
+): { x: number; y: number } {
+  let cur = clampToIsometricFloor(x, y, roomTheme);
+  for (let i = 0; i < 4; i += 1) {
+    let hit: FloorFootprint | null = null;
+    for (const fp of fps) {
+      if (fp.rx <= 0 || fp.ry <= 0) continue;
+      const nx = (cur.x - fp.cx) / fp.rx;
+      const ny = (cur.y - fp.cy) / fp.ry;
+      if (nx * nx + ny * ny < 1) {
+        hit = fp;
+        break;
+      }
+    }
+    if (!hit) return cur;
+    let dx = cur.x - hit.cx;
+    let dy = cur.y - hit.cy;
+    if (Math.hypot(dx, dy) < 1e-5) {
+      dx = 0;
+      dy = hit.ry;
+    }
+    const norm = Math.hypot(dx / hit.rx, dy / hit.ry);
+    const t = 1.03 / Math.max(1e-5, norm);
+    cur = clampToIsometricFloor(hit.cx + dx * t, hit.cy + dy * t, roomTheme);
+  }
+  for (const fp of fps) {
+    if (fp.rx <= 0 || fp.ry <= 0) continue;
+    const nx = (cur.x - fp.cx) / fp.rx;
+    const ny = (cur.y - fp.cy) / fp.ry;
+    if (nx * nx + ny * ny < 1) {
+      return clampToIsometricFloor(cur.x, fp.cy + fp.ry * 1.05, roomTheme);
+    }
+  }
+  return cur;
+}
+
+export function resolveKkiriStep(
+  prevX: number,
+  prevY: number,
+  nextX: number,
+  nextY: number,
+  fps: FloorFootprint[],
+): { x: number; y: number; blocked: boolean } {
+  if (isInsideFootprints(prevX, prevY, fps)) {
+    return { x: nextX, y: nextY, blocked: false };
+  }
+  if (!isInsideFootprints(nextX, nextY, fps)) {
+    return { x: nextX, y: nextY, blocked: false };
+  }
+  if (nextX !== prevX && !isInsideFootprints(nextX, prevY, fps)) {
+    return { x: nextX, y: prevY, blocked: false };
+  }
+  if (nextY !== prevY && !isInsideFootprints(prevX, nextY, fps)) {
+    return { x: prevX, y: nextY, blocked: false };
+  }
+  return { x: prevX, y: prevY, blocked: true };
+}
+
+export function detachStackChildren(
+  items: PlacedStudioItem[],
+  parentUid: string,
+): PlacedStudioItem[] {
+  return items.map((it) =>
+    it.parentUid === parentUid ? { ...it, parentUid: null } : it,
+  );
+}
+
+/**
  * Re-clamp KKIRI, placed items, and positioned wall frames to the active room theme
  * so rooms loaded from legacy themes or stale coordinates never float onto walls.
+ * Also validates one-level item stacking and normalizes rotation angles.
  */
 export function normalizeRoomPositions(room: StudioRoomData): StudioRoomData {
   const themeId: RoomThemeId = ROOM_THEME_BY_ID[room.room_theme] ? room.room_theme : 'room_neon';
   const kkiri = clampToIsometricFloor(room.kkiri_pos.x, room.kkiri_pos.y, themeId);
+
+  const clampedItems: PlacedStudioItem[] = (room.placed_items || []).map((it) => {
+    const meta = ITEM_BY_ID[it.itemId];
+    const pos =
+      meta?.layer === 'wall'
+        ? clampToRightWall(it.x, it.y, themeId)
+        : clampToIsometricFloor(it.x, it.y, themeId);
+    return {
+      ...it,
+      x: pos.x,
+      y: pos.y,
+      rotation: normalizeRotationDeg(it.rotation),
+      parentUid: it.parentUid ?? null,
+    };
+  });
+
+  const byUid = new Map<string, PlacedStudioItem>();
+  for (const it of clampedItems) {
+    byUid.set(it.uid, it);
+  }
+
+  const normalizedItems = clampedItems.map((it) => {
+    if (!it.parentUid) return { ...it, parentUid: null };
+    const parent = byUid.get(it.parentUid);
+    const parentMeta = parent ? ITEM_BY_ID[parent.itemId] : undefined;
+    const childMeta = ITEM_BY_ID[it.itemId];
+    const valid =
+      Boolean(parent) &&
+      parent!.uid !== it.uid &&
+      Boolean(parentMeta?.surface) &&
+      !parent!.parentUid &&
+      Boolean(childMeta?.stackable);
+    if (!valid) {
+      return { ...it, parentUid: null };
+    }
+    const clampedX = clampToIsometricFloor(it.x, parent!.y, themeId).x;
+    return { ...it, x: clampedX, y: parent!.y, parentUid: parent!.uid };
+  });
+
   return {
     ...room,
     room_theme: themeId,
@@ -658,14 +1129,7 @@ export function normalizeRoomPositions(room: StudioRoomData): StudioRoomData {
       x: kkiri.x,
       y: kkiri.y,
     },
-    placed_items: (room.placed_items || []).map((it) => {
-      const meta = ITEM_BY_ID[it.itemId];
-      const pos =
-        meta?.layer === 'wall'
-          ? clampToRightWall(it.x, it.y, themeId)
-          : clampToIsometricFloor(it.x, it.y, themeId);
-      return { ...it, x: pos.x, y: pos.y };
-    }),
+    placed_items: normalizedItems,
     wall_frames: (room.wall_frames || []).map((fr) => {
       if (fr.x === undefined || fr.y === undefined) return fr;
       const pos = clampToRightWall(fr.x, fr.y, themeId);
@@ -709,6 +1173,8 @@ export type StudioDrawableEntry =
       flipY: boolean;
       rotation: number;
       layer: StudioItemLayer;
+      parentUid: string | null;
+      sortY: number;
     }
   | {
       kind: 'kkiri';
@@ -721,10 +1187,13 @@ export type StudioDrawableEntry =
       flipY: false;
       rotation: 0;
       layer: 'floor';
+      parentUid: null;
+      sortY: number;
     };
 
 /**
- * Deterministic painter's algorithm: rugs first -> wall decor -> floor props & KKIRI sorted by Y.
+ * Deterministic painter's algorithm: rugs first -> wall decor -> floor props & KKIRI sorted by sortY.
+ * Valid stacked children sort immediately after their surface parent.
  */
 export function sortStudioDrawables(
   placedItems: PlacedStudioItem[],
@@ -735,9 +1204,31 @@ export function sortStudioDrawables(
   const wallItems: StudioDrawableEntry[] = [];
   const floorItems: StudioDrawableEntry[] = [];
 
+  const surfaceByUid = new Map<string, PlacedStudioItem>();
+  for (const item of placedItems) {
+    const meta = ITEM_BY_ID[item.itemId];
+    if (meta?.surface && !item.parentUid) {
+      surfaceByUid.set(item.uid, item);
+    }
+  }
+
+  const childOrderByParent = new Map<string, number>();
+
   for (const item of placedItems) {
     const meta = ITEM_BY_ID[item.itemId];
     if (!meta) continue;
+    const parent =
+      meta.stackable && item.parentUid && item.parentUid !== item.uid
+        ? surfaceByUid.get(item.parentUid)
+        : undefined;
+    const validParentUid = parent ? parent.uid : null;
+    let sortY = item.y;
+    if (parent && meta.layer === 'floor') {
+      const idx = childOrderByParent.get(parent.uid) ?? 0;
+      childOrderByParent.set(parent.uid, idx + 1);
+      sortY = parent.y + 0.0001 * (1 + idx);
+    }
+
     const entry: StudioDrawableEntry = {
       kind: 'item',
       uid: item.uid,
@@ -747,8 +1238,10 @@ export function sortStudioDrawables(
       scale: item.scale,
       flipX: item.flipX,
       flipY: Boolean(item.flipY),
-      rotation: Number(item.rotation || 0),
+      rotation: normalizeRotationDeg(item.rotation),
       layer: meta.layer,
+      parentUid: validParentUid,
+      sortY,
     };
     if (meta.layer === 'floor_rug') rugs.push(entry);
     else if (meta.layer === 'wall') wallItems.push(entry);
@@ -767,12 +1260,14 @@ export function sortStudioDrawables(
       flipY: false,
       rotation: 0,
       layer: 'floor',
+      parentUid: null,
+      sortY: kkiriPos.y,
     });
   }
 
   rugs.sort((a, b) => a.y - b.y);
   wallItems.sort((a, b) => a.x - b.x);
-  floorItems.sort((a, b) => a.y - b.y);
+  floorItems.sort((a, b) => a.sortY - b.sortY);
 
   return [...rugs, ...wallItems, ...floorItems];
 }
