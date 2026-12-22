@@ -3,6 +3,8 @@ import type { AppLang } from '../i18n/LanguageContext';
 export interface HubUpdateHighlight {
   title: string;
   description: string;
+  linkUrl?: string;
+  linkLabel?: string;
 }
 
 export interface HubUpdateEntry {
@@ -30,6 +32,20 @@ const VISIT_SESSION_KEY = 'kkiri_hub_visit_session_v1';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const HUB_UPDATES: HubUpdateEntry[] = [
+  {
+    id: '2026-12-22-dreamboat-intro',
+    date: '2026.12.22',
+    title: '드림보트 앱·서비스 모음에 KKIRI가 소개됐어요',
+    highlights: [
+      {
+        title: 'KKIRI the plug 소개 글',
+        description:
+          '드림보트 운영자가 직접 시험음을 만들어 분석해 보고 쓴 소개 글입니다. 무료 AI 곡 분석과 믹싱·마스터링을 어떻게 쓰는지 정리돼 있어요.',
+        linkUrl: 'https://dreamboat.kr/discover/kkiri-the-plug-ai-song-analysis-mixing-mastering',
+        linkLabel: '소개 글 보러 가기',
+      },
+    ],
+  },
   {
     id: '2026-12-21-personal-studio-beta',
     date: '2026.12.21',
@@ -143,6 +159,20 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
 ];
 
 export const HUB_UPDATES_EN: HubUpdateEntry[] = [
+  {
+    id: '2026-12-22-dreamboat-intro',
+    date: '2026.12.22',
+    title: 'KKIRI was featured on Dreamboat',
+    highlights: [
+      {
+        title: 'KKIRI the plug introduction',
+        description:
+          'The Dreamboat operator tested KKIRI with a generated test tone and wrote an introduction to its free AI track analysis, mixing, and mastering.',
+        linkUrl: 'https://dreamboat.kr/discover/kkiri-the-plug-ai-song-analysis-mixing-mastering',
+        linkLabel: 'Read the introduction',
+      },
+    ],
+  },
   {
     id: '2026-12-21-personal-studio-beta',
     date: '2026.12.21',

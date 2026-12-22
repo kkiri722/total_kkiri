@@ -139,6 +139,16 @@ export function WhatsNewHubModal({ isOpen, onClose }: WhatsNewHubModalProps) {
                     <p className="mt-0.5 text-[12.5px] leading-relaxed text-zinc-400">
                       {item.description}
                     </p>
+                    {item.linkUrl && (
+                      <a
+                        href={item.linkUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1.5 inline-block text-[12.5px] font-semibold text-[#1ed760] underline-offset-2 hover:underline"
+                      >
+                        {item.linkLabel ?? item.linkUrl}
+                      </a>
+                    )}
                   </div>
                 </div>
               ))}
