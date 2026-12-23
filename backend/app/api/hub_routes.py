@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import datetime
 import html
@@ -684,7 +685,8 @@ async def generate_hub_single_cover(
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
         try:
-            data_uri, model_used = _call_gemini_single_cover(
+            data_uri, model_used = await asyncio.to_thread(
+                _call_gemini_single_cover,
                 genre=genre,
                 album_title=album_title,
                 artist_name=artist_name,
@@ -726,6 +728,7 @@ async def generate_hub_single_cover(
             "status": "success",
             "model": model_used,
             "art_style": art_style,
+            "market": "global" if str(market or "").strip().lower() == "global" else "kr",
             "palette": parsed_colors,
             "ai_metadata_embedded": data_uri.startswith("data:image/jpeg;base64,"),
             "tokens_remaining": economy["mission_shells"],

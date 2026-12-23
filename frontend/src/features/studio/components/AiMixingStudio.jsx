@@ -260,6 +260,25 @@ export default function AiMixingStudio({
     if (!user) setDailyPreviewRemaining(null);
   }, [user]);
 
+  // Auto-retry 1-track preview once a guest logs in from the preview login prompt
+  useEffect(() => {
+    if (
+      user?.id &&
+      mixMode === 'single' &&
+      file instanceof File &&
+      !previewData &&
+      !previewLoading &&
+      previewError &&
+      previewError.includes('로그인')
+    ) {
+      setPreviewError('');
+      void runMixPreview(file, analysisPayload, intensity, highlightOffset, {
+        forcePreview: forcePreviewRef.current,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   const [abMode, setAbMode] = useState('after');
   const [isPlaying, setIsPlaying] = useState(false);
   const [playTime, setPlayTime] = useState(0);
@@ -1563,7 +1582,7 @@ export default function AiMixingStudio({
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
                         <span>{previewError}</span>
-                        {!user && onOpenAuth && (
+                        {!user && onOpenAuth ? (
                           <button
                             type="button"
                             onClick={onOpenAuth}
@@ -1571,6 +1590,20 @@ export default function AiMixingStudio({
                           >
                             로그인하고 30초 무료 비교 →
                           </button>
+                        ) : (
+                          user && file instanceof File && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void runMixPreview(file, analysisPayload, intensity, highlightOffset, {
+                                  forcePreview: forcePreviewRef.current,
+                                })
+                              }
+                              className="shrink-0 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11.5px] font-bold text-zinc-100 transition hover:bg-white/12"
+                            >
+                              다시 시도
+                            </button>
+                          )
                         )}
                       </div>
                     )
@@ -1733,7 +1766,7 @@ export default function AiMixingStudio({
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
                         <span>{previewError}</span>
-                        {!user && onOpenAuth && (
+                        {!user && onOpenAuth ? (
                           <button
                             type="button"
                             onClick={onOpenAuth}
@@ -1741,6 +1774,20 @@ export default function AiMixingStudio({
                           >
                             로그인하고 30초 무료 비교 →
                           </button>
+                        ) : (
+                          user && file instanceof File && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void runMixPreview(file, analysisPayload, intensity, highlightOffset, {
+                                  forcePreview: forcePreviewRef.current,
+                                })
+                              }
+                              className="shrink-0 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11.5px] font-bold text-zinc-100 transition hover:bg-white/12"
+                            >
+                              다시 시도
+                            </button>
+                          )
                         )}
                       </div>
                     )

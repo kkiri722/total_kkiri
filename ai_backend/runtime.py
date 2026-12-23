@@ -387,6 +387,22 @@ def verify_delegation_token(
     return True
 
 
+def release_delegation_token(request: Request) -> None:
+    """Release a consumed single-use delegation nonce when a pre-execution 429/503 aborts."""
+    headers = getattr(request, "headers", None)
+    raw = str(headers.get("x-kkiri-hub-token") or "").strip() if headers is not None else ""
+    if not raw:
+        return
+    parts = raw.split("|")
+    if len(parts) != 6 or parts[0] != "v1":
+        return
+    nonce = parts[4]
+    if not nonce:
+        return
+    with _DELEGATION_LOCK:
+        _USED_DELEGATION_NONCES.pop(nonce, None)
+
+
 def authorize_delegated_hub_use(
     request: Request,
     *,

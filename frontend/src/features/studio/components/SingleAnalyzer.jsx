@@ -1006,6 +1006,10 @@ export default function SingleAnalyzer({
         setCachedPrediction(makePredictCacheKey(file, genre, explicit), nextResult);
       } catch { /* ignore */ }
     } catch {
+      if (useUnifiedEconomy && hubConsumed) {
+        await refundFeature('deep_coach', hubConsumed.shells_spent).catch(() => {});
+        hubConsumed = null;
+      }
       setDeepCoachError(
         isEn
           ? 'Network error while connecting to Deep Coach. No Shells were deducted.'

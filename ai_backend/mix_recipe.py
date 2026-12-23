@@ -472,12 +472,13 @@ def build_mix_recipe(
             if status_str in ("good", "tip") or "유지" in prio_str or "제안" in prio_str:
                 continue
             if mod_id in {
-                "M07_NARROW_STEREO",
+                "M05_NARROW_STEREO",
+                "M07_OVER_COMPRESSED",
                 "M08_UNDER_LOUDNESS",
-                "M09_OVER_COMPRESSED",
-                "M10_CHORUS_IMPACT",
-                "M11_DYNAMIC_FLAT",
-                "M12_GROOVE_POCKET",
+                "M09_GAIN_CEILING",
+                "M10_FLAT_CHORUS",
+                "M11_WEAK_GROOVE",
+                "M12_SUB_EXCESS",
                 "M14_INTRO_HOOK",
                 "M15_CHART_READY_STRENGTH",
                 "M16_TRUE_PEAK_CLIP",
@@ -521,31 +522,47 @@ def build_mix_recipe(
                 )
             ):
                 continue
-            if any(k in cat_str for k in ("공기감", "air", "초고역", "10khz")):
+            if mod_id in ("M13_AIR_DEFICIT", "M17_AIR_DEFICIT") or any(
+                k in cat_str for k in ("공기감", "air", "초고역", "10khz")
+            ):
                 doctor_need_air = True
                 if "초고역 공기감 부족" not in doctor_mix_issues:
                     doctor_mix_issues.append("초고역 공기감 부족")
-            if any(k in cat_str for k in ("보컬", "리드", "존재감", "포켓", "presence", "vocal")):
-                doctor_need_presence = True
-                if "보컬·리드 존재감 부족" not in doctor_mix_issues:
-                    doctor_mix_issues.append("보컬·리드 존재감 부족")
-            if any(k in cat_str for k in ("먹먹", "mud", "저중역", "중저역")):
+            if mod_id == "M01_MUD_LOW" or any(
+                k in cat_str for k in ("먹먹", "mud", "저중역", "중저역")
+            ):
                 doctor_need_mud = True
                 if "중저역 먹먹함" not in doctor_mix_issues:
                     doctor_mix_issues.append("중저역 먹먹함")
-            if any(k in cat_str for k in ("거침", "거친", "harsh")):
-                doctor_need_harsh = True
-                if "거친 중고역" not in doctor_mix_issues:
-                    doctor_mix_issues.append("거친 중고역")
-            if any(k in cat_str for k in ("치찰", "sibilan")):
+            if mod_id == "M04_SIBILANCE" or any(
+                k in cat_str for k in ("치찰", "디에싱", "스파이크", "sibilan")
+            ):
                 doctor_need_sib = True
                 if "치찰음 과다" not in doctor_mix_issues:
                     doctor_mix_issues.append("치찰음 과다")
-            if any(k in cat_str for k in ("위상", "모노", "phase")):
+            if mod_id == "M03_HARSH_HIGH" or any(
+                k in cat_str for k in ("피로도", "거침", "거친", "harsh")
+            ):
+                doctor_need_harsh = True
+                if "거친 중고역" not in doctor_mix_issues:
+                    doctor_mix_issues.append("거친 중고역")
+            if mod_id == "M02_VOCAL_BURIED" or (
+                mod_id != "M04_SIBILANCE"
+                and not any(k in cat_str for k in ("치찰", "디에싱", "스파이크", "sibilan"))
+                and any(k in cat_str for k in ("보컬", "리드", "존재감", "포켓", "presence", "vocal"))
+            ):
+                doctor_need_presence = True
+                if "보컬·리드 존재감 부족" not in doctor_mix_issues:
+                    doctor_mix_issues.append("보컬·리드 존재감 부족")
+            if mod_id == "M06_PHASE_RISK" or any(
+                k in cat_str for k in ("위상", "모노", "phase")
+            ):
                 doctor_need_phase = True
                 if "저역 스테레오 위상" not in doctor_mix_issues:
                     doctor_mix_issues.append("저역 스테레오 위상")
-            if any(k in cat_str for k in ("트랜지언트", "어택", "펀치", "transient", "punch")):
+            if mod_id == "M18_TRANSIENT_SOFT" or any(
+                k in cat_str for k in ("트랜지언트", "어택", "펀치", "transient", "punch")
+            ):
                 doctor_need_punch = True
                 if "어택·펀치 부족" not in doctor_mix_issues:
                     doctor_mix_issues.append("어택·펀치 부족")

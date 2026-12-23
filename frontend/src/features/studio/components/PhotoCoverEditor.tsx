@@ -502,20 +502,8 @@ export function PhotoCoverEditor({
     if (stamp === lastConsumedIncomingTsRef.current) return;
     lastConsumedIncomingTsRef.current = stamp;
 
-    // Preserve AI artwork's original colors cleanly until user chooses a lookbook
-    setActiveLookbook('clean_original');
-    setPreset('clean');
-    setEdition('full');
-    setTexture('none');
-    setAutoTone(false);
-    setGradeStrength(0.85);
-    setGrainAmount(0);
-    setVignette(0);
-    setExposure(0);
-    setContrast(0);
-    setWarmth(0);
-    setSoftFocus(0);
-    setRgbSplit(0);
+    // Reset previous overlays/stickers/strokes cleanly before loading new AI artwork
+    resetAllEditsToClean();
     if (incomingPhoto.title !== undefined && incomingPhoto.title.trim()) {
       setTitle(incomingPhoto.title.trim().slice(0, 48));
     }
@@ -536,7 +524,7 @@ export function PhotoCoverEditor({
         : 'AI 아트워크를 커버 에디터로 불러왔어요! 문구·손글씨·질감을 자유롭게 더해 보세요.',
     );
     onConsumeIncomingPhoto?.();
-  }, [incomingPhoto, handleLoadFile, isEn, onConsumeIncomingPhoto]);
+  }, [incomingPhoto, handleLoadFile, resetAllEditsToClean, isEn, onConsumeIncomingPhoto]);
 
   const cropRect = useMemo(() => {
     if (!photo) return null;

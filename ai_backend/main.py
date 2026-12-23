@@ -38,6 +38,7 @@ from runtime import (  # noqa: E402
     get_client_ip,
     get_monthly_chart_db,
     is_delegated_hub_request,
+    release_delegation_token,
     save_checked_audio_upload,
 )
 from pro_dsp import extract_studio_pro_metering  # noqa: E402
@@ -951,10 +952,15 @@ async def predict_hit(
             clap = run_clap_and_genre_brain(temp_path, hl, genre, feats, y_48k=y30)
             return feats, tl, hook, hl, clap
 
-        async with audio_concurrency_slot("fast"):
-            audio_feats, timeline_sections, viral_hook, highlight_offset, clap_info = await asyncio.to_thread(
-                _run_heavy_audio_analysis
-            )
+        try:
+            async with audio_concurrency_slot("fast"):
+                audio_feats, timeline_sections, viral_hook, highlight_offset, clap_info = await asyncio.to_thread(
+                    _run_heavy_audio_analysis
+                )
+        except HTTPException as exc:
+            if exc.status_code in (429, 503):
+                release_delegation_token(request)
+            raise
         master_preview_id = audio_feats.pop("_master_preview_id", None)
         if clap_info.get("is_non_music"):
             return {
@@ -1230,8 +1236,10 @@ async def predict_hit(
                     "role": "엔진 B v2 · 스튜디오 Pro 미터링(LUFS·True Peak·M/S 위상·보컬 포켓) + CLAP 48kHz",
                     "comment": dl_comment,
                     "breakdown": engine_b_breakdown,
+                    "clap_diag": clap_info.get("clap_diag") or {},
                 }
             },
+            "clap_diag": clap_info.get("clap_diag") or {},
             "extracted_features": audio_feats,
             "highlight_offset": round(float(highlight_offset), 2),
             "master_preview_id": master_preview_id,

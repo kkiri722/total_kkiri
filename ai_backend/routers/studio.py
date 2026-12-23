@@ -49,6 +49,7 @@ from runtime import (
     extract_bearer_token,
     get_client_ip,
     is_delegated_hub_request,
+    release_delegation_token,
     save_checked_audio_upload,
 )
 from scoring_engine import is_lossy_filename
@@ -164,6 +165,12 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         user_info = await asyncio.to_thread(verify_supabase_user_token, bearer)
         user_id = user_info["user_id"]
         user_is_admin = is_admin_email(user_info.get("email"))
+        if not user_is_admin and AI_SPEND_BREAKER.is_halted():
+            raise HTTPException(
+                status_code=503,
+                detail="오늘의 AI 정밀 코칭 서버 예산 한도가 마감되어 내일 0시(KST)에 재개됩니다.",
+            )
+
         delegated_hub = is_delegated_hub_request(request)
         if delegated_hub:
             if not user_is_admin:
@@ -182,16 +189,15 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             except EconomyError as exc:
                 raise exc.to_http() from exc
 
-        if not user_is_admin and AI_SPEND_BREAKER.is_halted():
-            raise HTTPException(
-                status_code=503,
-                detail="오늘의 AI 정밀 코칭 서버 예산 한도가 마감되어 내일 0시(KST)에 재개됩니다.",
-            )
-
-        if not user_is_admin:
-            DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="deep_coach")
-        if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
-            raise HTTPException(status_code=429, detail="이전 정밀 청음 코칭을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
+        try:
+            if not user_is_admin:
+                DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="deep_coach")
+            if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
+                raise HTTPException(status_code=429, detail="이전 정밀 청음 코칭을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
+        except HTTPException as exc:
+            if exc.status_code in (429, 503):
+                release_delegation_token(request)
+            raise
 
         temp_path = None
         try:
@@ -456,10 +462,15 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             except EconomyError as exc:
                 raise exc.to_http() from exc
 
-        if not user_is_admin:
-            DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="audio_render")
-        if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
-            raise HTTPException(status_code=429, detail="이전 마스터링/분석 작업을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
+        try:
+            if not user_is_admin:
+                DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="audio_render")
+            if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
+                raise HTTPException(status_code=429, detail="이전 마스터링/분석 작업을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
+        except HTTPException as exc:
+            if exc.status_code in (429, 503):
+                release_delegation_token(request)
+            raise
 
         style_norm = style.strip().lower() if style.strip().lower() in _MASTER_STYLES else "balanced"
         inten_norm = intensity.strip().lower() if intensity.strip().lower() in _MASTER_INTENSITIES else "standard"
@@ -473,16 +484,21 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 unsupported_detail="지원하지 않는 오디오 파일 형식입니다.",
             )
 
-            async with audio_concurrency_slot("heavy"):
-                audio_bytes, media_type, ext, metrics = await asyncio.to_thread(
-                    render_master_full,
-                    temp_path,
-                    style_norm,
-                    inten_norm,
-                    fmt_norm,
-                    genre_norm,
-                    mix_handoff,
-                )
+            try:
+                async with audio_concurrency_slot("heavy"):
+                    audio_bytes, media_type, ext, metrics = await asyncio.to_thread(
+                        render_master_full,
+                        temp_path,
+                        style_norm,
+                        inten_norm,
+                        fmt_norm,
+                        genre_norm,
+                        mix_handoff,
+                    )
+            except HTTPException as exc:
+                if exc.status_code in (429, 503):
+                    release_delegation_token(request)
+                raise
 
             if delegated_hub:
                 econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
@@ -687,10 +703,15 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             except EconomyError as exc:
                 raise exc.to_http() from exc
 
-        if not user_is_admin:
-            DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="audio_render")
-        if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
-            raise HTTPException(status_code=429, detail="이전 오디오 렌더링 작업을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
+        try:
+            if not user_is_admin:
+                DEEP_COACH_GUARD.check_quota(get_client_ip(request), bucket="audio_render")
+            if not DEEP_COACH_GUARD.acquire_user_inflight(user_id):
+                raise HTTPException(status_code=429, detail="이전 오디오 렌더링 작업을 처리 중입니다. 잠시 후 다시 시도해 주세요.")
+        except HTTPException as exc:
+            if exc.status_code in (429, 503):
+                release_delegation_token(request)
+            raise
 
         inten_norm = _normalize_mix_intensity(intensity)
         fmt_norm = "wav" if str(output_format).strip().lower() == "wav" else "mp3"
@@ -704,17 +725,22 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 empty_detail="빈 파일은 믹싱할 수 없습니다.",
                 unsupported_detail="지원하지 않는 오디오 파일 형식입니다.",
             )
-            async with audio_concurrency_slot("heavy"):
-                audio_bytes, media_type, ext, metrics, mix_handoff = await asyncio.to_thread(
-                    render_mix_full,
-                    temp_path,
-                    parsed_analysis,
-                    inten_norm,
-                    fmt_norm,
-                    to_master,
-                    file.filename,
-                    preview_id.strip() or None,
-                )
+            try:
+                async with audio_concurrency_slot("heavy"):
+                    audio_bytes, media_type, ext, metrics, mix_handoff = await asyncio.to_thread(
+                        render_mix_full,
+                        temp_path,
+                        parsed_analysis,
+                        inten_norm,
+                        fmt_norm,
+                        to_master,
+                        file.filename,
+                        preview_id.strip() or None,
+                    )
+            except HTTPException as exc:
+                if exc.status_code in (429, 503):
+                    release_delegation_token(request)
+                raise
 
             if delegated_hub:
                 econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)

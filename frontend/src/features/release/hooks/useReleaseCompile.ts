@@ -125,6 +125,7 @@ export function useReleaseCompile(params: UseReleaseCompileParams) {
           fixedAudioCount: latestRef.current.fixedAudioCountRef.current,
           isSampleMode: latestRef.current.isSampleModeRef.current,
         });
+        return true;
       } catch (err) {
         if (isKkiriBusyError(err)) {
           setBusyNotice(true);
@@ -133,6 +134,7 @@ export function useReleaseCompile(params: UseReleaseCompileParams) {
             err instanceof Error ? err.message : '컴파일 중 오류가 발생했습니다.'
           );
         }
+        return false;
       } finally {
         if (!options?.silent) {
           setIsCompiling(false);
@@ -238,7 +240,7 @@ export function useReleaseCompile(params: UseReleaseCompileParams) {
         hasCompiledOnce.current = true;
 
         lastExplicitSyncRef.current = { release: merged, riskGates: latest.riskGates };
-        await runCompileWithRelease(
+        const ok = await runCompileWithRelease(
           merged,
           latest.targetMarket,
           tmpl ? null : pid,
@@ -247,6 +249,9 @@ export function useReleaseCompile(params: UseReleaseCompileParams) {
           {},
           medToUse
         );
+        if (!ok) {
+          return;
+        }
         latest.setConfirmSection(1);
         latest.setStep(preferredRightTab === 'portal' ? 3 : 2);
         latest.setRightTab(preferredRightTab);
@@ -311,6 +316,7 @@ export function useReleaseCompile(params: UseReleaseCompileParams) {
     params.riskGates,
     params.mediaReport,
     params.release,
+    params.step,
     runCompileWithRelease,
   ]);
 

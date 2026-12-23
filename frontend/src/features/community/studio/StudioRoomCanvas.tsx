@@ -38,6 +38,7 @@ export interface StudioRoomCanvasHandle {
 interface StudioRoomCanvasProps {
   room: StudioRoomData;
   editable?: boolean;
+  staticPreview?: boolean;
   selectedUid?: string | null;
   onSelectUid?: (uid: string | null) => void;
   onMoveItem?: (uid: string, x: number, y: number, parentUid?: string | null) => void;
@@ -194,6 +195,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
     {
       room,
       editable = false,
+      staticPreview = false,
       selectedUid = null,
       onSelectUid,
       onMoveItem,
@@ -311,9 +313,9 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
       }
     }, [room.kkiri_id, getImage]);
 
-    // WASD + Arrow keys listener ONLY in View Mode
+    // WASD + Arrow keys listener ONLY in interactive View Mode
     useEffect(() => {
-      if (editable) {
+      if (editable || staticPreview) {
         keysDownRef.current.clear();
         return undefined;
       }
@@ -339,7 +341,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
         window.removeEventListener('keyup', onKeyUp);
         window.removeEventListener('blur', onBlur);
       };
-    }, [editable]);
+    }, [editable, staticPreview]);
 
     const drawSceneToContext = useCallback(
       (
@@ -350,6 +352,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
           showEditorGuides: boolean;
           animateLive: boolean;
           useLiveKkiriPos?: boolean;
+          forExport?: boolean;
           nowEpoch: number;
         },
       ) => {
@@ -497,9 +500,11 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             const thumbUrl = signLink.youtubeId
               ? `https://i.ytimg.com/vi/${signLink.youtubeId}/mqdefault.jpg`
               : null;
+            // Draw live YouTube thumbnails without CORS (i.ytimg.com omits ACAO headers);
+            // fall back to the vector YouTube badge during PNG export to avoid canvas taint.
             const thumbImg =
-              thumbUrl && !isImageFailed(thumbUrl)
-                ? getImage(thumbUrl, { crossOrigin: true })
+              !options.forExport && thumbUrl && !isImageFailed(thumbUrl)
+                ? getImage(thumbUrl)
                 : null;
             if (thumbImg) {
               ctx.fillStyle = '#000000';
@@ -1031,8 +1036,8 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
       const canvas = canvasRef.current;
       if (!container || !canvas) return;
       const rect = container.getBoundingClientRect();
-      const cw = Math.max(260, Math.round(rect.width));
-      const ch = Math.max(180, Math.round(rect.height));
+      const cw = Math.max(staticPreview ? 120 : 260, Math.round(rect.width));
+      const ch = Math.max(staticPreview ? 68 : 180, Math.round(rect.height));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
@@ -1044,18 +1049,18 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawSceneToContext(ctx, cw, ch, {
         showEditorGuides: editable,
-        animateLive: !editable,
+        animateLive: !editable && !staticPreview,
         nowEpoch: Date.now(),
       });
-    }, [drawSceneToContext, editable]);
+    }, [drawSceneToContext, editable, staticPreview]);
 
     useEffect(() => {
       redraw();
     }, [redraw, assetVersion]);
 
-    // Lightweight RAF loop ONLY in View Mode (WASD + click-to-walk + cozy idle strolling)
+    // Lightweight RAF loop ONLY in interactive View Mode
     useEffect(() => {
-      if (editable) return undefined;
+      if (editable || staticPreview) return undefined;
       let rafId = 0;
       let lastPerf = performance.now();
       let stopped = false;
@@ -1194,7 +1199,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
         window.cancelAnimationFrame(rafId);
         document.removeEventListener('visibilitychange', onVisibility);
       };
-    }, [editable, room.kkiri_id, room.room_theme, redraw]);
+    }, [editable, staticPreview, room.kkiri_id, room.room_theme, redraw]);
 
     useEffect(() => {
       const container = containerRef.current;
@@ -1217,6 +1222,7 @@ export const StudioRoomCanvas = forwardRef<StudioRoomCanvasHandle, StudioRoomCan
             showEditorGuides: false,
             animateLive: false,
             useLiveKkiriPos: true,
+            forExport: true,
             nowEpoch: Date.now(),
           });
           try {

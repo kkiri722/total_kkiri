@@ -329,20 +329,21 @@ export function PersonalStudioView() {
   };
 
   const handleStripUnownedAndFinish = () => {
+    const prev = latestRoomRef.current;
     const fallbackTheme = isOwned(lastOwnedThemeRef.current)
       ? lastOwnedThemeRef.current
       : 'room_neon';
-    setRoom((prev) =>
-      normalizeRoomPositions({
-        ...prev,
-        room_theme: isOwned(prev.room_theme) ? prev.room_theme : fallbackTheme,
-        placed_items: prev.placed_items.filter((it) => isOwned(it.itemId)),
-      }),
-    );
+    const cleaned = normalizeRoomPositions({
+      ...prev,
+      room_theme: isOwned(prev.room_theme) ? prev.room_theme : fallbackTheme,
+      placed_items: prev.placed_items.filter((it) => isOwned(it.itemId)),
+    });
+    setRoom(cleaned);
     setPurchaseConfirmOpen(false);
     setSelectedUid(null);
     setEditMode(false);
-    toast.info('미구매 체험 소품을 정리했습니다.');
+    void flushSave(cleaned, { silent: true });
+    toast.info('미구매 체험 소품을 정리하고 저장했습니다.');
   };
 
   const handlePlaceItem = (itemId: string) => {
@@ -1617,7 +1618,7 @@ export function PersonalStudioView() {
                           className="block w-full text-left"
                         >
                           <div className="pointer-events-none aspect-[16/9] w-full overflow-hidden">
-                            <StudioRoomCanvas room={pr} editable={false} />
+                            <StudioRoomCanvas room={pr} editable={false} staticPreview />
                           </div>
                         </button>
                         <div className="flex items-center justify-between gap-2 p-3">

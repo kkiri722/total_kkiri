@@ -737,6 +737,20 @@ export function App() {
       audio_files: prev.audio_files.map((rep) => byOld.get(rep.filename)?.newReport || rep),
     }));
 
+    setClassifiedFiles((prev) =>
+      prev.map((cf) => {
+        const u = byOld.get(cf.filename);
+        if (!u) return cf;
+        return {
+          ...cf,
+          filename: u.newFile.name,
+          relativePath: cf.relativePath
+            ? cf.relativePath.replace(cf.filename, u.newFile.name)
+            : u.newFile.name,
+        };
+      })
+    );
+
     setResolvedChanges((prev) => [
       {
         id: `aud-fix-${Date.now()}`,
@@ -1389,7 +1403,7 @@ export function App() {
     setSelectedIssueKey(null);
     hasCompiledOnce.current = true;
 
-    await runCompileWithRelease(
+    const ok = await runCompileWithRelease(
       rec.release,
       targetMarket,
       tmpl ? null : primaryDoc?.presetId || 'standard',
@@ -1398,6 +1412,9 @@ export function App() {
       {},
       { audio_files: [], cover_art: null }
     );
+    if (!ok) {
+      return;
+    }
     setConfirmSection(1);
     setStep(2);
     setRightTab('sheet');
