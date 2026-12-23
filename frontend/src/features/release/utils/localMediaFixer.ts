@@ -341,11 +341,18 @@ async function resampleChannels(
   return out;
 }
 
-export function encodeFloat32ToPcm24Wav(
+export type TargetWavBitDepth = 16 | 24;
+
+export function encodeFloat32ToPcmWav(
   inputChannels: Float32Array[],
   sampleRate: number,
-  opts?: { applyDither?: boolean; safePeakTrim?: boolean }
+  opts?: {
+    bitDepth?: TargetWavBitDepth;
+    applyDither?: boolean;
+    safePeakTrim?: boolean;
+  }
 ): { buffer: ArrayBuffer; trimmedDb: number } {
+  const bitDepth: TargetWavBitDepth = opts?.bitDepth === 16 ? 16 : 24;
   const applyDither = opts?.applyDither ?? true;
   const safePeakTrim = opts?.safePeakTrim ?? true;
 
@@ -372,7 +379,7 @@ export function encodeFloat32ToPcm24Wav(
     trimmedDb = Number((20 * Math.log10(gain)).toFixed(2));
   }
 
-  const bytesPerSample = 3; // 24-bit PCM
+  const bytesPerSample = bitDepth === 16 ? 2 : 3;
   const dataBytes = frameCount * numChannels * bytesPerSample;
   const totalBytes = 44 + dataBytes;
   const out = new ArrayBuffer(totalBytes);
@@ -392,31 +399,59 @@ export function encodeFloat32ToPcm24Wav(
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
   view.setUint16(32, numChannels * bytesPerSample, true);
-  view.setUint16(34, 24, true);
+  view.setUint16(34, bitDepth, true);
   writeStr(36, 'data');
   view.setUint32(40, dataBytes, true);
 
   let pos = 44;
-  const scale = 8388607;
-  const ditherAmp = applyDither ? 1 / 8388608 : 0;
-
-  for (let i = 0; i < frameCount; i++) {
-    for (let ch = 0; ch < 2; ch++) {
-      let s = (ch === 0 ? left[i] : right[i]) * gain;
-      if (ditherAmp > 0) {
-        s += (Math.random() - Math.random()) * ditherAmp;
+  if (bitDepth === 16) {
+    const scale = 32767;
+    const ditherAmp = applyDither ? 1 / 32768 : 0;
+    for (let i = 0; i < frameCount; i++) {
+      for (let ch = 0; ch < 2; ch++) {
+        let s = (ch === 0 ? left[i] : right[i]) * gain;
+        if (ditherAmp > 0) {
+          s += (Math.random() - Math.random()) * ditherAmp;
+        }
+        if (s > 0.9999694) s = 0.9999694;
+        if (s < -1) s = -1;
+        const int16 = Math.max(-32768, Math.min(32767, Math.round(s * scale)));
+        view.setInt16(pos, int16, true);
+        pos += 2;
       }
-      if (s > 0.9999998) s = 0.9999998;
-      if (s < -1) s = -1;
-      const int24 = Math.round(s * scale);
-      view.setUint8(pos, int24 & 0xff);
-      view.setUint8(pos + 1, (int24 >> 8) & 0xff);
-      view.setUint8(pos + 2, (int24 >> 16) & 0xff);
-      pos += 3;
+    }
+  } else {
+    const scale = 8388607;
+    const ditherAmp = applyDither ? 1 / 8388608 : 0;
+    for (let i = 0; i < frameCount; i++) {
+      for (let ch = 0; ch < 2; ch++) {
+        let s = (ch === 0 ? left[i] : right[i]) * gain;
+        if (ditherAmp > 0) {
+          s += (Math.random() - Math.random()) * ditherAmp;
+        }
+        if (s > 0.9999998) s = 0.9999998;
+        if (s < -1) s = -1;
+        const int24 = Math.max(-8388608, Math.min(8388607, Math.round(s * scale)));
+        view.setUint8(pos, int24 & 0xff);
+        view.setUint8(pos + 1, (int24 >> 8) & 0xff);
+        view.setUint8(pos + 2, (int24 >> 16) & 0xff);
+        pos += 3;
+      }
     }
   }
 
   return { buffer: out, trimmedDb };
+}
+
+export function encodeFloat32ToPcm24Wav(
+  inputChannels: Float32Array[],
+  sampleRate: number,
+  opts?: { applyDither?: boolean; safePeakTrim?: boolean }
+): { buffer: ArrayBuffer; trimmedDb: number } {
+  return encodeFloat32ToPcmWav(inputChannels, sampleRate, {
+    ...opts,
+    bitDepth: 24,
+  });
 }
 
 export function buildCleanSubmissionFilename(
@@ -436,16 +471,19 @@ export function buildCleanSubmissionFilename(
 export async function fixAudioWavLocally(
   file: File,
   opts?: {
+    targetBitDepth?: TargetWavBitDepth;
     targetSampleRate?: number;
     applyDither?: boolean;
     safePeakTrim?: boolean;
     outputFilename?: string;
   }
 ): Promise<FixedAudioResult> {
+  const targetBitDepth: TargetWavBitDepth = opts?.targetBitDepth === 16 ? 16 : 24;
   const decoded = await decodeWavToFloat32(file);
   const dstRate = opts?.targetSampleRate ?? (decoded.sampleRate >= 44100 ? decoded.sampleRate : 44100);
   const resampled = await resampleChannels(decoded.channels, decoded.sampleRate, dstRate);
-  const { buffer, trimmedDb } = encodeFloat32ToPcm24Wav(resampled, dstRate, {
+  const { buffer, trimmedDb } = encodeFloat32ToPcmWav(resampled, dstRate, {
+    bitDepth: targetBitDepth,
     applyDither: opts?.applyDither ?? true,
     safePeakTrim: opts?.safePeakTrim ?? true,
   });
@@ -459,8 +497,10 @@ export async function fixAudioWavLocally(
   const report = await parseWavHeader(fixedFile);
 
   const changes: string[] = [];
-  if (decoded.formatTag === 3 || decoded.bitDepth !== 24) {
-    changes.push(`${decoded.bitDepth}-bit${decoded.formatTag === 3 ? ' Float' : ''} → 24-bit PCM (TPDF 디더링)`);
+  if (decoded.formatTag === 3 || decoded.bitDepth !== targetBitDepth) {
+    changes.push(
+      `${decoded.bitDepth}-bit${decoded.formatTag === 3 ? ' Float' : ''} → ${targetBitDepth}-bit PCM (TPDF 디더링)`
+    );
   }
   if (decoded.channels.length !== 2) {
     changes.push(`${decoded.channels.length}ch → 2ch 스테레오`);
@@ -472,7 +512,7 @@ export async function fixAudioWavLocally(
     changes.push(`피크 안전 트림 (${trimmedDb}dB)`);
   }
   if (changes.length === 0) {
-    changes.push('24-bit / PCM 규격 재저장');
+    changes.push(`${targetBitDepth}-bit / PCM 규격 재저장`);
   }
 
   return { file: fixedFile, report, changes };

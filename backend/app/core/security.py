@@ -337,3 +337,4 @@ HUB_CIRCUIT_BREAKER = DailySpendCircuitBreaker(
 AUTH_LOGIN_LOCKOUT = LoginLockoutTracker(max_attempts=5, lockout_seconds=600)
 AUTH_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=20, window_seconds=60)
 LLM_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=10, window_seconds=60)
+RELEASE_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=60, window_seconds=60)

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  Info,
   Loader2,
   Music2,
   Sparkles,
@@ -14,6 +15,7 @@ import {
   buildCleanSubmissionFilename,
   fixAudioWavLocally,
   isAudioFormatError,
+  type TargetWavBitDepth,
 } from '../utils/localMediaFixer';
 
 interface AudioFixModalProps {
@@ -35,6 +37,7 @@ export function AudioFixModal({
   onClose,
   onApplyFixedAudios,
 }: AudioFixModalProps) {
+  const [targetBitDepth, setTargetBitDepth] = useState<TargetWavBitDepth>(24);
   const [targetRateMode, setTargetRateMode] = useState<'44100' | '48000' | 'keep'>('44100');
   const [applyDither, setApplyDither] = useState(true);
   const [safePeakTrim, setSafePeakTrim] = useState(true);
@@ -70,7 +73,7 @@ export function AudioFixModal({
   };
 
   const needsConversion = (rep: AudioFileQAReport): boolean => {
-    if (isAudioFormatError(rep) || rep.bit_depth !== 24) {
+    if (isAudioFormatError(rep) || rep.bit_depth !== targetBitDepth) {
       return true;
     }
     if (
@@ -99,6 +102,7 @@ export function AudioFixModal({
     try {
       const outName = renameForSubmit ? resolveTrackCleanName(rep, idx) : undefined;
       const fixed = await fixAudioWavLocally(srcFile, {
+        targetBitDepth,
         targetSampleRate: getDesiredSampleRate(rep),
         applyDither,
         safePeakTrim,
@@ -140,6 +144,7 @@ export function AudioFixModal({
         const srcFile = audioFilesMap[rep.filename];
         const outName = renameForSubmit ? resolveTrackCleanName(rep, idx) : undefined;
         const fixed = await fixAudioWavLocally(srcFile, {
+          targetBitDepth,
           targetSampleRate: getDesiredSampleRate(rep),
           applyDither,
           safePeakTrim,
@@ -152,7 +157,7 @@ export function AudioFixModal({
         });
       }
       onApplyFixedAudios(updates);
-      toast.success(`${updates.length}곡을 24-bit PCM WAV로 로컬 변환했습니다.`);
+      toast.success(`${updates.length}곡을 ${targetBitDepth}-bit PCM WAV로 로컬 변환했습니다.`);
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '일괄 변환 중 오류 발생');
@@ -187,10 +192,10 @@ export function AudioFixModal({
         <div className="flex items-center justify-between border-b border-white/8 px-5 py-3.5">
           <div>
             <h3 className="text-sm font-bold text-[#F3F6FA]">
-              마스터 음원 WAV 로컬 규격 보정 (24-bit PCM · TPDF 디더링)
+              마스터 음원 WAV 로컬 규격 보정 ({targetBitDepth}-bit PCM · TPDF 디더링)
             </h3>
             <p className="mt-0.5 text-[11px] text-[#7A8694]">
-              32-bit Float → 24-bit PCM 변환, 샘플레이트 통일, 모노→스테레오, -1.0 dBTP 클리핑 방지 (서버 업로드 0바이트)
+              비트 심도·샘플레이트 통일, 모노→스테레오, -1.0 dBTP 피크 보호 (서버 업로드 0바이트)
             </p>
           </div>
           <button
@@ -203,25 +208,57 @@ export function AudioFixModal({
         </div>
 
         <div className="flex-1 space-y-3.5 overflow-y-auto p-5 text-xs">
-          {hasLowRate && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-amber-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div className="leading-relaxed">
-                <p className="font-semibold">
-                  44.1kHz 미만(예: 22.05kHz) 음원이 포함되어 있습니다.
-                </p>
-                <p className="mt-0.5 text-[11px] opacity-85">
-                  컨테이너 규격은 44.1kHz / 24-bit로 맞출 수 있으나, 손실된 고음역대는 복원되지 않으므로 가능하면 DAW에서 원본 재추출을 권장합니다.
-                </p>
-              </div>
+          {hasLowRate ? (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <p>
+                <span className="font-semibold">44.1kHz 미만 음원이 포함되어 있습니다.</span>{' '}
+                규격은 맞출 수 있으나 손실된 고음역대는 복원되지 않으므로 DAW 원본 재추출 및 변환 후 1회 청음을 권장합니다.
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-[#151821] p-2.5 text-[11px] leading-relaxed text-[#B6C2CF]">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9AA6B2]" />
+              <p>
+                브라우저 리샘플링·비트 변환은 유통사 제출 규격(PCM·피크 보호)을 맞추는 용도이며 원본 음질을 복원하지 않습니다.
+                최상 음질이 필요하면 DAW에서 직접 추출하고, 변환 후 1회 청음을 권장합니다.
+              </p>
             </div>
           )}
 
           {/* Conversion Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/8 bg-[#1A1A20] p-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5 text-[#CBD5E1]">
-                <span>목표 샘플레이트:</span>
+          <div className="space-y-2.5 rounded-xl border border-white/8 bg-[#1A1A20] p-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[#CBD5E1]">비트 심도</span>
+                <div className="inline-flex rounded-lg border border-white/10 bg-[#131318] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setTargetBitDepth(24)}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      targetBitDepth === 24
+                        ? 'bg-[#22C55E] text-[#0B0B0C]'
+                        : 'text-[#9AA6B2] hover:text-[#F3F6FA]'
+                    }`}
+                  >
+                    24-bit (권장)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTargetBitDepth(16)}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      targetBitDepth === 16
+                        ? 'bg-[#22C55E] text-[#0B0B0C]'
+                        : 'text-[#9AA6B2] hover:text-[#F3F6FA]'
+                    }`}
+                  >
+                    16-bit (국내·CD 표준)
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-[#CBD5E1]">
+                <span>목표 샘플레이트</span>
                 <select
                   value={targetRateMode}
                   onChange={(e) => setTargetRateMode(e.target.value as '44100' | '48000' | 'keep')}
@@ -232,7 +269,9 @@ export function AudioFixModal({
                   <option value="keep">원본 유지 (44.1kHz 이상)</option>
                 </select>
               </label>
+            </div>
 
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-white/6 pt-2.5">
               <label className="flex cursor-pointer items-center gap-1.5 text-[#CBD5E1]">
                 <input
                   type="checkbox"
@@ -371,7 +410,7 @@ export function AudioFixModal({
                 <Sparkles className="h-3.5 w-3.5" />
               )}
               {convertibleTargets.length > 0
-                ? `${convertibleTargets.length}곡 일괄 24-bit WAV 변환`
+                ? `${convertibleTargets.length}곡 일괄 ${targetBitDepth}-bit WAV 변환`
                 : `전체 ${allWithHandles.length}곡 재변환 · 파일명 정리`}
             </button>
           </div>

@@ -6,14 +6,10 @@ import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { useGlobalPlayer } from '../../shared/player/GlobalPlayerContext';
 import {
   KkiriBusyBanner,
-  isKkiriBusyError,
 } from '../../shared/components/KkiriBusyBanner';
 import {
   checkHealth,
   classifyTemplates,
-  compileSheet,
-  exportFile,
-  parseMemo,
 } from './api/client';
 import { ExportSetupModal, StatusProgressOverlay } from './components/ExportSetupModal';
 import { KkiriMediaPopHelper } from './components/KkiriMediaPopHelper';
@@ -26,22 +22,14 @@ import {
   type QuickMissingMeta,
   type QuickTrackEditableField,
 } from './components/QuickMissingMetaCard';
-import type { ResolvedChangeItem } from './components/ResolvedChangesFeed';
-import type { ParseInfo } from './components/AnalysisStatusBanner';
-import { computeMissingRequired } from './utils/readiness';
-import {
-  loadLocalHeaderOverrides,
-  saveLocalHeaderOverrides,
-} from './utils/trustHelper';
 import { Step1DropAll } from './components/Step1DropAll';
 import { StepIndicator, type WizardStep } from './components/StepIndicator';
 import {
-  clearStudioProfile,
-  loadStudioProfile,
-  saveStudioProfile,
   StudioLoginModal,
-  type StudioProfile,
 } from './components/StudioLoginModal';
+import { useReleaseCompile } from './hooks/useReleaseCompile';
+import { useReleaseExport } from './hooks/useReleaseExport';
+import { useReleaseVault } from './hooks/useReleaseVault';
 import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
 
 const SheetReviewGrid = lazyWithRetry(() =>
@@ -63,14 +51,15 @@ const AudioFixModal = lazyWithRetry(() =>
 const CoverFixModal = lazyWithRetry(() =>
   import('./components/CoverFixModal').then((m) => ({ default: m.CoverFixModal })),
 );
+import { computeMissingRequired } from './utils/readiness';
+import { saveLocalHeaderOverrides } from './utils/trustHelper';
 import { KKIRI_SAMPLE_LYRICS, KKIRI_SAMPLE_MEMO } from './data/samples';
 import type {
   AudioFileQAReport,
-  AutoFixItem,
   CanonicalRelease,
-  CompileSheetResponse,
   LocalMediaQAReport,
   ProvenanceSpan,
+  ResolvedChangeItem,
   RiskGates,
   SheetCellPreview,
   TargetMarket,
@@ -94,32 +83,14 @@ import {
   type IgnoredFileItem,
   type InferredAudioTrack,
 } from './utils/folderScanner';
-import {
-  buildCompiledDocFilename,
-  buildKkiriFolderName,
-  ensureDirectoryWritePermission,
-  exportReleaseAsZip,
-  exportReleaseToDirectory,
-  isDirectoryExportSupported,
-  pickExportParentDirectory,
-  type DirectoryHandleLike,
-  type ExportFolderSummary,
-} from './utils/folderExporter';
-import { loadSavedExportDir, saveExportDir } from './utils/exportDirDb';
 import { formatDuration } from './utils/localMediaParser';
 import {
-  deleteRecentTemplate,
-  listRecentTemplates,
   saveRecentTemplate,
   type RecentTemplateRecord,
 } from './utils/recentTemplatesDb';
 import {
-  deleteVaultItem,
   getVaultDocuments,
-  listVaultItems,
-  saveVaultItem,
   type VaultReleaseRecord,
-  type VaultTemplateArtifact,
 } from './utils/releaseVaultDb';
 import { buildUnifiedIssues } from './utils/issueQueueBuilder';
 import {
@@ -134,7 +105,6 @@ import {
   mergeTemplates,
   QUICK_META_STORAGE_KEY,
   readCurrentValueFromRelease,
-  selectExportTargets,
   type UndoSnapshot,
 } from './utils/releaseHelpers';
 
@@ -146,9 +116,22 @@ export function App() {
   const [isSampleMode, setIsSampleMode] = useState(false);
   const isSampleModeRef = useRef(false);
 
-  const [studioProfile, setStudioProfile] = useState<StudioProfile | null>(loadStudioProfile);
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [vaultItems, setVaultItems] = useState<VaultReleaseRecord[]>([]);
+  const {
+    studioProfile,
+    loginOpen,
+    setLoginOpen,
+    vaultItems,
+    recentTemplates,
+    activeVaultIdRef,
+    persistCompiledToVault,
+    handleSaveStudioProfile,
+    handleLogoutStudioProfile,
+    handleDownloadVaultDoc,
+    handleExtractTemplateFromVault,
+    handleDeleteVaultItem,
+    handleDeleteRecentTemplate,
+    refreshRecentTemplates,
+  } = useReleaseVault();
 
   const [folderName, setFolderName] = useState<string | null>(null);
   const [addedSources, setAddedSources] = useState<string[]>([]);
@@ -171,12 +154,9 @@ export function App() {
   const [ignoredFiles, setIgnoredFiles] = useState<IgnoredFileItem[]>([]);
   const [classifiedFiles, setClassifiedFiles] = useState<ClassifiedFileItem[]>([]);
   const [detectedTemplates, setDetectedTemplates] = useState<DetectedTemplateItem[]>([]);
-  const [recentTemplates, setRecentTemplates] = useState<RecentTemplateRecord[]>([]);
   const [cellOverridesByTemplate, setCellOverridesByTemplate] = useState<
     Record<string, Record<string, string>>
   >({});
-  const [savedExportDirName, setSavedExportDirName] = useState<string | null>(null);
-  const [exportSetupOpen, setExportSetupOpen] = useState(false);
   const [artistBioText, setArtistBioText] = useState('');
   const [inferredArtistEn, setInferredArtistEn] = useState('');
   const [audioTrackHints, setAudioTrackHints] = useState<InferredAudioTrack[]>([]);
@@ -193,9 +173,6 @@ export function App() {
 
   const [baseRelease, setBaseRelease] = useState<CanonicalRelease | null>(null);
   const [release, setRelease] = useState<CanonicalRelease | null>(null);
-  const [compileResult, setCompileResult] = useState<CompileSheetResponse | null>(
-    null
-  );
 
   const [rightTab, setRightTab] = useState<'sheet' | 'portal'>('sheet');
   const [confirmSection, setConfirmSection] = useState<1 | 2 | 3>(1);
@@ -210,41 +187,66 @@ export function App() {
   const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(new Set());
   const [knownAliases, setKnownAliases] = useState<Set<string>>(loadKnownAliases);
   const [resolvedChanges, setResolvedChanges] = useState<ResolvedChangeItem[]>([]);
-  const [parseAutoFixes, setParseAutoFixes] = useState<AutoFixItem[]>([]);
-  const [parseInfo, setParseInfo] = useState<ParseInfo | null>(null);
 
-  const [isCompiling, setIsCompiling] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
-  const [busyNotice, setBusyNotice] = useState(false);
-
-  const isReleaseProcessing = Boolean(isCompiling || isExporting);
-  const hasReleaseWork = Boolean(
-    isReleaseProcessing ||
-      (!isSampleMode &&
-        (classifiedFiles.length > 0 ||
-          detectedTemplates.length > 0 ||
-          uploadedTemplate !== null ||
-          rawMemo.trim().length > 0 ||
-          Object.keys(lyricsFiles).length > 0 ||
-          release !== null)),
-  );
-  useRegisterWorkGuard('release-workspace', {
-    active: hasReleaseWork,
-    processing: isReleaseProcessing,
-    labelKo: '릴리즈 · 유통 서류 작업',
-    labelEn: 'Release Workspace',
-  });
   const [backendStatus, setBackendStatus] = useState<'waking' | 'ready' | 'offline'>('waking');
-  const [lastExportSummary, setLastExportSummary] = useState<ExportFolderSummary | null>(null);
 
-  const hasCompiledOnce = useRef(false);
-  const lastExplicitSyncRef = useRef<{ release: CanonicalRelease; riskGates: RiskGates } | null>(null);
   const markRef = useRef<HTMLElement | null>(null);
   const rawMemoRef = useRef('');
   const fixedCoverSummaryRef = useRef<string | null>(null);
   const fixedAudioCountRef = useRef(0);
-  const activeVaultIdRef = useRef<string | null>(null);
-  const savedExportDirRef = useRef<DirectoryHandleLike | null>(null);
+
+  const {
+    compileResult,
+    setCompileResult,
+    parseAutoFixes,
+    setParseAutoFixes,
+    parseInfo,
+    setParseInfo,
+    isCompiling,
+    busyNotice,
+    setBusyNotice,
+    hasCompiledOnce,
+    lastExplicitSyncRef,
+    runCompileWithRelease,
+    executeParseAndCompileForTemplate,
+  } = useReleaseCompile({
+    step,
+    release,
+    rawMemo,
+    lyricsFiles,
+    quickMeta,
+    audioTrackHints,
+    mediaReport,
+    targetMarket,
+    riskGates,
+    selectedPresetId,
+    uploadedTemplate,
+    columnOverrides,
+    cellOverrides,
+    artistBioText,
+    inferredArtistEn,
+    studioLabelName: studioProfile?.labelName || '',
+    isSampleModeRef,
+    rawMemoRef,
+    fixedCoverSummaryRef,
+    fixedAudioCountRef,
+    persistCompiledToVault,
+    completeMission,
+    setQuickMeta,
+    setBaseRelease,
+    setRelease,
+    setColumnOverrides,
+    setCellOverrides,
+    setDismissedKeys,
+    setResolvedChanges,
+    setSelectedCellRef,
+    setSelectedIssueKey,
+    setHighlightedSpan,
+    setActiveSheetIndex,
+    setConfirmSection,
+    setStep,
+    setRightTab,
+  });
 
   useEffect(() => {
     rawMemoRef.current = rawMemo;
@@ -289,28 +291,6 @@ export function App() {
 
     void wakeUp(0);
 
-    void (async () => {
-      setRecentTemplates(await listRecentTemplates());
-      const storedVault = await listVaultItems();
-      const sampleRecords = storedVault.filter(
-        (rec) => rec.rawMemo === KKIRI_SAMPLE_MEMO
-      );
-      if (sampleRecords.length > 0) {
-        let cleaned = storedVault;
-        for (const rec of sampleRecords) {
-          cleaned = await deleteVaultItem(rec.id);
-        }
-        setVaultItems(cleaned);
-      } else {
-        setVaultItems(storedVault);
-      }
-      const savedDir = await loadSavedExportDir();
-      if (savedDir) {
-        savedExportDirRef.current = savedDir;
-        setSavedExportDirName(savedDir.name);
-      }
-    })();
-
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
@@ -345,223 +325,6 @@ export function App() {
     cellOverrides: { ...cellOverrides },
     dismissedKeys: Array.from(dismissedKeys),
   });
-
-  const runCompileWithRelease = useCallback(
-    async (
-      relToCompile: CanonicalRelease,
-      mkt: TargetMarket,
-      pid: string | null,
-      tmpl: { base64: string; filename: string } | null,
-      colOv: Record<string, string>,
-      cellOv: Record<string, string>,
-      med: LocalMediaQAReport,
-      options?: { silent?: boolean }
-    ) => {
-      if (!options?.silent) {
-        setIsCompiling(true);
-      }
-      try {
-        const res = await compileSheet({
-          release: relToCompile,
-          target_market: mkt,
-          preset_id: tmpl ? null : pid,
-          template_base64: tmpl?.base64 ?? null,
-          template_filename: tmpl?.filename ?? null,
-          column_overrides: colOv,
-          cell_overrides: cellOv,
-          media_report:
-            med.audio_files.length > 0 || med.cover_art ? med : null,
-        });
-        setCompileResult(res);
-        if (res.template_fingerprint && Object.keys(colOv).length === 0) {
-          const cachedColOv = loadLocalHeaderOverrides(res.template_fingerprint);
-          if (Object.keys(cachedColOv).length > 0) {
-            setColumnOverrides(cachedColOv);
-          }
-        }
-        const compiledB64 = res.patched_xlsx_base64 || res.patched_docx_base64;
-        if (compiledB64 && !isSampleModeRef.current) {
-          const albTitle =
-            relToCompile.album.title_kr.value ||
-            relToCompile.album.title_en.value ||
-            '제목 미입력 앨범';
-          const artName =
-            (relToCompile.album.primary_artists.value || []).join(', ') || '';
-          const tmplName = tmpl?.filename || (pid === 'standard' ? 'KKIRI_표준시트.xlsx' : `${pid || 'release'}.xlsx`);
-          const fmt: 'xlsx' | 'docx' | 'csv' = res.file_format || 'xlsx';
-          const vId =
-            activeVaultIdRef.current ||
-            `set::${albTitle.trim().toLowerCase()}::${artName.trim().toLowerCase()}`;
-          activeVaultIdRef.current = vId;
-          const nowTs = Date.now();
-          void saveVaultItem({
-            id: vId,
-            albumTitle: albTitle,
-            artistName: artName,
-            trackCount: relToCompile.tracks.length,
-            templateFilename: tmplName,
-            fileFormat: fmt,
-            compiledBase64: compiledB64,
-            templateBase64: tmpl?.base64 ?? null,
-            presetId: tmpl ? null : pid,
-            documents: [
-              {
-                templateFilename: tmplName,
-                fileFormat: fmt,
-                compiledBase64: compiledB64,
-                templateBase64: tmpl?.base64 ?? null,
-                presetId: tmpl ? null : pid,
-                updatedAt: nowTs,
-              },
-            ],
-            coverThumbDataUrl: null,
-            fixedCoverSummary: fixedCoverSummaryRef.current,
-            fixedAudioCount: fixedAudioCountRef.current,
-            release: relToCompile,
-            rawMemo: rawMemoRef.current,
-            updatedAt: nowTs,
-          }).then(setVaultItems);
-        }
-      } catch (err) {
-        if (isKkiriBusyError(err)) {
-          setBusyNotice(true);
-        } else {
-          showToast(
-            err instanceof Error ? err.message : '컴파일 중 오류가 발생했습니다.'
-          );
-        }
-      } finally {
-        if (!options?.silent) {
-          setIsCompiling(false);
-        }
-      }
-    },
-    []
-  );
-
-  const executeParseAndCompileForTemplate = useCallback(
-    async (
-      pid: string | null,
-      tmpl: { base64: string; filename: string } | null,
-      overrideMemo?: string,
-      overrideLyrics?: Record<string, string>,
-      overrideMeta?: QuickMissingMeta,
-      overrideHints?: InferredAudioTrack[],
-      overrideMedia?: LocalMediaQAReport,
-      preferredRightTab: 'sheet' | 'portal' = 'sheet',
-      forceLlm = false
-    ) => {
-      const memoToUse = overrideMemo ?? rawMemo;
-      const lyricsToUse = overrideLyrics ?? lyricsFiles;
-      const metaToUse = overrideMeta ?? quickMeta;
-      const hintsToUse = overrideHints ?? audioTrackHints;
-      const medToUse = overrideMedia ?? mediaReport;
-
-      if (!memoToUse.trim() && hintsToUse.length === 0 && Object.keys(lyricsToUse).length === 0) {
-        showToast('먼저 1단계에서 폴더나 파일·메모를 넣어주세요.');
-        setStep(1);
-    setConfirmSection(1);
-        return;
-      }
-      setBusyNotice(false);
-      setIsCompiling(true);
-      try {
-        const parsed = await parseMemo({
-          raw_memo: memoToUse,
-          lyrics_files: lyricsToUse,
-          target_market: targetMarket,
-          risk_gates: riskGates,
-          use_llm: true,
-          force_llm: forceLlm,
-        });
-
-        const parsedArtist = parsed.release.album.primary_artists.value?.[0] || '';
-        const parsedDate =
-          parsed.release.album.release_date.value?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
-        const parsedTimeRaw =
-          parsed.release.album.release_time.value?.match(/\d{1,2}:\d{2}/)?.[0] ?? '';
-        const parsedTime: QuickMissingMeta['release_time'] | '' =
-          parsedTimeRaw === '18:00' || parsedTimeRaw === '00:00' || parsedTimeRaw === '12:00'
-            ? parsedTimeRaw
-            : '';
-
-        const syncedMeta: QuickMissingMeta = {
-          artist: parsedArtist || metaToUse.artist || '',
-          release_date: parsedDate || metaToUse.release_date || '',
-          release_time: parsedTime || metaToUse.release_time || '12:00',
-          genre: parsed.release.album.genre_primary.value || metaToUse.genre || '',
-          label:
-            parsed.release.album.label_name.value ||
-            metaToUse.label ||
-            studioProfile?.labelName ||
-            '',
-        };
-        setQuickMeta(syncedMeta);
-
-        const merged = applyQuickMetaAndAudioToRelease(
-          parsed.release,
-          syncedMeta,
-          hintsToUse,
-          artistBioText,
-          inferredArtistEn
-        );
-        setBaseRelease(parsed.release);
-        setRelease(merged);
-        setParseAutoFixes(parsed.auto_fixes || []);
-        setParseInfo({
-          parserUsed: parsed.parser_used,
-          llmAttempted: Boolean(parsed.llm_attempted),
-          llmError: parsed.llm_error ?? null,
-          llmModel: parsed.llm_model ?? null,
-        });
-        setCellOverrides({});
-        setDismissedKeys(new Set());
-        setResolvedChanges((prev) =>
-          prev.filter((x) => x.ruleId === 'COV-01' || x.ruleId === 'AUD-01')
-        );
-        setSelectedCellRef(null);
-        setSelectedIssueKey(null);
-        setHighlightedSpan(null);
-        setActiveSheetIndex(0);
-        hasCompiledOnce.current = true;
-
-        lastExplicitSyncRef.current = { release: merged, riskGates };
-        await runCompileWithRelease(
-          merged,
-          targetMarket,
-          tmpl ? null : pid,
-          tmpl,
-          columnOverrides,
-          {},
-          medToUse
-        );
-        setConfirmSection(1);
-        setStep(preferredRightTab === 'portal' ? 3 : 2);
-        setRightTab(preferredRightTab);
-        void completeMission('release_compile');
-      } catch (err) {
-        if (isKkiriBusyError(err)) {
-          setBusyNotice(true);
-        } else {
-          showToast(err instanceof Error ? err.message : '양식 채우기에 실패했습니다.');
-        }
-      } finally {
-        setIsCompiling(false);
-      }
-    },
-    [
-      rawMemo,
-      lyricsFiles,
-      quickMeta,
-      audioTrackHints,
-      mediaReport,
-      targetMarket,
-      riskGates,
-      columnOverrides,
-      artistBioText,
-      runCompileWithRelease,
-    ]
-  );
 
   const hasExistingMaterials = Boolean(
     rawMemo.trim() ||
@@ -1507,42 +1270,6 @@ export function App() {
     }));
   }, [cellOverrides, uploadedTemplate?.filename]);
 
-  useEffect(() => {
-    if (!hasCompiledOnce.current || !release || (step !== 2 && step !== 3)) return;
-    if (
-      lastExplicitSyncRef.current &&
-      lastExplicitSyncRef.current.release === release &&
-      lastExplicitSyncRef.current.riskGates === riskGates
-    ) {
-      lastExplicitSyncRef.current = null;
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      const syncedRelease: CanonicalRelease = { ...release, risk_gates: riskGates };
-      void runCompileWithRelease(
-        syncedRelease,
-        targetMarket,
-        uploadedTemplate ? null : selectedPresetId || 'standard',
-        uploadedTemplate,
-        columnOverrides,
-        cellOverrides,
-        mediaReport,
-        { silent: true }
-      );
-    }, 380);
-    return () => window.clearTimeout(timer);
-  }, [
-    targetMarket,
-    selectedPresetId,
-    uploadedTemplate,
-    columnOverrides,
-    cellOverrides,
-    riskGates,
-    mediaReport,
-    release,
-    runCompileWithRelease,
-  ]);
-
   const handleClearAll = (silent = false, targetStep: 0 | 1 = 1) => {
     isSampleModeRef.current = false;
     setIsSampleMode(false);
@@ -1677,80 +1404,6 @@ export function App() {
     toast.success(`${rec.albumTitle} 세트(${docs.length}종)를 이어서 열었습니다.`);
   };
 
-  const handleDownloadVaultDoc = (
-    rec: VaultReleaseRecord,
-    doc: VaultTemplateArtifact
-  ) => {
-    if (!doc.compiledBase64) return;
-    try {
-      const bin = atob(doc.compiledBase64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const mime =
-        doc.fileFormat === 'docx'
-          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const safeTitle = (rec.albumTitle || 'kkiri_release').replace(/[\\/:*?"<>|]/g, '_');
-      const ext = doc.fileFormat === 'docx' ? 'docx' : 'xlsx';
-      const baseDocName = doc.templateFilename.replace(/\.[^.]+$/, '');
-      a.download = `${safeTitle}_${baseDocName}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      toast.success(`${doc.templateFilename} 완성본을 내려받았습니다.`);
-    } catch {
-      toast.error('파일 다운로드 중 오류가 발생했습니다.');
-    }
-  };
-
-  const handleExtractTemplateFromVault = (
-    doc: VaultTemplateArtifact,
-    pinFavorite: boolean
-  ) => {
-    if (!doc.templateBase64) return;
-    if (pinFavorite) {
-      void saveRecentTemplate({
-        filename: doc.templateFilename,
-        base64: doc.templateBase64,
-      }).then((next) => {
-        setRecentTemplates(next);
-        toast.success(`'${doc.templateFilename}' 서식을 보관함에 담아두었습니다.`);
-      });
-      return;
-    }
-
-    const fmt: 'xlsx' | 'docx' = doc.fileFormat === 'docx' ? 'docx' : 'xlsx';
-    const item: DetectedTemplateItem = {
-      filename: doc.templateFilename,
-      relativePath: doc.templateFilename,
-      base64: doc.templateBase64,
-      format: fmt,
-      role: 'TARGET_TEMPLATE',
-      reason: '이전 발매 세트에서 빼낸 유통 서식',
-    };
-    setDetectedTemplates((prev) => {
-      if (prev.some((x) => x.filename === doc.templateFilename)) return prev;
-      return [...prev, item];
-    });
-    if (step !== 1) {
-      setStep(1);
-    setConfirmSection(1);
-    }
-    toast.success(`'${doc.templateFilename}' 빈 서식만 현재 작업에 추가했습니다.`);
-  };
-
-  const handleDeleteVaultItem = (id: string) => {
-    void deleteVaultItem(id).then((next) => {
-      setVaultItems(next);
-      toast.info('보관함에서 항목을 삭제했습니다.');
-    });
-  };
-
   const {
     activeIssueItems,
     advisoryItems,
@@ -1769,6 +1422,65 @@ export function App() {
       }),
     [compileResult, activeSheetIndex, dismissedKeys, knownAliases, release]
   );
+
+  const {
+    isExporting,
+    lastExportSummary,
+    setLastExportSummary,
+    savedExportDirName,
+    exportSetupOpen,
+    setExportSetupOpen,
+    handleExport,
+    handleExportDdexZip,
+    handleExportRoyaltySeedCsv,
+    handleConfirmExportDirAndSave,
+    handleExportFolder,
+  } = useReleaseExport({
+    release,
+    rawMemo,
+    lyricsFiles,
+    targetMarket,
+    riskGates,
+    quickMeta,
+    audioTrackHints,
+    artistBioText,
+    inferredArtistEn,
+    mediaReport,
+    detectedTemplates,
+    uploadedTemplate,
+    selectedPresetId,
+    columnOverrides,
+    cellOverrides,
+    cellOverridesByTemplate,
+    folderName,
+    audioFilesMap,
+    coverFileRef,
+    profileImageFiles,
+    effectiveErrorCount,
+    effectiveWarnCount,
+    fixedCoverSummaryRef,
+    fixedAudioCountRef,
+    setStep,
+    setConfirmSection,
+  });
+
+  const isReleaseProcessing = Boolean(isCompiling || isExporting);
+  const hasReleaseWork = Boolean(
+    isReleaseProcessing ||
+      (!isSampleMode &&
+        (classifiedFiles.length > 0 ||
+          detectedTemplates.length > 0 ||
+          uploadedTemplate !== null ||
+          rawMemo.trim().length > 0 ||
+          Object.keys(lyricsFiles).length > 0 ||
+          release !== null))
+  );
+  useRegisterWorkGuard('release-workspace', {
+    active: hasReleaseWork,
+    processing: isReleaseProcessing,
+    labelKo: '릴리즈 · 유통 서류 작업',
+    labelEn: 'Release Workspace',
+  });
 
   const handleApplyFixFromQueue = (item: UnifiedIssueItem, value: string) => {
     if (item.issue.rule_id === 'CRD-03' && item.sameRuleCount > 1) {
@@ -2071,299 +1783,6 @@ export function App() {
     }
   };
 
-  const runDownloadExport = async (
-    kind: 'xlsx' | 'docx' | 'csv' | 'ddex-zip' | 'royalty-seed-csv',
-    downloadFilename: string,
-    okToast: string
-  ) => {
-    if (!release) return;
-    setIsExporting(true);
-    try {
-      const blob = await exportFile(kind, {
-        release: { ...release, risk_gates: riskGates },
-        target_market: targetMarket,
-        preset_id: uploadedTemplate ? null : selectedPresetId || 'standard',
-        template_base64: uploadedTemplate?.base64 ?? null,
-        template_filename: uploadedTemplate?.filename ?? null,
-        column_overrides: columnOverrides,
-        cell_overrides: cellOverrides,
-        media_report:
-          mediaReport.audio_files.length > 0 || mediaReport.cover_art
-            ? mediaReport
-            : null,
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = downloadFilename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast(okToast, 'ok');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '파일 다운로드 실패');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleExport = async (kind: 'xlsx' | 'docx' | 'csv') => {
-    if (!release) return;
-    await runDownloadExport(
-      kind,
-      buildCompiledDocFilename(uploadedTemplate?.filename ?? null, kind, release),
-      '문서 파일 다운로드를 시작했습니다.'
-    );
-  };
-
-  const handleExportDdexZip = async () => {
-    if (!release) return;
-    const folderSlug = buildKkiriFolderName(release, folderName).replace(/[\\/:*?"<>|]/g, '_');
-    await runDownloadExport(
-      'ddex-zip',
-      `${folderSlug}_DDEX_ERN43.zip`,
-      'DDEX ERN 4.3 + MEAD XML 패키지를 내려받았습니다.'
-    );
-  };
-
-  const handleExportRoyaltySeedCsv = async () => {
-    if (!release) return;
-    const folderSlug = buildKkiriFolderName(release, folderName).replace(/[\\/:*?"<>|]/g, '_');
-    await runDownloadExport(
-      'royalty-seed-csv',
-      `${folderSlug}_royalty_seed.csv`,
-      '정산 초기 세팅용 Seed CSV를 내려받았습니다.'
-    );
-  };
-
-  const resolveExportReleaseAndDocs = async () => {
-    let relToUse = release ? { ...release, risk_gates: riskGates } : null;
-    if (!relToUse) {
-      const parsed = await parseMemo({
-        raw_memo: rawMemo,
-        lyrics_files: lyricsFiles,
-        target_market: targetMarket,
-        risk_gates: riskGates,
-        use_llm: false,
-      });
-      relToUse = applyQuickMetaAndAudioToRelease(
-        parsed.release,
-        quickMeta,
-        audioTrackHints,
-        artistBioText,
-        inferredArtistEn
-      );
-    }
-
-    const mediaPayload =
-      mediaReport.audio_files.length > 0 || mediaReport.cover_art
-        ? mediaReport
-        : null;
-
-    const exportPlan = selectExportTargets(detectedTemplates, uploadedTemplate);
-    let compiledDocs: Array<{ filename: string; blob: Blob }> = [];
-
-    if (exportPlan.mode === 'standard') {
-      const presetToUse = selectedPresetId || 'standard';
-      const primaryBlob = await exportFile('xlsx', {
-        release: relToUse,
-        target_market: targetMarket,
-        preset_id: presetToUse,
-        template_base64: null,
-        template_filename: null,
-        column_overrides: columnOverrides,
-        cell_overrides: cellOverrides,
-        media_report: mediaPayload,
-      });
-      compiledDocs = [
-        {
-          filename: buildCompiledDocFilename(null, 'xlsx', relToUse),
-          blob: primaryBlob,
-        },
-      ];
-    } else {
-      compiledDocs = await Promise.all(
-        exportPlan.templates.map(async (tmpl) => {
-          const tmplLow = tmpl.filename.toLowerCase();
-          const tFmt: 'xlsx' | 'docx' | 'csv' =
-            tmpl.format === 'docx' || tmplLow.endsWith('.docx')
-              ? 'docx'
-              : tmpl.format === 'csv' || tmplLow.endsWith('.csv')
-                ? 'csv'
-                : 'xlsx';
-          const isActive = exportPlan.activeFilename === tmpl.filename;
-          const tmplCellOv = isActive
-            ? cellOverrides
-            : cellOverridesByTemplate[tmpl.filename] || {};
-          const tmplColOv = isActive ? columnOverrides : {};
-          const blob = await exportFile(tFmt, {
-            release: relToUse,
-            target_market: targetMarket,
-            preset_id: null,
-            template_base64: tmpl.base64,
-            template_filename: tmpl.filename,
-            column_overrides: tmplColOv,
-            cell_overrides: tmplCellOv,
-            media_report: mediaPayload,
-          });
-          return {
-            filename: buildCompiledDocFilename(tmpl.filename, tFmt, relToUse),
-            blob,
-          };
-        })
-      );
-    }
-
-    return { relToUse, compiledDocs };
-  };
-
-  const executeFolderWriteToParent = async (parentHandle: DirectoryHandleLike) => {
-    setIsExporting(true);
-    try {
-      const { relToUse, compiledDocs } = await resolveExportReleaseAndDocs();
-      const summary = await exportReleaseToDirectory({
-        parentHandle,
-        release: relToUse,
-        fallbackFolderName: folderName,
-        compiledDocs,
-        audioFilesMap,
-        coverFile: coverFileRef.current,
-        profileImageFiles,
-        lyricsFiles,
-        artistBioText,
-        mediaReport,
-        errorCount: effectiveErrorCount,
-        warnCount: effectiveWarnCount,
-        fixedCoverSummary: fixedCoverSummaryRef.current,
-        fixedAudioCount: fixedAudioCountRef.current,
-      });
-      setLastExportSummary(summary);
-
-      const parts: string[] = [];
-      if (summary.docCount > 0) parts.push(`양식 ${summary.docCount}`);
-      if (summary.audioCount > 0) parts.push(`음원 ${summary.audioCount}`);
-      if (summary.hasCover) parts.push('커버 1');
-      if (summary.profileCount > 0) parts.push(`프로필 ${summary.profileCount}`);
-      if (summary.lyricsCount > 0) parts.push(`가사 ${summary.lyricsCount}`);
-
-      toast.success(
-        `${summary.folderName} 폴더 저장 완료!${parts.length > 0 ? ` (${parts.join(' · ')})` : ''}`
-      );
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '발매 폴더 저장에 실패했습니다.');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const executeZipFallbackExport = async () => {
-    setIsExporting(true);
-    try {
-      const { relToUse, compiledDocs } = await resolveExportReleaseAndDocs();
-      const zipResult = await exportReleaseAsZip({
-        release: relToUse,
-        fallbackFolderName: folderName,
-        compiledDocs,
-        audioFilesMap,
-        coverFile: coverFileRef.current,
-        profileImageFiles,
-        lyricsFiles,
-        artistBioText,
-        mediaReport,
-        errorCount: effectiveErrorCount,
-        warnCount: effectiveWarnCount,
-        fixedCoverSummary: fixedCoverSummaryRef.current,
-        fixedAudioCount: fixedAudioCountRef.current,
-      });
-      const url = URL.createObjectURL(zipResult.blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = zipResult.zipFilename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setLastExportSummary(zipResult);
-      toast.success(
-        `전체 납품 패키지(${zipResult.zipFilename})를 저장했습니다! (양식·음원·커버·가사 포함)`
-      );
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : '납품 ZIP 패키지 생성에 실패했습니다.'
-      );
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleConfirmExportDirAndSave = async () => {
-    setExportSetupOpen(false);
-    let picked: DirectoryHandleLike | null = null;
-    try {
-      picked = await pickExportParentDirectory();
-    } catch {
-      showToast(
-        '바탕화면·다운로드 폴더 자체는 브라우저 보안상 열 수 없습니다. 안쪽에 하위 폴더(예: 문서\\KKIRI)를 선택하거나 [새 폴더]를 만들어 선택해 주세요.'
-      );
-      setExportSetupOpen(true);
-      return;
-    }
-    if (!picked) return;
-    void saveExportDir(picked);
-    savedExportDirRef.current = picked;
-    setSavedExportDirName(picked.name);
-    await executeFolderWriteToParent(picked);
-  };
-
-  const handleExportFolder = async (forcePickNew = false) => {
-    if (
-      !release &&
-      !rawMemo.trim() &&
-      audioTrackHints.length === 0 &&
-      Object.keys(lyricsFiles).length === 0
-    ) {
-      showToast('먼저 1단계에서 자료를 넣어주세요.');
-      setStep(1);
-      setConfirmSection(1);
-      return;
-    }
-
-    if (!isDirectoryExportSupported()) {
-      await executeZipFallbackExport();
-      return;
-    }
-
-    if (forcePickNew) {
-      let picked: DirectoryHandleLike | null = null;
-      try {
-        picked = await pickExportParentDirectory();
-      } catch {
-        showToast(
-          '바탕화면·다운로드 루트는 브라우저 보안상 열 수 없습니다. 하위 폴더(예: 문서\\KKIRI)를 선택해 주세요.'
-        );
-        return;
-      }
-      if (!picked) return;
-      void saveExportDir(picked);
-      savedExportDirRef.current = picked;
-      setSavedExportDirName(picked.name);
-      await executeFolderWriteToParent(picked);
-      return;
-    }
-
-    if (savedExportDirRef.current) {
-      const ok = await ensureDirectoryWritePermission(savedExportDirRef.current);
-      if (ok) {
-        await executeFolderWriteToParent(savedExportDirRef.current);
-        return;
-      }
-    }
-
-    // First time (or permission declined): show 1-step clear guide modal
-    setExportSetupOpen(true);
-  };
-
   const handleAddTemplatesOnStep2 = async (filesInput: FileList | File[]) => {
     const allFiles = Array.from(filesInput);
     const validFiles: File[] = [];
@@ -2462,7 +1881,7 @@ export function App() {
         reason: '직접 추가한 빈 유통 양식',
       });
     }
-    setRecentTemplates(await listRecentTemplates());
+    await refreshRecentTemplates();
     setDetectedTemplates((prev) => {
       const byName = new Map(prev.map((x) => [x.filename, x]));
       for (const n of newItems) byName.set(n.filename, n);
@@ -2942,30 +2361,35 @@ export function App() {
             recentTemplates={recentTemplates}
             isCompiling={isCompiling}
             onClose={() => setLoginOpen(false)}
-            onSaveProfile={(p) => {
-              saveStudioProfile(p);
-              setStudioProfile(p);
-              if (p.labelName && !quickMeta.label) {
-                handleQuickMetaChange({ ...quickMeta, label: p.labelName });
-              }
-              toast.success(`${p.displayName} 스튜디오 설정이 저장되었습니다.`);
-            }}
-            onLogout={() => {
-              clearStudioProfile();
-              setStudioProfile(null);
-              toast.info('스튜디오 정보가 초기화되었습니다.');
-            }}
+            onSaveProfile={(p) =>
+              handleSaveStudioProfile(p, (labelName) => {
+                if (!quickMeta.label) {
+                  handleQuickMetaChange({ ...quickMeta, label: labelName });
+                }
+              })
+            }
+            onLogout={handleLogoutStudioProfile}
             onOpenVaultItem={(rec) => void handleOpenVaultItem(rec)}
             onDownloadVaultDoc={handleDownloadVaultDoc}
-            onExtractTemplateFromVault={handleExtractTemplateFromVault}
+            onExtractTemplateFromVault={(doc, pinFavorite) =>
+              handleExtractTemplateFromVault(doc, pinFavorite, (item) => {
+                setDetectedTemplates((prev) => {
+                  if (prev.some((x) => x.filename === item.filename)) return prev;
+                  return [...prev, item];
+                });
+                if (step !== 1) {
+                  setStep(1);
+                  setConfirmSection(1);
+                }
+                toast.success(`'${item.filename}' 빈 서식만 현재 작업에 추가했습니다.`);
+              })
+            }
             onDeleteVaultItem={handleDeleteVaultItem}
             onUseRecentTemplate={(rec) => {
               handleAddRecentTemplateOnStep2(rec);
               setLoginOpen(false);
             }}
-            onDeleteRecentTemplate={(id) => {
-              void deleteRecentTemplate(id).then(setRecentTemplates);
-            }}
+            onDeleteRecentTemplate={handleDeleteRecentTemplate}
           />
         </Suspense>
       )}

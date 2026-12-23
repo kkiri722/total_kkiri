@@ -3,13 +3,8 @@ import type {
   CompileSheetResponse,
   LocalMediaQAReport,
   ParseMemoResponse,
-  PresetItem,
-  QAIssue,
-  QASummary,
   RiskGates,
   TargetMarket,
-  TemplateInspection,
-  WebPortalCopyCardsResponse,
 } from '../types/release';
 
 const API_BASE_URL = (() => {
@@ -67,12 +62,6 @@ export async function checkHealth(): Promise<boolean> {
   }
 }
 
-export async function fetchPresets(): Promise<PresetItem[]> {
-  const res = await fetch(resolveApiUrl('/api/presets'));
-  const data = await handleJson<{ presets: PresetItem[] }>(res);
-  return data.presets;
-}
-
 export async function parseMemo(payload: {
   raw_memo: string;
   lyrics_files: Record<string, string>;
@@ -93,39 +82,6 @@ export async function parseMemo(payload: {
   return handleJson<ParseMemoResponse>(res);
 }
 
-export async function validateRelease(payload: {
-  release: CanonicalRelease;
-  target_market: TargetMarket;
-  media_report?: LocalMediaQAReport | null;
-}): Promise<{ qa_issues: QAIssue[]; qa_summary: QASummary }> {
-  const res = await fetch(resolveApiUrl('/api/validate'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return handleJson<{ qa_issues: QAIssue[]; qa_summary: QASummary }>(res);
-}
-
-export async function inspectTemplate(opts: {
-  file?: File;
-  presetId?: string;
-}): Promise<TemplateInspection> {
-  if (opts.file) {
-    const form = new FormData();
-    form.append('file', opts.file);
-    const res = await fetch(resolveApiUrl('/api/inspect-template'), {
-      method: 'POST',
-      body: form,
-    });
-    return handleJson<TemplateInspection>(res);
-  }
-  const pid = encodeURIComponent(opts.presetId || 'standard');
-  const res = await fetch(resolveApiUrl(`/api/inspect-template?preset_id=${pid}`), {
-    method: 'POST',
-  });
-  return handleJson<TemplateInspection>(res);
-}
-
 export async function compileSheet(payload: {
   release: CanonicalRelease;
   target_market: TargetMarket;
@@ -142,18 +98,6 @@ export async function compileSheet(payload: {
     body: JSON.stringify(payload),
   });
   return handleJson<CompileSheetResponse>(res);
-}
-
-export async function fetchWebPortalCards(payload: {
-  release: CanonicalRelease;
-  target_market: TargetMarket;
-}): Promise<WebPortalCopyCardsResponse> {
-  const res = await fetch(resolveApiUrl('/api/web-portal-cards'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return handleJson<WebPortalCopyCardsResponse>(res);
 }
 
 export interface TemplateClassificationItem {
@@ -193,23 +137,6 @@ export async function exportFile(
   }
 ): Promise<Blob> {
   const res = await fetch(resolveApiUrl(`/api/export/${kind}`), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    throw new Error(extractApiErrorMessage(await res.text(), res.status));
-  }
-  return res.blob();
-}
-
-export async function exportBatchZip(payload: {
-  release: CanonicalRelease;
-  target_market: TargetMarket;
-  templates: Array<{ filename: string; base64: string }>;
-  media_report?: LocalMediaQAReport | null;
-}): Promise<Blob> {
-  const res = await fetch(resolveApiUrl('/api/export/batch-zip'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

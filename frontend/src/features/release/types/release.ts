@@ -317,6 +317,19 @@ export interface PresetItem {
   category?: string;
 }
 
+export interface ResolvedChangeItem {
+  id: string;
+  ruleId: string;
+  targetLabel: string;
+  kind: 'FIXED' | 'DISMISSED';
+  beforeValue: string;
+  afterValue: string;
+  cellRef?: string;
+  dismissKey?: string;
+  snapshot?: unknown;
+  timestamp: number;
+}
+
 export const CANONICAL_KEY_OPTIONS: Array<{ key: string; label: string }> = [
   { key: 'UNMAPPED', label: '매핑 해제 (UNMAPPED)' },
   { key: 'album.title_kr', label: 'album.title_kr (앨범명)' },

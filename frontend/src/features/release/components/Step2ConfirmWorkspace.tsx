@@ -16,6 +16,7 @@ import type {
   AutoFixItem,
   CompileSheetResponse,
   ProvenanceSpan,
+  ResolvedChangeItem,
   RiskGates,
   TargetMarket,
   TrackAIDisclosure,
@@ -36,7 +37,6 @@ import {
   type QuickMissingMeta,
   type QuickTrackEditableField,
 } from './QuickMissingMetaCard';
-import type { ResolvedChangeItem } from './ResolvedChangesFeed';
 import { RiskGatePanel } from './RiskGatePanel';
 
 export type ConfirmSection = 1 | 2 | 3;

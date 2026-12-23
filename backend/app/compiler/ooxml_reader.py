@@ -15,6 +15,61 @@ MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 NS = {"m": MAIN_NS, "r": REL_NS}
 
+MAX_TEMPLATE_FILE_BYTES = 10 * 1024 * 1024
+MAX_ZIP_ENTRIES = 500
+MAX_ZIP_UNCOMPRESSED_BYTES = 35 * 1024 * 1024
+MAX_ZIP_SINGLE_ENTRY_BYTES = 15 * 1024 * 1024
+_XML_FORBIDDEN_DECL_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+
+def validate_template_bytes(raw_bytes: bytes, filename: str = "") -> None:
+    """Guard against oversized templates, zip bombs, and DTD/XXE XML declarations."""
+    if len(raw_bytes) > MAX_TEMPLATE_FILE_BYTES:
+        raise ValueError(
+            "양식 파일 크기가 너무 커요(최대 10MB). 불필요한 시트나 이미지를 정리한 뒤 다시 올려주세요."
+        )
+
+    if raw_bytes.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")):
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as z:
+                infos = z.infolist()
+                if len(infos) > MAX_ZIP_ENTRIES:
+                    raise ValueError(
+                        "양식 파일 내부 항목이 너무 많아 안전을 위해 차단했어요. 표준 .xlsx/.docx 파일로 다시 저장해 올려주세요."
+                    )
+                total_uncompressed = 0
+                for info in infos:
+                    if info.file_size < 0 or info.file_size > MAX_ZIP_SINGLE_ENTRY_BYTES:
+                        raise ValueError(
+                            "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
+                        )
+                    total_uncompressed += info.file_size
+                    if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+                        raise ValueError(
+                            "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
+                        )
+
+                for info in infos:
+                    name_low = info.filename.lower()
+                    if not name_low.endswith((".xml", ".rels")):
+                        continue
+                    with z.open(info, "r") as fp:
+                        data = fp.read(MAX_ZIP_SINGLE_ENTRY_BYTES + 1)
+                    if len(data) > MAX_ZIP_SINGLE_ENTRY_BYTES:
+                        raise ValueError(
+                            "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
+                        )
+                    if _XML_FORBIDDEN_DECL_RE.search(data):
+                        raise ValueError(
+                            "보안상 허용되지 않는 XML 선언(DOCTYPE/ENTITY)이 포함된 양식 파일입니다."
+                        )
+        except ValueError:
+            raise
+        except (zipfile.BadZipFile, OSError, zlib.error) as exc:
+            raise ValueError(
+                "끼리가 양식 파일을 열지 못했어요! 파일이 손상되었을 수 있으니 엑셀(.xlsx)이나 워드(.docx)에서 다시 저장해 올려주세요."
+            ) from exc
+
 
 def col_letters_to_index(letters: str) -> int:
     idx = 0
@@ -100,6 +155,8 @@ def detect_file_format(raw_bytes: bytes, filename: str = "") -> Literal["xlsx", 
         raise ValueError(
             "끼리가 열어봤는데 비어 있는 파일이에요! 유통사 빈 양식(.xlsx, .docx, .csv)을 확인한 뒤 다시 올려주세요."
         )
+
+    validate_template_bytes(raw_bytes, filename)
 
     if raw_bytes.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")):
         try:

@@ -17,6 +17,7 @@ from app.core.security import (
     HUB_CIRCUIT_BREAKER,
     HUB_INFLIGHT_LOCK,
     LLM_RATE_LIMITER,
+    RELEASE_RATE_LIMITER,
     compute_content_hash,
     get_client_ip,
 )
@@ -59,8 +60,36 @@ _qa_engine = QARuleEngine()
 
 _MEMO_CACHE_MAX_SIZE = 256
 _MEMO_CACHE_TTL_SEC = 1800.0
+_MAX_TEMPLATE_BASE64_CHARS = 15 * 1024 * 1024
+_MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
+_MAX_BATCH_TEMPLATES = 12
 _MEMO_LLM_CACHE: dict[str, tuple[float, str, Literal["rule", "openai", "gemini"], Optional[str]]] = {}
 _MEMO_CACHE_LOCK = threading.Lock()
+
+
+def _enforce_release_rate_limit(request: Request, bucket: str) -> None:
+    client_ip = get_client_ip(request)
+    allowed, retry_after = RELEASE_RATE_LIMITER.check(f"{bucket}:{client_ip}")
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+        )
+
+
+def _decode_template_base64(raw_b64: str) -> bytes:
+    if len(raw_b64) > _MAX_TEMPLATE_BASE64_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail="양식 파일 크기가 너무 커요(최대 10MB). 불필요한 시트나 이미지를 정리한 뒤 다시 올려주세요.",
+        )
+    try:
+        return base64.b64decode(raw_b64)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="양식 파일 데이터를 읽지 못했어요. 파일을 다시 선택해 올려주세요!",
+        ) from exc
 
 
 def clear_memo_llm_cache() -> None:
@@ -151,13 +180,7 @@ def _load_template(
     template_filename: Optional[str],
 ) -> tuple[ParsedWorkbook, str]:
     if template_base64:
-        try:
-            raw = base64.b64decode(template_base64)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=400,
-                detail="양식 파일 데이터를 읽지 못했어요. 파일을 다시 선택해 올려주세요!",
-            ) from exc
+        raw = _decode_template_base64(template_base64)
         fname = template_filename or "uploaded_template.xlsx"
         try:
             return read_template_bytes(raw, fname), fname
@@ -332,12 +355,33 @@ def validate_release(req: ValidateRequest) -> ValidateResponse:
 
 
 @router.post("/api/classify-templates", response_model=ClassifyTemplatesResponse)
-def classify_templates(req: ClassifyTemplatesRequest) -> ClassifyTemplatesResponse:
+def classify_templates(
+    req: ClassifyTemplatesRequest, request: Request
+) -> ClassifyTemplatesResponse:
+    _enforce_release_rate_limit(request, "release-classify")
+    if len(req.templates) > _MAX_BATCH_TEMPLATES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"한 번에 분류할 수 있는 양식은 최대 {_MAX_BATCH_TEMPLATES}개입니다.",
+        )
     results: list[TemplateClassificationResult] = []
     for item in req.templates:
         try:
-            raw = base64.b64decode(item.base64)
+            raw = _decode_template_base64(item.base64)
             results.append(classify_template_bytes(raw, item.filename))
+        except HTTPException as exc:
+            results.append(
+                TemplateClassificationResult(
+                    filename=item.filename,
+                    file_format="xlsx",
+                    role="UNKNOWN",
+                    empty_ratio=0.0,
+                    slot_count=0,
+                    has_example_marker=False,
+                    confidence=0.0,
+                    reason=str(exc.detail),
+                )
+            )
         except Exception as exc:
             results.append(
                 TemplateClassificationResult(
@@ -361,8 +405,14 @@ async def inspect_template(
     preset_id: Optional[str] = Query(default=None),
     preset_id_form: Optional[str] = Form(default=None),
 ) -> TemplateInspection:
+    _enforce_release_rate_limit(request, "release-inspect")
     if file is not None:
-        raw = await file.read()
+        raw = await file.read(_MAX_UPLOAD_FILE_BYTES + 1)
+        if len(raw) > _MAX_UPLOAD_FILE_BYTES:
+            raise HTTPException(
+                status_code=400,
+                detail="양식 파일 크기가 너무 커요(최대 10MB). 불필요한 시트나 이미지를 정리한 뒤 다시 올려주세요.",
+            )
         fname = file.filename or "template.xlsx"
         try:
             wb = read_template_bytes(raw, fname)
@@ -408,6 +458,7 @@ async def inspect_template(
 
 @router.post("/api/compile-sheet", response_model=CompileSheetResponse)
 def compile_sheet(req: CompileSheetRequest, request: Request) -> CompileSheetResponse:
+    _enforce_release_rate_limit(request, "release-compile")
     wb, _ = _load_template(req.preset_id, req.template_base64, req.template_filename)
     apply_precision_gate(req.release, req.media_report)
     cards = build_web_portal_copy_cards(req.release, req.target_market)
@@ -507,16 +558,21 @@ def web_portal_cards(req: ValidateRequest) -> WebPortalCopyCardsResponse:
 
 
 @router.post("/api/export/xlsx")
-def export_xlsx(req: ExportRequest) -> Response:
+def export_xlsx(req: ExportRequest, request: Request) -> Response:
+    _enforce_release_rate_limit(request, "release-export")
     wb, _ = _load_template(req.preset_id, req.template_base64, req.template_filename)
     if wb.file_format != "xlsx":
         raise HTTPException(
             status_code=400, detail="CSV 템플릿은 /api/export/csv를 사용해 주세요."
         )
-    plans = analyze_workbook(wb, column_overrides=req.column_overrides)
-    patched_bytes, _, _ = patch_xlsx_bytes(
-        wb, plans, req.release, req.target_market, req.cell_overrides
-    )
+    apply_precision_gate(req.release, req.media_report)
+    try:
+        plans = analyze_workbook(wb, column_overrides=req.column_overrides)
+        patched_bytes, _, _ = patch_xlsx_bytes(
+            wb, plans, req.release, req.target_market, req.cell_overrides
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return Response(
         content=patched_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -527,15 +583,20 @@ def export_xlsx(req: ExportRequest) -> Response:
 
 
 @router.post("/api/export/docx")
-def export_docx(req: ExportRequest) -> Response:
+def export_docx(req: ExportRequest, request: Request) -> Response:
+    _enforce_release_rate_limit(request, "release-export")
     wb, _ = _load_template(req.preset_id, req.template_base64, req.template_filename)
     if wb.file_format != "docx":
         raise HTTPException(
             status_code=400, detail="Word(.docx) 템플릿만 /api/export/docx로 내보낼 수 있습니다."
         )
-    _, patched_docx, _ = compile_docx_preview_and_bytes(
-        wb, req.release, req.target_market, req.cell_overrides
-    )
+    apply_precision_gate(req.release, req.media_report)
+    try:
+        _, patched_docx, _ = compile_docx_preview_and_bytes(
+            wb, req.release, req.target_market, req.cell_overrides
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return Response(
         content=patched_docx,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -546,7 +607,8 @@ def export_docx(req: ExportRequest) -> Response:
 
 
 @router.post("/api/export/csv")
-def export_csv(req: ExportRequest) -> Response:
+def export_csv(req: ExportRequest, request: Request) -> Response:
+    _enforce_release_rate_limit(request, "release-export")
     csv_bytes = export_csv_bytes(
         req.release,
         target_market=req.target_market,
@@ -562,7 +624,8 @@ def export_csv(req: ExportRequest) -> Response:
 
 
 @router.post("/api/export/zip")
-def export_zip(req: ExportRequest) -> Response:
+def export_zip(req: ExportRequest, request: Request) -> Response:
+    _enforce_release_rate_limit(request, "release-export")
     bundle: dict[str, bytes] = {}
 
     if req.target_market in ("KR", "BOTH"):
@@ -629,8 +692,14 @@ def export_zip(req: ExportRequest) -> Response:
 
 @router.post("/api/export/batch-zip")
 def export_batch_zip(req: BatchExportRequest, request: Request) -> Response:
+    _enforce_release_rate_limit(request, "release-export")
     if not req.templates:
         raise HTTPException(status_code=400, detail="컴파일할 양식이 1개 이상 필요합니다.")
+    if len(req.templates) > _MAX_BATCH_TEMPLATES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"한 번에 내보낼 수 있는 양식은 최대 {_MAX_BATCH_TEMPLATES}개입니다.",
+        )
 
     bundle: dict[str, bytes] = {}
     manifest: list[dict[str, str]] = []
@@ -638,8 +707,13 @@ def export_batch_zip(req: BatchExportRequest, request: Request) -> Response:
 
     for tmpl in req.templates:
         try:
-            raw_bytes = base64.b64decode(tmpl.base64)
+            raw_bytes = _decode_template_base64(tmpl.base64)
             wb = read_template_bytes(raw_bytes, tmpl.filename)
+        except HTTPException as exc:
+            manifest.append(
+                {"filename": tmpl.filename, "status": "SKIPPED", "reason": str(exc.detail)}
+            )
+            continue
         except Exception as exc:
             manifest.append(
                 {"filename": tmpl.filename, "status": "SKIPPED", "reason": str(exc)}
@@ -712,7 +786,8 @@ def export_batch_zip(req: BatchExportRequest, request: Request) -> Response:
 
 
 @router.post("/api/export/ddex-zip")
-def export_ddex_zip(req: ExportRequest) -> Response:
+def export_ddex_zip(req: ExportRequest, request: Request) -> Response:
+    _enforce_release_rate_limit(request, "release-export")
     bundle = build_ddex_batch_bundle(
         req.release,
         target_market=req.target_market,
@@ -744,7 +819,8 @@ def export_ddex_zip(req: ExportRequest) -> Response:
 
 
 @router.post("/api/export/royalty-seed-csv")
-def export_royalty_seed_csv(req: ExportRequest) -> Response:
+def export_royalty_seed_csv(req: ExportRequest, request: Request) -> Response:
+    _enforce_release_rate_limit(request, "release-export")
     csv_bytes = export_royalty_seed_csv_bytes(req.release)
     return Response(
         content=csv_bytes,

@@ -9,8 +9,13 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import type { AutoFixItem, QAIssue, SheetCellPreview, TargetMarket } from '../types/release';
-import type { ResolvedChangeItem } from './ResolvedChangesFeed';
+import type {
+  AutoFixItem,
+  QAIssue,
+  ResolvedChangeItem,
+  SheetCellPreview,
+  TargetMarket,
+} from '../types/release';
 
 export interface UnifiedIssueItem {
   key: string;
