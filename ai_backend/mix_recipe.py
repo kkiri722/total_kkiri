@@ -482,6 +482,7 @@ def build_mix_recipe(
                 "M14_INTRO_HOOK",
                 "M15_CHART_READY_STRENGTH",
                 "M16_TRUE_PEAK_CLIP",
+                "M18_INSTRUMENTAL_POCKET",
             }:
                 continue
             cat_str = str(fb.get("category") or "").strip().lower()
@@ -522,7 +523,7 @@ def build_mix_recipe(
                 )
             ):
                 continue
-            if mod_id in ("M13_AIR_DEFICIT", "M17_AIR_DEFICIT") or any(
+            if mod_id in ("M13_AIR_DEFICIENCY", "M13_AIR_DEFICIT", "M17_AIR_DEFICIT") or any(
                 k in cat_str for k in ("공기감", "air", "초고역", "10khz")
             ):
                 doctor_need_air = True
@@ -554,13 +555,13 @@ def build_mix_recipe(
                 doctor_need_presence = True
                 if "보컬·리드 존재감 부족" not in doctor_mix_issues:
                     doctor_mix_issues.append("보컬·리드 존재감 부족")
-            if mod_id == "M06_PHASE_RISK" or any(
+            if mod_id in ("M17_LOW_MONO_PHASE", "M06_PHASE_RISK") or any(
                 k in cat_str for k in ("위상", "모노", "phase")
             ):
                 doctor_need_phase = True
                 if "저역 스테레오 위상" not in doctor_mix_issues:
                     doctor_mix_issues.append("저역 스테레오 위상")
-            if mod_id == "M18_TRANSIENT_SOFT" or any(
+            if mod_id in ("M06_WEAK_TRANSIENT", "M18_TRANSIENT_SOFT") or any(
                 k in cat_str for k in ("트랜지언트", "어택", "펀치", "transient", "punch")
             ):
                 doctor_need_punch = True
@@ -676,6 +677,9 @@ def build_mix_recipe(
         )
     else:
         side_hpf_hz = 0.0
+    if doctor_need_phase and side_hpf_hz == 0.0:
+        # Conservative 85 Hz bass-mono floor: tightens sub-bass mono focus with near-zero tonal risk.
+        side_hpf_hz = float(np.clip(85.0, 80.0, spec_cfg["side_hpf_max_hz"]))
 
     # 2. Mid Dynamic Mud & Boxy Cut
     mud_body_base = 2.2 + 1.4 * sparse_warm_factor
@@ -716,6 +720,11 @@ def build_mix_recipe(
     )
     harsh_cap = float(spec_cfg["harsh_cap"])
     harsh_max_cut_db = -float(np.clip(kappa * (0.5 + 0.5 * gamma_clean) * 0.90 * e_harsh, 0.0, harsh_cap))
+    if doctor_need_harsh:
+        # Gentle dynamic-only floor (-0.61 dB polish / -0.85 dB balanced / -1.06 dB rescue):
+        # only ducks peaks above harsh_thresh_db so overall tone stays intact.
+        # Do NOT force harsh_high_primary here, to avoid aggressive P3 conflict locks on borderline tracks.
+        harsh_max_cut_db = min(harsh_max_cut_db, -float(np.clip(0.85 * kappa, 0.0, harsh_cap)))
     harsh_thresh_db = float(np.clip(in_lufs - 11.5, -38.0, -10.0))
     harsh_high_primary = bool(
         harsh_hump_val >= 2.5 or e_harsh >= 1.1 or (top_defect == "harsh_high" and e_harsh >= 0.45)
@@ -793,8 +802,12 @@ def build_mix_recipe(
     deess_max_cut_db = -float(
         np.clip(kappa * (0.4 + 0.6 * gamma_clean) * 1.15 * e_sib + lossy_sib_extra, 0.0, deess_cap)
     )
-    if clean_master_pct >= max(75.0, spec_cfg["clean_bypass"]):
+    if clean_master_pct >= max(75.0, spec_cfg["clean_bypass"]) and not doctor_need_sib:
         deess_max_cut_db = max(deess_max_cut_db, -0.5)
+    if doctor_need_sib:
+        # Gentle ratio-gated dynamic de-ess floor (-0.72 dB polish / -1.00 dB balanced / -1.25 dB rescue):
+        # engages only when sibilance spikes exceed the vowel ratio threshold.
+        deess_max_cut_db = min(deess_max_cut_db, -float(np.clip(1.00 * kappa, 0.0, deess_cap)))
     deess_thresh_db = float(np.clip(in_lufs - 14.5, -42.0, -12.0))
     deess_ratio_thresh_db = -6.0 if inten_k != "strong" else -7.0
 
@@ -852,6 +865,9 @@ def build_mix_recipe(
         )
 
     # 7. Differential Envelope Transient Shaper
+    # Intentionally do NOT force a floor from doctor_need_punch (M06_WEAK_TRANSIENT):
+    # M06 can fire on low-groove ballads where broadband transient boost would harm
+    # vocals/acoustic instruments, so attack stays strictly driven by physical tr_att_need.
     tr_att_need = (
         0.55 * max(0.0, 10.8 - transient_punch_db)
         + 0.45 * max(0.0, 9.8 - crest_factor_db)

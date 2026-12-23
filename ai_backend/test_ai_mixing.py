@@ -906,3 +906,74 @@ def test_commercial_master_with_tip_only_and_mp3_true_peak_skips_dsp(monkeypatch
             os.remove(tmp_wav)
 
 
+def test_doctor_subtractive_hygiene_floors_and_ballad_transient_safety():
+    from mix_recipe import build_mix_recipe
+
+    def _base_payload(genre="pop", clean_pct=80.0, feedback=None, sp=None, spec=None, bms=None, mx=None):
+        return {
+            "detected_genre": genre,
+            "is_instrumental": False,
+            "clap_diag": {"clean_master_pct": clean_pct},
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": -12.0},
+                "true_peak": {"true_peak_dbtp": -1.0},
+                "stereo_phase": sp or {"phase_correlation": 0.85, "low_120hz_side_pct": 5.0, "low_120hz_phase_corr": 0.85},
+                "mix_separation_proxy": mx or {"vocal_to_mud_db": 0.5, "center_vocal_focus_db": 5.5, "transient_punch_db": 12.2},
+                "spectral_bands_ms": bms or {"mud_vs_body_db": 0.5, "sibilance_vs_vocal_db": -4.0, "sibilance_4500_8000_pct": 9.0},
+            },
+            "extracted_features": {
+                "tempo": 92.0,
+                "spectral_profile": spec or {
+                    "low_mud_pct": 24.0,
+                    "crest_factor_db": 12.0,
+                    "stereo_width_pct": 30.0,
+                    "harsh_prominence_db": 1.5,
+                    "harsh_hump_db": 0.8,
+                },
+            },
+            "feedback": feedback or [],
+        }
+
+    # 1. M17_LOW_MONO_PHASE -> conservative 85 Hz bass-mono Side HPF
+    phase_recipe = build_mix_recipe(
+        _base_payload(
+            feedback=[{"module_id": "M17_LOW_MONO_PHASE", "status": "warning", "priority": "보완", "category": "저역 정리"}]
+        ),
+        intensity="standard",
+    )
+    assert phase_recipe["side_hpf_hz"] == 85.0
+    assert any("저역 Side 85Hz" in a for a in phase_recipe["summary_actions"])
+
+    # 2. M04_SIBILANCE on high-clean track -> bypasses -0.5 clamp, no vocal presence boost
+    sib_feedback = [{"module_id": "M04_SIBILANCE", "status": "warning", "priority": "보완", "category": "치찰 정리"}]
+    sib_std = build_mix_recipe(_base_payload(clean_pct=80.0, feedback=sib_feedback), intensity="standard")
+    sib_gentle = build_mix_recipe(_base_payload(clean_pct=80.0, feedback=sib_feedback), intensity="gentle")
+    assert sib_std["deess_max_cut_db"] <= -0.95
+    assert sib_gentle["deess_max_cut_db"] <= -0.70
+    assert sib_std["vp_mid_boost_db"] == 0.0
+    assert any("디에서" in a for a in sib_std["summary_actions"])
+
+    # 3. M03_HARSH_HIGH on borderline track -> gentle dynamic-only harshness floor
+    harsh_recipe = build_mix_recipe(
+        _base_payload(
+            feedback=[{"module_id": "M03_HARSH_HIGH", "status": "warning", "priority": "보완", "category": "중고역 정리"}]
+        ),
+        intensity="standard",
+    )
+    assert -1.2 <= harsh_recipe["harsh_max_cut_db"] <= -0.80
+    assert any("거친 중고역" in a for a in harsh_recipe["summary_actions"])
+
+    # 4. M06_WEAK_TRANSIENT on ballad with healthy punch -> never forces transient boost
+    ballad_recipe = build_mix_recipe(
+        _base_payload(
+            genre="ballad",
+            clean_pct=50.0,
+            feedback=[{"module_id": "M06_WEAK_TRANSIENT", "status": "warning", "priority": "보완", "category": "리듬 그루브"}],
+        ),
+        intensity="standard",
+    )
+    assert ballad_recipe["tr_attack_db"] == 0.0
+    assert "어택·펀치 부족" in ballad_recipe["mix_readiness"]["detected_issues"]
+
+
+
