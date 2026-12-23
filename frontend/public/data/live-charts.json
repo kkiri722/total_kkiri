@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-23T01:16:24+09:00",
-  "updated_label": "2026.12.23 01:16 KST",
+  "updated_at": "2026-12-23T09:50:32+09:00",
+  "updated_label": "2026.12.23 09:50 KST",
   "source": "Apple Music Top 30",
   "kr": [
     {
@@ -60,17 +60,6 @@
     },
     {
       "rank": 6,
-      "id": "6781521710",
-      "title": "꿈꾸던 어른이 되었나요?",
-      "artist": "머무르",
-      "genre": "록",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/04/26/86/04268661-4972-f0fa-5699-7ce96d9a4e6b/8800362305407.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/kr/album/%EA%BF%88%EA%BE%B8%EB%8D%98-%EC%96%B4%EB%A5%B8%EC%9D%B4-%EB%90%98%EC%97%88%EB%82%98%EC%9A%94/6781521706?i=6781521710",
-      "release_date": "2026-06-23",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/3f/98/25/3f982516-5f71-4f58-0a45-102cc66eb8d5/mzaf_4446296067007513752.plus.aac.p.m4a"
-    },
-    {
-      "rank": 7,
       "id": "1644821665",
       "title": "Ling Ling",
       "artist": "검정치마",
@@ -79,6 +68,17 @@
       "url": "https://music.apple.com/kr/album/ling-ling/1644821406?i=1644821665",
       "release_date": "2022-09-15",
       "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/24/c4/7c/24c47cf8-e44c-5665-e657-a6b2eb4859c5/mzaf_8956890459363872309.plus.aac.p.m4a"
+    },
+    {
+      "rank": 7,
+      "id": "6781521710",
+      "title": "꿈꾸던 어른이 되었나요?",
+      "artist": "머무르",
+      "genre": "록",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/04/26/86/04268661-4972-f0fa-5699-7ce96d9a4e6b/8800362305407.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/kr/album/%EA%BF%88%EA%BE%B8%EB%8D%98-%EC%96%B4%EB%A5%B8%EC%9D%B4-%EB%90%98%EC%97%88%EB%82%98%EC%9A%94/6781521706?i=6781521710",
+      "release_date": "2026-06-23",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/3f/98/25/3f982516-5f71-4f58-0a45-102cc66eb8d5/mzaf_4446296067007513752.plus.aac.p.m4a"
     },
     {
       "rank": 8,
@@ -170,6 +170,17 @@
     },
     {
       "rank": 16,
+      "id": "1242155573",
+      "title": "한시 오분 (1:05)",
+      "artist": "검정치마",
+      "genre": "음악",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/be/ce/5c/bece5cff-2caf-6d8a-9c21-3035537d2a4d/Album_cover_1400X1400.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/kr/album/%ED%95%9C%EC%8B%9C-%EC%98%A4%EB%B6%84-1-05/1242154383?i=1242155573",
+      "release_date": "2017-05-30",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/26/02/c2/2602c28d-9751-1903-3b33-1f8946cfb685/mzaf_14582116582336375961.plus.aac.p.m4a"
+    },
+    {
+      "rank": 17,
       "id": "6841269752",
       "title": "Prankstar",
       "artist": "코드 쿤스트 & DPR IAN",
@@ -178,17 +189,6 @@
       "url": "https://music.apple.com/kr/album/prankstar/6841269747?i=6841269752",
       "release_date": "2026-12-03",
       "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/54/48/5a/54485a79-9b9b-38dd-cbde-cb69dc95efad/mzaf_2414362289513939958.plus.aac.p.m4a"
-    },
-    {
-      "rank": 17,
-      "id": "1764485170",
-      "title": "LOVE ATTACK",
-      "artist": "리센느",
-      "genre": "K-Pop",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/43/0b/4c/430b4c8e-3cb8-da27-648f-435ec3b391a6/8804775334160.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/kr/album/love-attack/1764485168?i=1764485170",
-      "release_date": "2024-08-27",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/6a/c5/ec/6ac5ecf5-6e26-e551-0b1d-d9f2fcb253a2/mzaf_18228858557779313654.plus.aac.p.m4a"
     },
     {
       "rank": 18,
@@ -203,14 +203,14 @@
     },
     {
       "rank": 19,
-      "id": "1242155573",
-      "title": "한시 오분 (1:05)",
-      "artist": "검정치마",
-      "genre": "음악",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/be/ce/5c/bece5cff-2caf-6d8a-9c21-3035537d2a4d/Album_cover_1400X1400.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/kr/album/%ED%95%9C%EC%8B%9C-%EC%98%A4%EB%B6%84-1-05/1242154383?i=1242155573",
-      "release_date": "2017-05-30",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/26/02/c2/2602c28d-9751-1903-3b33-1f8946cfb685/mzaf_14582116582336375961.plus.aac.p.m4a"
+      "id": "1764485170",
+      "title": "LOVE ATTACK",
+      "artist": "리센느",
+      "genre": "K-Pop",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/43/0b/4c/430b4c8e-3cb8-da27-648f-435ec3b391a6/8804775334160.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/kr/album/love-attack/1764485168?i=1764485170",
+      "release_date": "2024-08-27",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/6a/c5/ec/6ac5ecf5-6e26-e551-0b1d-d9f2fcb253a2/mzaf_18228858557779313654.plus.aac.p.m4a"
     },
     {
       "rank": 20,
@@ -247,17 +247,6 @@
     },
     {
       "rank": 23,
-      "id": "6822679368",
-      "title": "삐그덕 (feat. 아이유)",
-      "artist": "Crush",
-      "genre": "R&B/소울",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/88/be/eb/88beebd5-76f0-1845-91ad-6f80764488af/191953587608.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/kr/album/%EC%82%90%EA%B7%B8%EB%8D%95-feat-%EC%95%84%EC%9D%B4%EC%9C%A0/6822679187?i=6822679368",
-      "release_date": "2026-10-21",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/1e/b6/5d/1eb65db9-636a-2b34-7fb5-f376a854dd5b/mzaf_2150011820532314359.plus.aac.p.m4a"
-    },
-    {
-      "rank": 24,
       "id": "6770401926",
       "title": "BAD",
       "artist": "에이티즈",
@@ -266,6 +255,17 @@
       "url": "https://music.apple.com/kr/album/bad/6770401924?i=6770401926",
       "release_date": "2026-06-26",
       "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/ed/1e/3e/ed1e3e69-c85a-eeda-fb06-bc0146d71aad/mzaf_15637797788600386546.plus.aac.p.m4a"
+    },
+    {
+      "rank": 24,
+      "id": "6822679368",
+      "title": "삐그덕 (feat. 아이유)",
+      "artist": "Crush",
+      "genre": "R&B/소울",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/88/be/eb/88beebd5-76f0-1845-91ad-6f80764488af/191953587608.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/kr/album/%EC%82%90%EA%B7%B8%EB%8D%95-feat-%EC%95%84%EC%9D%B4%EC%9C%A0/6822679187?i=6822679368",
+      "release_date": "2026-10-21",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/1e/b6/5d/1eb65db9-636a-2b34-7fb5-f376a854dd5b/mzaf_2150011820532314359.plus.aac.p.m4a"
     },
     {
       "rank": 25,
@@ -302,6 +302,17 @@
     },
     {
       "rank": 28,
+      "id": "1316404636",
+      "title": "Antifreeze",
+      "artist": "검정치마",
+      "genre": "K-Pop",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/59/85/0b/59850bdc-1a15-bbe8-68b2-63a11e639f22/201_cover.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/kr/album/antifreeze/1316404325?i=1316404636",
+      "release_date": "2010-03-08",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/ad/e2/4e/ade24e58-ceaa-011f-4ff0-60b83b4ce8d3/mzaf_13791806651521067531.plus.aac.p.m4a"
+    },
+    {
+      "rank": 29,
       "id": "6779521286",
       "title": "Lemon Tang",
       "artist": "Hearts2Hearts",
@@ -312,26 +323,15 @@
       "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/7a/99/ec/7a99ecd2-8fe4-4e12-0445-d958e5db4f4a/mzaf_3294454926369549404.plus.aac.p.m4a"
     },
     {
-      "rank": 29,
-      "id": "6795782855",
-      "title": "SUN KISS",
-      "artist": "튜이드",
-      "genre": "K-Pop",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f2/a0/02/f2a00270-a846-b0aa-65b3-91bc94442e10/823375310600_Cover.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/kr/album/sun-kiss/6795782851?i=6795782855",
-      "release_date": "2026-08-24",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/0d/dd/b9/0dddb93f-03de-b4a8-3b8e-3ac90e6d4387/mzaf_6348659234099955109.plus.aac.p.m4a"
-    },
-    {
       "rank": 30,
-      "id": "1316404636",
-      "title": "Antifreeze",
-      "artist": "검정치마",
+      "id": "1345295576",
+      "title": "눈사람",
+      "artist": "정승환",
       "genre": "K-Pop",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/59/85/0b/59850bdc-1a15-bbe8-68b2-63a11e639f22/201_cover.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/kr/album/antifreeze/1316404325?i=1316404636",
-      "release_date": "2010-03-08",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/ad/e2/4e/ade24e58-ceaa-011f-4ff0-60b83b4ce8d3/mzaf_13791806651521067531.plus.aac.p.m4a"
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/96/0b/aa/960baa7d-6de5-218a-8eaf-ec2b53929350/80988378.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/kr/album/%EB%88%88%EC%82%AC%EB%9E%8C/1345295215?i=1345295576",
+      "release_date": "2018-02-06",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/7a/79/ff/7a79ff33-77a9-2bb9-9104-0f28c0867743/mzaf_17007725137670151512.plus.aac.p.m4a"
     }
   ],
   "global": [
@@ -436,17 +436,6 @@
     },
     {
       "rank": 10,
-      "id": "202117984",
-      "title": "Last Christmas (Single Version)",
-      "artist": "Wham!",
-      "genre": "Holiday",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/eb/4a/f9/eb4af984-fc68-56ab-7b89-1d070c04e1dd/5099765318524.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/us/album/last-christmas-single-version/202117886?i=202117984",
-      "release_date": "1984-12-01",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/0a/59/f2/0a59f205-382d-f0a0-32ac-e7a61ad840d0/mzaf_7929677222644259686.plus.aac.p.m4a"
-    },
-    {
-      "rank": 11,
       "id": "1485796558",
       "title": "Like It's Christmas",
       "artist": "Jonas Brothers",
@@ -455,6 +444,17 @@
       "url": "https://music.apple.com/us/album/like-its-christmas/1485796557?i=1485796558",
       "release_date": "2019-11-08",
       "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/88/46/96/88469686-df97-ed5f-f77d-e0b9d145b4a5/mzaf_13808921652563433889.plus.aac.p.m4a"
+    },
+    {
+      "rank": 11,
+      "id": "202117984",
+      "title": "Last Christmas (Single Version)",
+      "artist": "Wham!",
+      "genre": "Holiday",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/eb/4a/f9/eb4af984-fc68-56ab-7b89-1d070c04e1dd/5099765318524.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/us/album/last-christmas-single-version/202117886?i=202117984",
+      "release_date": "1984-12-01",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/0a/59/f2/0a59f205-382d-f0a0-32ac-e7a61ad840d0/mzaf_7929677222644259686.plus.aac.p.m4a"
     },
     {
       "rank": 12,
@@ -568,28 +568,6 @@
     },
     {
       "rank": 22,
-      "id": "1591113017",
-      "title": "Officially Christmas",
-      "artist": "Dan + Shay",
-      "genre": "Holiday",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/3a/bd/73/3abd7307-f07d-4ac9-0100-d35bf05f061c/054391911902.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/us/album/officially-christmas/1591112849?i=1591113017",
-      "release_date": "2021-07-16",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/4a/53/0e/4a530ecb-b949-8c08-90ce-48b65d0556b3/mzaf_423214206524565028.plus.aac.p.m4a"
-    },
-    {
-      "rank": 23,
-      "id": "6842594052",
-      "title": "VOGUE (feat. Tame Impala & FKA twigs)",
-      "artist": "Don Toliver",
-      "genre": "Hip-Hop/Rap",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a3/87/aa/a387aaf2-367f-5445-1196-5ae316b7eba4/075679547279.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/us/album/vogue-feat-tame-impala-fka-twigs/6842594048?i=6842594052",
-      "release_date": "2026-12-03",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/58/eb/c0/58ebc056-29b3-6730-25f4-74fe6fe3cba2/mzaf_14048131015687696632.plus.aac.p.m4a"
-    },
-    {
-      "rank": 24,
       "id": "1749926433",
       "title": "What Christmas Means To Me",
       "artist": "Stevie Wonder",
@@ -600,18 +578,29 @@
       "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/46/27/8f/46278f52-75d6-22d0-d54d-bca699969660/mzaf_13857087916508257919.plus.aac.p.m4a"
     },
     {
-      "rank": 25,
-      "id": "1742830149",
-      "title": "Santa Baby",
-      "artist": "Eartha Kitt",
+      "rank": 23,
+      "id": "186748283",
+      "title": "Here Comes Santa Claus (Down Santa Claus Lane)",
+      "artist": "Doris Day",
       "genre": "Holiday",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a4/4c/02/a44c02d8-1b39-2b9e-525b-b9febd4685dc/196872062465.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/us/album/santa-baby/1742830130?i=1742830149",
-      "release_date": "1953-01-01",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/9c/09/31/9c0931b0-d2ff-5728-0e73-38b38fb21206/mzaf_15171517217856635742.plus.aac.p.m4a"
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music/80/fb/0a/mzi.xfsqwzrx.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/us/album/here-comes-santa-claus-down-santa-claus-lane/186748057?i=186748283",
+      "release_date": "1949-01-01",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/ca/b4/86/cab4860e-b1e9-f5d0-5981-83c86611fba4/mzaf_10427635365248350479.plus.aac.p.m4a"
     },
     {
-      "rank": 26,
+      "rank": 24,
+      "id": "1591113017",
+      "title": "Officially Christmas",
+      "artist": "Dan + Shay",
+      "genre": "Holiday",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/3a/bd/73/3abd7307-f07d-4ac9-0100-d35bf05f061c/054391911902.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/us/album/officially-christmas/1591112849?i=1591113017",
+      "release_date": "2021-07-16",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/4a/53/0e/4a530ecb-b949-8c08-90ce-48b65d0556b3/mzaf_423214206524565028.plus.aac.p.m4a"
+    },
+    {
+      "rank": 25,
       "id": "255615879",
       "title": "Feliz Navidad",
       "artist": "José Feliciano",
@@ -622,15 +611,26 @@
       "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/f3/d0/ba/f3d0ba5b-10d3-5c9c-1d08-c995412e0ff8/mzaf_9340026112499486674.plus.aac.p.m4a"
     },
     {
-      "rank": 27,
-      "id": "186748283",
-      "title": "Here Comes Santa Claus (Down Santa Claus Lane)",
-      "artist": "Doris Day",
+      "rank": 26,
+      "id": "1742830149",
+      "title": "Santa Baby",
+      "artist": "Eartha Kitt",
       "genre": "Holiday",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music/80/fb/0a/mzi.xfsqwzrx.jpg/300x300bb.jpg",
-      "url": "https://music.apple.com/us/album/here-comes-santa-claus-down-santa-claus-lane/186748057?i=186748283",
-      "release_date": "1949-01-01",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/ca/b4/86/cab4860e-b1e9-f5d0-5981-83c86611fba4/mzaf_10427635365248350479.plus.aac.p.m4a"
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a4/4c/02/a44c02d8-1b39-2b9e-525b-b9febd4685dc/196872062465.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/us/album/santa-baby/1742830130?i=1742830149",
+      "release_date": "1953-01-01",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/9c/09/31/9c0931b0-d2ff-5728-0e73-38b38fb21206/mzaf_15171517217856635742.plus.aac.p.m4a"
+    },
+    {
+      "rank": 27,
+      "id": "6842594052",
+      "title": "VOGUE (feat. Tame Impala & FKA twigs)",
+      "artist": "Don Toliver",
+      "genre": "Hip-Hop/Rap",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a3/87/aa/a387aaf2-367f-5445-1196-5ae316b7eba4/075679547279.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/us/album/vogue-feat-tame-impala-fka-twigs/6842594048?i=6842594052",
+      "release_date": "2026-12-03",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/58/eb/c0/58ebc056-29b3-6730-25f4-74fe6fe3cba2/mzaf_14048131015687696632.plus.aac.p.m4a"
     },
     {
       "rank": 28,
@@ -656,14 +656,14 @@
     },
     {
       "rank": 30,
-      "id": "1425235073",
-      "title": "White Christmas",
-      "artist": "Bing Crosby",
+      "id": "1536494812",
+      "title": "You Make It Feel Like Christmas (feat. Blake Shelton)",
+      "artist": "Gwen Stefani",
       "genre": "Holiday",
-      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/9f/05/d3/9f05d3bb-c85c-3d87-af68-a82129e86f1f/06UMGIM06377.rgb.jpg/100x99bb.jpg",
-      "url": "https://music.apple.com/us/album/white-christmas/1425234668?i=1425235073",
-      "release_date": "1945-12-01",
-      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/5d/de/1b/5dde1b68-0180-92d0-42dc-a6a8eb8f0f1d/mzaf_10478223661270740938.plus.aac.p.m4a"
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/a1/89/5d/a1895dd5-f61e-e14e-b7b2-c1c4aa434934/20UMGIM91349.rgb.jpg/300x300bb.jpg",
+      "url": "https://music.apple.com/us/album/you-make-it-feel-like-christmas-feat-blake-shelton/1536494800?i=1536494812",
+      "release_date": "2017-09-22",
+      "preview_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/0e/6d/e1/0e6de1fd-c0fc-344c-86bb-7dd54709f90e/mzaf_10137827540661847216.plus.aac.p.m4a"
     }
   ]
 }
