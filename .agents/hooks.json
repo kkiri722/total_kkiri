@@ -1,0 +1,16 @@
+{
+  "supabase-mcp-readonly-guard": {
+    "PreToolUse": [
+      {
+        "matcher": ".*mcp.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ./scripts/supabase_mcp_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
