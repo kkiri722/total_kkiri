@@ -188,3 +188,20 @@ def test_support_kb_markdown_structure_and_no_forbidden_strings() -> None:
             assert "- **키워드:**" in sec, f"Missing 키워드 metadata in {sec_id} ({name})"
             assert "- **바로가기:**" in sec, f"Missing 바로가기 metadata in {sec_id} ({name})"
             assert "- **근거:**" in sec, f"Missing 근거 metadata in {sec_id} ({name})"
+
+
+def test_bundled_kb_data_matches_docs_support_kb() -> None:
+    """Ensure backend/app/support_bot/kb_data stays byte-for-byte synced with docs/support_kb."""
+    from app.support_bot import kb_loader
+
+    bundled_dir = REPO_ROOT / "backend" / "app" / "support_bot" / "kb_data"
+    assert bundled_dir.is_dir(), f"Missing bundled KB dir: {bundled_dir}"
+    assert kb_loader.KB_DIR == bundled_dir
+
+    for fname in ["policy_facts.json", *EXPECTED_MD_FILES]:
+        src = KB_DIR / fname
+        dst = bundled_dir / fname
+        assert dst.exists(), f"Missing bundled KB file: {dst}"
+        assert dst.read_text(encoding="utf-8") == src.read_text(encoding="utf-8"), (
+            f"Bundled KB drifted out of sync with docs/support_kb: {fname}"
+        )

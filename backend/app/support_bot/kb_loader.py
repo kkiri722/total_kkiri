@@ -11,8 +11,21 @@ from typing import Any
 
 from app.support_bot.state import DeepLink
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-KB_DIR = REPO_ROOT / "docs" / "support_kb"
+_BUNDLED_KB_DIR = Path(__file__).resolve().parent / "kb_data"
+
+
+def _resolve_kb_dir() -> Path:
+    if (_BUNDLED_KB_DIR / "policy_facts.json").exists():
+        return _BUNDLED_KB_DIR
+    here = Path(__file__).resolve()
+    if len(here.parents) > 3:
+        repo_kb = here.parents[3] / "docs" / "support_kb"
+        if (repo_kb / "policy_facts.json").exists():
+            return repo_kb
+    return _BUNDLED_KB_DIR
+
+
+KB_DIR = _resolve_kb_dir()
 
 KB_FILES = [
     "01_overview_privacy_security.md",

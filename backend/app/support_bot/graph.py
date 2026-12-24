@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.core.security import HUB_CIRCUIT_BREAKER
-from app.parser.llm_adapter import llm_enabled
 from app.support_bot.curated_answers import (
     build_card_response,
     count_direct_curated_hits,
@@ -30,7 +29,7 @@ from app.support_bot.kb_loader import (
     get_policy_section_link,
     should_show_legal_notice,
 )
-from app.support_bot.llm_client import generate_grounded_reply
+from app.support_bot.llm_client import generate_grounded_reply, support_llm_enabled
 from app.support_bot.quota import (
     SUPPORT_QUOTA_STORE,
     SUPPORT_SPEND_BREAKER,
@@ -421,7 +420,7 @@ async def run_support_chat(
 
     support_halted = SUPPORT_SPEND_BREAKER.status().get("state") == "halted"
     hub_halted = HUB_CIRCUIT_BREAKER.status().get("state") == "halted"
-    can_call_llm = (llm_fn is not None) or llm_enabled()
+    can_call_llm = (llm_fn is not None) or support_llm_enabled()
 
     if support_halted or hub_halted or not can_call_llm:
         answer, doc_ids, links, legal_flag = _fallback_from_state(state)

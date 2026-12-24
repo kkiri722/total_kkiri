@@ -6,9 +6,10 @@ import json
 import os
 from typing import Any
 
+from dotenv import load_dotenv
 import httpx
 
-from app.config import get_settings
+from app.config import ENV_FILE, get_settings
 from app.parser.llm_adapter import (
     _GEMINI_DEFAULT_MODEL,
     build_gemini_generation_config,
@@ -19,6 +20,20 @@ _SUPPORT_DEFAULT_MODEL = "gemini-flash-lite-latest"
 _SUPPORT_FALLBACK_MODELS = ["gemini-flash-latest", _GEMINI_DEFAULT_MODEL]
 _SUPPORT_LLM_TIMEOUT_SEC = 16.0
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+def support_llm_enabled() -> bool:
+    """Enable Kkiri Manager LLM whenever GEMINI_API_KEY is configured (unless disabled or in pytest)."""
+    val = os.environ.get("KKIRI_ENABLE_LLM")
+    if val is None and ENV_FILE.exists() and not os.environ.get("PYTEST_CURRENT_TEST"):
+        load_dotenv(ENV_FILE, override=False)
+        val = os.environ.get("KKIRI_ENABLE_LLM")
+    if val is not None and val.strip() != "":
+        if val.strip().lower() not in ("1", "true", "yes", "on"):
+            return False
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return bool((get_settings().gemini_api_key or "").strip())
 
 
 def _resolve_model_chain() -> list[str]:
