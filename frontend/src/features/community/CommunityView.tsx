@@ -1100,7 +1100,7 @@ export function CommunityView() {
       >
         {(
           [
-            { id: 'room', label: '내 작업실', icon: Headphones, badge: 'Beta' },
+            { id: 'room', label: '내 작업실', icon: Headphones, badge: '' },
             { id: 'board', label: '게시판', icon: MessageSquare, badge: '' },
             { id: 'lounge', label: '라운지', icon: Sparkles, badge: '' },
           ] as const

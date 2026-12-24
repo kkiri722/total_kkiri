@@ -728,7 +728,7 @@ export function PersonalStudioView() {
               className="h-20 w-20 object-contain drop-shadow-[0_10px_24px_rgba(30,215,96,0.28)]"
             />
             <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#1ed760]/35 bg-[#1ed760]/12 px-2.5 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
-              내 작업실 · Beta · 무료 영구 보관
+              내 작업실 · 무료 영구 보관
             </span>
             <h3 className="mt-3 text-[19px] font-extrabold leading-snug tracking-tight text-white">
               로그인하고 자기만의 작업실을 꾸며보세요!

@@ -12,6 +12,7 @@ export interface HubUpdateEntry {
   badge?: string;
   date: string;
   title: string;
+  autoOpen?: boolean;
   reassuranceTitle?: string;
   reassuranceBody?: string;
   highlights: HubUpdateHighlight[];
@@ -33,10 +34,21 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const HUB_UPDATES: HubUpdateEntry[] = [
   {
-    id: '2026-12-22-news-roundup',
-    date: '2026.12.22',
+    id: '2026-12-24-news-roundup',
+    date: '2026.12.24',
     title: 'KKIRI 새소식',
+    autoOpen: false,
     highlights: [
+      {
+        title: '끼리 매니저 (Beta)가 생겼어요',
+        description:
+          '좌측 메뉴 하단에서 이용가이드, 패스·조개 계산, 내 계정 현황을 바로 물어볼 수 있어요. 퀵 질문과 단순 조회는 횟수 차감 없이 즉시 안내해 드려요.',
+      },
+      {
+        title: '커뮤니티에 내 작업실이 생겼어요',
+        description:
+          '커뮤니티 첫 탭에 나만의 작업실이 열렸어요. 테마와 소품으로 꾸미고, 공개하면 AI 아트워크 1회 무료 이용권도 드려요.',
+      },
       {
         title: '드림보트 앱·서비스 모음에 KKIRI가 소개됐어요',
         description:
@@ -45,19 +57,9 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
         linkLabel: '소개 글 보러 가기',
       },
       {
-        title: '커뮤니티에 내 작업실이 생겼어요',
-        description:
-          '커뮤니티 첫 탭에 나만의 작업실(Beta)이 열렸어요. 테마와 소품으로 꾸미고, 공개하면 AI 아트워크 1회 무료 이용권도 드려요.',
-      },
-      {
         title: '커버 에디터가 생겼어요',
         description:
           '크리에이티브에서 내 사진으로 3000px 앨범 커버와 9:16 스토리를 무료로 만들 수 있어요. AI 아트워크로 만든 이미지도 바로 이어서 꾸밀 수 있습니다.',
-      },
-      {
-        title: '스튜디오 핵심 기능을 개선했어요',
-        description:
-          'AI 믹스+보정 파형 플레이어와 마스터링 전달 흐름을 다듬고, Deep Coach 구간 노트와 타임코드 표기를 더 정확하게 맞췄어요.',
       },
     ],
   },
@@ -65,10 +67,21 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
 
 export const HUB_UPDATES_EN: HubUpdateEntry[] = [
   {
-    id: '2026-12-22-news-roundup',
-    date: '2026.12.22',
+    id: '2026-12-24-news-roundup',
+    date: '2026.12.24',
     title: "KKIRI What's New",
+    autoOpen: false,
     highlights: [
+      {
+        title: 'Kkiri Manager (Beta) is here',
+        description:
+          'Ask about guides, pass & shell costs, or your account snapshot from the bottom of the sidebar. Quick chips and simple lookups are instant and free.',
+      },
+      {
+        title: 'My Studio is now in Community',
+        description:
+          'Decorate your own studio with themes and props. Publish it to get a free AI Artwork voucher.',
+      },
       {
         title: 'KKIRI was featured on Dreamboat',
         description:
@@ -77,19 +90,9 @@ export const HUB_UPDATES_EN: HubUpdateEntry[] = [
         linkLabel: 'Read the introduction',
       },
       {
-        title: 'My Studio is now in Community',
-        description:
-          'Decorate your own studio (Beta) with themes and props. Publish it to get a free AI Artwork voucher.',
-      },
-      {
         title: 'Cover Editor is here',
         description:
           'Make 3000px album covers and 9:16 stories from your photos for free, and keep editing AI artwork right away.',
-      },
-      {
-        title: 'Core studio features improved',
-        description:
-          'Refined the AI Mix+Polish waveform player and mastering handoff, plus more accurate Deep Coach section notes and timecodes.',
       },
     ],
   },
@@ -156,6 +159,8 @@ export function shouldAutoOpenHubUpdates(opts?: {
   isReturningVisitor?: boolean;
   isExistingAccount?: boolean;
 }): boolean {
+  const latest = getLatestHubUpdate();
+  if (!latest || latest.autoOpen === false) return false;
   if (!hasUnreadHubUpdate()) return false;
   return Boolean(opts?.isAuthenticated && (opts?.isReturningVisitor || opts?.isExistingAccount));
 }

@@ -1,0 +1,80 @@
+"""Lightweight async Gemini JSON caller for Grounded RAG escalation."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+import httpx
+
+from app.config import get_settings
+from app.parser.llm_adapter import (
+    _GEMINI_DEFAULT_MODEL,
+    build_gemini_generation_config,
+    extract_gemini_text,
+)
+
+_SUPPORT_DEFAULT_MODEL = "gemini-flash-lite-latest"
+_SUPPORT_FALLBACK_MODELS = ["gemini-flash-latest", _GEMINI_DEFAULT_MODEL]
+_SUPPORT_LLM_TIMEOUT_SEC = 16.0
+_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+def _resolve_model_chain() -> list[str]:
+    primary = (os.getenv("SUPPORT_BOT_GEMINI_MODEL") or _SUPPORT_DEFAULT_MODEL).strip()
+    chain = [primary]
+    for m in _SUPPORT_FALLBACK_MODELS:
+        if m not in chain:
+            chain.append(m)
+    return chain
+
+
+async def generate_grounded_reply(system_prompt: str, user_prompt: str) -> dict[str, Any]:
+    """Call Gemini REST API with JSON output mode and strict low-temperature grounding."""
+    settings = get_settings()
+    api_key = (settings.gemini_api_key or "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY not configured")
+
+    last_exc: Exception | None = None
+    async with httpx.AsyncClient(timeout=_SUPPORT_LLM_TIMEOUT_SEC) as client:
+        for model in _resolve_model_chain():
+            gen_cfg = build_gemini_generation_config(model)
+            gen_cfg["temperature"] = 0.1
+            gen_cfg["maxOutputTokens"] = 1200
+            payload = {
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "generationConfig": gen_cfg,
+            }
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            try:
+                resp = await client.post(url, params={"key": api_key}, json=payload)
+                if resp.status_code in _RETRYABLE_STATUS:
+                    last_exc = httpx.HTTPStatusError(
+                        f"HTTP {resp.status_code}", request=resp.request, response=resp
+                    )
+                    continue
+                resp.raise_for_status()
+                raw_text = extract_gemini_text(resp.json()).strip()
+                parsed = json.loads(raw_text)
+                if not isinstance(parsed, dict):
+                    raise ValueError("LLM returned non-object JSON")
+                return {
+                    "answer": str(parsed.get("answer") or "").strip(),
+                    "cited_doc_ids": [
+                        str(x).strip()
+                        for x in (parsed.get("cited_doc_ids") or [])
+                        if isinstance(x, str) and x.strip()
+                    ],
+                    "in_scope": bool(parsed.get("in_scope", True)),
+                    "model_used": model,
+                }
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                continue
+
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("Support bot LLM call failed")

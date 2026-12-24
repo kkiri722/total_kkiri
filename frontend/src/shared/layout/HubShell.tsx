@@ -21,6 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { HomeDashboard } from '../../features/home/HomeDashboard';
+import { SupportBotDrawer } from '../../features/support_bot/SupportBotDrawer';
+import { KKIRI_BOT_HELPER_FACE_IMG } from '../../features/support_bot/supportBotQuickData';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { KkiriShellIcon } from '../components/KkiriShellIcon';
@@ -197,6 +199,8 @@ export function HubShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [supportBotOpen, setSupportBotOpen] = useState(false);
+  const [supportBotInitialQ, setSupportBotInitialQ] = useState<string | null>(null);
   const [hasUnreadNews, setHasUnreadNews] = useState(() => hasUnreadHubUpdate());
   const [isReturningVisitor] = useState(() => detectReturningVisitor());
   const autoOpenedNewsRef = useRef(false);
@@ -296,6 +300,12 @@ export function HubShell() {
       navigate(path);
       setCmdOpen(false);
     });
+  };
+
+  const openSupportBot = (prefill?: string) => {
+    setSupportBotInitialQ(prefill && prefill.trim() ? prefill.trim() : null);
+    setCmdOpen(false);
+    setSupportBotOpen(true);
   };
 
   return (
@@ -400,8 +410,40 @@ export function HubShell() {
           })}
         </nav>
 
-        {/* Bottom-left Buy Me a Coffee support slot (Web Hub only) */}
-        <div className="border-t border-white/[0.08] p-2.5">
+        {/* Bottom-left Guide Bot + Buy Me a Coffee + Permanent Legal Links (Web Hub only) */}
+        <div className="space-y-2 border-t border-white/[0.08] p-2.5">
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={() => openSupportBot()}
+              title={isEn ? 'Kkiri Manager' : '끼리 매니저'}
+              aria-label={isEn ? 'Open Kkiri Manager' : '끼리 매니저 열기'}
+              className="flex w-full cursor-pointer items-center justify-center rounded-lg border border-[#1ed760]/25 bg-[#1ed760]/[0.08] p-1 transition hover:border-[#1ed760]/55 hover:bg-[#1ed760]/[0.15]"
+            >
+              <img
+                src={KKIRI_BOT_HELPER_FACE_IMG}
+                alt="Kkiri Manager"
+                className="h-7 w-7 rounded-full object-cover"
+              />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openSupportBot()}
+              className="group flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-2.5 py-1.5 text-left transition hover:border-[#1ed760]/55 hover:bg-[#1ed760]/[0.12]"
+            >
+              <img
+                src={KKIRI_BOT_HELPER_FACE_IMG}
+                alt="Kkiri Manager"
+                className="h-7 w-7 shrink-0 rounded-full border border-[#1ed760]/40 bg-[#141519] object-cover"
+              />
+              <span className="truncate text-[12px] font-semibold text-zinc-100 group-hover:text-white">
+                {isEn ? 'Kkiri Manager' : '끼리 매니저'}
+              </span>
+              <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#1ed760]" aria-hidden="true" />
+            </button>
+          )}
+
           {sidebarCollapsed ? (
             <a
               href={BUY_ME_A_COFFEE_URL}
@@ -437,6 +479,22 @@ export function HubShell() {
                 </div>
               </div>
             </a>
+          )}
+
+          {!sidebarCollapsed && (
+            <div className="flex items-center justify-center gap-1.5 pt-0.5 text-[10px] text-zinc-500">
+              <a href="/terms.html" target="_blank" rel="noreferrer" className="hover:text-zinc-300">
+                {isEn ? 'Terms' : '약관'}
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="/privacy.html" target="_blank" rel="noreferrer" className="hover:text-zinc-300">
+                {isEn ? 'Privacy' : '개인정보'}
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="/delete-account.html" target="_blank" rel="noreferrer" className="hover:text-zinc-300">
+                {isEn ? 'Delete' : '삭제안내'}
+              </a>
+            </div>
           )}
         </div>
       </aside>
@@ -714,7 +772,7 @@ export function HubShell() {
           {activeTab === 'mypage' && (
             <ErrorBoundary sectionName={isEn ? 'My Page' : '마이페이지'} onGoHome={() => go('/')}>
               <Suspense fallback={<StudioFallback label={isEn ? 'My Page' : '마이페이지'} isEn={isEn} />}>
-                <MyPageView />
+                <MyPageView onOpenSupportBot={openSupportBot} />
               </Suspense>
             </ErrorBoundary>
           )}
@@ -849,6 +907,23 @@ export function HubShell() {
                       </Command.Item>
                     );
                   })}
+                  <Command.Item
+                    value="끼리 매니저 챗봇 도우미 가이드 봇 Kkiri Manager Help Support FAQ"
+                    onSelect={() => openSupportBot()}
+                    className="flex items-center justify-between px-3 py-2 text-[13px] text-zinc-200"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={KKIRI_BOT_HELPER_FACE_IMG}
+                        alt="Kkiri Manager"
+                        className="h-5 w-5 rounded-full object-cover"
+                      />
+                      <span>{isEn ? 'Open Kkiri Manager' : '끼리 매니저 열기'}</span>
+                    </div>
+                    <span className="text-[11px] text-zinc-500">
+                      {isEn ? 'Guides · Passes · Policies' : '가이드 · 패스 · 정책 질문'}
+                    </span>
+                  </Command.Item>
                 </Command.Group>
               </Command.List>
             </Command>
@@ -861,6 +936,13 @@ export function HubShell() {
           setWhatsNewOpen(false);
           setHasUnreadNews(hasUnreadHubUpdate());
         }}
+      />
+      <SupportBotDrawer
+        open={supportBotOpen}
+        onClose={() => setSupportBotOpen(false)}
+        initialQuestion={supportBotInitialQ}
+        onConsumeInitialQuestion={() => setSupportBotInitialQ(null)}
+        onNavigate={go}
       />
     </div>
   );

@@ -1,0 +1,99 @@
+{
+  "schema_version": "2026-12-24",
+  "service": {
+    "name": "KKIRI the plug",
+    "hub_url": "https://www.kkiriplug.com",
+    "standalone_app_url": "https://kkiri-ai.netlify.app",
+    "standalone_app_package": "com.kkiriai.app",
+    "operator": "고대윤",
+    "cs_email": "436dus@gmail.com",
+    "kakao_openchat_url": "https://open.kakao.com/me/kkiriai",
+    "buy_me_a_coffee_url": "https://buymeacoffee.com/kkiri722",
+    "billing_enabled": false
+  },
+  "reset": {
+    "timezone": "Asia/Seoul",
+    "time": "00:00"
+  },
+  "shell_wallet": {
+    "hard_cap": 20,
+    "ttl_days": 30,
+    "policy": "FIFO",
+    "cash_refundable": false,
+    "transferable": false
+  },
+  "daily_free_passes": {
+    "single_analysis": 10,
+    "single_analysis_guest_trial": 1,
+    "mastering_base": 1,
+    "mastering_mission_bonus_max": 2,
+    "mastering_max_total": 3,
+    "deep_coach_login_free": 1,
+    "deep_coach_max_total": 3,
+    "one_track_ab_preview": 6,
+    "two_track_local_mix": "unlimited",
+    "cover_editor_login": "unlimited",
+    "lyrics_rhyme": "unlimited",
+    "mastering_ab_preview": "unlimited"
+  },
+  "daily_missions": {
+    "count": 6,
+    "reward_each_shells": 1,
+    "attendance_streak_3d_bonus": 2,
+    "attendance_streak_7d_bonus": 4,
+    "mastering_bonus_missions": ["single_analysis", "community_activity"],
+    "quiz_pass_threshold": 2,
+    "quiz_daily_questions": 3,
+    "quiz_bank_total": 120
+  },
+  "shell_costs": {
+    "one_track_wav_24bit": 2,
+    "mastering_extra": 2,
+    "deep_coach_extra": 3,
+    "title_selector_2_to_5": 3,
+    "title_selector_6_to_10": 5,
+    "ai_artwork": 5,
+    "ai_artwork_daily_max": 1,
+    "room_paid_map": 4,
+    "room_small_prop": 1,
+    "room_medium_large_prop": 2
+  },
+  "studio_room": {
+    "maps_total": 7,
+    "maps_free": 3,
+    "maps_paid": 4,
+    "props_total": 32,
+    "props_starter_free": 16,
+    "props_shell_shop": 16,
+    "trophies_total": 4,
+    "max_placed_items": 24,
+    "max_wall_frames": 3,
+    "lighting_moods_total": 4,
+    "sign_name_max_chars": 24,
+    "sign_link_max_chars": 300,
+    "sign_link_allowed_domains": ["YouTube", "SoundCloud"]
+  },
+  "audio_and_release_limits": {
+    "studio_max_duration_min": 6,
+    "studio_max_file_mb": 80,
+    "two_track_16bit_fallback_sec": 270,
+    "release_template_max_mb": 10,
+    "release_batch_max_templates": 12,
+    "release_wav_bit_options": [16, 24],
+    "cover_export_px": 3000
+  },
+  "security_and_account": {
+    "login_lockout_max_attempts": 5,
+    "login_lockout_minutes": 10,
+    "nickname_cooldown_days": 30,
+    "password_cooldown_days": 30,
+    "community_report_auto_blind": 3,
+    "support_bot_daily_llm_quota": 10
+  },
+  "legal_links": {
+    "terms": "/terms.html",
+    "privacy": "/privacy.html",
+    "delete_account": "/delete-account.html",
+    "mypage_support": "/mypage"
+  }
+}

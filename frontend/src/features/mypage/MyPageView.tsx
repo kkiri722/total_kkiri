@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -28,6 +28,7 @@ import { useLanguage } from '../../shared/i18n/LanguageContext';
 import { trackEvent } from '../../shared/analytics/ga4';
 import { supabase } from '../../shared/auth/supabaseClient';
 import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
+import { KKIRI_BOT_HELPER_FACE_IMG } from '../support_bot/supportBotQuickData';
 import {
   deleteRecentTemplate,
   listRecentTemplates,
@@ -89,10 +90,15 @@ const MYPAGE_TABS: Array<{
   label: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  { id: 'support', label: '1. 고객지원 · 가이드', icon: LifeBuoy },
-  { id: 'account', label: '2. 내 계정', icon: UserCheck },
+  { id: 'account', label: '1. 내 계정', icon: UserCheck },
+  { id: 'support', label: '2. 고객지원 · 가이드', icon: LifeBuoy },
   { id: 'records', label: '3. 내 작업 기록', icon: FolderArchive },
 ];
+
+function parseMyPageTab(raw: string | null): MyPageTabId | null {
+  if (raw === 'account' || raw === 'support' || raw === 'records') return raw;
+  return null;
+}
 
 const FAQ_ITEMS_KO = [
   {
@@ -201,7 +207,7 @@ const GUIDE_STEPS: Array<{
     id: 'studio-room',
     badge: '커뮤니티',
     target: '/community',
-    title: '내 작업실 (Beta) · 영구 꾸미기 · 구경하기',
+    title: '내 작업실 · 영구 꾸미기 · 구경하기',
     desc: '로그인 후 4종 테마·소품·업적 트로피·벽면 앨범 액자로 나만의 작업실을 꾸미고 영구 저장하세요. 오픈 이벤트로 꾸미고 공개 전환 시 AI 아트워크 1회 무료 이용권을 드립니다.',
   },
   {
@@ -265,13 +271,31 @@ function writeLocalTimestamp(key: string, iso: string): void {
   }
 }
 
-export function MyPageView() {
+export function MyPageView({
+  onOpenSupportBot,
+}: {
+  onOpenSupportBot?: (initialPrompt?: string) => void;
+}) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isEn } = useLanguage();
   const { user, openAuthModal, requestSignOut, getAccessToken, signOut } = useAuth();
   const { economy, openMissionsModal } = useHubEconomy();
   const missionShells = economy?.mission_shells ?? 0;
-  const [activeTab, setActiveTab] = useState<MyPageTabId>('support');
+  const [activeTab, setActiveTab] = useState<MyPageTabId>(
+    () => parseMyPageTab(searchParams.get('tab')) ?? 'account',
+  );
+  const [botDraft, setBotDraft] = useState('');
+
+  useEffect(() => {
+    const requested = parseMyPageTab(searchParams.get('tab'));
+    if (requested) setActiveTab(requested);
+  }, [searchParams]);
+
+  const handleSelectTab = (tabId: MyPageTabId) => {
+    setActiveTab(tabId);
+    setSearchParams(tabId === 'account' ? {} : { tab: tabId }, { replace: true });
+  };
 
   const [studioHistory, setStudioHistory] = useState<LocalHistoryItem[]>(() =>
     loadLocalStudioHistory(),
@@ -667,7 +691,7 @@ export function MyPageView() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectTab(tab.id)}
               className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
                 isActive
                   ? 'z-10 border-[#25252D] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
@@ -696,57 +720,74 @@ export function MyPageView() {
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6">
         {activeTab === 'support' && (
           <div className="space-y-5">
-            {/* 1:1 KakaoTalk Support Card */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#1ed760]/25 bg-gradient-to-r from-[#1ed760]/[0.08] via-[#141418] to-[#141418] p-5">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2 text-[15px] font-bold text-zinc-100">
-                  <MessageCircle className="h-4 w-4 text-[#1ed760]" strokeWidth={2} />
-                  <span>KKIRI 고객센터 · 1:1 오픈카카오톡 문의</span>
-                </div>
-                <p className="text-[12.5px] leading-relaxed text-zinc-400">
-                  버그 제보나 기능 문의 시 아래 버튼을 누르면 계정·조개·최근 곡·기기 진단 정보가 자동 복사되어 1:1 카카오톡으로 연결됩니다.
-                </p>
-                {copyNotice && (
-                  <div className="mt-2 inline-block rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/12 px-3 py-1.5 text-[12px] font-medium text-[#86efac]">
-                    {copyNotice}
+            {/* Single unified top bar: KKIRI Guide Bot input + 1:1 KakaoTalk button */}
+            <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
+              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+                {onOpenSupportBot ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const q = botDraft.trim();
+                      setBotDraft('');
+                      onOpenSupportBot(q || undefined);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2"
+                  >
+                    <img
+                      src={KKIRI_BOT_HELPER_FACE_IMG}
+                      alt="Kkiri Manager"
+                      className="h-9 w-9 shrink-0 rounded-full border border-[#1ed760]/40 bg-[#111114] object-cover"
+                    />
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={botDraft}
+                      onChange={(e) => setBotDraft(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'Ask Kkiri Manager (e.g. passes, privacy, 1-track vs 2-track)...'
+                          : '끼리 매니저에게 편하게 물어보세요 (예: 남은 패스, 음원 저장 여부, 1트랙 vs 2트랙)...'
+                      }
+                      className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#0a0b0d] px-3 py-2 text-[12.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/55 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12px] font-bold text-[#09090b] transition hover:brightness-105"
+                    >
+                      <span>{isEn ? 'Ask' : '질문하기'}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex flex-1 items-center gap-2 text-[13px] font-semibold text-zinc-100">
+                    <MessageCircle className="h-4 w-4 text-[#1ed760]" strokeWidth={2} />
+                    <span>KKIRI 고객센터 · 이용 가이드</span>
                   </div>
                 )}
+
+                <div className="hidden h-7 w-px bg-white/[0.08] lg:block" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  onClick={() => void handleOpenKakaoSupport()}
+                  title="버그 제보나 기능 문의 시 계정·조개·최근 곡·기기 진단 정보가 자동 복사되어 1:1 카카오톡으로 연결됩니다."
+                  className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#FEE500] px-3.5 py-2 text-[12px] font-bold text-[#191919] shadow-sm transition hover:brightness-95"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 fill-current" />
+                  <span>1:1 오픈카톡 문의</span>
+                  <ExternalLink className="h-3 w-3 opacity-75" />
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void handleOpenKakaoSupport()}
-                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#FEE500] px-4 py-2.5 text-[13px] font-bold text-[#191919] shadow transition hover:brightness-95"
-              >
-                <MessageCircle className="h-4 w-4 fill-current" />
-                <span>1:1 오픈카카오톡 문의하기</span>
-                <ExternalLink className="h-3.5 w-3.5 opacity-75" />
-              </button>
-            </div>
-
-            {/* Pure voluntary Buy Me a Coffee bar (Web Hub only) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/20 bg-gradient-to-r from-amber-400/[0.07] via-[#131318] to-[#111114] px-4 py-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/30 bg-amber-400/15 text-amber-300">
-                  <Coffee className="h-4 w-4" strokeWidth={2} />
+              {copyNotice ? (
+                <div className="rounded-lg border border-[#1ed760]/35 bg-[#1ed760]/10 px-3 py-1.5 text-[11.5px] font-medium text-[#86efac]">
+                  {copyNotice}
                 </div>
-                <p className="text-[12px] leading-relaxed text-zinc-300">
-                  {isEn
-                    ? 'KKIRI is 100% free with no paid tiers · Support server & AI costs with a coffee'
-                    : 'KKIRI는 유료 결제 없는 100% 무료 음악 AI 플랫폼입니다 · 작업에 도움이 됐다면 커피 한 잔으로 응원해 주세요'}
+              ) : (
+                <p className="px-0.5 text-[11px] text-zinc-500">
+                  버그·계정 문의는 <span className="text-zinc-300">1:1 오픈카톡 문의</span>를 누르면 기기·조개·최근 곡 진단 정보가 자동 복사됩니다.
                 </p>
-              </div>
-              <a
-                href={BUY_ME_A_COFFEE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackEvent('bmc_click', { location: 'mypage' })}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-400/15 px-3.5 py-2 text-[12px] font-bold text-amber-200 transition hover:border-amber-300/70 hover:bg-amber-400/25"
-              >
-                <Coffee className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>{isEn ? 'Buy me a coffee' : '커피 한 잔 응원'}</span>
-                <ExternalLink className="h-3 w-3 opacity-75" />
-              </a>
+              )}
             </div>
 
             {/* FAQ + 6-Step Guide 2-Column Layout */}
@@ -1025,6 +1066,31 @@ export function MyPageView() {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* Pure voluntary Buy Me a Coffee bar (moved to Account tab) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/20 bg-gradient-to-r from-amber-400/[0.07] via-[#131318] to-[#111114] px-4 py-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/30 bg-amber-400/15 text-amber-300">
+                  <Coffee className="h-4 w-4" strokeWidth={2} />
+                </div>
+                <p className="text-[12px] leading-relaxed text-zinc-300">
+                  {isEn
+                    ? 'KKIRI is 100% free with no paid tiers · Support server & AI costs with a coffee'
+                    : 'KKIRI는 유료 결제 없는 100% 무료 음악 AI 플랫폼입니다 · 작업에 도움이 됐다면 커피 한 잔으로 응원해 주세요'}
+                </p>
+              </div>
+              <a
+                href={BUY_ME_A_COFFEE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackEvent('bmc_click', { location: 'mypage' })}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-400/15 px-3.5 py-2 text-[12px] font-bold text-amber-200 transition hover:border-amber-300/70 hover:bg-amber-400/25"
+              >
+                <Coffee className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>{isEn ? 'Buy me a coffee' : '커피 한 잔 응원'}</span>
+                <ExternalLink className="h-3 w-3 opacity-75" />
+              </a>
             </div>
 
             {!user ? (

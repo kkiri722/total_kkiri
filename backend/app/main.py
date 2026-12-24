@@ -10,6 +10,7 @@ from app.api.hub_routes import hub_router
 from app.api.routes import router
 from app.config import get_settings
 from app.parser.llm_adapter import llm_enabled
+from app.support_bot import support_bot_router
 
 settings = get_settings()
 
@@ -58,6 +59,7 @@ async def add_security_headers(request: Request, call_next):
 app.include_router(router)
 app.include_router(hub_router)
 app.include_router(auth_router)
+app.include_router(support_bot_router)
 
 
 @app.api_route("/health", methods=["GET", "HEAD"])
