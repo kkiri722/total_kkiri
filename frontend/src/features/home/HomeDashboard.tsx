@@ -313,14 +313,12 @@ export function HomeDashboard() {
                   <p className="max-w-lg break-keep text-[13px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
                     {isEn ? (
                       <>
-                        Studio metering to{' '}
-                        <strong className="font-semibold text-white">DAW fixes</strong>.{' '}
+                        Shows which sections are weak, why, and what to fix first.{' '}
                         <strong className="font-semibold text-white">100% free, no billing</strong>.
                       </>
                     ) : (
                       <>
-                        음향 실측부터{' '}
-                        <strong className="font-semibold text-white">DAW 처방</strong>까지.{' '}
+                        어느 구간이 왜 약한지, 뭘 먼저 고칠지 짚어줘요.{' '}
                         <strong className="font-semibold text-white">결제 없는 100% 무료</strong>.
                       </>
                     )}
