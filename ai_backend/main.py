@@ -1148,6 +1148,7 @@ async def predict_hit(
             studio_metering=audio_feats.get("studio_metering"),
             is_instrumental=is_instrumental,
             is_lossy=source_is_lossy,
+            sound_breakdown=engine_b_breakdown,
         )
         doctor_qa_context = build_doctor_qa_context(
             audio_feats=audio_feats,

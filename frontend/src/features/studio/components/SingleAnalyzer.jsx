@@ -1361,7 +1361,7 @@ export default function SingleAnalyzer({
             {
               status: 'good',
               priority: '차트 강점 유지',
-              expected_gain: '최상위 밸런스 유지',
+              expected_gain: '최상 유지 · 출고 가능',
               delta_badge: '1위 레퍼런스 [Supernova (aespa)] 대비 음압 +0.0dB · 에너지 +0%p · 그루브 +0%p | 내 곡 -5.4dB',
               category: '[모듈 15] 1위 레퍼런스 [Supernova (aespa)] 부합 스펙트럼 & 마스터 완성도',
               ar_summary: '사운드 밀도, 주파수 밸런스, 128BPM 그루브가 상업 차트 기준선에 완벽히 들어와 있습니다. 15초 숏폼 구간을 중심으로 즉시 음원 유통 및 프로모션을 진행하기에 충분한 체급입니다.',
@@ -1423,7 +1423,7 @@ export default function SingleAnalyzer({
             {
               status: 'warning',
               priority: '우선순위 1 · HIGH',
-              expected_gain: '+6.5%p 상승 기대',
+              expected_gain: '사운드 약 +7.2점',
               delta_badge: '1위 레퍼런스 [밤양갱 (비비)] 대비 음압 -4.2dB · 에너지 -7%p · 그루브 -15%p',
               category: '[모듈 08] 상업 차트 표준 음압 확보 (내 곡 -12.4dB vs 레퍼런스 -8.2dB)',
               ar_summary: '상업 차트 평균(-8.2dB) 다음에 내 곡(-12.4dB)이 재생되면 볼륨과 체급이 확 줄어들어 데모곡처럼 느껴집니다. 상업 마스터링 음압 기준까지 밀도를 끌어올려야 차트 경쟁력이 생깁니다.',
@@ -1436,7 +1436,7 @@ export default function SingleAnalyzer({
             {
               status: 'warning',
               priority: '우선순위 2 · HIGH',
-              expected_gain: '+5.0%p 상승 기대',
+              expected_gain: '후렴 임팩트 보강',
               delta_badge: '1위 레퍼런스 [밤양갱 (비비)] 대비 | 현재 Verse→Chorus 상승폭 +6% vs 권장 +15% 이상',
               category: '[모듈 10] 후렴구(Chorus) 킬링파트 폭발력 & 기승전결 낙차 설계',
               ar_summary: '벌스와 후렴의 에너지 차이가 작아 리스너가 여기가 하이라이트라고 느낄 카타르시스가 부족합니다. 후렴 직전 반 박자 정적(Silence)과 좌우 더블링 보컬을 투입해 15초 숏폼 구간을 터뜨려야 합니다.',

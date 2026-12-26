@@ -465,49 +465,60 @@ def compute_studio_engine_b(
         + pocket_spec_score * 0.38
     )
 
-    # 5) Format-Aware Studio Hygiene Defect Penalties
-    penalties = 0.0
-    if corr < 0.0 or min_corr < -0.25:
-        penalties += 18.0
+    # 5) Format-Aware Studio Hygiene Defect Penalties (tracked per module for honest Sound Doctor headroom)
+    pen_phase_neg = 18.0 if (corr < 0.0 or min_corr < -0.25) else 0.0
     if is_mono or corr > 0.985:
-        penalties += 12.0
+        pen_narrow_mono = 12.0
     elif corr > 0.972 and (c_foc is None or c_foc > 14.0):
-        penalties += 8.0
+        pen_narrow_mono = 8.0
+    else:
+        pen_narrow_mono = 0.0
 
     # Format-aware True-Peak ISP clipping penalty
+    pen_tp_clip = 0.0
     if eff_lossy:
         if tp > 2.8 and lufs > -9.5:
-            penalties += min(6.0, (tp - 2.8) * 3.5)
+            pen_tp_clip = min(6.0, (tp - 2.8) * 3.5)
         elif lufs < -10.0 and tp > 0.8:
-            penalties += min(8.0, (tp - 0.8) * 4.5)
+            pen_tp_clip = min(8.0, (tp - 0.8) * 4.5)
     else:
         if tp > 0.2:
-            penalties += min(10.0, (tp - 0.2) * 5.0)
+            pen_tp_clip = min(10.0, (tp - 0.2) * 5.0)
         elif lufs < -9.5 and tp > 1.2:
-            penalties += min(10.0, (tp - 1.2) * 5.0 + (-9.5 - lufs) * 2.0)
+            pen_tp_clip = min(10.0, (tp - 1.2) * 5.0 + (-9.5 - lufs) * 2.0)
 
     # Excess headroom penalty (only when track is actually below genre LUFS target)
-    if tp < -2.8 and lufs < target - 1.5 and not is_clean_normalized_master:
-        penalties += min(9.0, (-2.8 - tp) * 4.0)
+    pen_excess_headroom = (
+        min(9.0, (-2.8 - tp) * 4.0)
+        if (tp < -2.8 and lufs < target - 1.5 and not is_clean_normalized_master)
+        else 0.0
+    )
 
     # Genre-aware under-loudness penalty
     quiet_floor = min(-11.5, target - 3.5)
-    if lufs < quiet_floor and not is_clean_normalized_master:
-        penalties += min(14.0, (quiet_floor - lufs) * 3.0)
+    pen_under_loud = (
+        min(14.0, (quiet_floor - lufs) * 3.0)
+        if (lufs < quiet_floor and not is_clean_normalized_master)
+        else 0.0
+    )
 
     # Unmastered low-loudness + high-crest bounce
-    if (
-        genre_lower not in {"acoustic", "jazz"}
-        and not is_clean_normalized_master
-        and lufs < target - 2.8
-        and crest >= 11.5
-    ):
-        penalties += min(6.5, (target - 2.8 - lufs) * 2.0 + max(0.0, crest - 11.3) * 1.4)
+    pen_unmastered_bounce = (
+        min(6.5, (target - 2.8 - lufs) * 2.0 + max(0.0, crest - 11.3) * 1.4)
+        if (
+            genre_lower not in {"acoustic", "jazz"}
+            and not is_clean_normalized_master
+            and lufs < target - 2.8
+            and crest >= 11.5
+        )
+        else 0.0
+    )
 
     # High-frequency / Air deficiency (respects 6-14kHz lossy corridor so MP3 16kHz cutoff is NOT falsely penalized)
+    pen_air = 0.0
     if air_band_info is not None:
         if air_band_info["status"] == "LOW":
-            penalties += min(14.0, abs(air_band_info["delta_db"]) * 2.0)
+            pen_air = min(14.0, abs(air_band_info["delta_db"]) * 2.0)
     else:
         true_air_min = max(1.2, air_min * 0.45)
         is_dull_legacy = air < air_min
@@ -521,22 +532,30 @@ def compute_studio_engine_b(
                 if (true_air_pct is not None and float(true_air_pct) < true_air_min)
                 else 0.0
             )
-            penalties += min(16.0, max(legacy_def, true_def))
+            pen_air = min(16.0, max(legacy_def, true_def))
 
     # Hi-Mid presence collapse (2-6kHz severely recessed below corridor)
-    if hi_mid_band_info is not None and hi_mid_band_info["status"] == "LOW":
-        penalties += min(12.0, abs(hi_mid_band_info["delta_db"]) * 2.4)
+    pen_hi_mid = (
+        min(12.0, abs(hi_mid_band_info["delta_db"]) * 2.4)
+        if (hi_mid_band_info is not None and hi_mid_band_info["status"] == "LOW")
+        else 0.0
+    )
 
     # Dedicated low-mid mud penalty
+    pen_mud = 0.0
     if v_mud < -3.0 or (mud_vs_body_db is not None and float(mud_vs_body_db) > 3.4):
         mud_pen = max(0.0, -3.0 - v_mud) * 2.0 + max(0.0, float(mud_vs_body_db or 0.0) - 3.4) * 2.6
-        penalties += min(12.0, mud_pen)
+        pen_mud = min(12.0, mud_pen)
 
     # Dedicated 4.5-8kHz sibilance / harshness penalty
-    if sibilance_vs_vocal_db is not None and float(sibilance_vs_vocal_db) > 2.6:
-        penalties += min(9.0, (float(sibilance_vs_vocal_db) - 2.6) * 2.4)
+    pen_sib = (
+        min(9.0, (float(sibilance_vs_vocal_db) - 2.6) * 2.4)
+        if (sibilance_vs_vocal_db is not None and float(sibilance_vs_vocal_db) > 2.6)
+        else 0.0
+    )
 
     # Unpolished bedroom/raw acoustic recording (only when real recording defects exist)
+    pen_raw_acoustic = 0.0
     if genre_lower == "acoustic" and not is_clean_normalized_master:
         has_raw_recording_defect = (
             (v_mud < -4.0)
@@ -544,13 +563,69 @@ def compute_studio_engine_b(
             or (air_band_info is not None and air_band_info["status"] == "LOW")
         )
         if has_raw_recording_defect and (crest > 12.2 or lufs < -13.5):
-            penalties += 8.0
+            pen_raw_acoustic = 8.0
+
+    penalties = (
+        pen_phase_neg
+        + pen_narrow_mono
+        + pen_tp_clip
+        + pen_excess_headroom
+        + pen_under_loud
+        + pen_unmastered_bounce
+        + pen_air
+        + pen_hi_mid
+        + pen_mud
+        + pen_sib
+        + pen_raw_acoustic
+    )
 
     raw_engine_b = studio_phys * 0.78 + clap_raw_score * 0.22 - penalties
     if corr < 0.0 or min_corr < -0.25:
         raw_engine_b = min(raw_engine_b, 55.0)
 
     engine_b_v5 = round(float(np.clip(raw_engine_b, 20.0, 95.0)), 1)
+
+    max_b_room = max(0.0, 95.0 - engine_b_v5)
+    tonal_avail = bool(tonal_eval.get("available"))
+    tonal_scale = 0.50 * 0.38 * 0.78 if tonal_avail else 0.0
+    mud_sub_w = (0.20 if tonal_avail else 0.35) * 0.38 * 0.78
+    focus_sub_w = (0.15 if tonal_avail else 0.25) * 0.38 * 0.78
+    air_sub_w = (0.15 if tonal_avail else 0.30) * 0.38 * 0.78
+
+    lufs_sub_gain = max(0.0, 100.0 - lufs_score) * 0.28 * 0.78
+    tp_sub_gain = max(0.0, 100.0 - tp_s) * 0.45 * 0.14 * 0.78
+    dyn_sub_gain = (max(0.0, 100.0 - lra_s) * 0.25 + max(0.0, 100.0 - crest_s) * 0.30) * 0.14 * 0.78
+    phase_sub_gain = max(0.0, 97.0 - phase_score) * 0.20 * 0.78
+
+    lm_band = tonal_bands.get("low_mid_250_500") or {}
+    sub_band = tonal_bands.get("sub_20_80") or {}
+    lm_tonal_gain = min(32.0, abs(float(lm_band.get("delta_db", 0.0))) * 3.2) * tonal_scale if lm_band.get("status") == "HIGH" else 0.0
+    hm_low_tonal_gain = min(32.0, abs(float(hi_mid_band_info.get("delta_db", 0.0))) * 3.8) * tonal_scale if (hi_mid_band_info and hi_mid_band_info.get("status") == "LOW") else 0.0
+    hm_high_tonal_gain = min(32.0, abs(float(hi_mid_band_info.get("delta_db", 0.0))) * 3.8) * tonal_scale if (hi_mid_band_info and hi_mid_band_info.get("status") == "HIGH") else 0.0
+    air_tonal_gain = min(32.0, abs(float(air_band_info.get("delta_db", 0.0))) * 3.0) * tonal_scale if (air_band_info and air_band_info.get("status") == "LOW") else 0.0
+    sub_tonal_gain = min(32.0, abs(float(sub_band.get("delta_db", 0.0))) * 2.2) * tonal_scale if sub_band.get("status") == "HIGH" else 0.0
+
+    mud_sub_gain = max(0.0, 100.0 - mud_s) * mud_sub_w + lm_tonal_gain
+    voc_sub_gain = max(0.0, 98.0 - focus_s) * focus_sub_w + hm_low_tonal_gain
+    air_sub_gain = max(0.0, 84.0 - air_s) * air_sub_w + air_tonal_gain
+    sib_sub_gain = max(0.0, 95.0 - air_s) * air_sub_w if (sibilance_vs_vocal_db is not None and float(sibilance_vs_vocal_db) > 2.5) else 0.0
+
+    module_headroom_b = {
+        "M01_MUD_LOW": round(min(max_b_room, mud_sub_gain + pen_mud), 1),
+        "M02_VOCAL_BURIED": round(min(max_b_room, voc_sub_gain + pen_hi_mid), 1),
+        "M03_HARSH_HIGH": round(min(max_b_room, hm_high_tonal_gain + 0.5 * pen_sib), 1),
+        "M04_SIBILANCE": round(min(max_b_room, sib_sub_gain + pen_sib), 1),
+        "M05_NARROW_STEREO": round(min(max_b_room, (phase_sub_gain if (is_mono or corr > 0.955) else 0.0) + pen_narrow_mono), 1),
+        "M06_WEAK_TRANSIENT": round(min(max_b_room, dyn_sub_gain * 0.7), 1),
+        "M07_OVER_COMPRESSED": round(min(max_b_room, dyn_sub_gain), 1),
+        "M08_UNDER_LOUDNESS": round(min(max_b_room, lufs_sub_gain + pen_under_loud + pen_unmastered_bounce + pen_excess_headroom), 1),
+        "M09_GAIN_CEILING": round(min(max_b_room, lufs_sub_gain + pen_under_loud + pen_excess_headroom), 1),
+        "M12_SUB_EXCESS": round(min(max_b_room, sub_tonal_gain), 1),
+        "M13_AIR_DEFICIENCY": round(min(max_b_room, air_sub_gain + pen_air), 1),
+        "M16_TRUE_PEAK_CLIP": round(min(max_b_room, tp_sub_gain + pen_tp_clip), 1),
+        "M17_LOW_MONO_PHASE": round(min(max_b_room, phase_sub_gain + pen_phase_neg), 1),
+    }
+
     breakdown = {
         "lufs_score": round(lufs_score, 1),
         "tp_dyn_score": round(tp_dyn_score, 1),
@@ -561,6 +636,7 @@ def compute_studio_engine_b(
         "studio_phys": round(studio_phys, 1),
         "clap_raw": round(clap_raw_score, 1),
         "penalties": round(penalties, 1),
+        "module_headroom_b": module_headroom_b,
         "clean_norm_grace": is_clean_normalized_master,
         "plr_db": round(plr, 2),
         "psr_db": round(psr, 2),

@@ -416,3 +416,126 @@ def test_hub_economy_ai_mixing_and_mission_keys_parity(tmp_path: Path) -> None:
     refunded = svc.refund_feature("u-phase3", "ai_mixing", shells_spent=2)
     assert refunded["refunded"] is True
     assert refunded["economy"]["mission_shells"] == 2
+
+
+def test_sound_doctor_expected_gain_scales_with_real_breakdown_and_avoids_fake_pct() -> None:
+    from scoring_engine import compute_studio_engine_b
+    from sound_doctor import build_doctor_qa_context, generate_sound_doctor
+
+    def _make_feats(lufs: float, tp_dbtp: float, crest_db: float, chorus_e: int = 60, intro_e: int = 38):
+        feats = {
+            "danceability": 0.50,
+            "energy": 0.55,
+            "loudness": lufs,
+            "tempo": 120.0,
+            "speechiness": 0.08,
+            "acousticness": 0.15,
+            "valence": 0.5,
+            "key_name": "C Minor",
+            "spectral_profile": {
+                "sub_pct": 18.0,
+                "low_mud_pct": 22.0,
+                "mid_body_pct": 26.0,
+                "presence_pct": 26.0,
+                "air_pct": 8.0,
+                "crest_factor_db": crest_db,
+                "stereo_width_pct": 32,
+                "kick_fund_hz": 62,
+                "mud_peak_hz": 240,
+                "boxy_peak_hz": 450,
+                "harsh_peak_hz": 3200,
+                "sibilance_peak_hz": 6800,
+            },
+            "studio_metering": {
+                "loudness_standard": {"integrated_lufs": lufs, "lra_lu": 5.5, "short_term_max_lufs": lufs + 2.0},
+                "true_peak": {"true_peak_dbtp": tp_dbtp},
+                "stereo_phase": {
+                    "phase_correlation": 0.78,
+                    "min_phase_corr_1s": 0.60,
+                    "low_120hz_side_pct": 8.0,
+                    "low_120hz_phase_corr": 0.88,
+                    "is_mono_source": False,
+                },
+                "mix_separation_proxy": {
+                    "vocal_to_mud_db": 0.2,
+                    "center_vocal_focus_db": 6.0,
+                    "perc_to_harm_db": 0.0,
+                    "transient_punch_db": 11.5,
+                },
+                "spectral_bands_ms": {
+                    "air_10000_16000_pct": 4.5,
+                    "sibilance_vs_vocal_db": -1.5,
+                    "mud_vs_body_db": 0.5,
+                },
+            },
+        }
+        timeline = [
+            {"energy": intro_e, "loudness": lufs - 3.0},
+            {"energy": 56, "loudness": lufs - 0.5},
+            {"energy": chorus_e, "loudness": lufs + 0.1},
+            {"energy": 48, "loudness": lufs - 2.0},
+        ]
+        return feats, timeline
+
+    target = {"loudness": -8.0, "bpm": 120, "energy": 0.72, "danceability": 0.70}
+
+    mild_feats, mild_tl = _make_feats(lufs=-10.8, tp_dbtp=0.4, crest_db=11.4)
+    sev_feats, sev_tl = _make_feats(lufs=-16.5, tp_dbtp=1.8, crest_db=12.6)
+
+    mild_b, mild_bd = compute_studio_engine_b(mild_feats, mild_feats["studio_metering"], "pop", 70.0, is_lossy=False)
+    sev_b, sev_bd = compute_studio_engine_b(sev_feats, sev_feats["studio_metering"], "pop", 70.0, is_lossy=False)
+
+    assert "module_headroom_b" in mild_bd
+    assert "module_headroom_b" in sev_bd
+    assert sev_bd["module_headroom_b"]["M08_UNDER_LOUDNESS"] > mild_bd["module_headroom_b"]["M08_UNDER_LOUDNESS"]
+    assert sev_bd["module_headroom_b"]["M16_TRUE_PEAK_CLIP"] > mild_bd["module_headroom_b"]["M16_TRUE_PEAK_CLIP"]
+
+    sev_fb = generate_sound_doctor(
+        sev_feats,
+        sev_tl,
+        "pop",
+        target,
+        clap_diag={"top_defect": "under_loudness", "clean_master_pct": 10.0},
+        final_score=50.0,
+        studio_metering=sev_feats["studio_metering"],
+        is_lossy=False,
+        sound_breakdown=sev_bd,
+    )
+    assert sev_fb
+    for item in sev_fb:
+        assert "%p" not in str(item.get("expected_gain") or "")
+
+    # Ensure structural / non-score modules never emit fake %p even when selected
+    struct_fb = generate_sound_doctor(
+        mild_feats,
+        mild_tl,
+        "pop",
+        target,
+        clap_diag={"top_defect": "mud_low", "clean_master_pct": 25.0},
+        final_score=62.0,
+        studio_metering=mild_feats["studio_metering"],
+        is_lossy=False,
+        sound_breakdown=mild_bd,
+    )
+    for item in struct_fb:
+        assert "%p" not in str(item.get("expected_gain") or "")
+
+    # build_doctor_qa_context must preserve dynamic expected_gain over static doctor_qa_kb.json
+    qa_ctx = build_doctor_qa_context(
+        audio_feats=sev_feats,
+        detected_genre="pop",
+        chart_target=target,
+        feedback_list=sev_fb,
+        similar_tracks=[],
+        engine_a_score=65.0,
+        engine_b_score=sev_b,
+        viral_hook={"label": "1:00 ~ 1:15", "viral_score": 80},
+        final_score=58.0,
+    )
+    assert qa_ctx["spotlight_issue"]["expected_gain"] == sev_fb[0]["expected_gain"]
+    assert "%p" not in qa_ctx["spotlight_issue"]["expected_gain"]
+    fb_gain_by_mod = {x["module_id"]: x["expected_gain"] for x in sev_fb}
+    for md in qa_ctx["matched_defects"]:
+        assert md["expected_gain"] == fb_gain_by_mod[md["module_id"]]
+        assert "%p" not in md["expected_gain"]
+

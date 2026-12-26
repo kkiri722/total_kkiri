@@ -289,36 +289,41 @@ export function HomeDashboard() {
                 <div className="min-w-0 flex-1 space-y-2 sm:space-y-2.5">
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-[#1ed760]/30 bg-[#1ed760]/10 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#4ade80] sm:text-[11px]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
-                    <span>{isEn ? 'KKIRI AI STUDIO · SOUND DOCTOR' : 'KKIRI AI STUDIO · 사운드 닥터'}</span>
+                    <span>
+                      {isEn
+                        ? '48kHz SCAN · 74K CHART BENCHMARK'
+                        : '48kHz 진단 · 7.4만 곡 차트 기준'}
+                    </span>
                   </div>
                   <h1 className="break-keep text-[clamp(20px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
                     {isEn ? (
                       <>
-                        Chart-calibrated audio
+                        Pre-release demo check,
                         <br />
-                        <span className="text-[#1ed760]">analysis &amp; mix fixes</span>
+                        <span className="text-[#1ed760]">48kHz scan &amp; DAW fixes</span>
                       </>
                     ) : (
                       <>
-                        데모부터 완성곡까지, 차트 기준으로
+                        발매 전 내 곡,
                         <br />
-                        정밀 <span className="text-[#1ed760]">분석·처방해 드립니다</span>
+                        정밀 <span className="text-[#1ed760]">진단·DAW 처방</span>까지
                       </>
                     )}
                   </h1>
                   <p className="max-w-lg break-keep text-[13px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
                     {isEn ? (
                       <>
-                        <strong className="font-semibold text-white">100% free, no billing</strong> ·{' '}
-                        Daily 10 scans · 1 master · unlimited 2-track mix.
-                        <br className="hidden @[640px]/hero:inline" /> Check your demo with studio metering &amp; mix prescriptions.
+                        Studio metering to{' '}
+                        <strong className="font-semibold text-white">5-DAW fixes &amp; LUFS-matched A/B</strong>.
+                        <br className="hidden @[640px]/hero:inline" />{' '}
+                        <strong className="font-semibold text-white">100% free, no billing</strong> · Track score gains on re-upload.
                       </>
                     ) : (
                       <>
-                        <strong className="font-semibold text-white">결제 없는 100% 무료</strong> ·
-                        로그인 시 매일 분석 10회 · 마스터링 1회 · 2트랙 믹스 무제한.
-                        <br className="hidden @[640px]/hero:inline" /> 감으로 고민하던 데모, 음향 수치와 믹싱 처방으로
-                        확인하세요.
+                        음향 실측부터{' '}
+                        <strong className="font-semibold text-white">5대 DAW 처방 · 동일 음량 A/B 검증</strong>까지.
+                        <br className="hidden @[640px]/hero:inline" />{' '}
+                        <strong className="font-semibold text-white">결제 없는 100% 무료</strong> · 수정 후 재업로드 점수 비교 지원.
                       </>
                     )}
                   </p>
@@ -356,7 +361,7 @@ export function HomeDashboard() {
                 >
                   <span>{isEn ? 'AI Mix+Polish' : 'AI 믹스+보정'}</span>
                   <span className="whitespace-nowrap rounded-md bg-[#1ed760]/20 px-1.5 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
-                    {isEn ? '2-Track Free' : '2트랙 무료'}
+                    {isEn ? 'Free' : '무료'}
                   </span>
                 </button>
               </div>

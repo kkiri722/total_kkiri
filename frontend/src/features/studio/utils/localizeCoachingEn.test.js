@@ -60,4 +60,37 @@ describe('localizeFeedbackItemEn LUFS & M16 accuracy', () => {
     );
     expect(positiveClip.ar_summary).toContain('above 0dBTP');
   });
+
+  it('preserves dynamic backend expected_gain labels without falling back to hardcoded %p', () => {
+    const result = {
+      detected_genre: 'pop',
+      extracted_features: { tempo: 120, spectral_profile: {} },
+      studio_metering: {
+        loudness_standard: { integrated_lufs: -15.0 },
+        true_peak: { true_peak_dbtp: -1.0 },
+      },
+    };
+
+    const dynamicScore = localizeFeedbackItemEn(
+      { module_id: 'M08_UNDER_LOUDNESS', status: 'warning', expected_gain: '사운드 약 +7.4점' },
+      result,
+      'logic',
+    );
+    expect(dynamicScore.expected_gain).toBe('Sound ~+7.4 pts');
+    expect(dynamicScore.expected_gain).not.toContain('%p');
+
+    const chorusLabel = localizeFeedbackItemEn(
+      { module_id: 'M10_FLAT_CHORUS', status: 'warning', expected_gain: '후렴 임팩트 보강' },
+      result,
+      'logic',
+    );
+    expect(chorusLabel.expected_gain).toBe('Chorus Impact');
+
+    const readyLabel = localizeFeedbackItemEn(
+      { module_id: 'M15_CHART_READY_STRENGTH', status: 'good', expected_gain: '최상 유지 · 출고 가능' },
+      result,
+      'logic',
+    );
+    expect(readyLabel.expected_gain).toBe('Release Ready');
+  });
 });

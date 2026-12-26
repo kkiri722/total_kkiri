@@ -23,6 +23,34 @@ except Exception as _kb_err:
     DOCTOR_KB = {"genre_benchmarks": {}, "defect_modules": {}, "ar_playbooks": {}, "decision_tree": {}}
 
 
+_NON_SCORE_GAIN_LABELS = {
+    "M10_FLAT_CHORUS": "후렴 임팩트 보강",
+    "M11_WEAK_GROOVE": "리듬 그루브 보강",
+    "M14_INTRO_HOOK": "초반 이탈 방어",
+    "M15_CHART_READY_STRENGTH": "최상 유지 · 출고 가능",
+    "M18_INSTRUMENTAL_POCKET": "인스트루멘탈 진단",
+}
+
+
+def _compute_expected_gain_label(
+    mod_id: str,
+    sev: float,
+    headroom_map: dict | None,
+) -> str:
+    if mod_id in _NON_SCORE_GAIN_LABELS:
+        return _NON_SCORE_GAIN_LABELS[mod_id]
+    if isinstance(headroom_map, dict) and mod_id in headroom_map:
+        raw_pts = float(headroom_map.get(mod_id) or 0.0)
+        if raw_pts < 0.8:
+            return "청감·디테일 개선"
+        pts = round(min(15.0, raw_pts), 1)
+        return f"사운드 약 +{pts:.1f}점"
+    est_pts = round(min(12.0, max(0.0, 0.8 + max(0.0, float(sev)) * 0.25)), 1)
+    if est_pts < 0.8:
+        return "청감·디테일 개선"
+    return f"사운드 약 +{est_pts:.1f}점"
+
+
 def generate_sound_doctor(
     features: dict,
     timeline: list,
@@ -34,6 +62,7 @@ def generate_sound_doctor(
     studio_metering: dict | None = None,
     is_instrumental: bool = False,
     is_lossy: bool = False,
+    sound_breakdown: dict | None = None,
 ):
     """동적 AI Sound Doctor:
     - 1위 유사 히트곡(similar_tracks[0])과 1:1 델타 비교
@@ -144,7 +173,6 @@ def generate_sound_doctor(
         "category": f"🎛️ 중저역 부밍 해소 & 멜로디 각인력 강화 ({mud_hz}Hz · 저역 {low_sum}%)",
         "status": "warning",
         "delta_badge": f"저역 점유율 {low_sum}% · 포켓 대 저역비 {v_mud_db:+.1f}dB · 공명 {mud_hz}Hz",
-        "expected_gain": "+5.8%p",
         "ar_summary": (
             f"초반 15초 숏폼 구간에서 {mud_hz}Hz 중저역 먹먹함이 리드 멜로디의 선명도를 가리고 있습니다. 중저역 안개를 걷어내면 탑라인/비트 각인력이 즉시 살아납니다."
             if is_instrumental
@@ -191,7 +219,6 @@ def generate_sound_doctor(
             if is_instrumental
             else f"보컬 존재감 대역 {presence_pct}% (권장 18~40%)"
         ),
-        "expected_gain": "+5.5%p",
         "ar_summary": (
             f"보컬이 없는 인스트루멘탈 트랙 기준, 반주 중역대({boxy_hz}Hz)가 두터워 리드 악기 멜로디가 한 발짝 뒤로 물러나 있습니다. 핵심 멜로디 대역을 열어주면 비트 완성도가 올라갑니다."
             if is_instrumental
@@ -228,7 +255,6 @@ def generate_sound_doctor(
         "category": f"⚡ 중고역 피로도({harsh_hz}Hz) 제어 & 스트리밍 청감 개선",
         "status": "warning",
         "delta_badge": f"중고역 비중 {presence_pct}% (권장 18~40%) · 공명 피크 {harsh_hz}Hz",
-        "expected_gain": "+4.2%p",
         "ar_summary": f"볼륨을 높였을 때 {harsh_hz}Hz 대역의 날카로운 질감이 청취 피로도를 높여 반복 재생(리텐션)을 방해할 수 있습니다. 고역을 매끄럽게 다듬으면 장시간 스트리밍 잔존율이 올라갑니다.",
         "text": f"{harsh_hz}Hz 공명 피크가 강하게 검출되어 스트리밍 AAC/Opus 인코딩 시 고역 거칠음이 부각될 수 있습니다.",
         "pro_prescription": {
@@ -254,7 +280,6 @@ def generate_sound_doctor(
         ),
         "status": "warning",
         "delta_badge": f"고역 피크 {sib_hz}Hz · 고역 Air {air_pct}% (권장 6~22%)",
-        "expected_gain": "+4.1%p",
         "ar_summary": (
             f"스마트폰 스피커 환경에서 하이햇·신스 고역({sib_hz}Hz)이 날카롭게 튀면 AI/디지털 특유의 거친 질감이 도드라집니다. 초고역 피크만 정돈해도 훨씬 고급스러운 마스터링이 됩니다."
             if is_instrumental
@@ -286,7 +311,6 @@ def generate_sound_doctor(
         "category": f"🌌 와이드 스테레오 스케일 확장 (현재 폭 {stereo_w}%)",
         "status": "warning",
         "delta_badge": f"스테레오 폭 {stereo_w}% (권장 24~58%)",
-        "expected_gain": "+4.5%p",
         "ar_summary": "사운드가 가운데로만 몰려 있어 상업 히트곡 특유의 탁 트인 입체감이 부족합니다. 후렴구 좌우 공간감을 넓히면 곡의 체급과 몰입도가 단숨에 커집니다.",
         "text": f"Mid/Side 에너지 분석 결과 Side 채널 비율({stereo_w}%)이 낮아 후렴구 공간 스케일이 좁게 형성되어 있습니다.",
         "pro_prescription": {
@@ -309,7 +333,6 @@ def generate_sound_doctor(
         "category": f"🥁 드럼 어택 타격감 & 숏폼 리듬 그루브 보강 (킥 {kick_hz}Hz · 펀치 {punch_db}dB)",
         "status": "warning",
         "delta_badge": f"트랜지언트 펀치 {punch_db}dB · 내 그루브 {my_dance}% (레퍼런스 {ref_groove}%)",
-        "expected_gain": "+5.2%p",
         "ar_summary": f"릴스·틱톡 15초 챌린지에서 리스너의 고개를 끄덕이게 만드는 건 드럼 첫 박의 펀치감입니다. 레퍼런스(그루브 {ref_groove}%) 대비 어택이 무디므로 타격감을 살려야 바이럴 타율이 올라납니다.",
         "text": f"파형 분석에서 드럼 어택 초기 트랜지언트 펀치({punch_db}dB)가 둔화되어 {kick_hz}Hz 킥의 리듬 추진력이 약화되었습니다.",
         "pro_prescription": {
@@ -329,7 +352,6 @@ def generate_sound_doctor(
         "category": f"⚠️ 리미터 과압축(Crest {crest_db}dB) 완화 & 다이내믹 복원",
         "status": "warning",
         "delta_badge": f"Crest Factor {crest_db}dB (권장 7.5~11.5dB)",
-        "expected_gain": "+3.9%p",
         "ar_summary": "음압을 키우려다 파형이 과도하게 눌려 곡의 생동감과 그루브가 답답해졌습니다. 스트리밍 플랫폼은 어차피 볼륨을 자동 평준화하므로 압축을 살짝 풀어야 탄력 있는 사운드가 됩니다.",
         "text": f"피크 대비 평균 음압 격차(Crest Factor {crest_db}dB)가 낮아 트랜지언트 펀치와 공간감이 손실되고 있습니다.",
         "pro_prescription": {
@@ -350,7 +372,6 @@ def generate_sound_doctor(
         "category": f"🎚️ 상업 차트 표준 음압 확보 (내 곡 {lufs_val} LUFS vs 기준 {genre_target_lufs} LUFS)",
         "status": "warning",
         "delta_badge": f"내 음압 {lufs_val} LUFS ({genre_lower.upper()} 기준 대비 {loud_vs_target:+.1f} LU) · Crest {crest_db}dB",
-        "expected_gain": "+5.3%p",
         "ar_summary": f"{genre_lower.upper()} 상업 표준({genre_target_lufs} LUFS) 대비 내 곡({lufs_val} LUFS)의 볼륨·체급이 낮아 플레이리스트 연속 재생 시 데모곡처럼 들릴 수 있습니다. 마스터링 밀도를 끌어올려야 차트 경쟁력이 생깁니다.",
         "text": f"장르 표준({genre_target_lufs} LUFS) 대비 통합 음압이 {abs(loud_vs_target):.1f} LU 낮고 Crest Factor({crest_db}dB)가 커서 가믹스(Rough Mix) 단계의 헤드룸이 남아 있습니다.",
         "pro_prescription": {
@@ -371,7 +392,6 @@ def generate_sound_doctor(
         "category": f"🔊 마스터 출력 Ceiling 복원 ({lufs_val} LUFS · 압축밀도 양호)",
         "status": "warning",
         "delta_badge": f"음압 {loud_vs_target:+.1f} LU · 파형 밀도 Crest {crest_db}dB (상업 기준 부합)",
-        "expected_gain": "+3.6%p",
         "ar_summary": "믹스 밸런스와 압축 밀도는 이미 상업 수준에 근접했으나 최종 추출 볼륨(Ceiling)만 낮게 뽑혔습니다. 리미터 게인만 복원하면 음질 손상 없이 즉시 차트 표준 음압에 도달합니다.",
         "text": f"파형 압축률(Crest {crest_db}dB)은 상업 마스터 수준이나 통합 음압({lufs_val} LUFS)이 장르 표준 대비 {loud_vs_target:+.1f} LU 낮습니다.",
         "pro_prescription": {
@@ -388,7 +408,6 @@ def generate_sound_doctor(
         "category": f"📈 후렴구(Chorus) 킬링파트 폭발력 & 기승전결 낙차 설계 ({db_jump:+.1f}dB)",
         "status": "warning",
         "delta_badge": f"Verse({verse_db}dB) → Chorus({chorus_db}dB) 상승폭 {db_jump:+.1f}dB",
-        "expected_gain": "+5.6%p",
         "ar_summary": (
             "벌스와 후렴의 에너지 차이가 작아 리스너가 '여기가 하이라이트다!'라고 느낄 카타르시스가 부족합니다. 드롭 직전 반 박자 정적(Silence)과 좌우 와이드 신스·퍼커션 레이어를 투입해 15초 숏폼 구간을 터뜨려야 합니다."
             if is_instrumental
@@ -413,7 +432,6 @@ def generate_sound_doctor(
         "category": f"🕺 {int(tempo)} BPM 리듬 포켓 & 당김음 바운스 강화 (그루브 {my_dance}%)",
         "status": "warning",
         "delta_badge": f"내 곡 {int(tempo)}BPM · 그루브 {my_dance}% (레퍼런스 {ref_groove}%)",
-        "expected_gain": "+4.3%p",
         "ar_summary": f"상업 차트 기준(그루브 {ref_groove}%) 대비 리듬이 정박에 정직하게 머물러 있습니다. 미세한 스윙과 고스트 노트를 더하면 몸이 먼저 반응하는 트렌디한 바운스가 완성됩니다.",
         "text": f"{int(tempo)} BPM 템포에서 퍼커션 아티큘레이션({my_dance}%)이 레퍼런스({ref_groove}%) 대비 {abs(groove_vs_ref)}%p 낮게 측정되었습니다.",
         "pro_prescription": {
@@ -430,7 +448,6 @@ def generate_sound_doctor(
         "category": f"🔊 808/서브베이스 초저역({kick_hz}Hz 이하 {sub_pct}%) 헤드룸 제어",
         "status": "warning",
         "delta_badge": f"초저역(20~90Hz) 비중 {sub_pct}% (권장 14~25%)",
-        "expected_gain": "+4.0%p",
         "ar_summary": (
             "초저역 에너지가 리미터의 헤드룸을 독식하고 있어 정작 메인 리드와 중역대 타격감이 손해를 보고 있습니다. 보이지 않는 초저역 군살만 정리해도 단단하고 큰 음압을 얻을 수 있습니다."
             if is_instrumental
@@ -466,7 +483,6 @@ def generate_sound_doctor(
         "category": f"✨ 초고역 공기감(10kHz+ Air {air_pct}%) & 윤기 보강",
         "status": "warning",
         "delta_badge": f"고역 Air 비중 {air_pct}% (권장 6.0~14%)",
-        "expected_gain": "+3.8%p",
         "ar_summary": (
             "심벌·하이햇과 리드 신스의 반짝이는 고역 윤기(Air)가 부족해 막이 한 겹 씌워진 듯 들립니다. 10kHz 이상 공기감을 살짝 열어주면 메이저 스튜디오 특유의 개방감이 살아납니다."
             if is_instrumental
@@ -491,7 +507,6 @@ def generate_sound_doctor(
         "category": f"⏱️ 첫 5초 인트로 스킵 방지 & 시그니처 훅 배치 (Intro {intro_e}%)",
         "status": "warning",
         "delta_badge": f"Intro 에너지 {intro_e}% → Chorus {chorus_e}%",
-        "expected_gain": "+4.4%p",
         "ar_summary": (
             f"스트리밍 리스너의 40%는 첫 7초 안에 스킵 여부를 결정합니다. 현재 인트로({intro_e}%)가 다소 차분하게 시작되므로, 초반 3초 안에 시그니처 리프나 임팩트 사운드를 던져주는 편곡이 유리합니다."
             if is_instrumental
@@ -532,7 +547,6 @@ def generate_sound_doctor(
         ),
         "status": "warning",
         "delta_badge": f"True Peak {tp_db:+.2f}dBTP (권장 -1.0dBTP 이하) · 통합 {lufs_val} LUFS",
-        "expected_gain": "+3.7%p",
         "ar_summary": (
             f"MP3 변환 오버슈트를 포함해 최대 피크가 {tp_db:+.2f}dBTP로 높게 잡혔습니다. 유통 납품용 24-bit WAV 마스터는 리미터 실링을 -1.0dBTP로 맞춰야 스트리밍 코덱 왜곡이 없습니다."
             if eff_lossy
@@ -567,7 +581,6 @@ def generate_sound_doctor(
         "category": f"🧭 120Hz 이하 저역 위상 정리 & 모노 호환성 보강 (Side {low_120_side}%)",
         "status": "warning",
         "delta_badge": f"저역 Side 비중 {low_120_side}% · 저역 상관계수 {low_120_corr:.2f} (권장 ≥0.75)",
-        "expected_gain": "+4.2%p",
         "ar_summary": "120Hz 이하 저역이 좌우로 퍼져 있어 클럽 PA나 스마트폰 모노 스피커에서 재생할 때 킥과 베이스 힘이 얇아지거나 위상 상쇄가 일어날 수 있습니다.",
         "text": f"120Hz 이하 저역 Side 에너지({low_120_side}%) 및 위상 상관계수({low_120_corr:.2f})가 불안정해 저역 펀치가 분산되고 있습니다.",
         "pro_prescription": {
@@ -598,7 +611,7 @@ def generate_sound_doctor(
             if is_instrumental
             else f"저역 {low_sum}% · 보컬 존재감 {presence_pct}% · Crest {crest_db}dB"
         ),
-        "expected_gain": "최상 유지 (+2.0%p 디테일 여지)",
+        "expected_gain": "최상 유지 · 출고 가능",
         "ar_summary": (
             f"보컬이 없는 인스트루멘탈 트랙 기준, 반주 밀도·주파수 밸런스·{int(tempo)}BPM 그루브가 상업 트랙 수준에 안정적으로 들어와 있습니다."
             if is_instrumental
@@ -661,8 +674,19 @@ def generate_sound_doctor(
     if not selected:
         selected.append(modules[0])
 
+    headroom_map = (
+        sound_breakdown.get("module_headroom_b")
+        if isinstance(sound_breakdown, dict)
+        else None
+    )
+
     feedback_list = []
     for rank_idx, (sev, item) in enumerate(selected[:3], start=1):
+        item["expected_gain"] = _compute_expected_gain_label(
+            str(item.get("module_id") or ""),
+            sev,
+            headroom_map,
+        )
         if item["status"] == "good":
             prio = "합격 · CHART READY"
         elif item.get("module_id") == "M18_INSTRUMENTAL_POCKET":
@@ -768,7 +792,7 @@ def build_doctor_qa_context(
     variables = {
         "top_issue": top_issue_title,
         "top_defect_title": top_issue_title,
-        "expected_gain": top_fb.get("expected_gain", "+4.5%p"),
+        "expected_gain": top_fb.get("expected_gain") or "청감·디테일 개선",
         "peak_freq": peak_freq,
         "boxy_hz": boxy_hz,
         "ref_song": ref_song,
@@ -815,7 +839,7 @@ def build_doctor_qa_context(
         "module_id": top_fb.get("module_id", "M15_CHART_READY_STRENGTH"),
         "title": top_issue_title,
         "one_line_summary": top_fb.get("ar_summary") or top_fb.get("text") or "상업 차트 기준에 맞춘 마스터링 밸런스 점검 결과입니다.",
-        "expected_gain": top_fb.get("expected_gain", "+4.5%p"),
+        "expected_gain": top_fb.get("expected_gain") or "청감·디테일 개선",
     }
 
     matched_defects = []
@@ -834,7 +858,7 @@ def build_doctor_qa_context(
             "title": mod_data.get("title", item.get("category", "")),
             "root_cause": str(mod_data.get("root_cause", "")).format_map(fmt_vars),
             "listening_impact": str(mod_data.get("listening_impact", "")).format_map(fmt_vars),
-            "expected_gain": mod_data.get("expected_gain", item.get("expected_gain", "+4.0%p")),
+            "expected_gain": item.get("expected_gain") or mod_data.get("expected_gain") or "청감·디테일 개선",
             "daw_presets": formatted_presets,
         })
 
