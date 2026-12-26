@@ -314,16 +314,14 @@ export function HomeDashboard() {
                     {isEn ? (
                       <>
                         Studio metering to{' '}
-                        <strong className="font-semibold text-white">5-DAW fixes &amp; LUFS-matched A/B</strong>.
-                        <br className="hidden @[640px]/hero:inline" />{' '}
-                        <strong className="font-semibold text-white">100% free, no billing</strong> · Track score gains on re-upload.
+                        <strong className="font-semibold text-white">DAW fixes</strong>.{' '}
+                        <strong className="font-semibold text-white">100% free, no billing</strong>.
                       </>
                     ) : (
                       <>
                         음향 실측부터{' '}
-                        <strong className="font-semibold text-white">5대 DAW 처방 · 동일 음량 A/B 검증</strong>까지.
-                        <br className="hidden @[640px]/hero:inline" />{' '}
-                        <strong className="font-semibold text-white">결제 없는 100% 무료</strong> · 수정 후 재업로드 점수 비교 지원.
+                        <strong className="font-semibold text-white">DAW 처방</strong>까지.{' '}
+                        <strong className="font-semibold text-white">결제 없는 100% 무료</strong>.
                       </>
                     )}
                   </p>
