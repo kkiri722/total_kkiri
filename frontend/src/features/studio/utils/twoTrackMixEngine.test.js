@@ -250,5 +250,6 @@ describe('Phase 2 twoTrackDspCore 48 kHz pro DSP', () => {
     // Beat spectral lossy check returns false for low-band pad or cleanly handles empty high band
     const lossyInfo = detectBeatLossyCutoff48k(beatL, beatR, sr);
     expect(typeof lossyInfo.beatSpectralLossy).toBe('boolean');
-  });
+    // Three full 6s/48kHz DSP renders exceed Vitest's 5s default on CI runners.
+  }, 30_000);
 });
