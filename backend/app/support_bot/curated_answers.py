@@ -214,16 +214,16 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
     CuratedCard(
         card_id="community_board_lounge",
         doc_ids=("KB-05-02", "KB-05-03"),
-        trigger_re=re.compile(r"(게시판|커뮤니티\s*규칙|신고|블라인드|차단|라운지|3분\s*퀴즈|퀴즈|영감\s*뽑기|투표)", re.IGNORECASE),
+        trigger_re=re.compile(r"(게시판|커뮤니티\s*규칙|신고|블라인드|차단|라운지|3분\s*퀴즈|6초\s*퀴즈|차트\s*퀴즈|실시간\s*차트|퀴즈|영감\s*뽑기|투표)", re.IGNORECASE),
         answer_ko=(
-            "**커뮤니티 게시판**과 **뮤지션 라운지**는 안전하고 가볍게 음악을 나누는 공간이에요!\n\n"
+            "**커뮤니티 게시판**과 **퀴즈 탭**은 안전하고 가볍게 음악을 나누고 귀를 푸는 공간이에요!\n\n"
             "- **게시판 (`피드백 · AI · 협업`):** 원본 WAV 업로드 대신 YouTube/SoundCloud 같은 외부 링크만 올려요. 주민번호·휴대폰 번호는 자동 차단되고, **신고 3건**이 쌓이면 즉시 자동 블라인드 처리돼요. 글/댓글 수정 시 `(수정됨)` 배지가 자동으로 붙어요.\n"
-            "- **라운지:** 매일 KST 00:00에 열리는 **3분 퀴즈**(120문항 은행 중 3문항 출제 · **2문항 이상 정답** 시 조개 +1개!), 오늘의 영감 뽑기, 1클릭 투표가 있어요."
+            "- **퀴즈 (`3분 퀴즈 · 실시간 차트 6초 퀴즈`):** 매일 KST 00:00에 열리는 **3분 퀴즈**(**2문항 이상 정답**) 또는 **실시간 차트 6초 퀴즈**(**3곡 이상 정답**) 중 하나만 달성해도 오늘의 미션 조개 +1개가 지급돼요!"
         ),
         answer_en=(
-            "Our **Community Board** (`Feedback · AI · Collab`) accepts external streaming links only, blocks phone/ID patterns, and auto-blinds after **3 reports**. In **Lounge**, take the daily **3-min Quiz** (2/3 correct = +1 shell), inspiration draw, and 1-click poll!"
+            "Our **Community Board** (`Feedback · AI · Collab`) accepts external streaming links only, blocks phone/ID patterns, and auto-blinds after **3 reports**. In the **Quiz** tab, pass either the daily **3-min Quiz** (2/3 correct) or **Live Chart 6s Quiz** (3+ correct) to earn +1 shell!"
         ),
-        links=("/community?tab=board", "/community?tab=lounge"),
+        links=("/community?tab=board", "/community?tab=quiz"),
     ),
     CuratedCard(
         card_id="privacy_zero_retention",
@@ -257,7 +257,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
         ),
         answer_ko=(
             "KKIRI는 **유료 결제 없이 100% 무료**로 운영돼요! 매일 `00:00(KST)` 리셋되는 무료 패스와 미션 조개로 모든 기능을 즐길 수 있어요.\n\n"
-            "- **오늘의 미션 6종 (각 +1조개):** ① 출석 체크(3일 **+2** · 7일 **+4**) ② 1곡 분석(**마스터링 무료 +1**) ③ 라임 체커 ④ 커뮤니티 글·댓글(**마스터링 무료 +1**) ⑤ 릴리즈 검수 ⑥ 3분 퀴즈 통과\n"
+            "- **오늘의 미션 6종 (각 +1조개):** ① 출석 체크(3일 **+2** · 7일 **+4**) ② 1곡 분석(**마스터링 무료 +1**) ③ 라임 체커 ④ 커뮤니티 글·댓글(**마스터링 무료 +1**) ⑤ 릴리즈 검수 ⑥ 오늘의 퀴즈 달성(3분 퀴즈 2문항+ · 차트 6초 퀴즈 3곡+)\n"
             "- **조개 지갑 규칙:** 최대 **20개 보유** · 지급일 기준 **30일 순차 자동 소멸(FIFO)** · 현금 환불/양도 불가\n"
             "- **주요 사용처:** 1트랙 WAV **2** · 마스터링 추가 **2** · Deep Coach 추가 **3** · 타이틀 선정 2~5곡 **3** / 6~10곡 **5** · AI 아트워크 **5**(일 1회) · 작업실 테마 **4** · 소품 **1~2**"
         ),

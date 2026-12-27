@@ -46,8 +46,8 @@ const MISSION_EN_COPY: Record<
     ctaLabel: 'Open Release',
   },
   daily_quiz: {
-    title: "Today's 3-Min Audio Quiz",
-    description: 'Answer 2+ questions correctly in the Community Audio Quiz',
+    title: "Today's Quiz",
+    description: 'Pass 3-Min Quiz (2/3) or get 3 right in Live Chart 6s Quiz',
     ctaLabel: 'Take Quiz',
   },
 };
@@ -97,7 +97,7 @@ export function DailyMissionsModal() {
     closeMissionsModal();
     const resolvedPath =
       missionKey === 'daily_quiz' && (!path || path === '/community')
-        ? '/community?tab=lounge'
+        ? '/community?tab=quiz'
         : missionKey === 'rhyme_checker' && (!path || path === '/studio')
           ? '/creative?tab=rhyme'
           : path;

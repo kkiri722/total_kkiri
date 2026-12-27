@@ -1,9 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  ArrowRight,
-  BarChart3,
   CheckCircle2,
   ExternalLink,
   Flag,
@@ -14,7 +12,6 @@ import {
   Pencil,
   Plus,
   ShieldAlert,
-  Shuffle,
   Sparkles,
   Trash2,
   UserX,
@@ -38,12 +35,7 @@ import {
   recordRateLimitHit,
   splitTextWithLinks,
 } from './communitySafety';
-import {
-  getCurrentLoungePoll,
-  getDailyDefaultInspiration,
-  pickRandomInspiration,
-  type InspirationCard,
-} from './loungeData';
+import { LoungeView } from './LoungeView';
 
 const PersonalStudioView = lazyWithRetry(() =>
   import('./studio/PersonalStudioView').then((m) => ({
@@ -51,22 +43,11 @@ const PersonalStudioView = lazyWithRetry(() =>
   })),
 );
 
-type CommunityTabId = 'room' | 'board' | 'lounge';
+type CommunityTabId = 'room' | 'board' | 'quiz';
 function parseCommunityTab(raw: string | null): CommunityTabId {
-  if (raw === 'board' || raw === 'lounge') return raw;
+  if (raw === 'board') return 'board';
+  if (raw === 'quiz' || raw === 'lounge') return 'quiz';
   return 'room';
-}
-const LOUNGE_POLL_STORAGE_KEY = 'kkiri_lounge_poll_votes_v1';
-
-function pickInspirationKkiri(genre: string): string {
-  if (/힙합|트랩|붐뱁|랩|Hip|Trap/i.test(genre)) return '/assets/studio/kkiri/kkiri-hoodie.webp';
-  if (/인디|어쿠스틱|발라드|포크|록|Indie|Acoustic|Rock|Ballad/i.test(genre)) {
-    return '/assets/studio/kkiri/kkiri-indie.webp';
-  }
-  if (/EDM|하우스|신스|일렉|팝|Pop|Synth|House|Disco|Funk/i.test(genre)) {
-    return '/assets/studio/kkiri/kkiri-dj.webp';
-  }
-  return '/assets/studio/kkiri/kkiri-engineer.webp';
 }
 
 type BoardCategoryId = 'COLLAB' | 'DAW' | 'AI';
@@ -238,7 +219,6 @@ function renderTextWithLinks(
 }
 
 export function CommunityView() {
-  const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
   const { economy, completeMission } = useHubEconomy();
   const isAdmin = Boolean(
@@ -274,36 +254,6 @@ export function CommunityView() {
   );
   const [topicFilter, setTopicFilter] = useState<TopicFilterId>('ALL');
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
-
-  // Lounge: Inspiration Card & 1-Click Musician Poll
-  const [inspiration, setInspiration] = useState<InspirationCard>(() =>
-    getDailyDefaultInspiration(),
-  );
-  const currentPoll = useMemo(() => getCurrentLoungePoll(), []);
-  const [pollVotes, setPollVotes] = useState<Record<string, string>>(() => {
-    try {
-      const raw = localStorage.getItem(LOUNGE_POLL_STORAGE_KEY);
-      const parsed = raw ? (JSON.parse(raw) as unknown) : {};
-      return parsed && typeof parsed === 'object'
-        ? (parsed as Record<string, string>)
-        : {};
-    } catch {
-      return {};
-    }
-  });
-  const selectedPollOptionId = pollVotes[currentPoll.id] ?? null;
-
-  const handleVotePoll = (optionId: string) => {
-    setPollVotes((prev) => {
-      const next = { ...prev, [currentPoll.id]: optionId };
-      try {
-        localStorage.setItem(LOUNGE_POLL_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
 
   const [posts, setPosts] = useState<CommunityPostRow[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
@@ -352,75 +302,6 @@ export function CommunityView() {
     host: string;
   } | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
-
-  // Daily 3-Minute Zero-API Audio Quiz State
-  const [quizQuestions, setQuizQuestions] = useState<
-    Array<{ id: string; category: string; prompt: string; options: string[] }>
-  >([]);
-  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
-  const [quizResult, setQuizResult] = useState<{
-    correct_count: number;
-    total: number;
-    passed: boolean;
-    results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
-  } | null>(null);
-  const [quizSubmitting, setQuizSubmitting] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void fetch(resolveApiUrl('/api/hub/daily-quiz'))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { questions?: Array<{ id: string; category: string; prompt: string; options: string[] }> } | null) => {
-        if (!active || !d?.questions) return;
-        setQuizQuestions(d.questions);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleSubmitDailyQuiz = async () => {
-    if (quizSubmitting || quizQuestions.length === 0) return;
-    if (Object.keys(quizAnswers).length < quizQuestions.length) {
-      toast.warning('3문항을 모두 선택해 주세요.');
-      return;
-    }
-    setQuizSubmitting(true);
-    try {
-      const res = await fetch(resolveApiUrl('/api/hub/daily-quiz/submit'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          answers: quizQuestions.map((q) => ({
-            question_id: q.id,
-            selected_index: quizAnswers[q.id] ?? 0,
-          })),
-        }),
-      });
-      if (!res.ok) throw new Error('채점에 실패했습니다.');
-      const data = (await res.json()) as {
-        correct_count: number;
-        total: number;
-        passed: boolean;
-        results: Array<{ question_id: string; is_correct: boolean; explanation: string }>;
-      };
-      setQuizResult(data);
-      if (data.passed) {
-        if (user) {
-          void completeMission('daily_quiz');
-        } else {
-          toast.success(`${data.correct_count}/${data.total} 정답! 로그인하면 퀴즈 미션 조개를 받을 수 있습니다.`);
-        }
-      } else {
-        toast.info(`${data.correct_count}/${data.total} 정답 (2문항 이상 정답 시 미션 완료)`);
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '퀴즈 채점 중 오류가 발생했습니다.');
-    } finally {
-      setQuizSubmitting(false);
-    }
-  };
 
   const studioTracks = useMemo(() => readLocalStudioTracks(), [composeOpen]);
   const selectedTrack = useMemo(
@@ -1093,7 +974,7 @@ export function CommunityView() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-68px)] w-full max-w-[1360px] flex-1 flex-col px-3 pb-4 pt-4 sm:px-5">
-      {/* Folder-Tab Strip (게시판 · 라운지) */}
+      {/* Folder-Tab Strip (내 작업실 · 게시판 · 퀴즈) */}
       <nav
         aria-label="커뮤니티 보드 탭"
         className="relative z-10 -mb-px flex flex-wrap items-end gap-1"
@@ -1102,7 +983,7 @@ export function CommunityView() {
           [
             { id: 'room', label: '내 작업실', icon: Headphones, badge: '' },
             { id: 'board', label: '게시판', icon: MessageSquare, badge: '' },
-            { id: 'lounge', label: '라운지', icon: Sparkles, badge: '' },
+            { id: 'quiz', label: '퀴즈', icon: Sparkles, badge: '' },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -1778,268 +1659,8 @@ export function CommunityView() {
               )}
             </div>
           </div>
-        ) : activeTab === 'lounge' ? (
-          <div className="space-y-4 lg:space-y-3">
-            {/* Lounge Header */}
-            <div className="flex flex-col gap-0.5 border-b border-white/[0.08] pb-2.5 sm:flex-row sm:items-baseline sm:gap-3">
-              <h2 className="shrink-0 text-[16px] font-semibold text-zinc-100">뮤지션 라운지</h2>
-              <p className="text-[12px] text-zinc-400">
-                3분 퀴즈로 미션 조개도 챙기고, 영감 뽑기와 투표로 작업 방향을 바꿔보세요.
-              </p>
-            </div>
-
-            {/* 1. [3분 퀴즈] (120문제 · 40일 비중복 로테이션) */}
-            <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <h3 className="text-[14px] font-semibold text-zinc-100">3분 퀴즈</h3>
-                  <span className="rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
-                    2문항+ 통과 시 조개 +1
-                  </span>
-                  <span className="text-[11.5px] text-zinc-400">
-                    매일 00:00 새로운 3문제 출제
-                  </span>
-                </div>
-                {quizQuestions.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={quizSubmitting}
-                    onClick={() => void handleSubmitDailyQuiz()}
-                    className="cursor-pointer rounded-lg bg-[#1ed760] px-4 py-1.5 text-[12px] font-bold text-[#09090b] transition hover:brightness-105 disabled:opacity-50"
-                  >
-                    {quizSubmitting ? '채점 중...' : '퀴즈 제출'}
-                  </button>
-                )}
-              </div>
-
-              {quizQuestions.length > 0 ? (
-                <div className="mt-3 grid grid-cols-1 gap-2.5 lg:grid-cols-3">
-                  {quizQuestions.map((q, qIdx) => {
-                    const graded = quizResult?.results.find((r) => r.question_id === q.id);
-                    return (
-                      <div
-                        key={q.id}
-                        className="flex flex-col justify-between rounded-lg border border-white/[0.07] bg-[#18181b]/70 p-3"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                            <span className="font-semibold text-[#4ade80]">{q.category}</span>
-                            <span className="font-mono-code">Q{qIdx + 1}</span>
-                          </div>
-                          <p className="mt-1 text-[12px] font-medium leading-snug text-zinc-100">
-                            {q.prompt}
-                          </p>
-                          <div className="mt-2 space-y-1.5 lg:space-y-1">
-                            {q.options.map((opt, optIdx) => {
-                              const picked = quizAnswers[q.id] === optIdx;
-                              return (
-                                <button
-                                  key={opt}
-                                  type="button"
-                                  onClick={() =>
-                                    setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
-                                  }
-                                  className={`w-full cursor-pointer rounded-md border px-2.5 py-2 text-left text-[12px] transition lg:py-1 lg:text-[11.5px] ${
-                                    picked
-                                      ? 'border-[#1ed760]/60 bg-[#1ed760]/12 font-semibold text-[#4ade80]'
-                                      : 'border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.22]'
-                                  }`}
-                                >
-                                  {opt}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                        {graded && (
-                          <div
-                            className={`mt-2.5 rounded-md border px-2.5 py-1.5 text-[11.5px] leading-snug ${
-                              graded.is_correct
-                                ? 'border-[#1ed760]/35 bg-[#1ed760]/10 text-[#86efac]'
-                                : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
-                            }`}
-                          >
-                            {graded.explanation}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="mt-3 rounded-lg border border-dashed border-white/[0.08] bg-[#111114] px-4 py-5 text-center text-[12.5px] text-zinc-400">
-                  오늘의 3분 퀴즈를 불러오는 중입니다. 잠시 후 다시 확인해 주세요.
-                </div>
-              )}
-            </section>
-
-            {/* 2. Bottom Split: 오늘의 영감 뽑기 + 뮤지션 1클릭 투표 */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-3.5">
-              {/* Left: 작업이 잘 안되시나요? (오늘의 영감 뽑기) */}
-              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-2">
-                    <h3 className="text-[14px] font-semibold text-zinc-100">
-                      작업이 잘 안되시나요?
-                    </h3>
-                    <span className="rounded border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
-                      오늘의 영감 뽑기
-                    </span>
-                  </div>
-
-                  <div className="mt-2.5 rounded-xl border border-white/[0.07] bg-[#111114] p-3">
-                    <div className="flex items-center justify-between gap-2.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[11px] font-semibold text-[#4ade80]">
-                            {inspiration.genre}
-                          </span>
-                          <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
-                            {inspiration.bpm}
-                          </span>
-                          <span className="font-mono-code rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-200">
-                            {inspiration.musicalKey}
-                          </span>
-                        </div>
-
-                        <p className="mt-2 text-[13.5px] font-semibold leading-snug text-zinc-100">
-                          “{inspiration.moodLine}”
-                        </p>
-                      </div>
-                      <img
-                        src={pickInspirationKkiri(inspiration.genre)}
-                        alt="KKIRI 영감 캐릭터"
-                        className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_4px_10px_rgba(30,215,96,0.18)]"
-                      />
-                    </div>
-
-                    <div className="mt-2.5 space-y-1 border-t border-white/[0.06] pt-2.5 text-[11.5px]">
-                      <div className="text-zinc-400">
-                        <span className="font-medium text-zinc-300">추천 사운드</span>
-                        <span className="mx-1.5 text-zinc-600">·</span>
-                        <span>{inspiration.instruments}</span>
-                      </div>
-                      <div className="leading-snug text-zinc-400">
-                        <span className="font-medium text-[#4ade80]">작업 팁</span>
-                        <span className="mx-1.5 text-zinc-600">·</span>
-                        <span>{inspiration.tip}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setInspiration((prev) => pickRandomInspiration(prev.id))}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1ed760] px-3.5 py-2 text-[12px] font-bold text-[#09090b] transition hover:brightness-105 lg:py-1.5"
-                  >
-                    <Shuffle className="h-3.5 w-3.5" strokeWidth={2.2} />
-                    <span>오늘의 영감 뽑기</span>
-                  </button>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate('/creative?tab=rhyme')}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
-                    >
-                      <span>작사 · 라임</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/creative?tab=photo-cover')}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-[11.5px] font-medium text-zinc-200 transition hover:border-white/[0.2] hover:text-white"
-                    >
-                      <span>커버 에디터</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              </section>
-
-              {/* Right: 뮤지션 1클릭 밸런스 투표 */}
-              <section className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
-                    <div className="flex items-center gap-2">
-                      <BarChart3 className="h-4 w-4 text-[#4ade80]" strokeWidth={2} />
-                      <h3 className="text-[14px] font-semibold text-zinc-100">
-                        뮤지션 1클릭 투표
-                      </h3>
-                      <span className="rounded border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300">
-                        {currentPoll.tag}
-                      </span>
-                    </div>
-                    <span className="font-mono-code text-[11px] text-zinc-500">
-                      주간 테마 투표
-                    </span>
-                  </div>
-
-                  <p className="mt-2.5 text-[13px] font-semibold leading-snug text-zinc-100">
-                    {currentPoll.question}
-                  </p>
-
-                  {(() => {
-                    const totalVotes =
-                      currentPoll.options.reduce((acc, o) => acc + o.baseVotes, 0) +
-                      (selectedPollOptionId ? 1 : 0);
-                    return (
-                      <div className="mt-2.5 space-y-1.5">
-                        {currentPoll.options.map((opt) => {
-                          const isSelected = selectedPollOptionId === opt.id;
-                          const count = opt.baseVotes + (isSelected ? 1 : 0);
-                          const pct =
-                            totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => handleVotePoll(opt.id)}
-                              className={`relative w-full cursor-pointer overflow-hidden rounded-lg border px-3 py-2.5 text-left transition lg:py-1.5 ${
-                                isSelected
-                                  ? 'border-[#1ed760]/60 bg-[#1ed760]/10 text-white'
-                                  : 'border-white/[0.08] bg-[#111114] text-zinc-200 hover:border-white/[0.22]'
-                              }`}
-                            >
-                              {selectedPollOptionId && (
-                                <div
-                                  className={`pointer-events-none absolute inset-y-0 left-0 transition-all duration-300 ${
-                                    isSelected ? 'bg-[#1ed760]/18' : 'bg-white/[0.05]'
-                                  }`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              )}
-                              <div className="relative flex items-center justify-between gap-3">
-                                <span className="flex items-center gap-2 text-[12px] font-medium">
-                                  {isSelected && (
-                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#4ade80]" />
-                                  )}
-                                  <span>{opt.label}</span>
-                                </span>
-                                {selectedPollOptionId && (
-                                  <span className="font-mono-code shrink-0 text-[11px] font-semibold text-zinc-300">
-                                    {pct}% ({count})
-                                  </span>
-                                )}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                <p className="mt-2.5 text-[11px] text-zinc-500">
-                  {selectedPollOptionId
-                    ? '참여 완료 · 다른 항목을 누르면 선택을 바꿀 수 있습니다.'
-                    : '클릭 한 번으로 참여하고 다른 뮤지션들의 선택 비율을 확인해 보세요.'}
-                </p>
-              </section>
-            </div>
-          </div>
+        ) : activeTab === 'quiz' ? (
+          <LoungeView />
         ) : (
           <Suspense
             fallback={

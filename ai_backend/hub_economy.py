@@ -116,8 +116,8 @@ MISSION_DEFS: list[dict[str, Any]] = [
     },
     {
         "key": "daily_quiz",
-        "title": "오늘의 3분 퀴즈 통과",
-        "description": "커뮤니티 오디오 퀴즈 2문항 이상 정답 달성",
+        "title": "오늘의 퀴즈 달성",
+        "description": "3분 퀴즈 2문항+ 정답 또는 실시간 차트 6초 퀴즈 3곡+ 정답",
         "reward_shells": 1,
         "reward_master_bonus": 0,
         "app_supported": False,

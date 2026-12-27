@@ -142,8 +142,8 @@ const NAV_ITEMS: NavItem[] = [
     labelEn: 'Community',
     shortKo: '커뮤니티',
     shortEn: 'Feed',
-    subtitleKo: '내 작업실 · 게시판 · 라운지',
-    subtitleEn: 'My Studio · Board · Lounge',
+    subtitleKo: '내 작업실 · 게시판 · 퀴즈',
+    subtitleEn: 'My Studio · Board · Quiz',
     icon: MessageSquare,
   },
   {
