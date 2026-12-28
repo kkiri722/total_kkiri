@@ -18,7 +18,7 @@
 
 | 구분 | 내용 |
 |---|---|
-| 개발 기간 | 2026-11-11 ~ 2026-12-22 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
+| 개발 기간 | 2026-11-11 ~ 2026-12-28 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
 | 커밋 | 160개+ (`total_kkiri` 70개+ · `KKIRIAI` 93개+) |
 | 개발 인원 | 1인 개발 (`kkiri722`) |
 | 메인 웹 / AI 백엔드 | https://www.kkiriplug.com/ · https://kkiri722-kkiri722-hit-backend.hf.space |
@@ -42,12 +42,12 @@
 [단독 스튜디오 TWA 앱 — kkiri-ai.netlify.app (Netlify, VITE_APP_MODE=studio)]
         ├──→ [Hub 백엔드 — backend/ (HF Space)]        릴리즈 컴파일러, 조개·패스 원장, 퀴즈, 커뮤니티 관리
         ├──→ [AI 백엔드 — ai_backend/ (HF Space)]     CatBoost + LAION-CLAP + librosa DSP + M/S 믹스 보정 + 6단계 마스터링 + 커버·라임
-        └──→ [Supabase]                                통합 Auth, hub_*·community_* 원장
+        └──→ [Supabase]                                통합 Auth, hub_*·community_*·chart_reference_tracks 원장
 ```
 
 - **Frontend:** React 19, Vite 6, TypeScript 5.8 (`strict`), Tailwind CSS 4(`@container` 쿼리), `wavesurfer.js`, 전용 Web Worker 48kHz 5초 청크 DSP 엔진(2트랙 로컬 믹스), `docx-preview`, `jspdf`, `jszip`, GTM/GA4
 - **Backend / ML · DSP:** FastAPI, Uvicorn (`2 vCPU / 16GB`), `CatBoostRegressor`, `LAION-CLAP`, `librosa` 48kHz, `scipy`, `soundfile`, `torch`, `cmudict`, `RapidFuzz`
-- **AI / Data / 배포:** Gemini Audio·Vision·LLM / OpenAI 폴백, Supabase, Apple Music RSS + iTunes Lookup, Cloudflare Pages, Netlify, Hugging Face Spaces, GitHub Actions
+- **AI / Data / 배포:** Gemini Audio·Vision·LLM / OpenAI 폴백, Supabase, Apple Music RSS + iTunes Genre Top Songs RSS(월간 실측 배치), Cloudflare Pages, Netlify, Hugging Face Spaces, GitHub Actions
 
 ## 주요 구현
 
@@ -57,6 +57,7 @@
 
 - **Sound Doctor (`sound_doctor.py`):** 동적 18종 · 지식 뱅크 24종(`doctor_qa_kb.json`)으로 저역 먹먹함·보컬 묻힘·치찰음·True Peak 클리핑·모노 위상을 계측해 1위 유사 히트곡과의 차이 기준으로 처방 (보컬/인스트루멘탈 자동 분기)
 - **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** 1곡 분석의 `Sound Doctor` 상위 3개 모듈(`M01~M18`)과 `doctor_qa_kb.json` 근거를 고정 앵커로 직결해 우선순위·실측 모순을 차단하고, 트랙 완성도에 따라 `Fix`(결함 교정) · `Polish`(고득점 미세 튜닝) · `Keep & Shine`(완성곡 EQ 컷 금지 및 `-1.0 dBTP` 출고 가이드) 3모드로 자동 전환한다. `responseSchema` + `thinkingLevel: LOW` 추론 경량화와 `<1ms` 실측 수치 스냅/클램핑 → 오디오 제외 텍스트 1회 패치 → `DOCTOR_KB` 무오류 폴백의 3단 검증 루프를 거치며, 상단 클릭형 타임코드 점프 스트립 · `producer_directing`(수치 너머 청음 디렉팅) · 슬롯별 `audio_cue`(청음 포착 근거)·`ear_check`(모노/A-B 완료 기준) · `핵심 요약` vs 5대 DAW 2~3단계 프로 시그널 체인까지 함께 제공한다 (로그인 시 매일 1회 조개 무관 무료)
+- **월간 최신 차트 실측 레퍼런스 v2 (`sync_chart_references.py` · `sync-chart-references.yml`):** 기존 2022~2023 학습 데이터와 하드코딩 스냅샷의 시차 한계를 보완하기 위해 매월 Apple Music RSS + 클래식 iTunes 장르별 Top Songs RSS(17개 피드)에서 최근 24개월 상업곡의 30초 프리뷰를 수집·분석한다. 30초 AAC 프리뷰가 전곡 마스터링 기준(LUFS · True Peak · 16kHz+)을 왜곡하지 않도록 **상대 톤 밸런스(250Hz~14kHz)·보컬-머드 분리도·BPM/에너지 중앙값(70:30 EMA)·512차원 LAION-CLAP 장르 센트로이드**만 Supabase(`chart_reference_tracks`, RLS `service_role` 격리)에 적재하고 ~50KB v2 스냅샷(`monthly_chart_benchmark.json`)으로 집계해 `trend_bonus`(`-2.5~+3.5`)와 Deep Coach 시장 맥락(`latest_chart_reference`)에 반영한다 (표본 15곡 이상 장르에 `YYYY.MM 차트 실측` 미니 배지 표시, GitHub Actions 월간 자동 실행 및 Hugging Face Space 직접 동기화).
 
 ### 2. AI 믹스+보정 (듀얼 워크플로우 · 정식 오픈)
 
@@ -250,6 +251,12 @@
 - **문제:** ① 배포 직후 루트 `404.html`·`_redirects` 혼용으로 Cloudflare Pages 기본 SPA 폴백이 꺼져 `/studio` 등 직접 접속 시 `404`가 뜨고, 빈 캐시 `sw.js`의 `fetch` 가로채기가 리다이렉트 시 `TypeError: Failed to convert value to 'Response'`를 유발했다. ② 커뮤니티 `내 작업실(Beta)`에서는 끼리 캐릭터가 가구를 뚫고 들어가거나, 소품을 책상 위에 올릴 수 없고, `90°` 고정 회전·불균등 가격·간판 외부 링크 부재 등 완성도 보강이 필요했다.
 - **해결:** ① 루트 `404.html`·`_redirects`를 제거하고 하위 경로 전용 `assets/404.html`·`audio/404.html`로 분리(`netlify.toml` 동기화), `sw.js` `v5` `fetch` 가로채기 제거 및 `_headers` `must-revalidate` 적용으로 SPA 라우팅과 캐시 안정성을 복구했다. ② `내 작업실(Beta)` 2.5D Canvas 엔진을 고도화해 타원형 가구 충돌·우회, 1단 소품 올려놓기(`parentUid`), `1°` 미세 회전 슬라이더·`Q/E` 단축키, YouTube/SoundCloud 허용목록 간판 링크(DB 무변경 `kkiri_pos` JSON 저장 + 외부 이동 확인 모달), 신규 맵 3종(`서울 루프탑` · `홍대 지하 합주실` · 무료 `눈 내리는 겨울 밤` + 초경량 창문 클리핑 눈 효과)과 무료 시즌·책상·소품 12종(총 맵 7종 · 소품·트로피 36종), 평탄화 가격(유료 맵 4 · 소형 1 · 중대형 2조개)을 반영했다.
 - **결과:** 프론트엔드 `npm run check`(`14 files / 79 passed`), `npm run build`(`tsc -b`, `check:jsx`, `vite build`), 허브 백엔드 `test_studio_room.py`(`8 passed`) 모두 통과.
+
+### 25. 2022~2023 학습 데이터 시차 해소 및 월간 최신 차트 실측 레퍼런스 v2 파이프라인 구축 (2026-12-28)
+
+- **문제:** 2022~2023 학습 데이터와 하드코딩된 `monthly_chart_benchmark.json`만으로는 최신 상업 차트의 장르별 상대 톤 밸런스·템포·음향 트렌드 시차를 메우기 어려웠다. 그렇다고 30초 AAC 프리뷰로 전곡 마스터링 기준(LUFS · True Peak · 16kHz+)을 덮어쓰면 오히려 음압·고역 판정이 왜곡될 위험이 있었고, Apple RSS v2 장르 엔드포인트 404 및 iTunes Search 구곡 편향으로 9개 장르의 최신 표본을 고르게 확보하기도 불안정했다.
+- **해결:** ① `009_chart_reference_tracks.sql`로 `public.chart_reference_tracks` 원장 테이블(2중 중복 방지 `apple_track_id` + `canonical_key`, RLS `service_role` 격리, 부분 인덱스)을 추가했다. ② `scripts/sync_chart_references.py`에 클래식 iTunes 장르별 Top Songs RSS 17개 피드(`enclosure` 30초 프리뷰 직접 추출), 요청 간격 제한·지수 백오프·서킷브레이커, 24개월·캐럴/노이즈 필터, 신형 `sb_secret_...` 및 레거시 JWT 호환, 지연 로드 LAION-CLAP 512차원 임베딩 추출, `min_samples=15`·70:30 EMA·`loudness` 불변 보호 가드를 구현했다. ③ `scoring_engine.py`·`main.py`·`runtime.py`·`deep_coach.py`·`SingleAnalyzer.jsx`를 연결해 기존 CLAP 임베딩 재사용(추가 추론 지연 `0ms`) 기반 `trend_bonus`(`-2.5~+3.5`), `reference_version >= 2` 시 레거시 덮어쓰기 차단, Deep Coach 시장 맥락(`latest_chart_reference`) 격리 주입, `YYYY.MM 차트 실측` 미니 배지를 반영하고 `.github/workflows/sync-chart-references.yml`(수동 시드 + 월간 자동 갱신 + Hugging Face AI Space 직접 업로드)로 자동화했다.
+- **결과:** 신규 회귀 테스트 10종 포함 백엔드 `30 passed`, 프론트엔드 `npm run build` 0 오류를 확인했고, 실시간 드라이런에서 404/429 오류 없이 9개 전 장르 18~30곡(총 243곡) 유효 표본 확보를 검증했다.
 
 ---
 
