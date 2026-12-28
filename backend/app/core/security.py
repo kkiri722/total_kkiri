@@ -41,6 +41,32 @@ _TRUSTED_PROXY_NETS = (
     ipaddress.ip_network("fe80::/10"),
 )
 
+# Official Cloudflare proxy edge CIDRs (https://www.cloudflare.com/ips/)
+_CLOUDFLARE_EDGE_NETS = (
+    ipaddress.ip_network("173.245.48.0/20"),
+    ipaddress.ip_network("103.21.244.0/22"),
+    ipaddress.ip_network("103.22.200.0/22"),
+    ipaddress.ip_network("103.31.4.0/22"),
+    ipaddress.ip_network("141.101.64.0/18"),
+    ipaddress.ip_network("108.162.192.0/18"),
+    ipaddress.ip_network("190.93.240.0/20"),
+    ipaddress.ip_network("188.114.96.0/20"),
+    ipaddress.ip_network("197.234.240.0/22"),
+    ipaddress.ip_network("198.41.128.0/17"),
+    ipaddress.ip_network("162.158.0.0/15"),
+    ipaddress.ip_network("104.16.0.0/13"),
+    ipaddress.ip_network("104.24.0.0/14"),
+    ipaddress.ip_network("172.64.0.0/13"),
+    ipaddress.ip_network("131.0.72.0/22"),
+    ipaddress.ip_network("2400:cb00::/32"),
+    ipaddress.ip_network("2606:4700::/32"),
+    ipaddress.ip_network("2803:f800::/32"),
+    ipaddress.ip_network("2405:b500::/32"),
+    ipaddress.ip_network("2405:8100::/32"),
+    ipaddress.ip_network("2a06:98c0::/29"),
+    ipaddress.ip_network("2c0f:f248::/32"),
+)
+
 
 def _parse_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     try:
@@ -56,15 +82,25 @@ def _is_trusted_proxy_addr(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) 
     return any(addr in net for net in _TRUSTED_PROXY_NETS)
 
 
+def _is_cloudflare_edge_addr(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return any(addr in net for net in _CLOUDFLARE_EDGE_NETS)
+
+
 def get_client_ip(request: Request) -> str:
     """Resolve client IP safely behind reverse proxies (no X-Real-IP trust, resists XFF spoofing)."""
     peer_raw = (request.client.host if request.client else "").strip()
     peer_addr = _parse_ip(peer_raw)
     trust_external_proxy = os.getenv("TRUST_EXTERNAL_PROXY", "").strip() == "1"
 
-    # Ignore forwarding headers on direct external connections unless explicitly opted in.
+    # Ignore forwarding headers on direct external connections unless explicitly opted in
+    # or arriving directly from a verified Cloudflare Edge IP.
     if peer_addr is not None and not _is_trusted_proxy_addr(peer_addr) and not trust_external_proxy:
-        return str(peer_addr)
+        if _is_cloudflare_edge_addr(peer_addr):
+            cf_addr = _parse_ip(request.headers.get("CF-Connecting-IP", ""))
+            if cf_addr is not None:
+                return str(cf_addr)
+        else:
+            return str(peer_addr)
 
     if os.getenv("TRUST_CF_CONNECTING_IP", "").strip() == "1":
         cf_addr = _parse_ip(request.headers.get("CF-Connecting-IP", ""))
@@ -85,9 +121,22 @@ def get_client_ip(request: Request) -> str:
                 except ValueError:
                     pass
             # Right-to-left scan skips internal proxy tail hops and ignores spoofed prefixes.
-            for addr in reversed(valid_addrs):
-                if not _is_trusted_proxy_addr(addr):
-                    return str(addr)
+            edge_idx: int | None = None
+            for idx in range(len(valid_addrs) - 1, -1, -1):
+                if not _is_trusted_proxy_addr(valid_addrs[idx]):
+                    edge_idx = idx
+                    break
+            if edge_idx is not None:
+                edge_public = valid_addrs[edge_idx]
+                if _is_cloudflare_edge_addr(edge_public):
+                    cf_addr = _parse_ip(request.headers.get("CF-Connecting-IP", ""))
+                    if cf_addr is not None:
+                        return str(cf_addr)
+                    for idx in range(edge_idx - 1, -1, -1):
+                        cand = valid_addrs[idx]
+                        if not _is_trusted_proxy_addr(cand) and not _is_cloudflare_edge_addr(cand):
+                            return str(cand)
+                return str(edge_public)
             return str(valid_addrs[-1])
 
     return str(peer_addr) if peer_addr is not None else (peer_raw or "unknown")

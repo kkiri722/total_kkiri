@@ -668,3 +668,67 @@ def test_hard_clipping_detection_and_format_invariant_penalty() -> None:
     mp3_m16 = next((x for x in r_mp3_clip["feedback"] if x.get("module_id") == "M16_TRUE_PEAK_CLIP"), None)
     assert mp3_m16 is not None
     assert "클리핑 샘플" in mp3_m16["delta_badge"]
+
+
+def test_hard_clip_1pct_keeps_warning_grade_and_gain_staging_prescription():
+    """clipped_sample_pct between 1.0% and 1.3% must never be downgraded to tip, even at final_score=78."""
+    from sound_doctor import generate_sound_doctor
+
+    feats = {
+        "tempo": 124,
+        "loudness": -8.2,
+        "energy": 0.82,
+        "danceability": 0.72,
+        "valence": 0.55,
+        "speechiness": 0.08,
+        "acousticness": 0.1,
+        "spectral_profile": {
+            "sub_pct": 18.0,
+            "low_mud_pct": 20.0,
+            "mid_body_pct": 28.0,
+            "presence_pct": 24.0,
+            "air_pct": 10.0,
+            "kick_fund_hz": 60,
+            "mud_peak_hz": 230,
+            "boxy_peak_hz": 440,
+            "harsh_peak_hz": 3200,
+            "sibilance_peak_hz": 6800,
+            "crest_factor_db": 8.2,
+            "stereo_width_pct": 36,
+        },
+        "studio_metering": {
+            "loudness_standard": {"integrated_lufs": -8.2, "lra_lu": 4.2},
+            "true_peak": {
+                "true_peak_dbtp": -0.2,
+                "clipped_sample_pct": 1.15,
+                "hard_clipping_detected": True,
+            },
+            "stereo_phase": {
+                "is_mono_source": False,
+                "phase_correlation": 0.78,
+                "low_120hz_side_pct": 4.0,
+                "low_120hz_phase_corr": 0.94,
+            },
+            "mix_separation_proxy": {
+                "vocal_to_mud_db": 1.2,
+                "center_vocal_focus_db": 5.5,
+                "transient_punch_db": 11.0,
+            },
+        },
+    }
+    fb = generate_sound_doctor(
+        features=feats,
+        timeline=[],
+        genre="k-pop",
+        chart_target={"loudness": -7.8, "energy": 0.82, "danceability": 0.72},
+        final_score=78.0,
+        studio_metering=feats["studio_metering"],
+        sound_breakdown={"module_headroom_b": {"M16_TRUE_PEAK_CLIP": 12.0}},
+    )
+    m16 = next((x for x in fb if x.get("module_id") == "M16_TRUE_PEAK_CLIP"), None)
+    assert m16 is not None
+    assert m16["status"] in {"warning", "critical"}
+    assert "디테일 튜닝" not in m16["priority"]
+    assert "입력 게인" in m16["pro_prescription"]["step1"]
+    assert "프리페이더 게인" in m16["pro_prescription"]["step2"]
+    assert "소프트 클리퍼로 1.2dB" not in m16["pro_prescription"]["step2"]

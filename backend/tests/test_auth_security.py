@@ -271,3 +271,52 @@ def test_get_client_ip_resists_xff_and_cf_header_spoofing(monkeypatch: pytest.Mo
     # Explicit opt-in honors CF-Connecting-IP
     monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
     assert get_client_ip(req_spoof) == "1.1.1.1"
+
+
+def test_get_client_ip_auto_handles_verified_cloudflare_edge_without_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from starlette.requests import Request
+
+    def make_req(headers: dict[str, str], client_host: str = "10.0.0.10") -> Request:
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in headers.items()],
+            "client": (client_host, 12345),
+        }
+        return Request(scope)
+
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXY_HOPS", raising=False)
+    monkeypatch.delenv("TRUST_EXTERNAL_PROXY", raising=False)
+
+    # Internal ALB/ingress whose rightmost public XFF hop is a verified Cloudflare Edge IP
+    req_cf_xff = make_req(
+        {
+            "CF-Connecting-IP": "203.0.113.42",
+            "X-Forwarded-For": "8.8.8.8, 203.0.113.42, 172.68.10.5, 10.0.1.2",
+        }
+    )
+    assert get_client_ip(req_cf_xff) == "203.0.113.42"
+
+    # Verified Cloudflare Edge IP without CF-Connecting-IP scans past CF edge to prior public IP
+    req_cf_no_hdr = make_req(
+        {"X-Forwarded-For": "8.8.8.8, 198.51.100.77, 172.68.10.5, 10.0.1.2"}
+    )
+    assert get_client_ip(req_cf_no_hdr) == "198.51.100.77"
+
+    # Direct connection from verified Cloudflare Edge POP honors CF-Connecting-IP
+    req_cf_direct = make_req(
+        {"CF-Connecting-IP": "198.51.100.55"},
+        client_host="104.16.132.229",
+    )
+    assert get_client_ip(req_cf_direct) == "198.51.100.55"
+
+    # Direct non-Cloudflare client spoofing CF-Connecting-IP is still blocked
+    req_spoof_direct = make_req(
+        {"CF-Connecting-IP": "198.51.100.55", "X-Forwarded-For": "198.51.100.66"},
+        client_host="203.0.113.77",
+    )
+    assert get_client_ip(req_spoof_direct) == "203.0.113.77"

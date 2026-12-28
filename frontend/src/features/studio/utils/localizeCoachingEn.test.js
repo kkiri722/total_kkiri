@@ -93,4 +93,31 @@ describe('localizeFeedbackItemEn LUFS & M16 accuracy', () => {
     );
     expect(readyLabel.expected_gain).toBe('Release Ready');
   });
+
+  it('switches M16 English copy to gain-staging guidance when digital hard clipping is detected', () => {
+    const result = {
+      detected_genre: 'k-pop',
+      extracted_features: { tempo: 124, spectral_profile: {} },
+      studio_metering: {
+        loudness_standard: { integrated_lufs: -8.2 },
+        true_peak: {
+          true_peak_dbtp: -0.1,
+          clipped_sample_pct: 1.85,
+          hard_clipping_detected: true,
+        },
+      },
+    };
+
+    const localized = localizeFeedbackItemEn(
+      { module_id: 'M16_TRUE_PEAK_CLIP', status: 'warning' },
+      result,
+      'logic',
+    );
+
+    expect(localized.category).toContain('1.85%');
+    expect(localized.category).toContain('Hard Clipping');
+    expect(localized.delta_badge).toContain('1.85%');
+    expect(localized.steps[0]).toContain('Input Gain');
+    expect(localized.steps.join(' ')).not.toContain('soft clipper (-1.2dB)');
+  });
 });

@@ -66,6 +66,8 @@ function extractMetrics(result) {
   const loudVsTargetStr = `${loudVsTarget >= 0 ? '+' : ''}${loudVsTarget.toFixed(1)} LU`;
   const loudVsRef = Number((lufsVal - refLoud).toFixed(1));
   const tpDb = Number(Number(tpInfo.true_peak_dbtp ?? -1.0).toFixed(2));
+  const clippedPct = Number(Number(tpInfo.clipped_sample_pct ?? 0).toFixed(2));
+  const hardClipDetected = Boolean(tpInfo.hard_clipping_detected) || clippedPct > 0.1;
   const phaseCorr = Number(Number(spPhase.phase_correlation ?? 0.75).toFixed(2));
   const low120Side = Number(Number(spPhase.low_120hz_side_pct ?? 10.0).toFixed(1));
   const low120Corr = Number(Number(spPhase.low_120hz_phase_corr ?? 0.85).toFixed(2));
@@ -123,6 +125,9 @@ function extractMetrics(result) {
     tpDb,
     tpDbStr: `${tpDb >= 0 ? '+' : ''}${tpDb.toFixed(2)}dBTP`,
     tpShortStr: `${tpDb >= 0 ? '+' : ''}${tpDb.toFixed(1)}dBTP`,
+    clippedPct,
+    clippedPctStr: `${clippedPct.toFixed(2)}%`,
+    hardClipDetected,
     phaseCorr,
     low120Side,
     low120Corr,
@@ -459,26 +464,45 @@ function buildModuleMap(m) {
         `Mobile Translation: Preserve ${m.mobilePresHz}Hz harmonics so your ${m.groovePct}% groove cuts cleanly on phone speakers.`,
       ],
     },
-    M16_TRUE_PEAK_CLIP: {
-      category: `Prevent True Peak (${m.tpShortStr}) Inter-Sample Clipping`,
-      expected_gain: 'Listening Polish',
-      delta_badge: `True Peak ${m.tpDbStr} (Target <= -1.0dBTP) · ${m.lufsVal} LUFS`,
-      ar_summary: m.tpDb > 0
-        ? `Your peak reaches ${m.tpDbStr} above 0dBTP, risking harsh high-frequency distortion and AI/limiter grit after Spotify/YouTube AAC & Opus transcoding.`
-        : `Your peak sits at ${m.tpDbStr} above the -1.0dBTP streaming safety ceiling (near 0dBTP), risking inter-sample distortion after Spotify/YouTube AAC & Opus transcoding.`,
-      daw_presets: {
-        logic: `Adaptive Limiter: Set Out Ceiling to -1.0dBTP with True Peak Detection ON`,
-        cubase: `Maximizer: Set Output -1.0dBTP + Soft Clip 1.2dB before final limiter`,
-        ableton: `Limiter: Ceiling -1.0dBTP + Glue Compressor Soft Clip pre-stage`,
-        fl: `Fruity Limiter: Ceiling -1.0dB + Maximus True Peak safety trim`,
-        free: `LoudMax: Output -1.0dBTP with Inter-Sample Peak (ISP) enabled`,
-      },
-      steps: [
-        `Set Limiter Ceiling: Lock Master Limiter Output Ceiling to -1.0dBTP with 4x oversampling.`,
-        `Shave Transient Spikes: Use a soft clipper (-1.2dB) on snare/hi-hat peaks without losing ${m.lufsVal} LUFS loudness.`,
-        `Codec Check: Audition AAC/MP3 bounce after lowering ceiling to verify clean top-end.`,
-      ],
-    },
+    M16_TRUE_PEAK_CLIP: m.hardClipDetected
+      ? {
+          category: `Digital Hard Clipping Detected (${m.clippedPctStr} Clipped Samples) · Fix Gain Staging`,
+          expected_gain: 'Listening Polish',
+          delta_badge: `Clipped Samples ${m.clippedPctStr} (Target <= 0.1%) · True Peak ${m.tpDbStr} · ${m.lufsVal} LUFS`,
+          ar_summary: `${m.clippedPctStr} of the waveform is flat-topped at 0dBFS (format-agnostic digital hard clipping). Turning down output volume alone won't restore clipped peaks—lower mix/master input gain to clear saturation.`,
+          daw_presets: {
+            logic: `Gain Plugin (-3dB pre-limiter) -> Adaptive Limiter: Out Ceiling -1.0dBTP, True Peak Detection ON`,
+            cubase: `Pre-Gain (-3dB on hot buses) -> Maximizer: Output -1.0dBTP (4x Oversampling)`,
+            ableton: `Utility (-3dB pre-limiter) -> Limiter: Ceiling -1.0dBTP, lower Input Gain`,
+            fl: `Fruity Balance (-3dB pre-limiter) -> Fruity Limiter: Ceiling -1.0dB (reduce drive)`,
+            free: `Trim Input Gain (-3dB) -> LoudMax: Output -1.0dBTP with ISP enabled`,
+          },
+          steps: [
+            `Reduce Input Gain & Drive: Lower master bus or limiter Input Gain by 2–4dB to clear ${m.clippedPctStr} flat-topped clipping first.`,
+            `Check Hot Tracks: Trim pre-fader gain (-3dB) on kick, bass, or vocal buses hitting 0dBFS, then lock limiter ceiling to -1.0dBTP (4x oversampling).`,
+            `Re-Bounce & Audition: Lowering volume after clipping cannot restore flattened peaks—verify harsh vocal/cymbal distortion is gone after creating pre-limiter headroom.`,
+          ],
+        }
+      : {
+          category: `Prevent True Peak (${m.tpShortStr}) Inter-Sample Clipping`,
+          expected_gain: 'Listening Polish',
+          delta_badge: `True Peak ${m.tpDbStr} (Target <= -1.0dBTP) · ${m.lufsVal} LUFS`,
+          ar_summary: m.tpDb > 0
+            ? `Your peak reaches ${m.tpDbStr} above 0dBTP, risking harsh high-frequency distortion and AI/limiter grit after Spotify/YouTube AAC & Opus transcoding.`
+            : `Your peak sits at ${m.tpDbStr} above the -1.0dBTP streaming safety ceiling (near 0dBTP), risking inter-sample distortion after Spotify/YouTube AAC & Opus transcoding.`,
+          daw_presets: {
+            logic: `Adaptive Limiter: Set Out Ceiling to -1.0dBTP with True Peak Detection ON`,
+            cubase: `Maximizer: Set Output -1.0dBTP + Soft Clip 1.2dB before final limiter`,
+            ableton: `Limiter: Ceiling -1.0dBTP + Glue Compressor Soft Clip pre-stage`,
+            fl: `Fruity Limiter: Ceiling -1.0dB + Maximus True Peak safety trim`,
+            free: `LoudMax: Output -1.0dBTP with Inter-Sample Peak (ISP) enabled`,
+          },
+          steps: [
+            `Set Limiter Ceiling: Lock Master Limiter Output Ceiling to -1.0dBTP with 4x oversampling.`,
+            `Shave Transient Spikes: Use a soft clipper (-1.2dB) on snare/hi-hat peaks without losing ${m.lufsVal} LUFS loudness.`,
+            `Codec Check: Audition AAC/MP3 bounce after lowering ceiling to verify clean top-end.`,
+          ],
+        },
     M17_LOW_MONO_PHASE: {
       category: `Tighten Sub-120Hz Mono Phase Compatibility (Side ${m.low120Side}%)`,
       expected_gain: 'Listening Polish',

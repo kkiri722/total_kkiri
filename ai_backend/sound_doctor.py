@@ -541,7 +541,12 @@ def generate_sound_doctor(
     else:
         sev_tp = (4.0 + tp_db * 6.5) if tp_db > -0.1 else -10.0
     if hard_clip_detected:
-        sev_tp = max(sev_tp, 5.5 + min(12.0, clipped_pct * 2.2))
+        if clipped_pct >= 2.0:
+            sev_tp = max(sev_tp, 15.2 + min(6.0, (clipped_pct - 2.0) * 1.5))
+        elif clipped_pct >= 1.0:
+            sev_tp = max(sev_tp, 9.5 + (clipped_pct - 1.0) * 5.5)
+        else:
+            sev_tp = max(sev_tp, 5.5 + clipped_pct * 4.0)
     modules.append((sev_tp, {
         "module_id": "M16_TRUE_PEAK_CLIP",
         "category": (
@@ -581,11 +586,19 @@ def generate_sound_doctor(
                 else f"4x 오버샘플링 계측 결과 True Peak가 {tp_db:+.2f}dBTP로 스트리밍 안전 실링(-1.0dBTP)을 초과했습니다."
             )
         ),
-        "pro_prescription": {
-            "step1": "리미터 실링(Ceiling) 재설정: 마스터 리미터 Out Ceiling을 -1.0dBTP로 고정하고 Oversampling(4x) 활성화",
-            "step2": f"순간 피크 정리: 스네어·하이햇 버스 피크만 소프트 클리퍼로 1.2dB 눌러 통합 음압({lufs_val} LUFS) 손실 없이 피크 제어",
-            "step3": "코덱 모니터링: -1.0dBTP 출력 후 AAC/MP3 프리뷰로 고역 왜곡 여부 최종 점검"
-        }
+        "pro_prescription": (
+            {
+                "step1": f"입력 게인·드라이브 감쇄: 마스터 버스 또는 리미터 Input Gain을 2~4dB 낮춰 0dBFS 평탄화(클리핑 {clipped_pct:.2f}%) 구간을 먼저 해소",
+                "step2": "트랙별 포화 점검: 킥·베이스·보컬 버스 미터에서 피크(0dBFS 초과)가 뜨는 트랙의 프리페이더 게인을 -3dB 확보한 뒤 리미터 Out Ceiling을 -1.0dBTP(4x Oversampling)로 설정",
+                "step3": "재바운스 청음 확인: 이미 잘린 파형은 볼륨만 줄여선 복원되지 않으므로, 리미터/클리퍼 전단 헤드룸 확보 후 보컬·심벌의 거친 왜곡이 사라졌는지 점검",
+            }
+            if hard_clip_detected
+            else {
+                "step1": "리미터 실링(Ceiling) 재설정: 마스터 리미터 Out Ceiling을 -1.0dBTP로 고정하고 Oversampling(4x) 활성화",
+                "step2": f"순간 피크 정리: 스네어·하이햇 버스 피크만 소프트 클리퍼로 1.2dB 눌러 통합 음압({lufs_val} LUFS) 손실 없이 피크 제어",
+                "step3": "코덱 모니터링: -1.0dBTP 출력 후 AAC/MP3 프리뷰로 고역 왜곡 여부 최종 점검",
+            }
+        ),
     }))
 
     # [M17] 120Hz 이하 저역 스테레오 위상 번짐 / 모노 호환성 저하 (pro_dsp 연동)
@@ -707,12 +720,17 @@ def generate_sound_doctor(
             sev,
             headroom_map,
         )
+        is_severe_hard_clip = (
+            item.get("module_id") == "M16_TRUE_PEAK_CLIP"
+            and hard_clip_detected
+            and clipped_pct >= 1.0
+        )
         if item["status"] == "good":
             prio = "합격 · CHART READY"
         elif item.get("module_id") == "M18_INSTRUMENTAL_POCKET":
             prio = "🎹 인스트루멘탈 · TOP-LINE GUIDE"
             item["status"] = "tip"
-        elif final_score >= 76.0:
+        elif final_score >= 76.0 and not is_severe_hard_clip:
             # 76점 이상 상위권 트랙은 CRITICAL 빨간불 대신 디테일 튜닝으로 부드럽게 제안
             prio = "💡 디테일 튜닝 · 선택 제안"
             item["status"] = "tip"

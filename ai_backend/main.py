@@ -624,6 +624,13 @@ def run_clap_and_genre_brain(file_path: str, highlight_offset: float, requested_
             ).to(DEVICE)
             outputs = CLAP_MODEL(**inputs)
             raw_logits = outputs.logits_per_audio[0]
+            try:
+                fb_embeds = getattr(outputs, "audio_embeds", None)
+                if fb_embeds is not None:
+                    fb_embeds = fb_embeds / fb_embeds.norm(p=2, dim=-1, keepdim=True)
+                    clap_audio_embed = fb_embeds[0].detach().cpu().numpy().astype(float).tolist()
+            except Exception:
+                clap_audio_embed = None
         scaled_logits = raw_logits / 5.0
 
         hit_probs = torch.softmax(raw_logits[:n_hit] / 7.5, dim=-1).cpu().numpy()
