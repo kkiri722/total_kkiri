@@ -45,7 +45,7 @@
 | 영역 | 하는 일 |
 |---|---|
 | 홈 | 닥터 끼리 히어로 · 2트랙 보정 전후 실제 A/B 청음 · 스튜디오 4종 퀵패널 · 릴리즈 4단계 · 차트 TOP 10 · `[새소식]` · `KR \| EN` 글로벌 토글 |
-| 스튜디오 | `1곡 분석`(발매 완성도 **`RELEASE SCORE`** · 48kHz 음향 계측 · Sound Doctor · Deep Coach) · `AI 믹스+보정`(1트랙 보정 · 보컬+비트 2트랙 로컬 믹스) · `AI 마스터링`(24-bit 48kHz WAV 단독) |
+| 스튜디오 | `1곡 분석`(발매 완성도 **`RELEASE SCORE`** · 48kHz 음향 계측 · Sound Doctor · Deep Coach `전곡 정밀 청취 최대 4분`) · `AI 믹스+보정`(1트랙 보정 · 보컬+비트 2트랙 로컬 믹스) · `AI 마스터링`(24-bit 48kHz WAV 단독) |
 | 크리에이티브 | `커버 에디터`(로컬 `3000×3000` · 비로그인 샘플 체험 / 업로드·저장 무료 로그인, 조개 0개) · `AI 아트워크`(곡 DNA 연동 1장 → 에디터 직결) · `타이틀 선정`(2~5곡 3조개 · 6~10곡 5조개) · `작사 · 라임`(한·영 라임 보조) |
 | 릴리즈·발매 | 유통사 제출 서류(XLSX·DOCX)·DDEX ZIP·납품 폴더 자동 생성 4단계 도구 (자료 투입 → 확인 → 검수 → 저장) |
 | 커뮤니티 | `내 작업실`(맵 7종 · 소품·트로피 36종 · 간판 링크 · 공개 갤러리 & 하트) · 게시판(`피드백` · `AI` · `협업`) · 퀴즈(`120문항 3분 퀴즈` · `실시간 차트 6초 퀴즈`) |
@@ -81,7 +81,7 @@
 - **좌뇌 30% (`CatBoostRegressor`):** 정제된 **Spotify 음원 인기도 데이터** 기반 곡 구조·장르 경향성 참고 지표. *(실서비스 배포본 `best_catboost_regressor.cbm`은 초기 정제본 `73,975곡` 학습본이며, 사후 독립 재검증은 `(track_name, artists)` 중복 등을 재정제한 `N=75,026곡` 기준 별도 수행)* 동일 **`CatBoostRegressor` 5-Fold `GroupKFold`** 재검증 기준 장르 평균 `R² 0.4574 → 0.4783`(**`ΔR² +0.0208`**), Top15% `PR-AUC 0.198`(랜덤 `0.165`), `Spearman ρ 0.124`. *(상세 검증 수치·한계 및 LightGBM 교차 비교·발표 Q&A: [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md))*
 - **월간 최신 차트 실측 레퍼런스 v2 (`sync_chart_references.py` · `sync-chart-references.yml`):** 매월 Apple Music RSS + 클래식 iTunes 장르별 Top Songs RSS(17개 피드)에서 **최근 24개월 상업곡 월간 실측 표본(2026-12 초기 적재 기준 9개 장르 243곡, 장르당 18~30곡 · 512차원 CLAP 임베딩 100% 포함)** 의 30초 프리뷰를 수집·분석한다. 전곡 마스터링 기준(`LUFS` · True Peak `-1.0 dBTP` · `16kHz+`)은 절대 덮어쓰지 않고 **상대 톤 밸런스(250Hz~14kHz)·보컬-머드 분리도·BPM/에너지 중앙값(70:30 EMA)·512차원 CLAP 센트로이드**만 Supabase(`chart_reference_tracks`, RLS `service_role` 격리)에 적재해 `trend_bonus`와 Deep Coach 시장 맥락에 내부 반영한다(FAQ 안내).
 - **Sound Doctor (`sound_doctor.py`):** 동적 18종(`M01~M18`) · 지식 뱅크 24종(`doctor_qa_kb.json`)으로 실측 기반 1차 처방 제시 (보컬/인스트루멘탈 자동 분기)
-- **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** **전곡 정밀 청취(최대 4분 경량 오디오)**와 Sound Doctor 상위 3개 모듈 앵커를 결합해 `Fix` · `Polish` · `Keep & Shine` 3모드로 자동 전환한다. 구간 노트 각 카드에 **실측 배지 · 범용 처방 · 귀로 확인 기준**을 통합하고, `<1ms` 실측 수치 스냅/클램핑 검증을 거친다 (로그인 시 일 1회 무료).
+- **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** **`22.05kHz 56kbps` 경량 전곡 오디오(최대 4분)** 정밀 청취와 Sound Doctor 상위 3개 모듈 앵커를 결합해 `Fix` · `Polish` · `Keep & Shine` 3모드로 자동 전환한다. UI를 **2탭(`구간 노트` | `3축 정밀 청음`)**으로 단순화해 각 구간 노트 카드에 **섹션 라벨 · 실측 배지 · 범용 1~2단계 처방 · 귀로 확인 기준**을 통합하고, `<8초` 타임스탬프 중복 제거 가드와 `<1ms` Stage 1 실측 수치 스냅/클램핑 검증을 적용한다 (로그인 시 일 1회 무료).
 
 ### 2. AI 믹스+보정 & 6단계 AI 마스터링
 
@@ -112,16 +112,16 @@
 - **해결:** `mix_recipe.py`를 3모드 구조 분리 · `intentional_warm`/MP3 절벽 보호 · `warning/critical` 믹스 모듈 필터링으로 고도화하고, `mastering_engine.py`는 `standard -10.0 LUFS` · `soft_clip_thresh 0.82` · `mix_handoff` 시 Side 확장 바이패스로 미세 튜닝했다.
 - **결과:** 3장르 모두 `-1.02 dBTP`(클립 0샘플)를 유지한 채 크레스트·보컬 센터 집중도가 회복됐고, 동일 조건 사운드 완성도가 팝록 `+10.7`, K-Pop `+12.6`, 힙합 `+27.1점` 상승했다.
 
-### 3. Deep Coach 3단 결정론적 수치 검증 루프 & 월간 최신 차트 실측 v2 (30초 프리뷰 격리)
+### 3. Deep Coach 전곡 정밀 청취 전환(비용·속도 동시 개선), 3단 수치 검증 & 월간 차트 실측 v2
 
-- **문제:** Deep Coach가 Sound Doctor와 다른 우선순위로 재추론하거나 완성곡을 과보정하는 위험이 있었고, 2022~2023 Spotify 데이터만으로는 최신 차트 상대 밸런스·트렌드 시차를 반영하기 어려웠다.
-- **해결:** `deep_coach_verifier.py`로 `<1ms` 실측 수치 스냅/클램핑 → 모순 시 오디오 제외 1회 패치 → `DOCTOR_KB` 폴백을 연결하고, `sync_chart_references.py` + GitHub Actions(`sync-chart-references.yml`)로 매월 17개 클래식 iTunes 장르 RSS에서 최근 24개월 상업곡 표본(2026-12 초기 적재 기준 243곡, 512차원 CLAP 100%)의 **상대 밸런스만** 격리 수집했다(`loudness`/True Peak 불변 가드).
-- **결과:** 의존성/메모리 추가 없이 진단 일관성과 최신 시장 맥락을 확보했고, 전 장르 18~30곡 월간 기준선이 자동으로 갱신·반영된다.
+- **문제:** 36초 하이라이트 청음은 긴 반복 후렴에 타임코드 4개가 몰리고(`2:36` 중복) 5종 DAW JSON이 출력 토큰의 ~45%를 차지했으며, 단순 전곡 확장(`[B]`)은 시간 `+10.1초`·비용 `+63%`(`27.10s / 81.28원`)가 급증했다. 또한 Sound Doctor 우선순위 이탈·완성곡 과보정 위험과 `sections` 폴백 `KeyError: 'energy'`, 구형 Spotify 기준선 시차가 있었다.
+- **해결:** `encode_full_track_mp3_bytes`(`0:00~240s`, `22.05kHz 56kbps`)로 전환하고 중복되던 5종 DAW 탭/JSON을 제거해 `timecode_notes` 카드에 **`섹션 라벨 · 실측 배지 · 범용 처방 · 귀로 확인`**을 통합했다. `<8초` 중복 제거 가드, Stage 1 수치 스냅/클램핑 확장, `KeyError` 수정 및 `SingleAnalyzer` 번들 분리(`reportCardCanvas` 지연 로드)를 함께 적용하고, `sync_chart_references.py` + GitHub Actions로 매월 17개 iTunes 장르 RSS(2026-12 초기 적재 243곡, 512차원 CLAP 100%)의 **상대 밸런스만** 격리 수집했다.
+- **결과:** Deep Coach가 36초(`16.96s / 49.84원`) 대비 **`16.50s / 49.28원` (`-0.46초 · -0.56원`)** 으로 더 빠르고 저렴해지면서 **최대 4분 전곡 정밀 청취**를 달성했고, `SingleAnalyzer` 청크는 **`102.38 kB → 88.15 kB` (`-13.9%`)** 로 경량화됐다.
 
 ### 4. Zero-Retention · Zero-Upload, 유통사 OOXML 서식 보존 & 무료 순환 경제 방어선
 
 - **문제:** 미발매 음원 유출 부담, `openpyxl` 재저장 시 유통사 엑셀 서식·수식 파손, 컨테이너 재시작 시 조개 초기화, `X-Forwarded-For` 선두 위조를 통한 레이트 리밋 우회 위험이 있었다.
-- **해결:** 음원 즉시 파기(`finally`) + 브라우저 로컬 처리 + `WorkGuardContext` 2중 새로고침 보호, `ooxml_patcher.py`/`docx_compiler.py` XML 직접 패치, Supabase 원장(`20 Cap · 30일 FIFO`) + HMAC 위임 토큰 + USD 서킷 브레이커 + **양쪽 백엔드(`backend` · `ai_backend`) `X-Real-IP` 무조건 신뢰 제거 및 신뢰 프록시 검증 기반 `XFF` 우측 첫 공용 IP 추출(`TRUSTED_PROXY_HOPS` 선택 지원)** 을 적용했다.
+- **해결:** 음원 즉시 파기(`finally`) + 브라우저 로컬 처리 + `WorkGuardContext` 2중 새로고침 보호, `ooxml_patcher.py`/`docx_compiler.py` XML 직접 패치, Supabase 원장(`20 Cap · 30일 FIFO`) + HMAC 위임 토큰 + USD 서킷 브레이커 + **양쪽 백엔드(`backend` · `ai_backend`) `X-Real-IP` 무조건 신뢰 제거, 공식 Cloudflare Edge IPv4/IPv6 CIDR 자동 인식(`_CLOUDFLARE_EDGE_NETS`) 및 `XFF` 우측 첫 공용 IP 추출** 을 적용했다.
 - **결과:** 원본 음원 무보관 · 원본 엑셀 서식 100% 보존 · 재배포 시 원장 무유실 · 백엔드/프론트엔드 자동 테스트 통과를 유지하고 있다.
 
 > 전체 25개 엔지니어링 트러블슈팅 아카이브는 [`docs/TROUBLESHOOTING_ARCHIVE.md`](docs/TROUBLESHOOTING_ARCHIVE.md), 모델 재검증 리포트 및 발표 Q&A 5문항은 [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md)에서 확인할 수 있습니다.
@@ -155,7 +155,7 @@ npm install && npm run dev
 ## 앞으로의 계획
 
 1. **실전 음원 검증 확대:** 실전 상업 마스터 vs 미믹싱 데모 음원 검증셋 확충 및 장르별 톤 코리도 정교화
-2. **`SingleAnalyzer.jsx` 점진 모듈화:** 핵심 UI 섹션(`DeepCoach`, `SoundDoctor`, `AudioDna`) 안전 분리
+2. **`SingleAnalyzer.jsx` 점진 모듈화:** `reportCardCanvas` 지연 로드 분리 완료(`102.38 → 88.15 kB`), 후속 핵심 UI 섹션(`DeepCoach`, `SoundDoctor`, `AudioDna`) 안전 분리
 3. **글로벌 영문 2차 확장:** `AI 믹스+보정` 세부 컨트롤, 마이페이지, 커뮤니티, 릴리즈 워크스페이스 영문화 확장
 
 ---
