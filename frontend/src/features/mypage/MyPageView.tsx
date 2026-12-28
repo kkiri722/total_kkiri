@@ -151,8 +151,8 @@ const GUIDE_STEPS: Array<{
     id: 'single',
     badge: '스튜디오',
     target: '/studio',
-    title: '곡 분석 & Deep Coach (구간 노트 · 3축 청음)',
-    desc: '음원을 올리면 RELEASE SCORE(발매 완성도 점수), 스튜디오 음향 계측, 하이라이트 킬링파트와 타임코드 기반 믹싱 처방을 바로 확인합니다.',
+    title: '곡 분석 & Deep Coach (전곡 정밀 청취 · 구간 노트)',
+    desc: '음원을 올리면 RELEASE SCORE(발매 완성도 점수), 스튜디오 음향 계측, 15초 킬링파트와 도입부~아웃트로 전곡 정밀 청취 기반 구간별 처방·귀로 확인 가이드를 바로 확인합니다.',
   },
   {
     id: 'mixing',

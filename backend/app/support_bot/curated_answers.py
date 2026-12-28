@@ -85,7 +85,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
         answer_ko=(
             "**Sound Doctor**와 **Deep Coach**는 분석 결과에서 '그래서 뭘 고쳐야 하지?'를 딱 짚어 드리는 콤비예요!\n\n"
             "- **Sound Doctor (자동 진단 처방):** 곡이 보컬 곡인지 반주 곡인지 자동으로 구분해서 먹먹함, 보컬 묻힘, 치찰음, 클리핑, 모노 위상까지 대표 히트곡 기준으로 비교해 드려요.\n"
-            "- **Deep Coach (프로듀서 청음 코칭):** 하이라이트 구간(최대 36초)을 귀로 들은 관점으로 타임코드 점프 스트립, 청음 포인트, 5대 DAW 시그널 체인까지 안내해요.\n"
+            "- **Deep Coach (전곡 정밀 청취 코칭):** 도입부부터 아웃트로까지 곡 전체(최대 4분)를 직접 청취해 **구간별 타임코드 노트(실측 배지 · 즉시 처방 · 귀로 확인 기준 통합)**, **프로듀서 청음 디렉팅**, **3축 정밀 청음(보컬·편곡·훅)**, **출고·15초 숏폼 전략**까지 한눈에 안내해요.\n"
             "  - 곡 상태에 따라 `Fix`(결함 교정) · `Polish`(미세 튜닝) · `Keep & Shine`(완성곡은 억지 EQ 컷 금지 · 출고 가이드) 3모드로 알아서 바뀝니다!\n"
             "- **이용량:** Deep Coach는 로그인 시 **매일 1회 무료** · 추가 **3조개** (일 최대 3회)\n\n"
             "💡 **끼리 매니저 한 줄 추천:** 완성곡에 'EQ를 깎지 말라'고 뜨면 고장이 아니라 **잘 만들었다는 신호**예요!"
@@ -93,7 +93,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
         answer_en=(
             "**Sound Doctor** and **Deep Coach** turn raw numbers into practical mix steps!\n\n"
             "- **Sound Doctor:** auto-detects vocal vs instrumental tracks and flags mud, vocal masking, sibilance, clipping, and mono phase.\n"
-            "- **Deep Coach:** adds timecode notes, ear-checks, and 5-DAW signal chains — automatically switching between `Fix`, `Polish`, and `Keep & Shine` (no forced EQ cuts on finished tracks).\n"
+            "- **Deep Coach:** full-track ear coaching from intro to outro (up to 4 min) — each timeline card combines a measured badge, DAW-agnostic studio fix, and ear-check cue, plus producer directing, 3-axis audit, and 15s short-form tips (`Fix` / `Polish` / `Keep & Shine`).\n"
             "- **Allowance:** **1 free/day** signed in · extra **3 shells** (max 3/day).\n\n"
             "💡 **Kkiri Manager tip:** If Deep Coach switches to `Keep & Shine`, it’s a compliment — your mix is already close to release-ready!"
         ),

@@ -291,8 +291,8 @@ export function HomeDashboard() {
                     <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
                     <span>
                       {isEn
-                        ? '48kHz DSP SCAN · LIVE CHART REF'
-                        : '48kHz 정밀 계측 · 최신 차트 실측'}
+                        ? '48kHz DSP SCAN · FULL-TRACK AI COACHING'
+                        : '48kHz 정밀 계측 · 전곡 AI 청취'}
                     </span>
                   </div>
                   <h1 className="break-keep text-[clamp(20px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
@@ -300,13 +300,13 @@ export function HomeDashboard() {
                       <>
                         Pre-release demo check,
                         <br />
-                        <span className="text-[#1ed760]">48kHz scan &amp; DAW fixes</span>
+                        <span className="text-[#1ed760]">48kHz scan &amp; full-track coaching</span>
                       </>
                     ) : (
                       <>
                         발매 전 내 곡,
                         <br />
-                        정밀 <span className="text-[#1ed760]">진단·DAW 처방</span>까지
+                        정밀 <span className="text-[#1ed760]">진단·전곡 AI 청취</span>까지
                       </>
                     )}
                   </h1>

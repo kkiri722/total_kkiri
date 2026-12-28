@@ -16,7 +16,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, File, Form, Header, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
-from deep_coach import generate_deep_audio_coaching, slice_highlight_mp3_bytes
+from deep_coach import encode_full_track_mp3_bytes, generate_deep_audio_coaching, slice_highlight_mp3_bytes
 from mastering_engine import (
     VALID_INTENSITIES as _MASTER_INTENSITIES,
     VALID_STYLES as _MASTER_STYLES,
@@ -244,10 +244,9 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     spec_prof = audio_feats.get("spectral_profile") or {}
 
             mp3_bytes, clip_dur = await asyncio.to_thread(
-                slice_highlight_mp3_bytes,
+                encode_full_track_mp3_bytes,
                 source_audio_path=temp_path,
-                highlight_offset=hl_offset,
-                clip_seconds=36.0,
+                max_seconds=240.0,
             )
 
             source_is_lossy = is_lossy_filename(file.filename)
@@ -262,6 +261,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 "key_name": key_val,
                 "is_instrumental": str(is_instrumental).strip().lower() in {"1", "true", "yes"},
                 "spectral_profile": spec_prof if isinstance(spec_prof, dict) else {},
+                "peak_highlight_offset_sec": round(float(hl_offset), 1),
             }
 
             parsed_doctor_items = None
@@ -286,7 +286,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 generate_deep_audio_coaching,
                 mp3_bytes=mp3_bytes,
                 clip_dur=clip_dur,
-                highlight_offset=hl_offset,
+                highlight_offset=0.0,
                 metering=metering,
                 context_info=context_info,
                 daw_id=daw_id,
@@ -313,7 +313,9 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             return {
                 "status": "success",
                 "file_name": file.filename,
-                "highlight_offset": round(float(hl_offset), 2),
+                "highlight_offset": 0.0,
+                "peak_highlight_offset": round(float(hl_offset), 2),
+                "audition_duration_sec": clip_dur,
                 "deep_coach": coach_res,
                 "shells_spent": int(deduct.get("shells_spent") or 0),
                 "used_source": deduct.get("used_source"),

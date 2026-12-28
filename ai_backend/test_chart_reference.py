@@ -344,7 +344,7 @@ def test_deep_coach_prompt_and_doctor_with_latest_chart_reference() -> None:
         anchor=anchor,
     )
     assert "latest_chart_reference" in prompt
-    assert "NEVER quote `latest_chart_reference` numbers inside `daw_prescriptions[*].measured_fact`" in prompt
+    assert "NEVER quote `latest_chart_reference` numbers as this track's own measured values" in prompt
 
 
 def test_supabase_client_supports_sb_secret_and_legacy_jwt() -> None:

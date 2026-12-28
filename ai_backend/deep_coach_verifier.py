@@ -1232,11 +1232,40 @@ def verify_and_repair_coaching(
         )
         snapped_metrics += c_r
 
-    if coaching_mode == "keep_and_shine":
-        for note in out.get("timecode_notes") or []:
-            if isinstance(note, dict) and note.get("tag") == "MIX_BOTTLENECK":
+    note_max_db = 2.0 if coaching_mode == "polish" else 3.5
+    note_clamp_to = 1.8 if coaching_mode == "polish" else 3.0
+    for note in out.get("timecode_notes") or []:
+        if not isinstance(note, dict):
+            continue
+        for nk in ("measured_fact", "comment", "action_fix", "ear_check"):
+            if isinstance(note.get(nk), str) and note.get(nk):
+                note[nk], c_n = _snap_explicit_current_metrics(note[nk], current_lufs, tp_val)
+                snapped_metrics += c_n
+        if isinstance(note.get("action_fix"), str) and note.get("action_fix"):
+            note["action_fix"], c_nk = _clamp_unsafe_eq_knobs(
+                note["action_fix"], max_abs_db=note_max_db, clamp_to_db=note_clamp_to
+            )
+            clamped_knobs += c_nk
+        if coaching_mode == "keep_and_shine":
+            if note.get("tag") == "MIX_BOTTLENECK":
                 note["tag"] = "ARRANGEMENT_TIP"
                 tag_repaired += 1
+            af_text = str(note.get("action_fix") or "")
+            if af_text and re.search(
+                r"(?:\d+\s*(?:Hz|kHz)[^.\n]{0,28}[+-][2-9](?:\.\d+)?\s*dB)|"
+                r"(?:[+-][2-9](?:\.\d+)?\s*dB[^.\n]{0,20}(?:컷|깎|감쇄|부스트|cut|boost))",
+                af_text,
+                flags=re.IGNORECASE,
+            ):
+                if not re.search(
+                    r"(?:금지|하지\s*마|생략|바이패스|유지|보존|avoid|bypass|preserve|untouched)",
+                    af_text,
+                    flags=re.IGNORECASE,
+                ):
+                    note["action_fix"], c_ks = _clamp_unsafe_eq_knobs(
+                        af_text, max_abs_db=1.0, clamp_to_db=0.8
+                    )
+                    clamped_knobs += c_ks
 
     rx_list: list[dict[str, Any]] = list(out.get("daw_prescriptions") or [])
     _run_stage1_on_rx_list(rx_list)

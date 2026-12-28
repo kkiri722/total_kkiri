@@ -858,3 +858,188 @@ def test_clip_relative_prose_timestamps_rewritten_to_full_song_time() -> None:
     assert "초반 5초 안에" in norm_shot["daw_prescriptions"][0]["ear_check"]
     assert "15초 숏폼 공략" in norm_shot["daw_prescriptions"][0]["ear_check"]
     assert "0~3초 구간에만" in norm_shot["daw_prescriptions"][0]["plugin_and_knob"]
+
+
+def test_full_track_schema_c_without_daw_prescriptions_and_note_stage1_clamp() -> None:
+    schema = deep_coach._RESPONSE_SCHEMA
+    assert "daw_prescriptions" not in schema["required"]
+    assert "daw_prescriptions" not in schema["properties"]
+    note_props = schema["properties"]["timecode_notes"]["items"]["properties"]
+    note_req = schema["properties"]["timecode_notes"]["items"]["required"]
+    assert "section_label" in note_props
+    assert "section_label" in note_req
+    assert "measured_fact" in note_props
+    assert "measured_fact" in note_req
+    assert "ear_check" in note_props
+    assert "ear_check" in note_req
+
+    metering = _sample_metering(lufs=-9.2, tp=-1.0)
+    ctx = _sample_context()
+    raw_c = {
+        "headline": "도입부 기타와 후렴 보컬 대비가 뚜렷합니다.",
+        "producer_directing": {
+            "title": "아웃트로 속삭임 여백 연출",
+            "moment_sec": 182,
+            "observation": "마지막 속삭임 직전 잔향이 살짝 남습니다.",
+            "studio_move": "리버브 테일을 반 박자 일찍 페이드아웃하세요.",
+        },
+        "ear_audit": {
+            "vocal_tone_and_diction": "또렷합니다 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "구성이 안정적입니다 → 프로듀서 제안: 유지",
+            "hook_memorability": "후렴 각인력이 좋습니다 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {
+                "clip_sec": 12,
+                "section_label": "인트로 · 벌스 1",
+                "tag": "ARRANGEMENT_TIP",
+                "measured_fact": "템포 120 BPM · 인트로 도입부",
+                "comment": "잔잔한 어쿠스틱 도입이 좋습니다.",
+                "action_fix": "보컬 150Hz 이하 HPF 정리하세요.",
+                "ear_check": "모노 전환 시 보컬 중심이 또렷한지 확인하세요.",
+            },
+            {
+                "clip_sec": 135,
+                "section_label": "최종 후렴",
+                "tag": "KILLING_PART",
+                "measured_fact": "스테레오 폭 34%",
+                "comment": "클라이맥스 폭발력이 좋습니다.",
+                "action_fix": "코러스 화음 폭을 살짝 넓히세요.",
+                "ear_check": "볼륨 매칭 A/B에서 답답하지 않고 좌우로 펼쳐지는지 확인하세요.",
+            },
+            {
+                "clip_sec": 55,
+                "section_label": "코러스 1 진입",
+                "tag": "MIX_BOTTLENECK",
+                "measured_fact": "현재 평균 음압 -15.4 LUFS · low_mud_pct 29%",
+                "comment": "현재 평균 음압 -15.4 LUFS 구간에서 low_mud_pct 때문에 보컬이 살짝 묻힙니다.",
+                "action_fix": "반주 버스 EQ 225Hz -6.5dB (Q 2.0) 다이나믹 컷 적용하세요.",
+                "ear_check": "현재 평균 음압 -15.4 LUFS 기준 모노 체크 시 보컬 자음이 또렷하면 완료입니다.",
+            },
+            {
+                "clip_sec": 100,
+                "section_label": "벌스 2 전환",
+                "tag": "MIX_BOTTLENECK",
+                "measured_fact": "280Hz 중저역 공명",
+                "comment": "전환부 저음이 두껍습니다.",
+                "action_fix": "신스 버스 EQ 280Hz -5.0dB 컷 적용하세요.",
+                "ear_check": "드럼과 베이스만 솔로로 들었을 때 킥 어택이 살아나는지 확인하세요.",
+            },
+        ],
+        "release_action": {
+            "mastering_target": "-1.0 dBTP, 24bit/48kHz WAV",
+            "shortform_cut_strategy": "0:55~1:10 15초 숏폼 추천",
+        },
+    }
+
+    norm = deep_coach._validate_and_normalize_coaching_json(
+        raw_c, highlight_offset=0.0, clip_dur=190.0, lang="ko"
+    )
+    assert norm["daw_prescriptions"] == []
+    # Chronologically sorted across full song
+    assert [n["song_sec"] for n in norm["timecode_notes"]] == [12.0, 55.0, 100.0, 135.0]
+    assert norm["timecode_notes"][0]["section_label"] == "인트로 · 벌스 1"
+    assert "low_mud_pct" not in norm["timecode_notes"][1]["measured_fact"]
+    assert "low_mud_pct" not in norm["timecode_notes"][1]["comment"]
+
+    # Fix mode: Stage 1 snaps LUFS & clamps -6.5dB -> -3.0dB
+    anchor_fix = deep_coach_verifier.build_deep_coach_anchor(
+        metering=metering,
+        context_info=ctx,
+        sound_doctor_items=[{"module_id": "M01_MUD_LOW", "status": "warning"}],
+        final_score=64.0,
+        lang="ko",
+    )
+    rep_fix, meta_fix = deep_coach_verifier.verify_and_repair_coaching(
+        coaching_obj=norm,
+        anchor=anchor_fix,
+        metering=metering,
+        context_info=ctx,
+        lang="ko",
+    )
+    assert "-9.2 LUFS" in rep_fix["timecode_notes"][1]["measured_fact"]
+    assert "-9.2 LUFS" in rep_fix["timecode_notes"][1]["comment"]
+    assert "-9.2 LUFS" in rep_fix["timecode_notes"][1]["ear_check"]
+    assert "-3.0dB" in rep_fix["timecode_notes"][1]["action_fix"]
+    assert "-6.5dB" not in rep_fix["timecode_notes"][1]["action_fix"]
+    assert meta_fix["snapped_metrics"] >= 3
+    assert meta_fix["clamped_knobs"] >= 1
+
+    # Polish mode: clamps -6.5dB -> -1.8dB
+    anchor_polish = deep_coach_verifier.build_deep_coach_anchor(
+        metering=metering,
+        context_info=ctx,
+        sound_doctor_items=[
+            {"module_id": "M15_CHART_READY_STRENGTH", "status": "good"},
+            {"module_id": "M01_MUD_LOW", "status": "tip"},
+        ],
+        final_score=82.0,
+        lang="ko",
+    )
+    rep_polish, _ = deep_coach_verifier.verify_and_repair_coaching(
+        coaching_obj=norm,
+        anchor=anchor_polish,
+        metering=metering,
+        context_info=ctx,
+        lang="ko",
+    )
+    assert "-1.8dB" in rep_polish["timecode_notes"][1]["action_fix"]
+
+
+def test_full_track_anti_overlap_deduplicates_clustered_timestamps() -> None:
+    raw = {
+        "headline": "전곡 밸런스가 탄탄합니다.",
+        "producer_directing": {
+            "title": "아웃트로 여운 정리",
+            "moment_sec": 160,
+            "observation": "마지막 후렴 끝자락 여백",
+            "studio_move": "리버브 테일을 짧게 정리하세요.",
+        },
+        "ear_audit": {
+            "vocal_tone_and_diction": "좋습니다 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "좋습니다 → 프로듀서 제안: 유지",
+            "hook_memorability": "좋습니다 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {"clip_sec": 15, "section_label": "인트로", "tag": "ARRANGEMENT_TIP", "comment": "도입", "action_fix": "유지"},
+            {"clip_sec": 19, "section_label": "인트로2", "tag": "MIX_BOTTLENECK", "comment": "중복 근접", "action_fix": "정리"},
+            {"clip_sec": 65, "section_label": "코러스 1", "tag": "KILLING_PART", "comment": "후렴", "action_fix": "강조"},
+            {"clip_sec": 120, "section_label": "브리지", "tag": "ARRANGEMENT_TIP", "comment": "전환", "action_fix": "유지"},
+            {"clip_sec": 163, "section_label": "아웃트로", "tag": "KILLING_PART", "comment": "디렉팅 중복", "action_fix": "유지"},
+        ],
+        "release_action": {
+            "mastering_target": "-1.0 dBTP",
+            "shortform_cut_strategy": "1:05~1:20",
+        },
+    }
+
+    norm = deep_coach._validate_and_normalize_coaching_json(
+        raw, highlight_offset=0.0, clip_dur=190.0, lang="ko"
+    )
+    secs = [n["song_sec"] for n in norm["timecode_notes"]]
+    assert len(secs) == 3
+    assert 19.0 not in secs
+    assert 163.0 not in secs
+    assert secs == [15.0, 65.0, 120.0]
+
+
+def test_server_fallback_anchor_handles_sections_without_energy_key() -> None:
+    metering = _sample_metering(lufs=-10.2, tp=-0.95)
+    metering["structure_analysis"] = {
+        "sections": [
+            {"name": "Intro", "start_sec": 0.0, "end_sec": 20.0, "time_label": "0:00 ~ 0:20"},
+            {"name": "Verse 1", "start_sec": 20.0, "end_sec": 60.0, "time_label": "0:20 ~ 1:00"},
+            {"name": "Chorus 1", "start_sec": 60.0, "end_sec": 100.0, "time_label": "1:00 ~ 1:40"},
+            {"name": "Outro", "start_sec": 100.0, "end_sec": 140.0, "time_label": "1:40 ~ 2:20"},
+        ]
+    }
+    ctx = _sample_context()
+    anchor = deep_coach_verifier.build_deep_coach_anchor(
+        metering=metering,
+        context_info=ctx,
+        sound_doctor_items=None,
+        final_score=68.0,
+        lang="ko",
+    )
+    assert anchor["doctor_source"] == "server_recomputed"
+    assert len(anchor["anchor_slots"]) == 3

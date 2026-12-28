@@ -36,7 +36,7 @@
 | **조언 → 실행 완결성** | 텍스트 조언으로 종료 (DAW·플러그인 없으면 실행 불가) | 진단 직후 **1트랙 보정 · 2트랙 로컬 믹스 → 6단계 `24-bit WAV` 마스터링 + 동일 음량 A/B 청음** 즉시 완료 |
 | **미발매 음원 보안** | 무료 소비자 채팅 보관·외부 유출·모델 학습 우려 | 서버 음원 **`finally` 즉시 파기(Zero-Retention)** · 2트랙 믹스·커버 에디터·릴리즈 검수 **무업로드 로컬 처리** |
 | **유통사 납품 직결** | 유통 양식·DDEX·커버 규격 작업 불가 | **OOXML 서식 보존 엑셀/워드 패치**, `3000×3000` XMP 커버, **DDEX ERN 4.3 ZIP** 원스톱 패키징 |
-| **정직한 한계** | 열린 다회차 창작 상담(가사 개사·코드 진행 토론)은 범용 채팅이 더 유연 | KKIRI는 **정형화된 음향·발매 진단 & 실제 오디오/문서 실행**에 집중 (Deep Coach 멀티모달 청음은 하이라이트 36초) |
+| **정직한 한계** | 열린 다회차 창작 상담(가사 개사·코드 진행 토론)은 범용 채팅이 더 유연 | KKIRI는 **정형화된 음향·발매 진단 & 실제 오디오/문서 실행**에 집중 (Deep Coach 멀티모달 청음은 전곡 최대 4분 경량 오디오) |
 
 ---
 
@@ -79,9 +79,9 @@
   - `48kHz` ITU-R/AES 물리 DSP 계측 **78% (총점 기여 `54.6%`)** — 통합 LUFS, LRA, 4x True Peak, **포맷 무관 하드 클리핑 샘플 비율(`0.1%` 초과 비례 감점 · 상한 `14.5점`)**, M/S 스테레오 폭·120Hz 위상, 보컬-머드 분리도, 핑크노이즈 틸트
   - `LAION-CLAP` 멀티모달 모델 **22% (총점 기여 `15.4%`)** — **오디오와 텍스트 설명의 짝(Audio-Text Contrastive)을 학습한 모델**로, 프롬프트 유사도를 통해 장르·6대 믹싱 결함을 제로샷 진단
 - **좌뇌 30% (`CatBoostRegressor`):** 정제된 **Spotify 음원 인기도 데이터** 기반 곡 구조·장르 경향성 참고 지표. *(실서비스 배포본 `best_catboost_regressor.cbm`은 초기 정제본 `73,975곡` 학습본이며, 사후 독립 재검증은 `(track_name, artists)` 중복 등을 재정제한 `N=75,026곡` 기준 별도 수행)* 동일 **`CatBoostRegressor` 5-Fold `GroupKFold`** 재검증 기준 장르 평균 `R² 0.4574 → 0.4783`(**`ΔR² +0.0208`**), Top15% `PR-AUC 0.198`(랜덤 `0.165`), `Spearman ρ 0.124`. *(상세 검증 수치·한계 및 LightGBM 교차 비교·발표 Q&A: [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md))*
-- **월간 최신 차트 실측 레퍼런스 v2 (`sync_chart_references.py` · `sync-chart-references.yml`):** 매월 Apple Music RSS + 클래식 iTunes 장르별 Top Songs RSS(17개 피드)에서 **최근 24개월 상업곡 월간 실측 표본(2026-12 초기 적재 기준 9개 장르 243곡, 장르당 18~30곡 · 512차원 CLAP 임베딩 100% 포함)** 의 30초 프리뷰를 수집·분석한다. 전곡 마스터링 기준(`LUFS` · True Peak `-1.0 dBTP` · `16kHz+`)은 절대 덮어쓰지 않고 **상대 톤 밸런스(250Hz~14kHz)·보컬-머드 분리도·BPM/에너지 중앙값(70:30 EMA)·512차원 CLAP 센트로이드**만 Supabase(`chart_reference_tracks`, RLS `service_role` 격리)에 적재해 `trend_bonus`와 Deep Coach 시장 맥락에 반영한다 (`YYYY.MM 차트 실측` 미니 배지).
+- **월간 최신 차트 실측 레퍼런스 v2 (`sync_chart_references.py` · `sync-chart-references.yml`):** 매월 Apple Music RSS + 클래식 iTunes 장르별 Top Songs RSS(17개 피드)에서 **최근 24개월 상업곡 월간 실측 표본(2026-12 초기 적재 기준 9개 장르 243곡, 장르당 18~30곡 · 512차원 CLAP 임베딩 100% 포함)** 의 30초 프리뷰를 수집·분석한다. 전곡 마스터링 기준(`LUFS` · True Peak `-1.0 dBTP` · `16kHz+`)은 절대 덮어쓰지 않고 **상대 톤 밸런스(250Hz~14kHz)·보컬-머드 분리도·BPM/에너지 중앙값(70:30 EMA)·512차원 CLAP 센트로이드**만 Supabase(`chart_reference_tracks`, RLS `service_role` 격리)에 적재해 `trend_bonus`와 Deep Coach 시장 맥락에 내부 반영한다(FAQ 안내).
 - **Sound Doctor (`sound_doctor.py`):** 동적 18종(`M01~M18`) · 지식 뱅크 24종(`doctor_qa_kb.json`)으로 실측 기반 1차 처방 제시 (보컬/인스트루멘탈 자동 분기)
-- **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** Sound Doctor 상위 3개 모듈을 고정 앵커로 직결하고 `Fix` · `Polish` · `Keep & Shine` 3모드로 자동 전환한다. `<1ms` 실측 수치 스냅/클램핑 → 모순 시 오디오 제외 1회 패치 → `DOCTOR_KB` 폴백의 3단 검증 루프를 거친다 (로그인 시 일 1회 무료).
+- **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** **전곡 정밀 청취(최대 4분 경량 오디오)**와 Sound Doctor 상위 3개 모듈 앵커를 결합해 `Fix` · `Polish` · `Keep & Shine` 3모드로 자동 전환한다. 구간 노트 각 카드에 **실측 배지 · 범용 처방 · 귀로 확인 기준**을 통합하고, `<1ms` 실측 수치 스냅/클램핑 검증을 거친다 (로그인 시 일 1회 무료).
 
 ### 2. AI 믹스+보정 & 6단계 AI 마스터링
 
@@ -116,7 +116,7 @@
 
 - **문제:** Deep Coach가 Sound Doctor와 다른 우선순위로 재추론하거나 완성곡을 과보정하는 위험이 있었고, 2022~2023 Spotify 데이터만으로는 최신 차트 상대 밸런스·트렌드 시차를 반영하기 어려웠다.
 - **해결:** `deep_coach_verifier.py`로 `<1ms` 실측 수치 스냅/클램핑 → 모순 시 오디오 제외 1회 패치 → `DOCTOR_KB` 폴백을 연결하고, `sync_chart_references.py` + GitHub Actions(`sync-chart-references.yml`)로 매월 17개 클래식 iTunes 장르 RSS에서 최근 24개월 상업곡 표본(2026-12 초기 적재 기준 243곡, 512차원 CLAP 100%)의 **상대 밸런스만** 격리 수집했다(`loudness`/True Peak 불변 가드).
-- **결과:** 의존성/메모리 추가 없이 진단 일관성과 최신 시장 맥락을 확보했고, 전 장르 18~30곡 실측 배지(`YYYY.MM 차트 실측`)가 안정적으로 자동 갱신된다.
+- **결과:** 의존성/메모리 추가 없이 진단 일관성과 최신 시장 맥락을 확보했고, 전 장르 18~30곡 월간 기준선이 자동으로 갱신·반영된다.
 
 ### 4. Zero-Retention · Zero-Upload, 유통사 OOXML 서식 보존 & 무료 순환 경제 방어선
 

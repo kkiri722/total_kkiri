@@ -150,12 +150,17 @@ def generate_sound_doctor(
     all_probs = (clap_diag or {}).get("all_probs", {})
     clean_pct = float((clap_diag or {}).get("clean_master_pct", 18.0))
 
-    intro_e = timeline[0]["energy"] if len(timeline) >= 4 else 50
-    verse_e = timeline[1]["energy"] if len(timeline) >= 4 else 60
-    chorus_e = timeline[2]["energy"] if len(timeline) >= 4 else 75
-    outro_e = timeline[3]["energy"] if len(timeline) >= 4 else 55
-    verse_db = timeline[1]["loudness"] if len(timeline) >= 4 else -10.0
-    chorus_db = timeline[2]["loudness"] if len(timeline) >= 4 else -8.0
+    has_tl4 = (
+        isinstance(timeline, list)
+        and len(timeline) >= 4
+        and all(isinstance(x, dict) and "energy" in x for x in timeline[:4])
+    )
+    intro_e = int(round(float(timeline[0].get("energy", 50)))) if has_tl4 else 50
+    verse_e = int(round(float(timeline[1].get("energy", 60)))) if has_tl4 else 60
+    chorus_e = int(round(float(timeline[2].get("energy", 75)))) if has_tl4 else 75
+    outro_e = int(round(float(timeline[3].get("energy", 55)))) if has_tl4 else 55
+    verse_db = round(float(timeline[1].get("loudness", -10.0)), 1) if has_tl4 else -10.0
+    chorus_db = round(float(timeline[2].get("loudness", -8.0)), 1) if has_tl4 else -8.0
     drop_jump = chorus_e - verse_e
     db_jump = round(chorus_db - verse_db, 1)
 

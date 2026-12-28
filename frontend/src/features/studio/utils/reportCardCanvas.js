@@ -3,14 +3,11 @@ import { getKeyName } from './studioConstants';
 export async function exportSingleAnalysisReportCard({
   result,
   lang = 'ko',
-  selectedCoachDaw = 'universal',
   hitProbPercent = 0,
   detectedGenreStr = 'K-POP',
   genreConf = 92,
   tierTheme = null,
   doctorImps = [],
-  coachDawOptions = [],
-  resolveCoachDawKnob,
 }) {
   const isEn = lang === 'en';
   const activeCoachEntry = result?.deep_coach_by_lang?.[lang] || result?.deep_coach || null;
@@ -18,8 +15,8 @@ export async function exportSingleAnalysisReportCard({
   const hasDeepCoach = Boolean(
     activeCoaching &&
       (activeCoaching.headline ||
-        (Array.isArray(activeCoaching.daw_prescriptions) &&
-          activeCoaching.daw_prescriptions.length > 0)),
+        (Array.isArray(activeCoaching.timecode_notes) &&
+          activeCoaching.timecode_notes.length > 0)),
   );
 
   const W = 1080;
@@ -116,58 +113,22 @@ export async function exportSingleAnalysisReportCard({
   const coachY = doctorY + doctorH + 18;
   let coachH = 0;
   if (hasDeepCoach) {
-    const dawOpt = coachDawOptions.find((o) => o.id === selectedCoachDaw) || coachDawOptions[0];
-    const dawBadgeText =
-      !dawOpt || dawOpt.id === 'universal'
-        ? isEn
-          ? 'EASY GUIDE'
-          : '쉬운 가이드'
-        : isEn
-          ? dawOpt.en
-          : dawOpt.ko;
+    const dawBadgeText = isEn ? 'FULL-TRACK AUDIT' : '전곡 정밀 청취';
 
     ctx.font = `800 16px ${FONT}`;
     const headlineLines = wrapLines(activeCoaching.headline || '', W - 188, 2);
     const headlineBoxH = headlineLines.length > 0 ? 22 + headlineLines.length * 24 : 0;
 
-    const shareCoachMode = activeCoaching.coaching_mode || 'fix';
-    ctx.font = `700 13.5px ${FONT}`;
-    const rxCards = (
-      Array.isArray(activeCoaching.daw_prescriptions) ? activeCoaching.daw_prescriptions : []
-    )
-      .slice(0, 3)
-      .map((rx, idx) => {
-        const knobText = resolveCoachDawKnob
-          ? resolveCoachDawKnob(rx, selectedCoachDaw, isEn)
-          : String(rx?.plugin_and_knob || '');
-        const knobLines = wrapLines(knobText, W - 188, 2);
-        const cardH = 44 + Math.max(1, knobLines.length) * 20;
-        const prioLabel =
-          shareCoachMode === 'keep_and_shine'
-            ? isEn
-              ? `CHECK ${idx + 1}`
-              : `체크 ${idx + 1}`
-            : shareCoachMode === 'polish'
-              ? isEn
-                ? `TIP ${idx + 1}`
-                : `디테일 ${idx + 1}`
-              : isEn
-                ? `STEP ${idx + 1}`
-                : `${idx + 1}순위`;
-        return {
-          prioLabel,
-          target: String(rx?.target_element || ''),
-          fact: String(rx?.measured_fact || ''),
-          knobLines,
-          cardH,
-        };
-      });
-
     const coachNotes = (
       Array.isArray(activeCoaching.timecode_notes) ? activeCoaching.timecode_notes : []
-    ).slice(0, 3);
+    ).slice(0, 4);
+    const hasActionFixInNotes = coachNotes.some((n) => Boolean(n?.action_fix));
+    const noteRowH = hasActionFixInNotes ? 54 : 32;
+    const noteGap = hasActionFixInNotes ? 8 : 6;
     const notesBlockH =
-      coachNotes.length > 0 ? 24 + coachNotes.length * 32 + (coachNotes.length - 1) * 6 : 0;
+      coachNotes.length > 0
+        ? 24 + coachNotes.length * noteRowH + (coachNotes.length - 1) * noteGap
+        : 0;
 
     const rel = activeCoaching.release_action || null;
     const releaseRows = [];
@@ -189,10 +150,6 @@ export async function exportSingleAnalysisReportCard({
 
     const blocks = [];
     if (headlineBoxH > 0) blocks.push(headlineBoxH);
-    if (rxCards.length > 0) {
-      const rxTotalH = rxCards.reduce((acc, c) => acc + c.cardH, 0) + (rxCards.length - 1) * 8;
-      blocks.push(rxTotalH);
-    }
     if (notesBlockH > 0) blocks.push(notesBlockH);
     if (releaseBoxH > 0) blocks.push(releaseBoxH);
 
@@ -203,8 +160,10 @@ export async function exportSingleAnalysisReportCard({
       dawBadgeText,
       headlineLines,
       headlineBoxH,
-      rxCards,
       coachNotes,
+      hasActionFixInNotes,
+      noteRowH,
+      noteGap,
       notesBlockH,
       releaseRows,
       releaseBoxH,
@@ -494,8 +453,8 @@ export async function exportSingleAnalysisReportCard({
     ctx.fillText(
       fitText(
         isEn
-          ? 'Timestamps & precision mix/master fixes available via KKIRI Deep Coach'
-          : '초 단위 직접 청음 & 정밀 믹싱·마스터링 처방은 KKIRI Deep Coach에서 확인하세요',
+          ? 'Full-track ear coaching & section fixes available via KKIRI Deep Coach'
+          : '전곡 정밀 청취 & 구간별 실전 처방은 KKIRI Deep Coach에서 확인하세요',
         W - 156,
       ),
       78,
@@ -555,64 +514,6 @@ export async function exportSingleAnalysisReportCard({
       cy += coachLayout.headlineBoxH + 12;
     }
 
-    if (coachLayout.rxCards.length > 0) {
-      coachLayout.rxCards.forEach((card) => {
-        roundRect(
-          76,
-          cy,
-          W - 152,
-          card.cardH,
-          12,
-          'rgba(9, 9, 14, 0.58)',
-          'rgba(168, 85, 247, 0.28)',
-          1.2,
-        );
-
-        ctx.font = `800 12.5px ${FONT}`;
-        const prioW = Math.max(54, ctx.measureText(card.prioLabel).width + 18);
-        roundRect(
-          92,
-          cy + 12,
-          prioW,
-          22,
-          7,
-          'rgba(168, 85, 247, 0.24)',
-          'rgba(168, 85, 247, 0.45)',
-          1,
-        );
-        ctx.fillStyle = '#e9d5ff';
-        ctx.textAlign = 'center';
-        ctx.fillText(card.prioLabel, 92 + prioW / 2, cy + 27);
-        ctx.textAlign = 'left';
-
-        let factW = 0;
-        if (card.fact) {
-          ctx.font = `700 12.5px ${FONT}`;
-          const factStr = fitText(card.fact, 260);
-          factW = ctx.measureText(factStr).width + 16;
-          ctx.fillStyle = '#93c5fd';
-          ctx.textAlign = 'right';
-          ctx.fillText(factStr, W - 94, cy + 27);
-          ctx.textAlign = 'left';
-        }
-
-        const targetX = 92 + prioW + 10;
-        const targetMaxW = Math.max(120, W - 94 - factW - targetX);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `800 14.5px ${FONT}`;
-        ctx.fillText(fitText(card.target, targetMaxW), targetX, cy + 28);
-
-        ctx.fillStyle = '#4ade80';
-        ctx.font = `700 13.5px ${FONT}`;
-        card.knobLines.forEach((kLine, kIdx) => {
-          ctx.fillText(kLine, 94, cy + 51 + kIdx * 20);
-        });
-
-        cy += card.cardH + 8;
-      });
-      cy += 4;
-    }
-
     if (coachLayout.coachNotes.length > 0) {
       ctx.fillStyle = '#a1a1aa';
       ctx.font = `800 13px ${FONT}`;
@@ -623,7 +524,7 @@ export async function exportSingleAnalysisReportCard({
           76,
           ny,
           W - 152,
-          32,
+          coachLayout.noteRowH,
           9,
           'rgba(255, 255, 255, 0.035)',
           'rgba(255, 255, 255, 0.08)',
@@ -679,13 +580,24 @@ export async function exportSingleAnalysisReportCard({
         ctx.fillText(tagSpec.text, tagX + tagW / 2, ny + 20);
         ctx.textAlign = 'left';
 
+        const secPrefix = note?.section_label ? `[${String(note.section_label)}] ` : '';
         const commentX = tagX + tagW + 10;
         const commentMaxW = Math.max(120, W - 92 - commentX);
         ctx.fillStyle = '#e4e4e7';
         ctx.font = `600 13px ${FONT}`;
-        ctx.fillText(fitText(String(note?.comment || ''), commentMaxW), commentX, ny + 21);
+        ctx.fillText(
+          fitText(`${secPrefix}${String(note?.comment || '')}`, commentMaxW),
+          commentX,
+          ny + 21,
+        );
 
-        ny += 38;
+        if (coachLayout.hasActionFixInNotes && note?.action_fix) {
+          ctx.fillStyle = '#4ade80';
+          ctx.font = `700 12px ${FONT}`;
+          ctx.fillText(fitText(`→ ${String(note.action_fix)}`, W - 188), 92, ny + 43);
+        }
+
+        ny += coachLayout.noteRowH + coachLayout.noteGap;
       });
       cy += coachLayout.notesBlockH + 12;
     }

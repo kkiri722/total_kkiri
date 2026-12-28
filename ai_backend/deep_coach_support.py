@@ -44,7 +44,6 @@ _RESPONSE_SCHEMA = {
         "producer_directing",
         "ear_audit",
         "timecode_notes",
-        "daw_prescriptions",
         "release_action",
     ],
     "properties": {
@@ -76,49 +75,26 @@ _RESPONSE_SCHEMA = {
             "type": "ARRAY",
             "items": {
                 "type": "OBJECT",
-                "required": ["clip_sec", "tag", "comment", "action_fix"],
+                "required": [
+                    "clip_sec",
+                    "section_label",
+                    "tag",
+                    "measured_fact",
+                    "comment",
+                    "action_fix",
+                    "ear_check",
+                ],
                 "properties": {
                     "clip_sec": {"type": "INTEGER"},
+                    "section_label": {"type": "STRING"},
                     "tag": {
                         "type": "STRING",
                         "enum": ["KILLING_PART", "MIX_BOTTLENECK", "ARRANGEMENT_TIP"],
                     },
+                    "measured_fact": {"type": "STRING"},
                     "comment": {"type": "STRING"},
                     "action_fix": {"type": "STRING"},
-                },
-            },
-        },
-        "daw_prescriptions": {
-            "type": "ARRAY",
-            "items": {
-                "type": "OBJECT",
-                "required": [
-                    "target_element",
-                    "measured_fact",
-                    "audio_cue",
-                    "why_and_effect",
-                    "plugin_and_knob",
-                    "ear_check",
-                    "daw_plugins",
-                ],
-                "properties": {
-                    "target_element": {"type": "STRING"},
-                    "measured_fact": {"type": "STRING"},
-                    "audio_cue": {"type": "STRING"},
-                    "why_and_effect": {"type": "STRING"},
-                    "plugin_and_knob": {"type": "STRING"},
                     "ear_check": {"type": "STRING"},
-                    "daw_plugins": {
-                        "type": "OBJECT",
-                        "required": ["logic", "ableton", "fl", "cubase", "free"],
-                        "properties": {
-                            "logic": {"type": "STRING"},
-                            "ableton": {"type": "STRING"},
-                            "fl": {"type": "STRING"},
-                            "cubase": {"type": "STRING"},
-                            "free": {"type": "STRING"},
-                        },
-                    },
                 },
             },
         },
@@ -241,12 +217,16 @@ def slice_highlight_mp3_bytes(
     highlight_offset: float = 0.0,
     y_full_48k: np.ndarray | None = None,
     clip_seconds: float = 36.0,
+    sample_rate: int = 24000,
+    bitrate: str = "96k",
 ) -> tuple[bytes, float]:
     """
-    Slice up to 36s highlight audio from file path (fast direct ffmpeg on ASCII paths)
-    or in-memory 48kHz array, encode to 24kHz stereo 96kbps MP3, and clean up temp files.
+    Slice up to clip_seconds audio from file path (fast direct ffmpeg on ASCII paths)
+    or in-memory 48kHz array, encode to stereo MP3, and clean up temp files.
     """
     ffmpeg_bin = _resolve_ffmpeg_binary()
+    sr_str = str(int(sample_rate))
+    br_str = str(bitrate)
 
     # Fast zero-RAM path when source_audio_path is ASCII (e.g. FastAPI NamedTemporaryFile)
     if y_full_48k is None and source_audio_path is not None:
@@ -272,14 +252,14 @@ def slice_highlight_mp3_bytes(
                         "-ac",
                         "2",
                         "-ar",
-                        "24000",
+                        sr_str,
                         "-b:a",
-                        "96k",
+                        br_str,
                         fast_mp3_path,
                     ],
                     capture_output=True,
                     text=True,
-                    timeout=30,
+                    timeout=45,
                 )
                 if proc.returncode == 0 and os.path.exists(fast_mp3_path):
                     with open(fast_mp3_path, "rb") as f:
@@ -357,14 +337,14 @@ def slice_highlight_mp3_bytes(
                 "-ac",
                 "2",
                 "-ar",
-                "24000",
+                sr_str,
                 "-b:a",
-                "96k",
+                br_str,
                 mp3_path,
             ],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=45,
         )
         if proc.returncode != 0:
             raise RuntimeError(f"ffmpeg encode failed: {proc.stderr.strip()}")
@@ -381,6 +361,24 @@ def slice_highlight_mp3_bytes(
                     os.remove(p)
                 except OSError:
                     pass
+
+
+def encode_full_track_mp3_bytes(
+    source_audio_path: str | Path | None = None,
+    y_full_48k: np.ndarray | None = None,
+    max_seconds: float = 240.0,
+    sample_rate: int = 22050,
+    bitrate: str = "56k",
+) -> tuple[bytes, float]:
+    """Encode full song from 0:00 (up to 240s cap) to lightweight 22.05kHz stereo 56kbps MP3."""
+    return slice_highlight_mp3_bytes(
+        source_audio_path=source_audio_path,
+        highlight_offset=0.0,
+        y_full_48k=y_full_48k,
+        clip_seconds=max_seconds,
+        sample_rate=sample_rate,
+        bitrate=bitrate,
+    )
 
 
 class SupabaseShellGuard:

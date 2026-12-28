@@ -28,6 +28,7 @@ from deep_coach_support import (
     _load_runtime_config,
     _parse_env_file,
     _resolve_ffmpeg_binary,
+    encode_full_track_mp3_bytes,
     slice_highlight_mp3_bytes,
 )
 from deep_coach_verifier import build_deep_coach_anchor, verify_and_repair_coaching
@@ -76,6 +77,8 @@ def _build_coaching_prompt(
         for s in anchor.get("anchor_slots", [])
     ]
 
+    is_full_track = float(clip_dur) >= 75.0
+    step_sec = 30 if is_full_track else 10
     facts_payload = {
         "track_title_hint": file_name_hint,
         "detected_genre": detected_genre,
@@ -86,10 +89,10 @@ def _build_coaching_prompt(
         "highlight_clip_start_sec_in_song": round(highlight_offset, 1),
         "highlight_clip_start_label": _fmt_sec(highlight_offset),
         "highlight_clip_duration_sec": round(clip_dur, 1),
+        "peak_highlight_sec_hint": context_info.get("peak_highlight_offset_sec"),
         "clip_to_song_time_map": {
             f"clip_{s}s": _fmt_sec(highlight_offset + s)
-            for s in (0, 10, 20, 30)
-            if s <= int(round(clip_dur))
+            for s in range(0, int(round(clip_dur)) + 1, step_sec)
         },
         "sound_doctor_anchor": {
             "coaching_mode": anchor.get("coaching_mode"),
@@ -104,14 +107,9 @@ def _build_coaching_prompt(
             "spectral_bands_ms": metering.get("spectral_bands_ms"),
             "tonal_balance_pink": tonal_pink,
             "tonal_corridor": tonal_corridor,
-            "structure_analysis": {
-                k: v
-                for k, v in (metering.get("structure_analysis") or {}).items()
-                if k != "sections"
-            },
+            "structure_analysis": metering.get("structure_analysis") or {},
         },
         "spectral_profile": context_info.get("spectral_profile", {}),
-        "target_daw": daw_desc,
     }
     latest_chart_ref = metering.get("latest_chart_reference")
     if isinstance(latest_chart_ref, dict) and int(latest_chart_ref.get("sample_count") or 0) >= 15:
@@ -122,71 +120,67 @@ def _build_coaching_prompt(
             "LANGUAGE & TONE REQUIREMENT: Write 100% of all JSON string values in authentic, sharp, "
             "encouraging US commercial mixing & mastering producer English (NOT robotic lab prose). "
             "NEVER use Korean characters. NEVER leak raw JSON snake_case key names like `low_mud_pct` or `true_peak_dbtp`. "
-            "For `plugin_and_knob`, write a crisp 2-step action summary (never shallower than a single basic knob). "
-            "For `daw_plugins`, give genuine 2–3 stage DAW-native pro signal chains (bus routing, Dynamic EQ/sidechain, compressor Ratio/Attack/Release/GR, Soft Clipper -> Limiter staging)."
+            "In each `timecode_notes` item: put a concise human-readable metric badge in `measured_fact`, "
+            "the audible cue in `comment`, a DAW-agnostic 1–2 step studio prescription (`1) ... → 2) ...`) in `action_fix` "
+            "(target track/bus, exact Hz / dB / Q / Dynamic EQ / Compressor Ratio·Attack·Release·GR / automation moves), "
+            "and a crisp 1-sentence Mono or loudness-matched A/B verification cue in `ear_check`."
         )
     else:
         lang_rule = (
-            "LANGUAGE & TONE REQUIREMENT (매우 중요 — 탑 프로듀서의 1:1 작업실 청음 피드백 톤):\n"
+            "LANGUAGE & TONE REQUIREMENT (매우 중요 — 탑 프로듀서의 1:1 전곡 작업실 청음 피드백 톤):\n"
             "- 모든 문장은 실제 상업 음원을 작업하는 베테랑 프로듀서가 아티스트 옆에서 직접 들려주듯 구체적이고 신뢰감 있게(`~해요`, `~됩니다`) 작성하세요.\n"
-            "- JSON 변수명(snake_case)이나 뜻 모를 직역투를 절대 그대로 쓰지 마세요.\n"
-            "  * `target_element` (처방 제목): 반드시 직관적인 한국어로 작성 (예: '전체 소리 찢어짐(클리핑) 방지', '보컬을 가리는 저음 먹먹함 정리', '귀를 찌르는 고음·치찰음 다듬기'). 영어 제목만 단독 사용 금지!\n"
-            "  * `measured_fact` (실측 수치 배지): `low_mud_pct`, `harsh_peak_hz`, `sibilance_peak_hz`, `integrated_lufs`, `true_peak_dbtp` 같은 영어 변수명 복사 절대 금지! 반드시 읽기 쉬운 한국어로 표기 (예: '최대 피크 +0.22 dBTP (클리핑 주의)', '215Hz 저음 뭉침 (저역 비중 20.4%)').\n"
-            "  * `audio_cue` (청음 근거): 실제 음원을 듣고 귀로 잡아낸 구체적 순간(가사 어절, 악기 진입, 보컬 자음/호흡 변화 등)을 반드시 한국어로 짚어주세요.\n"
-            "  * `why_and_effect`: 청취자가 귀로 느끼는 병목과 해결 후 프로 사운드로 바뀌는 체감 차이를 1문장으로 설명 (`널멀라이제이션` 등 오타 금지 → '음량 자동 맞춤'으로 표기).\n"
-            "  * `plugin_and_knob` (핵심 요약): 초보자도 따라 할 수 있는 **명확한 2단계 핵심 요약**으로 작성하세요(단순 리미터 1줄로 축소 금지. 예: '1) 소프트 클리퍼로 튀는 피크 +2.0dB 정리 → 2) 리미터 실링 -1.0dBTP · 게인 +4.5~5.0dB로 -9.5 LUFS 확보').\n"
-            "  * `daw_plugins` (DAW별 프로 체인): 각 DAW 정품/무료 플러그인 기준 **2~3단계 프로 시그널 체인**으로 작성하세요(트랙/버스 대상 지정, Dynamic EQ·사이드체인, 컴프레서 Ratio/Attack/Release/감쇄량 GR, 클리퍼→리미터 2단 구성, 리버브 Pre-delay·샌드 오토메이션 등 실전 수치 포함).\n"
-            "  * `ear_check` (청음 검증 기준): 모노(Mono) 전환 또는 A/B 볼륨 매칭 시 귀로 확인할 완료 기준을 1문장으로 적으세요."
+            "- JSON 변수명(snake_case: `low_mud_pct`, `harsh_peak_hz`, `sibilance_peak_hz`, `integrated_lufs`, `true_peak_dbtp` 등)을 절대 복사하지 말고, 읽기 쉬운 한국어 표현으로 적으세요(예: '평균 음압 -9.1 LUFS', '최대 피크 -1.02 dBTP', '215Hz 저음 뭉침').\n"
+            "- 오타 금지 (`널멀라이제이션` → '음량 자동 맞춤').\n"
+            "- `section_label`은 곡의 흐름이 한눈에 보이게 짧은 한국어로 적으세요 (예: '인트로 · 벌스 1', '코러스 1 진입', '벌스 2 브레이크', '브리지 · 전환', '최종 후렴 · 아웃트로').\n"
+            "- `measured_fact`는 해당 구간과 직접 연결되는 간결한 실측 수치 배지 1줄로 적으세요 (예: '중고역 공진 2498Hz · Presence 45.4%', '225Hz 저음 뭉침 · 저역 비중 47%', '템포 162 BPM · 1/16박자 93ms'). `latest_chart_reference` 수치는 여기 넣지 마세요.\n"
+            "- `comment`는 실제 음원을 듣고 귀로 잡아낸 구체적 순간(가사 어절, 악기 진입/퇴장, 호흡·자음, 에너지 낙차)과 청취 체감을 짚어 주세요.\n"
+            "- `action_fix`는 특정 DAW 플러그인 이름에 묶이지 않은 **범용 실전 처방 1~2단계(`1) ... → 2) ...`)**로 적으세요(대상 트랙/버스, 정확한 Hz/dB/Q, Dynamic EQ/사이드체인/컴프 Ratio·Attack·Release·GR, 볼륨/뮤트 오토메이션). `ear_check` 문장을 중복해서 적지 마세요.\n"
+            "- `ear_check`는 수정 후 **귀로 확인하는 완료 기준 1문장**으로 적으세요 (모노(Mono) 전환 확인, 볼륨 매칭 A/B 비교, 드럼+베이스 솔로 포켓 확인 등)."
         )
+
+    note_count_rule = (
+        "When `highlight_clip_duration_sec >= 75`, `timecode_notes` MUST have **4 items in strictly ascending `clip_sec` order**, "
+        "spread across distinct song sections from early (Intro/Verse 1) -> mid (Chorus 1/Verse 2) -> late-mid (Bridge/Transition) -> ending (Final Climax/Outro) "
+        "with at least 18–25s spacing between consecutive notes. NEVER cluster 3–4 notes inside the final repeated chorus."
+        if is_full_track
+        else "`timecode_notes` MUST have 3 items in strictly ascending `clip_sec` order spread across early, mid, and late clip."
+    )
 
     json_contract = (
         "OUTPUT JSON SCHEMA (return ONLY a single valid JSON object matching these exact keys):\n"
         "{\n"
-        '  "headline": "1-sentence sharp producer verdict highlighting the specific sonic charm heard in the audio and the #1 studio move that elevates it to commercial release quality",\n'
+        '  "headline": "1-sentence sharp producer verdict highlighting the specific sonic charm heard across the song and the #1 studio move that elevates it to commercial release quality",\n'
         '  "producer_directing": {\n'
         '    "title": "short catchy directing title for ONE ear-only producer/arrangement/vocal move that DSP meters CANNOT detect (plain Korean if lang=ko)",\n'
         '    "moment_sec": 0,\n'
-        '    "observation": "what your ears specifically caught in the performance, vocal phrasing/layering, drum pocket, or chorus transition at that moment",\n'
-        '    "studio_move": "concrete, high-taste studio directing trick (e.g. half-beat mute drop before chorus, chorus vocal double pan ±25%, lyric tail 1/4 delay throw, drum fill lift; NO static EQ/LUFS contradiction with sound_doctor_anchor)"\n'
+        '    "observation": "what your ears specifically caught in the performance, vocal phrasing/layering, drum pocket, or chorus transition at that exact moment",\n'
+        '    "studio_move": "concrete, high-taste studio directing trick (e.g. chorus vocal double pan ±25%, lyric tail 1/4 delay throw, drum fill lift; MUST NOT overlap within ±12s of any timecode_notes[*].clip_sec and MUST NOT repeat the same move)"\n'
         '  },\n'
         '  "ear_audit": {\n'
         '    "vocal_tone_and_diction": "deep ear critique of vocal breath, resonance, consonant bite & mic presence (or lead instrument tone & vocal pocket if is_instrumental=true), ending with `→ 프로듀서 제안: ...` (KO) / `→ Producer Move: ...` (EN)",\n'
-        '    "arrangement_and_groove": "deep critique of kick-bass lock, drum pocket, instrument separation & section tension/contrast, ending with `→ 프로듀서 제안: ...` (KO) / `→ Producer Move: ...` (EN)",\n'
+        '    "arrangement_and_groove": "deep critique of kick-bass lock, drum pocket, instrument separation & section tension/contrast across the full song, ending with `→ 프로듀서 제안: ...` (KO) / `→ Producer Move: ...` (EN)",\n'
         '    "hook_memorability": "critique of chorus drop impact, ear-candy replay value & 15s short-form payoff, ending with `→ 프로듀서 제안: ...` (KO) / `→ Producer Move: ...` (EN)"\n'
-        "  },\n"
+        '  },\n'
         '  "timecode_notes": [\n'
         '    {\n'
         '      "clip_sec": 0,\n'
+        '      "section_label": "short section name (e.g. 인트로 · 벌스 1 / 코러스 1 진입 / 브리지 · 전환 / 최종 후렴 · 아웃트로)",\n'
         '      "tag": "KILLING_PART | MIX_BOTTLENECK | ARRANGEMENT_TIP",\n'
+        '      "measured_fact": "concise human-readable measured badge for this moment grounded in studio_metering/sound_doctor_anchor/BPM (NO raw snake_case keys, NO latest_chart_reference values)",\n'
         '      "comment": "concrete audible observation quoting specific vocal phrasing/lyric word, groove shift, or instrument clash heard at that exact second",\n'
-        '      "action_fix": "precise DAW/arrangement cue for that second (bus automation, sidechain trigger, mute drop, delay throw, or surgical Hz/dB)"\n'
+        '      "action_fix": "DAW-agnostic 1–2 step studio prescription (`1) ... → 2) ...`): target track/bus + exact Hz/dB/Q, dynamic EQ/comp/automation (without duplicating ear_check)",\n'
+        '      "ear_check": "1 crisp sentence explaining how to verify by ear when dialed in (e.g. Mono check, loudness-matched A/B, or drum+bass solo pocket check)"\n'
         '    }\n'
-        "  ],\n"
-        '  "daw_prescriptions": [\n'
-        '    {\n'
-        '      "target_element": "plain-language problem title matching anchor slot (MUST be plain Korean when lang=ko)",\n'
-        '      "measured_fact": "human-readable measured stat from studio_metering/spectral_profile (NO raw snake_case keys)",\n'
-        '      "audio_cue": "exact audible moment/lyric/instrument evidence in the attached audio clip proving you heard this slot issue (NOT a generic copy of measured_fact)",\n'
-        '      "why_and_effect": "1 crisp producer sentence: [What listener hears right now] → [Exact clarity/punch payoff after applying the chain]",\n'
-        '      "plugin_and_knob": "concise 2-step summary: [Step 1 processor + key numbers] → [Step 2 processor + key numbers]",\n'
-        '      "ear_check": "how to confirm by ear when the fix is dialed in (e.g., Mono check, A/B loudness-matched check, vocal-to-snare pocket check)",\n'
-        '      "daw_plugins": {\n'
-        '        "logic": "2–3 stage Logic Pro pro signal chain (Track/Bus target + exact stock plugins: Channel EQ, Compressor Ratio/Attack/Release/GR, Multipressor, Phat FX/Clip, ChromaVerb, Adaptive Limiter)",\n'
-        '        "ableton": "2–3 stage Ableton Live pro signal chain (Track/Bus target + EQ Eight Dynamic/M-S, Glue Compressor, Saturator/Clip, Multiband Dynamics, Utility, Limiter)",\n'
-        '        "fl": "2–3 stage FL Studio pro signal chain (Track/Bus target + Fruity Parametric EQ 2, Fruity Soft Clipper, Maximus, Fruity Limiter, Fruity Reeverb 2)",\n'
-        '        "cubase": "2–3 stage Cubase pro signal chain (Track/Bus target + Frequency 2 Dynamic, VintageCompressor, Magneto/Clipper, MultibandCompressor, Maximizer)",\n'
-        '        "free": "2–3 stage Free Plugin pro signal chain (Track/Bus target + TDR Nova Dynamic, GClip/Initial Clipper, OTT/Kotelnikov, LoudMax, Youlean Loudness Meter)"\n'
-        '      }\n'
-        '    }\n'
-        "  ],\n"
+        '  ],\n'
         '  "release_action": {\n'
         '    "mastering_target": "commercial loudness & ceiling target (-1.0 dBTP, 24bit/48kHz WAV) plus streaming -14 LUFS playback note",\n'
-        '    "shortform_cut_strategy": "concrete Reels/TikTok/Shorts 15s highlight cut with start/end second, lyric/drop cue & visual hook tip"\n'
-        "  }\n"
-        "}\n"
-        "Constraints: `timecode_notes` MUST have 3 or 4 items (`clip_sec` integer 0..clip_dur, `tag` strictly one of KILLING_PART, MIX_BOTTLENECK, ARRANGEMENT_TIP). "
-        "`daw_prescriptions` MUST have exactly 3 items ordered strictly from Priority 1 (slot 0) -> Priority 2 (slot 1) -> Priority 3 (slot 2). "
-        "Keep `audio_cue` and `ear_check` to 1 sharp sentence each, and keep each `daw_plugins[key]` entry to 1 compact 2–3 stage arrow-chained line (`1) ... → 2) ... → 3) ...`, ~90–140 chars) for fast, complete JSON.\n\n"
+        '    "shortform_cut_strategy": "concrete Reels/TikTok/Shorts 15s highlight cut with start/end M:SS timestamp, lyric/drop cue & visual hook tip"\n'
+        '  }\n'
+        '}\n'
+        f"Constraints: {note_count_rule} "
+        "`clip_sec` and `moment_sec` must be integer seconds within `0..clip_dur`. "
+        "`tag` must be strictly one of KILLING_PART, MIX_BOTTLENECK, ARRANGEMENT_TIP. "
+        "Keep every note crisp (1–2 sharp sentences) for fast, complete JSON.\n\n"
     )
 
     coaching_mode = str(anchor.get("coaching_mode") or "fix")
@@ -194,54 +188,44 @@ def _build_coaching_prompt(
         mode_contract = (
             "SOUND DOCTOR ANCHOR & MODE CONTRACT (`coaching_mode = keep_and_shine` — CHART-READY MASTER):\n"
             "- The 1-track Sound Doctor ALREADY passed this track as balanced & release-ready. NEVER invent fake flaws or static EQ cuts!\n"
-            "- `headline`, `producer_directing`, & `ear_audit`: dissect why the vocal/lead, groove, and hook already work well in the audio, offer 1 tasteful non-destructive arrangement/hook-emphasis tip in `producer_directing`, and explicitly name what to PRESERVE untouched.\n"
-            "- `timecode_notes`: use ONLY `KILLING_PART` and `ARRANGEMENT_TIP` tags (DO NOT emit `MIX_BOTTLENECK`).\n"
-            "- `daw_prescriptions` MUST match `sound_doctor_anchor.slots[0..2]` 1-to-1:\n"
-            "  * Slot 0 (`KS1_TONAL_PRESERVE`): confirm tonal balance is solid and instruct keeping Master EQ bypassed (NO static EQ cuts).\n"
-            "  * Slot 1 (`KS2_CHORUS_AUTOMATION`): offer an optional 1% chorus-only spatial/width automation tip based on what you hear.\n"
-            "  * Slot 2 (`KS3_EXPORT_GUARD`): verify `-1.0 dBTP` limiter ceiling & 24-bit/48kHz WAV export readiness.\n"
+            "- `headline`, `producer_directing`, & `ear_audit`: dissect why the vocal/lead, groove, and hook already work well across the full track, offer 1 tasteful non-destructive arrangement/hook-emphasis tip in `producer_directing`, and explicitly name what to PRESERVE untouched.\n"
+            "- `timecode_notes`: use ONLY `KILLING_PART` and `ARRANGEMENT_TIP` tags (DO NOT emit `MIX_BOTTLENECK`). NO static EQ cuts in `action_fix`; focus on what to preserve, 1% chorus spatial/automation polish, and `-1.0 dBTP` 24-bit/48kHz WAV export readiness.\n"
         )
     elif coaching_mode == "polish":
         mode_contract = (
             "SOUND DOCTOR ANCHOR & MODE CONTRACT (`coaching_mode = polish` — HIGH-SCORING TRACK):\n"
             "- First acknowledge that the overall mix is already strong and commercial-leaning.\n"
-            "- `daw_prescriptions[0..2]` MUST follow `sound_doctor_anchor.slots[0..2]` in exact order (`slot_index` 0 -> 1 -> 2), without switching topics.\n"
-            "- Keep `gentle_polish` EQ moves subtle (`±0.5 to ±1.8 dB` max), and keep `preserve_and_export` slots non-destructive.\n"
+            "- Weave `sound_doctor_anchor.slots` gentle polish directions directly into the `timecode_notes` moments where they are most audible, without forcing fake defects.\n"
+            "- Keep `gentle_polish` EQ moves subtle (`±0.5 to ±1.8 dB` max), and keep `preserve_and_export` guidance non-destructive.\n"
         )
     else:
         mode_contract = (
             "SOUND DOCTOR ANCHOR & MODE CONTRACT (`coaching_mode = fix`):\n"
-            "- `daw_prescriptions[0..2]` MUST match `sound_doctor_anchor.slots[0..2]` in exact priority order (`slot_index` 0 -> 1 -> 2). NEVER replace an anchored slot with an unrelated issue.\n"
-            "- Quote `measured_fact` accurately from each slot's measured numbers, and use `audio_cue` from the attached audio to pinpoint WHERE/HOW you hear each issue in the mix.\n"
+            "- Weave `sound_doctor_anchor.slots` (`defect_fix` priorities) directly into `MIX_BOTTLENECK` entries inside `timecode_notes` at the exact timestamps where each issue is most audible.\n"
+            "- Quote `measured_fact` accurately from each slot's measured numbers inside the matching note (in human-readable prose, NO raw snake_case), while covering the rest of the song with `KILLING_PART` and `ARRANGEMENT_TIP` notes.\n"
         )
 
-    rx_rule = (
-        "4. For `daw_prescriptions`, strictly align items 0..2 with `sound_doctor_anchor.slots[0..2]`. "
-        "Always populate `audio_cue` (specific audible moment in the clip), `ear_check` (Mono / loudness-matched A/B check), "
-        "a crisp 2-step `plugin_and_knob` summary (never shallower than a single knob), and genuine 2–3 stage pro DAW signal chains across all 5 `daw_plugins` keys (`logic`, `ableton`, `fl`, `cubase`, `free`).\n"
-        if daw_id == "universal"
-        else f"4. For `daw_prescriptions`, strictly align items 0..2 with `sound_doctor_anchor.slots[0..2]`, always populate `audio_cue` and `ear_check`, give a crisp 2-step `{daw_desc}`-oriented summary in `plugin_and_knob`, and populate 2–3 stage pro DAW signal chains across all 5 `daw_plugins` keys (`logic`, `ableton`, `fl`, `cubase`, `free`).\n"
-    )
     return (
-        "You are a top-tier commercial mixing & mastering producer conducting an intimate 1:1 studio audition session.\n"
-        "Your coaching MUST feel unmistakably deeper and more personal than automated DSP rules—prove with your words that you actually listened to this audio clip, "
+        "You are a top-tier commercial mixing & mastering producer conducting an intimate 1:1 full-track studio audition session.\n"
+        "Your coaching MUST feel unmistakably deeper and more personal than automated DSP rules—prove with your words that you actually listened from the intro through the outro, "
         "while staying 100% consistent with the calibrated DSP measurements and `sound_doctor_anchor` below.\n\n"
         f"{mode_contract}\n"
         "STRICT ACCURACY & DEPTH RULES:\n"
         "1. NEVER invent or guess LUFS, dBTP, Phase Correlation, BPM, or Hz measurements that contradict the JSON facts below. "
-        "Quote accurate numbers from `studio_metering` or `spectral_profile`, but ALWAYS write them in human-friendly words (NEVER copy raw JSON snake_case field names).\n"
-        "2. Ground `daw_prescriptions` in `sound_doctor_anchor.slots` and real measured deviations: prioritize bands marked `\"HIGH\"` or `\"LOW\"` in `tonal_corridor` (and `recommended_dsp_hints`), `sibilance_vs_vocal_db > 2.2`, `low_120hz_side_pct > 15`, `vocal_to_mud_db < -2.2`, or clearly audible balance issues in the audio. NEVER invent EQ problems for frequency bands marked `\"OK\"`.\n"
-        "3. SAFE DAW KNOB GUARDRAILS (so the user's mix genuinely improves when they apply your steps): keep Master / Stereo Bus static EQ adjustments within safe surgical bounds (`±1.0 to ±3.0 dB` max; never suggest destructive ±5–6dB master EQ cuts/boosts), and explicitly specify whether each stage targets an individual Track/Bus (Vocal / Bass / Inst Bus) or Master Bus Mid/Side channel.\n"
-        "4. FORMAT-AWARE TRUE PEAK RULE: if `source_is_lossy` is `true` and `integrated_lufs >= -9.5` and `true_peak_dbtp <= 2.4`, do NOT waste Priority 1 of `daw_prescriptions` on MP3 codec inter-sample overshoot; mention `-1.0 dBTP` WAV export safety inside `release_action.mastering_target` instead.\n"
-        "5. Use your ears on the attached audio for what numbers cannot measure (`producer_directing` + `ear_audit` + `audio_cue`): vocal breath/emotion/diction, "
+        "Quote accurate numbers from `studio_metering` or `spectral_profile`, always in human-friendly words (NEVER copy raw JSON snake_case field names).\n"
+        "2. Ground mix fixes inside `timecode_notes[*].action_fix` in `sound_doctor_anchor.slots` and real measured deviations: prioritize bands marked `\"HIGH\"` or `\"LOW\"` in `tonal_corridor`, `sibilance_vs_vocal_db > 2.2`, `low_120hz_side_pct > 15`, `vocal_to_mud_db < -2.2`, or clearly audible issues in the audio. NEVER invent EQ problems for frequency bands marked `\"OK\"`.\n"
+        "3. SAFE EQ & MIX GUARDRAILS: keep Master / Stereo Bus static EQ adjustments within safe surgical bounds (`±1.0 to ±3.0 dB` max; `±0.5 to ±1.8 dB` in `polish` mode; NO destructive static EQ cuts in `keep_and_shine` mode). Always specify target Track/Bus vs Master Bus M/S and include a short Mono or loudness-matched A/B ear-check.\n"
+        "4. FORMAT-AWARE TRUE PEAK RULE: if `source_is_lossy` is `true` and `integrated_lufs >= -9.5` and `true_peak_dbtp <= 2.4`, do NOT waste a mix bottleneck note on MP3 codec inter-sample overshoot; mention `-1.0 dBTP` WAV export safety inside `release_action.mastering_target` instead.\n"
+        "5. Use your ears across the full track for what numbers cannot measure (`producer_directing` + `ear_audit` + `timecode_notes`): vocal breath/emotion/diction, "
         "melodic hook catchiness, drum-bass pocket, section contrast, and whether backing instruments mask specific lyrics. If `is_instrumental` is true, focus strictly on lead synth/guitar/drum transitions and NEVER hallucinate vocal tracks.\n"
-        f"6. For `timecode_notes` and `producer_directing.moment_sec`, keep the JSON integer fields `clip_sec` and `moment_sec` strictly clip-relative (integer `0` to `{int(clip_dur)}`)—do NOT add `highlight_clip_start_sec_in_song` to those integer fields, because Python converts them into the clickable `▶ M:SS` full-song buttons. "
-        "However, inside ALL human-readable prose (`observation`, `studio_move`, `audio_cue`, `ear_check`, `comment`, `shortform_cut_strategy`), NEVER write raw clip-relative seconds like `0~4초` or `24초` when `highlight_clip_start_sec_in_song > 0`: instead write the converted full-song `M:SS` timestamp (`highlight_clip_start_sec_in_song + clip_sec`, starting at `highlight_clip_start_label`) or describe the lyric/section cue directly so prose timestamps match the `▶ M:SS` buttons.\n"
-        f"{rx_rule}"
-        "7. If `latest_chart_reference` is present, you may cite its contemporary market context (recent chart BPM median & relative 250Hz–14kHz tonal medians) briefly inside summaries/notes, "
-        "but NEVER quote `latest_chart_reference` numbers inside `daw_prescriptions[*].measured_fact` (quote ONLY this track's own measurements from `sound_doctor_anchor.slots` / `studio_metering`), "
+        "6. ANTI-DUPLICATION & EXISTING-BREAK AWARENESS: `producer_directing.moment_sec` MUST be at least 12s away from every `timecode_notes[*].clip_sec` and MUST NOT repeat the same trick as any note. "
+        "Before recommending a pre-chorus silence/mute drop, listen carefully: if the track ALREADY has an intentional break/silence right before a chorus, acknowledge and refine it instead of telling the artist to add one!\n"
+        f"7. Keep JSON integer fields `clip_sec` and `moment_sec` strictly clip-relative (integer `0` to `{int(clip_dur)}`)—Python converts them to clickable `▶ M:SS` buttons. "
+        "Inside prose (`observation`, `studio_move`, `comment`, `action_fix`, `shortform_cut_strategy`), always write full-song `M:SS` timestamps matching `clip_to_song_time_map`.\n"
+        "8. If `latest_chart_reference` is present, you may cite its contemporary market context (recent chart BPM median & relative 250Hz–14kHz tonal medians) briefly inside summaries/notes, "
+        "but NEVER quote `latest_chart_reference` numbers as this track's own measured values (quote ONLY this track's own measurements from `sound_doctor_anchor.slots` / `studio_metering`), "
         "and NEVER let it override `tonal_corridor`, safe `±1.0 to ±3.0 dB` EQ bounds, True Peak `-1.0 dBTP`, or 16kHz+ absolute rules (it comes from 30s AAC previews).\n"
-        f"8. {lang_rule}\n\n"
+        f"9. {lang_rule}\n\n"
         f"{json_contract}"
         "MEASURED STUDIO FACTS JSON:\n"
         f"{json.dumps(facts_payload, ensure_ascii=False)}"
@@ -454,13 +438,15 @@ def _validate_and_normalize_coaching_json(
         raise ValueError("timecode_notes must contain at least 2 items")
     max_clip_i = max(1, int(round(clip_dur)))
     resolved_notes = []
-    for idx, note in enumerate(notes_raw[:4]):
+    for idx, note in enumerate(notes_raw[:5]):
         if not isinstance(note, dict):
             raise ValueError(f"timecode_notes[{idx}] must be an object")
         raw_csec = int(round(float(note.get("clip_sec", 0))))
         clamped_csec = max(0, min(max_clip_i, raw_csec))
         raw_tag = str(note.get("tag", "ARRANGEMENT_TIP")).strip().upper()
         tag = raw_tag if raw_tag in _ALLOWED_TIMECODE_TAGS else "ARRANGEMENT_TIP"
+        section_label = _humanize_jargon(str(note.get("section_label") or "").strip(), lang=lang)
+        measured_fact = _humanize_jargon(str(note.get("measured_fact") or "").strip(), lang=lang)
         comment = _rewrite_clip_relative_timestamps(
             _req_str(note, "comment", f"timecode_notes[{idx}].comment"),
             highlight_offset=highlight_offset,
@@ -473,56 +459,88 @@ def _validate_and_normalize_coaching_json(
             clip_dur=clip_dur,
             anchor_clip_sec=clamped_csec,
         )
+        ear_check = _rewrite_clip_relative_timestamps(
+            _humanize_jargon(str(note.get("ear_check") or "").strip(), lang=lang),
+            highlight_offset=highlight_offset,
+            clip_dur=clip_dur,
+            anchor_clip_sec=clamped_csec,
+        )
         song_sec = round(float(highlight_offset) + clamped_csec, 1)
         resolved_notes.append(
             {
                 "clip_sec": clamped_csec,
                 "song_sec": song_sec,
                 "time_label": _fmt_sec(song_sec),
+                "section_label": section_label,
+                "measured_fact": measured_fact,
                 "tag": tag,
                 "comment": comment,
                 "action_fix": action_fix,
+                "ear_check": ear_check,
             }
         )
 
+    resolved_notes.sort(key=lambda n: n["song_sec"])
+
+    # Full-track anti-clustering guard (kept off for short clips <= 75s so legacy unit tests stay intact)
+    if float(clip_dur) >= 75.0 and len(resolved_notes) > 3:
+        deduped_notes: list[dict[str, Any]] = []
+        for idx, note in enumerate(resolved_notes):
+            remaining_after = len(resolved_notes) - idx - 1
+            if (
+                deduped_notes
+                and (note["song_sec"] - deduped_notes[-1]["song_sec"]) < 8.0
+                and (len(deduped_notes) + remaining_after) >= 3
+            ):
+                continue
+            deduped_notes.append(note)
+        resolved_notes = deduped_notes[:4]
+    else:
+        resolved_notes = resolved_notes[:4]
+
     rx_raw = coaching_obj.get("daw_prescriptions")
-    if not isinstance(rx_raw, list) or len(rx_raw) != 3:
-        raise ValueError(f"daw_prescriptions must contain exactly 3 items, got {len(rx_raw) if isinstance(rx_raw, list) else 'non-list'}")
-    resolved_rx = []
-    for idx, rx in enumerate(rx_raw):
-        if not isinstance(rx, dict):
-            raise ValueError(f"daw_prescriptions[{idx}] must be an object")
-        raw_daws = rx.get("daw_plugins")
-        daw_plugins = (
-            {
-                k: _humanize_jargon(str(raw_daws.get(k) or "").strip(), lang=lang)
-                for k in ("logic", "ableton", "fl", "cubase", "free")
-                if str(raw_daws.get(k) or "").strip()
-            }
-            if isinstance(raw_daws, dict)
-            else {}
+    resolved_rx: list[dict[str, Any]] = []
+    if rx_raw is None or rx_raw == []:
+        resolved_rx = []
+    elif not isinstance(rx_raw, list) or len(rx_raw) != 3:
+        raise ValueError(
+            f"daw_prescriptions must contain exactly 3 items when provided, got {len(rx_raw) if isinstance(rx_raw, list) else 'non-list'}"
         )
-        resolved_rx.append(
-            {
-                "target_element": _req_str(rx, "target_element", f"daw_prescriptions[{idx}].target_element"),
-                "measured_fact": _req_str(rx, "measured_fact", f"daw_prescriptions[{idx}].measured_fact"),
-                "audio_cue": _rewrite_clip_relative_timestamps(
-                    _humanize_jargon(str(rx.get("audio_cue") or "").strip(), lang=lang),
-                    highlight_offset=highlight_offset,
-                    clip_dur=clip_dur,
-                    anchor_clip_sec=None,
-                ),
-                "why_and_effect": _humanize_jargon(str(rx.get("why_and_effect") or "").strip(), lang=lang),
-                "plugin_and_knob": _req_str(rx, "plugin_and_knob", f"daw_prescriptions[{idx}].plugin_and_knob"),
-                "ear_check": _rewrite_clip_relative_timestamps(
-                    _humanize_jargon(str(rx.get("ear_check") or "").strip(), lang=lang),
-                    highlight_offset=highlight_offset,
-                    clip_dur=clip_dur,
-                    anchor_clip_sec=None,
-                ),
-                "daw_plugins": daw_plugins,
-            }
-        )
+    else:
+        for idx, rx in enumerate(rx_raw):
+            if not isinstance(rx, dict):
+                raise ValueError(f"daw_prescriptions[{idx}] must be an object")
+            raw_daws = rx.get("daw_plugins")
+            daw_plugins = (
+                {
+                    k: _humanize_jargon(str(raw_daws.get(k) or "").strip(), lang=lang)
+                    for k in ("logic", "ableton", "fl", "cubase", "free")
+                    if str(raw_daws.get(k) or "").strip()
+                }
+                if isinstance(raw_daws, dict)
+                else {}
+            )
+            resolved_rx.append(
+                {
+                    "target_element": _req_str(rx, "target_element", f"daw_prescriptions[{idx}].target_element"),
+                    "measured_fact": _req_str(rx, "measured_fact", f"daw_prescriptions[{idx}].measured_fact"),
+                    "audio_cue": _rewrite_clip_relative_timestamps(
+                        _humanize_jargon(str(rx.get("audio_cue") or "").strip(), lang=lang),
+                        highlight_offset=highlight_offset,
+                        clip_dur=clip_dur,
+                        anchor_clip_sec=None,
+                    ),
+                    "why_and_effect": _humanize_jargon(str(rx.get("why_and_effect") or "").strip(), lang=lang),
+                    "plugin_and_knob": _req_str(rx, "plugin_and_knob", f"daw_prescriptions[{idx}].plugin_and_knob"),
+                    "ear_check": _rewrite_clip_relative_timestamps(
+                        _humanize_jargon(str(rx.get("ear_check") or "").strip(), lang=lang),
+                        highlight_offset=highlight_offset,
+                        clip_dur=clip_dur,
+                        anchor_clip_sec=None,
+                    ),
+                    "daw_plugins": daw_plugins,
+                }
+            )
 
     rel_raw = coaching_obj.get("release_action")
     if not isinstance(rel_raw, dict):
@@ -570,6 +588,15 @@ def _validate_and_normalize_coaching_json(
                     anchor_clip_sec=clamped_msec,
                 ),
             }
+            # Avoid duplicate moment with producer_directing when 4 full-track notes are returned
+            if float(clip_dur) >= 75.0 and len(resolved_notes) >= 4:
+                closest_idx = min(
+                    range(len(resolved_notes)),
+                    key=lambda i: abs(resolved_notes[i]["song_sec"] - pd_song_sec),
+                )
+                if abs(resolved_notes[closest_idx]["song_sec"] - pd_song_sec) < 8.0:
+                    resolved_notes.pop(closest_idx)
+                    result_obj["timecode_notes"] = resolved_notes
 
     return result_obj
 
@@ -740,7 +767,7 @@ def generate_deep_audio_coaching(
         retry_payload["contents"][0]["parts"].append(
             {
                 "text": (
-                    "\n\nIMPORTANT: Keep each field concise (1 crisp sentence; compact 1-line 2-3 stage arrow chains in daw_plugins) "
+                    "\n\nIMPORTANT: Keep each field concise (1 crisp sentence; compact 1–2 step action_fix in timecode_notes) "
                     "and return strictly complete valid JSON."
                 )
             }
@@ -955,6 +982,7 @@ __all__ = [
     "_resolve_ffmpeg_binary",
     "_validate_and_normalize_coaching_json",
     "build_deep_coach_anchor",
+    "encode_full_track_mp3_bytes",
     "generate_deep_audio_coaching",
     "slice_highlight_mp3_bytes",
     "verify_and_repair_coaching",

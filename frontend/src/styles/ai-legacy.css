@@ -3636,7 +3636,7 @@
 
 .deep-coach-subtabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 6px;
   padding: 5px;
   border-radius: 12px;
@@ -3755,6 +3755,19 @@
 .deep-coach-tag.mix_bottleneck {
   background: rgba(251, 191, 36, 0.18);
   color: #fde68a;
+}
+
+.deep-coach-section-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-bottom: 4px;
+  margin-left: 6px;
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(196, 181, 253, 0.3);
+  color: #e9d5ff;
 }
 
 .deep-coach-note-text {
