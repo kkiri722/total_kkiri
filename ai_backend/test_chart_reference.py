@@ -8,6 +8,7 @@ import math
 import sys
 import urllib.error
 from datetime import date
+from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
@@ -69,8 +70,10 @@ def test_fetch_json_with_backoff_recovers_from_429() -> None:
     def fake_opener(req, timeout=25.0):  # noqa: ARG001
         calls["n"] += 1
         if calls["n"] == 1:
+            hdrs = Message()
+            hdrs["Retry-After"] = "12"
             raise urllib.error.HTTPError(
-                req.full_url, 429, "Too Many Requests", {"Retry-After": "12"}, io.BytesIO(b"")
+                req.full_url, 429, "Too Many Requests", hdrs, io.BytesIO(b"")
             )
         return _FakeResp()
 
