@@ -227,6 +227,7 @@ def test_get_client_ip_resists_xff_and_cf_header_spoofing(monkeypatch: pytest.Mo
 
     monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
     monkeypatch.delenv("TRUSTED_PROXY_HOPS", raising=False)
+    monkeypatch.delenv("TRUST_EXTERNAL_PROXY", raising=False)
 
     # Spoofed CF-Connecting-IP and prepended X-Forwarded-For must be ignored by default
     req_spoof = make_req(
@@ -236,6 +237,31 @@ def test_get_client_ip_resists_xff_and_cf_header_spoofing(monkeypatch: pytest.Mo
         }
     )
     assert get_client_ip(req_spoof) == "203.0.113.77"
+
+    # X-Real-IP alone must NEVER be trusted
+    req_real_ip = make_req({"X-Real-IP": "1.2.3.4"})
+    assert get_client_ip(req_real_ip) == "127.0.0.1"
+
+    # Right-to-left scan skips internal private proxy tail hops and ignores spoofed prefixes
+    req_tail_proxy = make_req(
+        {"X-Forwarded-For": "8.8.8.8, 10.0.0.99, 203.0.113.77, 10.0.2.5"}
+    )
+    assert get_client_ip(req_tail_proxy) == "203.0.113.77"
+
+    # Direct public peer connection must ignore spoofed XFF/CF headers
+    req_direct_pub = make_req(
+        {
+            "CF-Connecting-IP": "1.1.1.1",
+            "X-Forwarded-For": "9.9.9.9",
+            "X-Real-IP": "8.8.4.4",
+        },
+        client_host="198.51.100.88",
+    )
+    assert get_client_ip(req_direct_pub) == "198.51.100.88"
+
+    # Malformed X-Forwarded-For value is safely ignored
+    req_bad_xff = make_req({"X-Forwarded-For": "not-an-ip"})
+    assert get_client_ip(req_bad_xff) == "127.0.0.1"
 
     # Multi-hop proxy support via TRUSTED_PROXY_HOPS
     monkeypatch.setenv("TRUSTED_PROXY_HOPS", "2")

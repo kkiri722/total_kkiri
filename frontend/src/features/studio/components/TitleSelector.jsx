@@ -473,10 +473,10 @@ function buildRelativeAdvantages(winner, allEvaluated, isEn = false) {
         tag: isEn ? 'Chart Reference' : '차트 레퍼런스 매칭',
         title: isEn
           ? `Shares ${simTop.similarity}% sonic DNA with "${simTop.title} - ${simTop.artist}"`
-          : `실제 히트곡 「${simTop.title} - ${simTop.artist}」과 사운드 DNA ${simTop.similarity}% 일치`,
+          : `차트 레퍼런스곡 「${simTop.title} - ${simTop.artist}」과 사운드 DNA ${simTop.similarity}% 일치`,
         desc: isEn
           ? `Tempo (${winner.tempo} BPM) and energy (${winner.energyPct}%) align closely with a proven commercial release.`
-          : `템포(${winner.tempo} BPM)와 에너지(${winner.energyPct}%) 배합이 차트에서 검증된 히트곡의 흐름과 닮아 있습니다.`,
+          : `템포(${winner.tempo} BPM)와 에너지(${winner.energyPct}%) 배합이 차트에서 검증된 상업 발매곡의 흐름과 닮아 있습니다.`,
       });
     }
   }
@@ -1749,7 +1749,7 @@ export default function TitleSelector({
                             )}
                             {t.raw.similar_tracks?.[0] && (
                               <div>
-                                • <strong>{isEn ? 'Reference Hit:' : '유사 히트곡:'}</strong>{' '}
+                                • <strong>{isEn ? 'Reference Track:' : '유사 레퍼런스곡:'}</strong>{' '}
                                 {t.raw.similar_tracks[0].title} - {t.raw.similar_tracks[0].artist} ({t.raw.similar_tracks[0].similarity}%)
                               </div>
                             )}

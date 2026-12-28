@@ -1,7 +1,7 @@
 # KKIRI the plug
 
-인디 뮤지션이 미발매 데모를 **48kHz 물리 수치로 진단**하고, **직접 다듬어 24-bit WAV로 추출**하고, **유통사 발매 서류까지 혼자 끝내는** 무료 웹 워크스페이스.  
-6년간 음악을 했던 경험을 바탕으로, 외주 비용과 유통 서류 때문에 막막했던 작업을 한곳에 모았다.
+아티스트·창작자가 미발매 데모를 **48kHz 물리 수치로 진단**하고, **직접 다듬어 24-bit WAV로 추출**하고, **유통사 발매 서류까지 혼자 끝내는** 무료 웹 워크스페이스.  
+약 6~7년간 음악을 했던 경험을 바탕으로, 외주 비용과 유통 서류 때문에 막막했던 작업을 한곳에 모았다.
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)
@@ -32,7 +32,7 @@
 | 비교 항목 | 범용 웹 AI 채팅 (MP3 업로드) | KKIRI the plug |
 |---|---|---|
 | **물리적 계측 정확도** | 저샘플레이트 모노 토큰으로 압축 청음 → `LUFS`, `4x True Peak`, `M/S 위상`, `16kHz+ Air` **정확 계측 불가 (수치 추측)** | **`48kHz` 스테레오 ITU-R/AES 실측 DSP (`pro_dsp.py`)** + LLM 출력 수치 강제 스냅 검증(`deep_coach_verifier.py`) |
-| **평가 일관성 & 기준선** | 모델·프롬프트·시점마다 점수·피드백이 달라지고 아첨 편향 존재 | 동일 음원에 **100% 동일한 계측 점수** + **매월 갱신 9개 장르 243곡 차트 실측 DB** 기준선 |
+| **평가 일관성 & 기준선** | 모델·프롬프트·시점마다 점수·피드백이 달라지고 아첨 편향 존재 | 동일 음원에 **100% 동일한 계측 점수** + **9개 장르 최근 24개월 상업곡 월간 실측 표본(2026-12 초기 적재 기준 243곡)** 기준선 |
 | **조언 → 실행 완결성** | 텍스트 조언으로 종료 (DAW·플러그인 없으면 실행 불가) | 진단 직후 **1트랙 보정 · 2트랙 로컬 믹스 → 6단계 `24-bit WAV` 마스터링 + 동일 음량 A/B 청음** 즉시 완료 |
 | **미발매 음원 보안** | 무료 소비자 채팅 보관·외부 유출·모델 학습 우려 | 서버 음원 **`finally` 즉시 파기(Zero-Retention)** · 2트랙 믹스·커버 에디터·릴리즈 검수 **무업로드 로컬 처리** |
 | **유통사 납품 직결** | 유통 양식·DDEX·커버 규격 작업 불가 | **OOXML 서식 보존 엑셀/워드 패치**, `3000×3000` XMP 커버, **DDEX ERN 4.3 ZIP** 원스톱 패키징 |
@@ -46,7 +46,7 @@
 |---|---|
 | 홈 | 닥터 끼리 히어로 · 2트랙 보정 전후 실제 A/B 청음 · 스튜디오 4종 퀵패널 · 릴리즈 4단계 · 차트 TOP 10 · `[새소식]` · `KR \| EN` 글로벌 토글 |
 | 스튜디오 | `1곡 분석`(발매 완성도 **`RELEASE SCORE`** · 48kHz 음향 계측 · Sound Doctor · Deep Coach) · `AI 믹스+보정`(1트랙 보정 · 보컬+비트 2트랙 로컬 믹스) · `AI 마스터링`(24-bit 48kHz WAV 단독) |
-| 크리에이티브 | `커버 에디터`(로컬 `3000×3000` 무료 · 비로그인 샘플 체험 지원) · `AI 아트워크`(곡 DNA 연동 1장 → 에디터 직결) · `타이틀 선정`(2~5곡 3조개 · 6~10곡 5조개) · `작사 · 라임`(한·영 라임 보조) |
+| 크리에이티브 | `커버 에디터`(로컬 `3000×3000` · 비로그인 샘플 체험 / 업로드·저장 무료 로그인, 조개 0개) · `AI 아트워크`(곡 DNA 연동 1장 → 에디터 직결) · `타이틀 선정`(2~5곡 3조개 · 6~10곡 5조개) · `작사 · 라임`(한·영 라임 보조) |
 | 릴리즈·발매 | 유통사 제출 서류(XLSX·DOCX)·DDEX ZIP·납품 폴더 자동 생성 4단계 도구 (자료 투입 → 확인 → 검수 → 저장) |
 | 커뮤니티 | `내 작업실`(맵 7종 · 소품·트로피 36종 · 간판 링크 · 공개 갤러리 & 하트) · 게시판(`피드백` · `AI` · `협업`) · 퀴즈(`120문항 3분 퀴즈` · `실시간 차트 6초 퀴즈`) |
 | 마이 · 고객지원 | 내 계정 · 작업 기록 · 조개/패스 현황 · **`끼리 매니저 (Beta)`**(하이브리드 RAG 안내 챗봇) |
@@ -76,10 +76,10 @@
 단일곡 **`RELEASE SCORE` (발매 완성도 점수)** 는 **우뇌 70% + 좌뇌 30% + 월간 차트 실측 v2 보정(`-2.5~+3.5점`)** 으로 산출한다. *(타이틀 선정은 다곡 편곡·대중성 비교 중심 `55:45`)*
 
 - **우뇌 70% (`scoring_engine.py` · `pro_dsp.py`):**
-  - `48kHz` ITU-R/AES 물리 DSP 계측 **78% (총점 기여 `54.6%`)** — 통합 LUFS, LRA, 4x True Peak, M/S 스테레오 폭·120Hz 위상, 보컬-머드 분리도, 핑크노이즈 틸트
+  - `48kHz` ITU-R/AES 물리 DSP 계측 **78% (총점 기여 `54.6%`)** — 통합 LUFS, LRA, 4x True Peak, **포맷 무관 하드 클리핑 샘플 비율(`0.1%` 초과 비례 감점 · 상한 `14.5점`)**, M/S 스테레오 폭·120Hz 위상, 보컬-머드 분리도, 핑크노이즈 틸트
   - `LAION-CLAP` 멀티모달 모델 **22% (총점 기여 `15.4%`)** — **오디오와 텍스트 설명의 짝(Audio-Text Contrastive)을 학습한 모델**로, 프롬프트 유사도를 통해 장르·6대 믹싱 결함을 제로샷 진단
-- **좌뇌 30% (`CatBoostRegressor`):** 정제된 **Spotify 음원 인기도 데이터 (`N=75,026`)** 기반 곡 구조·장르 경향성 참고 지표. 아티스트 중복을 완전히 차단한 **5-Fold `GroupKFold`** 재검증 기준 장르 평균 `R² 0.4574` → `0.4933`(**`ΔR² +0.0358`**), Top15% `PR-AUC 0.218`(랜덤 `0.165`), `Spearman ρ 0.174`. *(상세 검증 수치·한계 및 발표 Q&A: [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md))*
-- **월간 최신 차트 실측 레퍼런스 v2 (`sync_chart_references.py` · `sync-chart-references.yml`):** 매월 Apple Music RSS + 클래식 iTunes 장르별 Top Songs RSS(17개 피드)에서 최근 24개월 상업곡 9개 장르 **243곡(512차원 CLAP 임베딩 100% 포함)** 의 30초 프리뷰를 수집·분석한다. 전곡 마스터링 기준(`LUFS` · True Peak `-1.0 dBTP` · `16kHz+`)은 절대 덮어쓰지 않고 **상대 톤 밸런스(250Hz~14kHz)·보컬-머드 분리도·BPM/에너지 중앙값(70:30 EMA)·512차원 CLAP 센트로이드**만 Supabase(`chart_reference_tracks`, RLS `service_role` 격리)에 적재해 `trend_bonus`와 Deep Coach 시장 맥락에 반영한다 (`YYYY.MM 차트 실측` 미니 배지).
+- **좌뇌 30% (`CatBoostRegressor`):** 정제된 **Spotify 음원 인기도 데이터** 기반 곡 구조·장르 경향성 참고 지표. *(실서비스 배포본 `best_catboost_regressor.cbm`은 초기 정제본 `73,975곡` 학습본이며, 사후 독립 재검증은 `(track_name, artists)` 중복 등을 재정제한 `N=75,026곡` 기준 별도 수행)* 동일 **`CatBoostRegressor` 5-Fold `GroupKFold`** 재검증 기준 장르 평균 `R² 0.4574 → 0.4783`(**`ΔR² +0.0208`**), Top15% `PR-AUC 0.198`(랜덤 `0.165`), `Spearman ρ 0.124`. *(상세 검증 수치·한계 및 LightGBM 교차 비교·발표 Q&A: [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md))*
+- **월간 최신 차트 실측 레퍼런스 v2 (`sync_chart_references.py` · `sync-chart-references.yml`):** 매월 Apple Music RSS + 클래식 iTunes 장르별 Top Songs RSS(17개 피드)에서 **최근 24개월 상업곡 월간 실측 표본(2026-12 초기 적재 기준 9개 장르 243곡, 장르당 18~30곡 · 512차원 CLAP 임베딩 100% 포함)** 의 30초 프리뷰를 수집·분석한다. 전곡 마스터링 기준(`LUFS` · True Peak `-1.0 dBTP` · `16kHz+`)은 절대 덮어쓰지 않고 **상대 톤 밸런스(250Hz~14kHz)·보컬-머드 분리도·BPM/에너지 중앙값(70:30 EMA)·512차원 CLAP 센트로이드**만 Supabase(`chart_reference_tracks`, RLS `service_role` 격리)에 적재해 `trend_bonus`와 Deep Coach 시장 맥락에 반영한다 (`YYYY.MM 차트 실측` 미니 배지).
 - **Sound Doctor (`sound_doctor.py`):** 동적 18종(`M01~M18`) · 지식 뱅크 24종(`doctor_qa_kb.json`)으로 실측 기반 1차 처방 제시 (보컬/인스트루멘탈 자동 분기)
 - **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** Sound Doctor 상위 3개 모듈을 고정 앵커로 직결하고 `Fix` · `Polish` · `Keep & Shine` 3모드로 자동 전환한다. `<1ms` 실측 수치 스냅/클램핑 → 모순 시 오디오 제외 1회 패치 → `DOCTOR_KB` 폴백의 3단 검증 루프를 거친다 (로그인 시 일 1회 무료).
 
@@ -91,7 +91,7 @@
 
 ### 3. 크리에이티브 · 릴리즈 컴파일러 · 무료 순환 경제
 
-- **커버 에디터 (로컬 100% 무료):** `3000×3000` JPG/PNG · `9:16` 스토리 커버 제작, 비로그인 1클릭 끼리 루프탑 샘플 체험, 룩북 6종 · 프레임 6종 · 고급 설정 아코디언 · IPTC/XMP 자동 분기.
+- **커버 에디터 (로컬 무업로드 · 조개 0개 무제한):** 비로그인 1클릭 끼리 루프탑 샘플 커버 체험 지원, 내 사진 업로드 및 `3000×3000` JPG/PNG · `9:16` 스토리 커버 저장은 무료 로그인 후 무제한 이용. 룩북 6종 · 프레임 6종 · 고급 설정 아코디언 · IPTC/XMP 자동 분기.
 - **AI 아트워크 · 타이틀 선정 · 작사·라임:** `gemini-nano-banana-3` 기본 모델(다단계 자동 폴백) · 2~10곡 SVG 에너지 서사 비교 · 한국어 7대 음운 변동 + CMU ARPAbet 라임 맵.
 - **릴리즈·발매 컴파일러:** `sanitizer` → 규칙 파서 → 39규칙 QA → `precision gate` 다중 방어선, `ooxml_patcher.py` · `docx_compiler.py` XML 직접 패치로 유통사 원본 서식·수식 보존, DDEX ERN 4.3 ZIP · 로컬 음원/커버 규격 검수.
 - **순환형 무료 경제 (유료 결제 없음):** 일일 무료 패스(1곡 분석 `10회`, 마스터링 `1~3회`, Deep Coach `1회`, 2트랙 믹스·커버 에디터·라임·마스터링 A/B 무제한) + 미션 조개(`20개 상한 · 30일 FIFO`). HMAC-SHA256 1회성 위임 토큰, 환불 영수증 검증, 이중 USD 일일 서킷 브레이커, 프록시 안전 IP 추출로 어뷰징과 원가를 방어한다.
@@ -100,11 +100,11 @@
 
 ## 대표 트러블슈팅 (Top 4)
 
-### 1. 좌뇌 ML 누수·지표 오용 정직 재검증(`GroupKFold`) 및 우뇌 중심(`70:30`) `RELEASE SCORE` 개편
+### 1. 좌뇌 ML 누수·지표 오용 정직 재검증(`CatBoost GroupKFold`), `70:30` 개편 & 하드 클리핑 전용 페널티
 
-- **문제:** 초기 문서의 `Anchor R² 0.9803`은 분할 혼선으로 재현이 안 됐고, 불균형 데이터(`pos_rate 0.165`)에서 `"상위 15% 정확도 78%"`는 전부 `0`만 찍는 기준(`83.5%`)보다 낮았다. 또한 원석 게이트 하한이 `65.0`으로 고정돼 거친 데모가 부풀려졌다.
-- **해결:** `scripts/evaluate_model_honest_cv.py`로 아티스트 분리 `GroupKFold(N=75,026)`를 재실행하고 `Precision/Recall/F1/PR-AUC/Spearman ρ`로 전면 교체했다. 단일곡 점수 비중을 **`우뇌 70% : 좌뇌 30%` (`RELEASE SCORE`)** 로 역전하고 원석 게이트 하한을 `5.0`으로 수정했다.
-- **결과:** **6kHz 로우패스 음질 훼손 테스트** 하락폭이 `-7.1점 → -11.1점`, 저음압 데모(`-16 LUFS`)가 `-12.2점 → -19.0점`으로 **`1.56배` 더 선명하게** 변별되며, 캐치한 템포의 미믹싱 데모도 `65.0 → 51.4점`으로 정직하게 평가된다.
+- **문제:** 초기 문서의 `Anchor R² 0.9803`은 분할 혼선으로 재현이 안 됐고, 불균형 데이터(`pos_rate 0.165`)에서 `"상위 15% 정확도 78%"`는 전부 `0`만 찍는 기준(`83.5%`)보다 낮았다. 또한 원석 게이트 하한이 `65.0`으로 고정돼 거친 데모가 부풀려졌고, 하드 클리핑 음원은 True Peak만으로는 LUFS 상승분을 상쇄하지 못했다.
+- **해결:** `scripts/evaluate_model_honest_cv.py`를 배포 모델과 동일한 **`CatBoostRegressor`** 기본으로 교체해 아티스트 분리 `GroupKFold(N=75,026)`를 재실행하고 `Precision/Recall/F1/PR-AUC/Spearman ρ`로 전면 교체했다. 단일곡 점수 비중을 **`우뇌 70% : 좌뇌 30%` (`RELEASE SCORE`)** 로 역전하고 원석 게이트 하한을 `5.0`으로 수정했으며, `pro_dsp.py`에 3중 하드 클리핑 샘플 비율 계측(`±1.0` 레일 · 스케일 불변 플랫톱 · MP3 고역 리플 완화 플래토) 및 포맷 무관 감점(`0.1%` 초과 비례 · 상한 `14.5점`, MP3 TP 관용과 분리)을 도입했다.
+- **결과:** 기존 `55:45` 대비 음질 훼손 하락폭이 `6kHz` 로우패스 `-5.8점 → -8.5점`, 저음압 데모(`-16 LUFS`) `-18.2점 → -28.3점`, **`+6dB` 하드 클리핑 `-14.7점 → -22.9점` (`LUFS 맞춤: -7.9점`)** 으로 최대 **`1.56배` 더 선명하게** 변별되며, `tanh` 소프트 리밋·정상 MP3 오버슈트는 오탐 `0점`으로 분리된다.
 
 ### 2. 1·2트랙 AI 믹스 물리 한계 극복 & 3장르 실전 청음 기반 6단계 마스터링 튜닝
 
@@ -115,13 +115,13 @@
 ### 3. Deep Coach 3단 결정론적 수치 검증 루프 & 월간 최신 차트 실측 v2 (30초 프리뷰 격리)
 
 - **문제:** Deep Coach가 Sound Doctor와 다른 우선순위로 재추론하거나 완성곡을 과보정하는 위험이 있었고, 2022~2023 Spotify 데이터만으로는 최신 차트 상대 밸런스·트렌드 시차를 반영하기 어려웠다.
-- **해결:** `deep_coach_verifier.py`로 `<1ms` 실측 수치 스냅/클램핑 → 모순 시 오디오 제외 1회 패치 → `DOCTOR_KB` 폴백을 연결하고, `sync_chart_references.py` + GitHub Actions(`sync-chart-references.yml`)로 매월 17개 클래식 iTunes 장르 RSS에서 최근 24개월 243곡(512차원 CLAP 100%)의 **상대 밸런스만** 격리 수집했다(`loudness`/True Peak 불변 가드).
+- **해결:** `deep_coach_verifier.py`로 `<1ms` 실측 수치 스냅/클램핑 → 모순 시 오디오 제외 1회 패치 → `DOCTOR_KB` 폴백을 연결하고, `sync_chart_references.py` + GitHub Actions(`sync-chart-references.yml`)로 매월 17개 클래식 iTunes 장르 RSS에서 최근 24개월 상업곡 표본(2026-12 초기 적재 기준 243곡, 512차원 CLAP 100%)의 **상대 밸런스만** 격리 수집했다(`loudness`/True Peak 불변 가드).
 - **결과:** 의존성/메모리 추가 없이 진단 일관성과 최신 시장 맥락을 확보했고, 전 장르 18~30곡 실측 배지(`YYYY.MM 차트 실측`)가 안정적으로 자동 갱신된다.
 
 ### 4. Zero-Retention · Zero-Upload, 유통사 OOXML 서식 보존 & 무료 순환 경제 방어선
 
 - **문제:** 미발매 음원 유출 부담, `openpyxl` 재저장 시 유통사 엑셀 서식·수식 파손, 컨테이너 재시작 시 조개 초기화, `X-Forwarded-For` 선두 위조를 통한 레이트 리밋 우회 위험이 있었다.
-- **해결:** 음원 즉시 파기(`finally`) + 브라우저 로컬 처리 + `WorkGuardContext` 2중 새로고침 보호, `ooxml_patcher.py`/`docx_compiler.py` XML 직접 패치, Supabase 원장(`20 Cap · 30일 FIFO`) + HMAC 위임 토큰 + USD 서킷 브레이커 + 프록시 말단 IP 추출(`TRUSTED_PROXY_HOPS`)을 적용했다.
+- **해결:** 음원 즉시 파기(`finally`) + 브라우저 로컬 처리 + `WorkGuardContext` 2중 새로고침 보호, `ooxml_patcher.py`/`docx_compiler.py` XML 직접 패치, Supabase 원장(`20 Cap · 30일 FIFO`) + HMAC 위임 토큰 + USD 서킷 브레이커 + **양쪽 백엔드(`backend` · `ai_backend`) `X-Real-IP` 무조건 신뢰 제거 및 신뢰 프록시 검증 기반 `XFF` 우측 첫 공용 IP 추출(`TRUSTED_PROXY_HOPS` 선택 지원)** 을 적용했다.
 - **결과:** 원본 음원 무보관 · 원본 엑셀 서식 100% 보존 · 재배포 시 원장 무유실 · 백엔드/프론트엔드 자동 테스트 통과를 유지하고 있다.
 
 > 전체 25개 엔지니어링 트러블슈팅 아카이브는 [`docs/TROUBLESHOOTING_ARCHIVE.md`](docs/TROUBLESHOOTING_ARCHIVE.md), 모델 재검증 리포트 및 발표 Q&A 5문항은 [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md)에서 확인할 수 있습니다.
@@ -154,7 +154,7 @@ npm install && npm run dev
 
 ## 앞으로의 계획
 
-1. **실전 음원 검증 확대:** 합성 사인파 외 하드 클리핑 전용 페널티 보정 및 상업곡 vs 데모곡 실전 검증셋 확충
+1. **실전 음원 검증 확대:** 실전 상업 마스터 vs 미믹싱 데모 음원 검증셋 확충 및 장르별 톤 코리도 정교화
 2. **`SingleAnalyzer.jsx` 점진 모듈화:** 핵심 UI 섹션(`DeepCoach`, `SoundDoctor`, `AudioDna`) 안전 분리
 3. **글로벌 영문 2차 확장:** `AI 믹스+보정` 세부 컨트롤, 마이페이지, 커뮤니티, 릴리즈 워크스페이스 영문화 확장
 

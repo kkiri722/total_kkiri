@@ -120,6 +120,99 @@ def _compute_loudness_standard(y_2ch: np.ndarray) -> dict[str, Any]:
     }
 
 
+def _measure_hard_clipping_pct(y_2ch: np.ndarray, sample_peak_lin: float) -> dict[str, Any]:
+    """Low-memory, format-agnostic hard-clipping sample-ratio detector.
+
+    Combines:
+    1) rail_clip_pct: direct ±1.0 full-scale PCM saturation (ignores smooth float32 overshoot).
+    2) flat_clip_pct: scale-invariant >=3-sample flat-top runs near track peak (catches LUFS-matched clips).
+    3) codec_plateau_pct: 9-tap boxcar moving-average flat plateau near ±1.0 (catches MP3-decoded hard clips
+       even with MDCT Gibbs ringing, while ignoring smooth soft limiters & normal MP3 TP overshoot).
+    """
+    n_channels, n_samples = y_2ch.shape
+    total_samples = max(1, n_channels * n_samples)
+    if n_samples < 4 or sample_peak_lin < 0.05:
+        return {
+            "clipped_sample_pct": 0.0,
+            "clipped_sample_ratio": 0.0,
+            "rail_clip_pct": 0.0,
+            "flat_clip_pct": 0.0,
+            "codec_plateau_pct": 0.0,
+            "hard_clipping_detected": False,
+        }
+
+    check_rail = sample_peak_lin <= 1.002
+    check_codec = sample_peak_lin >= 0.95
+    w_ma = 9
+    chunk_len = 65536
+    overlap = w_ma + 4
+
+    rail_hits = 0
+    flat_hits = 0
+    codec_hits = 0
+    rail_den = 0
+    flat_den = 0
+    codec_den = 0
+
+    for start in range(0, n_samples, chunk_len):
+        end = min(n_samples, start + chunk_len)
+        pad_l = min(start, overlap)
+        pad_r = min(n_samples - end, overlap)
+        seg = y_2ch[:, start - pad_l : end + pad_r]
+        core_len = end - start
+        ab_core = np.abs(seg[:, pad_l : pad_l + core_len])
+
+        if check_rail:
+            rail_hits += int(np.count_nonzero((ab_core >= 0.9985) & (ab_core <= 1.0005)))
+            rail_den += n_channels * core_len
+
+        # Scale-invariant >=3-sample flat-top runs aligned to the chunk core
+        ab_seg = np.abs(seg)
+        near_pk = ab_seg[:, 1:] >= (0.985 * sample_peak_lin)
+        flat_d1 = np.abs(np.diff(seg, axis=-1)) <= (0.002 * sample_peak_lin)
+        fp = near_pk & flat_d1
+        if fp.shape[-1] >= 2:
+            fr3 = fp[:, 1:] & fp[:, :-1]
+            # Index j in fr3 corresponds to sample j+2 in seg
+            c0 = max(0, pad_l - 2)
+            c1 = min(fr3.shape[-1], pad_l + core_len - 2)
+            if c1 > c0:
+                flat_hits += int(np.count_nonzero(fr3[:, c0:c1]))
+                flat_den += n_channels * (c1 - c0)
+
+        # MP3 Gibbs-resistant 9-tap boxcar plateau detector
+        if check_codec and seg.shape[-1] > w_ma + 4:
+            cs = np.cumsum(np.pad(seg.astype(np.float64), ((0, 0), (1, 0))), axis=-1)
+            ma = (cs[:, w_ma:] - cs[:, :-w_ma]) / float(w_ma)
+            ab_ma = np.abs(ma)
+            ma_rail = (ab_ma[:, 1:] >= 0.965) & (ab_ma[:, 1:] <= 1.045)
+            ma_flat = np.abs(np.diff(ma, axis=-1)) <= 0.0052
+            mp = ma_rail & ma_flat
+            if mp.shape[-1] >= 2:
+                mr3 = mp[:, 1:] & mp[:, :-1]
+                # Center sample of mr3[:, j] aligns approximately with j + 2 + w_ma // 2
+                shift = 2 + (w_ma // 2)
+                m0 = max(0, pad_l - shift)
+                m1 = min(mr3.shape[-1], pad_l + core_len - shift)
+                if m1 > m0:
+                    codec_hits += int(np.count_nonzero(mr3[:, m0:m1]))
+                    codec_den += n_channels * (m1 - m0)
+
+    rail_clip_pct = (rail_hits / rail_den * 100.0) if rail_den > 0 else 0.0
+    flat_clip_pct = (flat_hits / flat_den * 100.0) if flat_den > 0 else 0.0
+    codec_plateau_pct = (codec_hits / codec_den * 100.0) if codec_den > 0 else 0.0
+    clipped_sample_pct = round(max(rail_clip_pct, flat_clip_pct, codec_plateau_pct * 2.0), 4)
+
+    return {
+        "clipped_sample_pct": clipped_sample_pct,
+        "clipped_sample_ratio": round(clipped_sample_pct / 100.0, 6),
+        "rail_clip_pct": round(rail_clip_pct, 4),
+        "flat_clip_pct": round(flat_clip_pct, 4),
+        "codec_plateau_pct": round(codec_plateau_pct, 4),
+        "hard_clipping_detected": bool(clipped_sample_pct > 0.1),
+    }
+
+
 def _compute_true_peak(y_2ch: np.ndarray) -> dict[str, Any]:
     """Fast exact 4x polyphase oversampled True Peak (dBTP) on float32 signal."""
     n_samples = y_2ch.shape[-1]
@@ -175,11 +268,16 @@ def _compute_true_peak(y_2ch: np.ndarray) -> dict[str, Any]:
     else:
         clipping_status = "EXCESS_HEADROOM"
 
+    clip_stats = _measure_hard_clipping_pct(y_2ch, sample_peak_lin)
+
     return {
         "sample_peak_dbfs": sample_peak_dbfs,
         "true_peak_dbtp": true_peak_dbtp,
         "headroom_db": headroom_db,
         "clipping_status": clipping_status,
+        "clipped_sample_pct": clip_stats["clipped_sample_pct"],
+        "clipped_sample_ratio": clip_stats["clipped_sample_ratio"],
+        "hard_clipping_detected": clip_stats["hard_clipping_detected"],
     }
 
 

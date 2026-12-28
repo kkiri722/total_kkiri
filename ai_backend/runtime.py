@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -251,19 +252,70 @@ _BILLING_LIMIT_LOCK = threading.Lock()
 _BILLING_IP_LOG: dict[str, list[float]] = {}
 
 
+_TRUSTED_PROXY_NETS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("100.64.0.0/10"),  # RFC6598 CGNAT (container/K8s/HF Space ingress)
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
+
+def _parse_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        addr = ipaddress.ip_address(raw.strip())
+    except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped
+    return addr
+
+
+def _is_trusted_proxy_addr(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return any(addr in net for net in _TRUSTED_PROXY_NETS)
+
+
 def get_client_ip(request: Request | None) -> str:
-    """프록시가 뒤에 붙인 실제 클라이언트 IP 우선 추출 (선두 X-Forwarded-For 스푸핑 완화)."""
+    """Resolve client IP safely behind reverse proxies (no X-Real-IP trust, resists XFF spoofing)."""
     if request is None:
         return "unknown"
-    fwd = request.headers.get("x-forwarded-for", "").strip()
-    if fwd:
-        parts = [p.strip() for p in fwd.split(",") if p.strip()]
-        if parts:
-            return parts[-1]
-    real_ip = request.headers.get("x-real-ip", "").strip()
-    if real_ip:
-        return real_ip
-    return request.client.host if request.client else "unknown"
+    peer_raw = (request.client.host if request.client else "").strip()
+    peer_addr = _parse_ip(peer_raw)
+    trust_external_proxy = os.getenv("TRUST_EXTERNAL_PROXY", "").strip() == "1"
+
+    # Ignore forwarding headers on direct external connections unless explicitly opted in.
+    if peer_addr is not None and not _is_trusted_proxy_addr(peer_addr) and not trust_external_proxy:
+        return str(peer_addr)
+
+    if os.getenv("TRUST_CF_CONNECTING_IP", "").strip() == "1":
+        cf_addr = _parse_ip(request.headers.get("CF-Connecting-IP", ""))
+        if cf_addr is not None:
+            return str(cf_addr)
+
+    xff = request.headers.get("X-Forwarded-For", "").strip()
+    if xff:
+        valid_addrs = [
+            addr for part in xff.split(",") if (addr := _parse_ip(part)) is not None
+        ]
+        if valid_addrs:
+            hops_env = os.getenv("TRUSTED_PROXY_HOPS", "").strip()
+            if hops_env:
+                try:
+                    hops = max(1, int(hops_env))
+                    return str(valid_addrs[-min(len(valid_addrs), hops)])
+                except ValueError:
+                    pass
+            # Right-to-left scan skips internal proxy tail hops and ignores spoofed prefixes.
+            for addr in reversed(valid_addrs):
+                if not _is_trusted_proxy_addr(addr):
+                    return str(addr)
+            return str(valid_addrs[-1])
+
+    return str(peer_addr) if peer_addr is not None else (peer_raw or "unknown")
 
 
 def extract_bearer_token(authorization: str | None) -> str:

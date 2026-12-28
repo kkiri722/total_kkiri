@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Any
 
@@ -309,6 +310,7 @@ def compute_studio_engine_b(
     st_max = float(ls.get("short_term_max_lufs", lufs))
     lra = float(ls["lra_lu"])
     tp = float(tp_info["true_peak_dbtp"])
+    clipped_sample_pct = float(tp_info.get("clipped_sample_pct", 0.0))
     plr = float(ls.get("plr_db", tp - lufs))
     psr = float(ls.get("psr_db", tp - st_max))
 
@@ -341,6 +343,7 @@ def compute_studio_engine_b(
     is_clean_normalized_master = (
         (-15.8 <= lufs < target - 1.0)
         and (-10.0 <= tp <= (2.4 if eff_lossy else 0.0))
+        and (clipped_sample_pct <= 0.1)
         and has_commercial_density
         and (not is_mono and 0.30 <= corr <= 0.968 and low_side <= 18.0)
         and tonal_ok_for_norm
@@ -487,6 +490,13 @@ def compute_studio_engine_b(
         elif lufs < -9.5 and tp > 1.2:
             pen_tp_clip = min(10.0, (tp - 1.2) * 5.0 + (-9.5 - lufs) * 2.0)
 
+    # Format-invariant hard-clipping sample-ratio penalty (separate from MP3 True-Peak tolerance)
+    if clipped_sample_pct <= 0.1:
+        pen_hard_clip = 0.0
+    else:
+        clip_excess = clipped_sample_pct - 0.1
+        pen_hard_clip = round(min(14.5, 4.4 * math.log1p(clip_excess * 2.4) + clip_excess * 0.22), 2)
+
     # Excess headroom penalty (only when track is actually below genre LUFS target)
     pen_excess_headroom = (
         min(9.0, (-2.8 - tp) * 4.0)
@@ -569,6 +579,7 @@ def compute_studio_engine_b(
         pen_phase_neg
         + pen_narrow_mono
         + pen_tp_clip
+        + pen_hard_clip
         + pen_excess_headroom
         + pen_under_loud
         + pen_unmastered_bounce
@@ -622,7 +633,7 @@ def compute_studio_engine_b(
         "M09_GAIN_CEILING": round(min(max_b_room, lufs_sub_gain + pen_under_loud + pen_excess_headroom), 1),
         "M12_SUB_EXCESS": round(min(max_b_room, sub_tonal_gain), 1),
         "M13_AIR_DEFICIENCY": round(min(max_b_room, air_sub_gain + pen_air), 1),
-        "M16_TRUE_PEAK_CLIP": round(min(max_b_room, tp_sub_gain + pen_tp_clip), 1),
+        "M16_TRUE_PEAK_CLIP": round(min(max_b_room, tp_sub_gain + pen_tp_clip + pen_hard_clip), 1),
         "M17_LOW_MONO_PHASE": round(min(max_b_room, phase_sub_gain + pen_phase_neg), 1),
     }
 
@@ -636,6 +647,8 @@ def compute_studio_engine_b(
         "studio_phys": round(studio_phys, 1),
         "clap_raw": round(clap_raw_score, 1),
         "penalties": round(penalties, 1),
+        "pen_hard_clip": pen_hard_clip,
+        "clipped_sample_pct": round(clipped_sample_pct, 4),
         "module_headroom_b": module_headroom_b,
         "clean_norm_grace": is_clean_normalized_master,
         "plr_db": round(plr, 2),

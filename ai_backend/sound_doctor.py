@@ -89,6 +89,8 @@ def generate_sound_doctor(
     lufs_val = round(float(ls.get("integrated_lufs", loudness)), 1)
     lra_lu = round(float(ls.get("lra_lu", 5.5)), 1)
     tp_db = round(float(tp_info.get("true_peak_dbtp", -1.0)), 2)
+    clipped_pct = round(float(tp_info.get("clipped_sample_pct", 0.0)), 3)
+    hard_clip_detected = clipped_pct > 0.1
     phase_corr = round(float(sp_info.get("phase_correlation", 0.75)), 3)
     low_120_side = round(float(sp_info.get("low_120hz_side_pct", 10.0)), 1)
     low_120_corr = round(float(sp_info.get("low_120hz_phase_corr", 0.85)), 3)
@@ -528,7 +530,7 @@ def generate_sound_doctor(
         }
     }))
 
-    # [M16] True Peak 인터샘플 클리핑 위험 (포맷 인식: WAV는 엄격, MP3/AAC는 코덱 오버슈트 감안)
+    # [M16] True Peak 인터샘플 클리핑 위험 & 포맷 무관 하드 클리핑 샘플 비율 감지
     if eff_lossy:
         if tp_db > 2.6:
             sev_tp = 3.0 + (tp_db - 2.6) * 4.5
@@ -538,28 +540,46 @@ def generate_sound_doctor(
             sev_tp = -10.0
     else:
         sev_tp = (4.0 + tp_db * 6.5) if tp_db > -0.1 else -10.0
+    if hard_clip_detected:
+        sev_tp = max(sev_tp, 5.5 + min(12.0, clipped_pct * 2.2))
     modules.append((sev_tp, {
         "module_id": "M16_TRUE_PEAK_CLIP",
         "category": (
-            f"⚡ 출력 피크({tp_db:+.1f}dBTP) · 최종 WAV 마스터 -1.0dBTP 정렬 권장"
-            if eff_lossy
-            else f"⚡ True Peak({tp_db:+.1f}dBTP) 인터샘플 클리핑 방지 & 스트리밍 헤드룸 확보"
-        ),
-        "status": "warning",
-        "delta_badge": f"True Peak {tp_db:+.2f}dBTP (권장 -1.0dBTP 이하) · 통합 {lufs_val} LUFS",
-        "ar_summary": (
-            f"MP3 변환 오버슈트를 포함해 최대 피크가 {tp_db:+.2f}dBTP로 높게 잡혔습니다. 유통 납품용 24-bit WAV 마스터는 리미터 실링을 -1.0dBTP로 맞춰야 스트리밍 코덱 왜곡이 없습니다."
-            if eff_lossy
+            f"⚡ 디지털 하드 클리핑 감지 (클리핑 샘플 {clipped_pct:.2f}%) · 리미터/게인 스테이징 조정 필요"
+            if hard_clip_detected
             else (
-                f"현재 최대 피크가 {tp_db:+.2f}dBTP로 0dBTP를 초과해 스포티파이·유튜브 AAC/Opus 인코딩 변환 시 고역이 찢어지거나 거친 디지털 왜곡(AI/리미터 클리핑)이 발생할 수 있습니다."
-                if tp_db > 0.0
-                else f"현재 최대 피크가 {tp_db:+.2f}dBTP로 스트리밍 안전 기준(-1.0dBTP)을 넘어 0dBTP에 육박합니다. 스포티파이·유튜브 AAC/Opus 인코딩 변환 시 인터샘플 클리핑 왜곡이 발생할 수 있습니다."
+                f"⚡ 출력 피크({tp_db:+.1f}dBTP) · 최종 WAV 마스터 -1.0dBTP 정렬 권장"
+                if eff_lossy
+                else f"⚡ True Peak({tp_db:+.1f}dBTP) 인터샘플 클리핑 방지 & 스트리밍 헤드룸 확보"
+            )
+        ),
+        "status": "critical" if (hard_clip_detected and clipped_pct >= 1.0) else "warning",
+        "delta_badge": (
+            f"클리핑 샘플 {clipped_pct:.2f}% (권장 0.1% 이하) · True Peak {tp_db:+.2f}dBTP · 통합 {lufs_val} LUFS"
+            if hard_clip_detected
+            else f"True Peak {tp_db:+.2f}dBTP (권장 -1.0dBTP 이하) · 통합 {lufs_val} LUFS"
+        ),
+        "ar_summary": (
+            f"포맷(WAV/MP3)과 무관하게 전체 파형의 {clipped_pct:.2f}%가 상·하한에 평평하게 잘린 디지털 하드 클리핑이 확인되었습니다. 단순 볼륨 감소로는 복원되지 않으므로 믹스/마스터 입력 게인을 낮춰 0dBFS 포화 구간을 제거해야 합니다."
+            if hard_clip_detected
+            else (
+                f"MP3 변환 오버슈트를 포함해 최대 피크가 {tp_db:+.2f}dBTP로 높게 잡혔습니다. 유통 납품용 24-bit WAV 마스터는 리미터 실링을 -1.0dBTP로 맞춰야 스트리밍 코덱 왜곡이 없습니다."
+                if eff_lossy
+                else (
+                    f"현재 최대 피크가 {tp_db:+.2f}dBTP로 0dBTP를 초과해 스포티파이·유튜브 AAC/Opus 인코딩 변환 시 고역이 찢어지거나 거친 디지털 왜곡(AI/리미터 클리핑)이 발생할 수 있습니다."
+                    if tp_db > 0.0
+                    else f"현재 최대 피크가 {tp_db:+.2f}dBTP로 스트리밍 안전 기준(-1.0dBTP)을 넘어 0dBTP에 육박합니다. 스포티파이·유튜브 AAC/Opus 인코딩 변환 시 인터샘플 클리핑 왜곡이 발생할 수 있습니다."
+                )
             )
         ),
         "text": (
-            f"4x 오버샘플링 계측 결과 True Peak가 {tp_db:+.2f}dBTP로 측정되었습니다. (MP3 변환 오버슈트 포함 · 최종 WAV 기준 -1.0dBTP 권장)"
-            if eff_lossy
-            else f"4x 오버샘플링 계측 결과 True Peak가 {tp_db:+.2f}dBTP로 스트리밍 안전 실링(-1.0dBTP)을 초과했습니다."
+            f"48kHz 파형 정밀 계측 결과 클리핑 샘플 비율 {clipped_pct:.2f}% (권장 0.1% 이하) 및 True Peak {tp_db:+.2f}dBTP가 측정되었습니다."
+            if hard_clip_detected
+            else (
+                f"4x 오버샘플링 계측 결과 True Peak가 {tp_db:+.2f}dBTP로 측정되었습니다. (MP3 변환 오버슈트 포함 · 최종 WAV 기준 -1.0dBTP 권장)"
+                if eff_lossy
+                else f"4x 오버샘플링 계측 결과 True Peak가 {tp_db:+.2f}dBTP로 스트리밍 안전 실링(-1.0dBTP)을 초과했습니다."
+            )
         ),
         "pro_prescription": {
             "step1": "리미터 실링(Ceiling) 재설정: 마스터 리미터 Out Ceiling을 -1.0dBTP로 고정하고 Oversampling(4x) 활성화",
@@ -762,7 +782,7 @@ def build_doctor_qa_context(
     lufs_delta = round(loudness - target_lufs, 1)
     gain_needed = round(max(0.5, target_lufs - loudness), 1)
     eff_final_score = round(
-        float(final_score if final_score is not None else (engine_a_score * 0.55 + engine_b_score * 0.45)),
+        float(final_score if final_score is not None else (engine_a_score * 0.30 + engine_b_score * 0.70)),
         1,
     )
 

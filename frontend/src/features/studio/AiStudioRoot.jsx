@@ -48,8 +48,8 @@ const FAQ_ITEMS_KO = [
   },
   {
     id: 'q2',
-    q: 'Q2. 종합 점수는 어떤 기준으로 계산되나요?',
-    a: '아티스트 인지도나 마케팅 거품을 배제하고, 곡의 작곡·편곡 구조 경쟁력과 스튜디오 음향 완성도(음압·밸런스·보컬 선명도)를 입체적으로 결합해 산출합니다. (다중 비교 타이틀곡 선정·앨범 커버·발매 자동화 기능은 웹 통합 허브 kkiriplug.com에서 이용하실 수 있습니다.)',
+    q: 'Q2. RELEASE SCORE(발매 완성도 점수)는 어떤 기준으로 계산되나요?',
+    a: '아티스트 인지도나 마케팅 거품을 배제하고, 스튜디오 음향 완성도(70%: 48kHz DSP + CLAP)와 곡의 작곡·편곡 구조 참고 지표(30%: Spotify 인기도 기반)에 월간 차트 실측 기준선 보정을 결합해 산출합니다. (다중 비교 타이틀곡 선정은 55:45 비중으로 동작합니다.)',
   },
   {
     id: 'q3',
@@ -59,7 +59,7 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q4',
     q: 'Q4. 같은 곡인데 보정/믹싱을 수정해서 다시 올리면 점수가 바뀌나요?',
-    a: "네! 사운드 처방전이나 AI 사운드 보정 탭에 맞춰 보컬 밸런스, 저역대 정리, 전체 음압을 다듬은 뒤 재업로드하시면 '믹싱·사운드 완성도' 점수와 종합 점수가 실제로 반영·상승하는 것을 확인하실 수 있습니다.",
+    a: "네! 사운드 처방전이나 AI 사운드 보정 탭에 맞춰 보컬 밸런스, 저역대 정리, 전체 음압을 다듬은 뒤 재업로드하시면 '사운드 완성도' 점수와 RELEASE SCORE가 실제로 반영·상승하는 것을 확인하실 수 있습니다.",
   },
   {
     id: 'q5',
@@ -76,8 +76,8 @@ const FAQ_ITEMS_EN = [
   },
   {
     id: 'q2',
-    q: 'Q2. How is the Overall Hit Score calculated?',
-    a: 'Stripping out fame or marketing bias, your score combines songwriting & arrangement competitiveness with studio-grade sound polish (loudness, balance, and vocal clarity). (Multi-track Title Picker, Cover Studio, and Release automation are available on the web hub at kkiriplug.com.)',
+    q: 'Q2. How is the RELEASE SCORE calculated?',
+    a: 'Stripping out fame or marketing bias, RELEASE SCORE combines 70% studio sound polish (48kHz DSP + LAION-CLAP) with 30% songwriting & arrangement structure reference (Spotify popularity baseline) plus monthly real-chart alignment. (Multi-track Title Picker uses 55:45 weighting on kkiriplug.com.)',
   },
   {
     id: 'q3',
@@ -87,7 +87,7 @@ const FAQ_ITEMS_EN = [
   {
     id: 'q4',
     q: 'Q4. Will my score improve if I revise the mix and re-upload the same song?',
-    a: 'Yes! Once you refine vocal balance, low-end mud, and master loudness following AI Sound Doctor or AI Sound Polish and re-upload, both your Mixing & Sound Quality score and Overall Hit Score will reflect the upgrade.',
+    a: 'Yes! Once you refine vocal balance, low-end mud, and master loudness following AI Sound Doctor or AI Sound Polish and re-upload, both your Mixing & Sound Quality score and RELEASE SCORE will reflect the upgrade.',
   },
   {
     id: 'q5',
@@ -102,7 +102,7 @@ const GUIDE_STEPS_KO = [
     tab: 'single',
     title: 'STEP 1 · 1곡 정밀 분석 & 사운드 닥터 / Deep Coach',
     bullets: [
-      '음원을 업로드하면 듀얼 브레인 히트 점수와 프로 스튜디오 음향 계측, 하이라이트·숏폼 킬링파트를 무료로 분석합니다.',
+      '음원을 업로드하면 RELEASE SCORE(발매 완성도 점수)와 프로 스튜디오 음향 계측, 하이라이트·숏폼 킬링파트를 무료로 분석합니다.',
       "결과 화면의 무료 'AI 사운드 닥터'가 핵심 개선 포인트를 1줄씩 짚어주며, 실측 기반 믹싱·마스터링 정밀 파라미터 처방과 하이라이트 청음 코멘트는 'Deep Coach'에서 받아보세요. (로그인 일 1회 무료 · 추가 🐚 3개, 일 최대 3회)",
       '우측 상단 [리포트 카드 저장 (PNG)] 버튼으로 인스타 스토리용 인증 카드를 소장할 수 있습니다.',
     ],
@@ -2772,7 +2772,7 @@ export default function AiStudioRoot({
             <p className="kkiri-exit-body">
               {isEn
                 ? "Your studio is ready — let's polish your next hit together."
-                : '당신의 다음 히트곡을 함께 다듬을 스튜디오가 준비됐어요.'}
+                : '당신의 다음 발매곡을 함께 다듬을 스튜디오가 준비됐어요.'}
             </p>
             <div className="kkiri-welcome-gifts">
               {useUnifiedEconomy ? (

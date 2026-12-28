@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 import threading
 import time
@@ -28,25 +29,68 @@ def compute_content_hash(payload: bytes | str) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+_TRUSTED_PROXY_NETS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("100.64.0.0/10"),  # RFC6598 CGNAT (container/K8s/HF Space ingress)
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
+
+def _parse_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        addr = ipaddress.ip_address(raw.strip())
+    except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped
+    return addr
+
+
+def _is_trusted_proxy_addr(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return any(addr in net for net in _TRUSTED_PROXY_NETS)
+
+
 def get_client_ip(request: Request) -> str:
-    """Resolve client IP safely behind reverse proxies (resists XFF prefix & CF header spoofing)."""
+    """Resolve client IP safely behind reverse proxies (no X-Real-IP trust, resists XFF spoofing)."""
+    peer_raw = (request.client.host if request.client else "").strip()
+    peer_addr = _parse_ip(peer_raw)
+    trust_external_proxy = os.getenv("TRUST_EXTERNAL_PROXY", "").strip() == "1"
+
+    # Ignore forwarding headers on direct external connections unless explicitly opted in.
+    if peer_addr is not None and not _is_trusted_proxy_addr(peer_addr) and not trust_external_proxy:
+        return str(peer_addr)
+
     if os.getenv("TRUST_CF_CONNECTING_IP", "").strip() == "1":
-        cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
-        if cf_ip:
-            return cf_ip
+        cf_addr = _parse_ip(request.headers.get("CF-Connecting-IP", ""))
+        if cf_addr is not None:
+            return str(cf_addr)
+
     xff = request.headers.get("X-Forwarded-For", "").strip()
     if xff:
-        parts = [p.strip() for p in xff.split(",") if p.strip()]
-        if parts:
-            try:
-                hops = max(1, int(os.getenv("TRUSTED_PROXY_HOPS", "1") or "1"))
-            except ValueError:
-                hops = 1
-            return parts[-min(len(parts), hops)]
-    real_ip = request.headers.get("X-Real-IP", "").strip()
-    if real_ip:
-        return real_ip
-    return request.client.host if request.client else "unknown"
+        valid_addrs = [
+            addr for part in xff.split(",") if (addr := _parse_ip(part)) is not None
+        ]
+        if valid_addrs:
+            hops_env = os.getenv("TRUSTED_PROXY_HOPS", "").strip()
+            if hops_env:
+                try:
+                    hops = max(1, int(hops_env))
+                    return str(valid_addrs[-min(len(valid_addrs), hops)])
+                except ValueError:
+                    pass
+            # Right-to-left scan skips internal proxy tail hops and ignores spoofed prefixes.
+            for addr in reversed(valid_addrs):
+                if not _is_trusted_proxy_addr(addr):
+                    return str(addr)
+            return str(valid_addrs[-1])
+
+    return str(peer_addr) if peer_addr is not None else (peer_raw or "unknown")
 
 
 def extract_bearer_token(request: Request) -> str | None:

@@ -1832,7 +1832,7 @@ export function CommunityView() {
                             : 'border-white/[0.1] bg-[#18181b] text-zinc-400'
                         }`}
                       >
-                        종합 점수 ({selectedTrack.score ?? '-'}점)
+                        RELEASE SCORE ({selectedTrack.score ?? '-'}점)
                       </button>
                       <button
                         type="button"

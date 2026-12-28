@@ -1,11 +1,16 @@
 """Reproducible honest validation for Left-Brain ML (5-Fold + Artist GroupKFold) & Right-Brain 48kHz Engine B.
 
+Default model matches the deployed CatBoostRegressor family (`ai_backend/requirements.txt`).
+Pass `--model lightgbm` only if LightGBM is installed locally for cross-model comparison.
+
 Usage:
   ai_backend\\.venv\\Scripts\\python.exe scripts/evaluate_model_honest_cv.py
+  ai_backend\\.venv\\Scripts\\python.exe scripts/evaluate_model_honest_cv.py --model catboost
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import sys
@@ -35,13 +40,14 @@ AI_DIR = REPO_ROOT / "ai_backend"
 if str(AI_DIR) not in sys.path:
     sys.path.insert(0, str(AI_DIR))
 
+import mastering_engine  # noqa: E402
 import pro_dsp  # noqa: E402
 import scoring_engine  # noqa: E402
 
 SR = 48000
 
 
-def _load_clean_spotify_dataset() -> tuple[pd.DataFrame, list[str]]:
+def _load_clean_spotify_dataset(model_kind: str) -> tuple[pd.DataFrame, list[str]]:
     cols = joblib.load(AI_DIR / "model_columns.pkl")
     raw = pd.read_csv(AI_DIR / "musicdata.csv")
     df = raw.dropna(subset=["track_name", "artists"]).drop_duplicates(subset=["track_id"])
@@ -56,18 +62,61 @@ def _load_clean_spotify_dataset() -> tuple[pd.DataFrame, list[str]]:
     df["sound_density"] = df["loudness"] / (df["tempo"] + 1.0)
     df["vocal_presence"] = (1.0 - df["instrumentalness"]) * df["speechiness"]
     df["explicit"] = df["explicit"].astype(int)
-    df["track_genre"] = df["track_genre"].astype("category")
+    if model_kind == "catboost":
+        df["track_genre"] = df["track_genre"].astype(str)
+    else:
+        df["track_genre"] = df["track_genre"].astype("category")
     return df, list(cols)
+
+
+def _fit_predict_fold(
+    X_tr: pd.DataFrame,
+    y_tr: np.ndarray,
+    X_va: pd.DataFrame,
+    model_kind: str,
+) -> np.ndarray:
+    if model_kind == "catboost":
+        try:
+            from catboost import CatBoostRegressor
+        except ImportError as exc:
+            raise RuntimeError(
+                "catboost is required for default validation. Install with `pip install catboost` "
+                "or run with `--model lightgbm`."
+            ) from exc
+        model = CatBoostRegressor(
+            iterations=600,
+            learning_rate=0.06,
+            depth=6,
+            random_seed=42,
+            verbose=0,
+            thread_count=-1,
+            allow_writing_files=False,
+        )
+        cat_cols = ["track_genre"] if "track_genre" in X_tr.columns else None
+        model.fit(X_tr, y_tr, cat_features=cat_cols)
+        return np.asarray(model.predict(X_va), dtype=float)
+
+    from lightgbm import LGBMRegressor
+
+    model = LGBMRegressor(
+        n_estimators=500,
+        learning_rate=0.06,
+        num_leaves=63,
+        random_state=42,
+        verbose=-1,
+        n_jobs=-1,
+    )
+    model.fit(X_tr, y_tr)
+    return np.asarray(model.predict(X_va), dtype=float)
 
 
 def _eval_split(
     df: pd.DataFrame,
     cols: list[str],
     splits: list[tuple[np.ndarray, np.ndarray]],
-    model_name: str,
+    split_name: str,
+    model_kind: str,
 ) -> dict[str, Any]:
-    from lightgbm import LGBMRegressor
-
     X = df[cols]
     y = df["popularity"].values.astype(float)
     genre_p85 = df.groupby("track_genre", observed=False)["popularity"].transform(
@@ -82,16 +131,7 @@ def _eval_split(
     for tr, va in splits:
         gmap = df.iloc[tr].groupby("track_genre", observed=False)["popularity"].mean().to_dict()
         oof_gmean[va] = df.iloc[va]["track_genre"].astype(str).map(gmap).fillna(g_global).values
-        model = LGBMRegressor(
-            n_estimators=500,
-            learning_rate=0.06,
-            num_leaves=63,
-            random_state=42,
-            verbose=-1,
-            n_jobs=-1,
-        )
-        model.fit(X.iloc[tr], y[tr])
-        oof_pred[va] = model.predict(X.iloc[va])
+        oof_pred[va] = _fit_predict_fold(X.iloc[tr], y[tr], X.iloc[va], model_kind)
 
     r2_base = float(r2_score(y, oof_gmean))
     r2_ml = float(r2_score(y, oof_pred))
@@ -117,7 +157,8 @@ def _eval_split(
                 rhos.append(float(val))
 
     return {
-        "split": model_name,
+        "split": split_name,
+        "model": model_kind,
         "n_samples": int(len(df)),
         "genre_mean_r2": round(r2_base, 4),
         "gbdt_r2": round(r2_ml, 4),
@@ -193,11 +234,15 @@ def _score_case(name: str, y_2ch: np.ndarray, genre: str = "k-pop", eng_a: float
             "stereo_width_pct": 38,
         },
     }
-    eng_b, _ = scoring_engine.compute_studio_engine_b(feats, meter, genre, clap_raw_score=74.0, is_lossy=False)
+    eng_b, bd = scoring_engine.compute_studio_engine_b(feats, meter, genre, clap_raw_score=74.0, is_lossy=False)
     old_55_45, _ = scoring_engine._combine_dual_scores_with_gate(eng_a, eng_a, eng_b, 0.0, 0.55, 0.45)
     new_30_70, _ = scoring_engine._combine_dual_scores_with_gate(eng_a, eng_a, eng_b, 0.0, 0.30, 0.70)
     return {
         "case": name,
+        "lufs": float((meter.get("loudness_standard") or {}).get("integrated_lufs", 0.0)),
+        "true_peak_dbtp": float((meter.get("true_peak") or {}).get("true_peak_dbtp", 0.0)),
+        "clipped_sample_pct": float(bd.get("clipped_sample_pct", 0.0)),
+        "pen_hard_clip": float(bd.get("pen_hard_clip", 0.0)),
         "eng_a": eng_a,
         "eng_b": round(eng_b, 1),
         "old_55_45": old_55_45,
@@ -206,25 +251,51 @@ def _score_case(name: str, y_2ch: np.ndarray, genre: str = "k-pop", eng_a: float
 
 
 def main() -> None:
-    df, cols = _load_clean_spotify_dataset()
+    parser = argparse.ArgumentParser(description="Honest CV & 48kHz DSP sensitivity audit.")
+    parser.add_argument(
+        "--model",
+        choices=("catboost", "lightgbm"),
+        default="catboost",
+        help="GBDT model family for CV audit (default: catboost, matching production).",
+    )
+    args = parser.parse_args()
+
+    df, cols = _load_clean_spotify_dataset(args.model)
     kf_splits = list(KFold(n_splits=5, shuffle=True, random_state=42).split(df))
     gkf_splits = list(GroupKFold(n_splits=5).split(df, groups=df["artists"]))
 
-    res_kf = _eval_split(df, cols, kf_splits, "5-Fold Random KFold")
-    res_gkf = _eval_split(df, cols, gkf_splits, "5-Fold Artist GroupKFold (Zero Artist Leak)")
+    res_kf = _eval_split(df, cols, kf_splits, "5-Fold Random KFold", args.model)
+    res_gkf = _eval_split(df, cols, gkf_splits, "5-Fold Artist GroupKFold (Zero Artist Leak)", args.model)
 
-    clean = _make_ref_stereo()
+    raw_ref = _make_ref_stereo()
+    clean = mastering_engine.process_master_dsp(raw_ref, style="balanced", intensity="loud", sr=SR)[0].astype(np.float32)
+    lufs_clean = float(pro_dsp._compute_loudness_standard(clean)["integrated_lufs"])
     lp6k = signal.sosfilt(signal.butter(6, 6000.0, btype="low", fs=SR, output="sos"), clean, axis=1).astype(np.float32)
     quiet_demo = (clean * (10.0 ** (-8.0 / 20.0))).astype(np.float32)
-    clipped = np.clip(clean * (10.0 ** (6.0 / 20.0)), -1.0, 1.0).astype(np.float32)
+    clipped_6db = np.clip(clean * (10.0 ** (6.0 / 20.0)), -1.0, 1.0).astype(np.float32)
+    lufs_clip6 = float(pro_dsp._compute_loudness_standard(clipped_6db)["integrated_lufs"])
+    clipped_6db_matched = (clipped_6db * (10.0 ** ((lufs_clean - lufs_clip6) / 20.0))).astype(np.float32)
 
     dsp_bench = [
         _score_case("Clean Commercial Master (-8 LUFS, -1 dBTP)", clean),
         _score_case("6kHz Low-Pass Degraded", lp6k),
         _score_case("Quiet Rough Demo (-16 LUFS)", quiet_demo),
-        _score_case("Hard-Clipped Brickwall (+6dB drive)", clipped),
+        _score_case("Hard-Clipped Brickwall (+6dB drive)", clipped_6db),
+        _score_case("Hard-Clipped Brickwall (+6dB, LUFS-Matched)", clipped_6db_matched),
     ]
-    print(json.dumps({"cv": [res_kf, res_gkf], "dsp_sensitivity": dsp_bench}, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "deployed_model_artifact": "best_catboost_regressor.cbm (73,975-track earlier clean split)",
+                "cv_audit_dataset_n": int(len(df)),
+                "cv_model": args.model,
+                "cv": [res_kf, res_gkf],
+                "dsp_sensitivity": dsp_bench,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -81,7 +81,7 @@ const STEPPER_STEPS = [
   '곡의 45초 하이라이트 · 15초 바이럴 구간 정밀 추출 중',
   '대규모 차트 데이터 기반 흥행 구조 분석 중',
   '청각 딥러닝 AI 보컬 · 사운드 질감 모니터링 중',
-  '최신 인기 차트 트렌드 · 레퍼런스 히트곡 1:1 대조 중',
+  '최신 차트 실측 기준선 · 장르 레퍼런스 1:1 대조 중',
 ];
 
 const STEPPER_STEPS_EN = [
@@ -1684,7 +1684,7 @@ export default function SingleAnalyzer({
       ctx.fillText('KKIRI AI SOUND PRODUCER', 136, 84);
       ctx.fillStyle = '#1ed760';
       ctx.font = `800 15.5px ${FONT}`;
-      ctx.fillText('DUAL-BRAIN AI · SOUND & HIT REPORT', 136, 110);
+      ctx.fillText('DUAL-BRAIN AI · RELEASE SCORE REPORT', 136, 110);
 
       const gBadgeText = `${detectedGenreStr} (${genreConf}%)`;
       ctx.font = `800 17.5px ${FONT}`;
@@ -2674,7 +2674,7 @@ export default function SingleAnalyzer({
               <div className="mt-0.5 text-[11.5px] leading-snug text-zinc-400">
                 {isEn
                   ? 'Score + latest genre chart trend'
-                  : '종합 점수 · 장르별 최신 차트 트렌드 비교'}
+                  : 'RELEASE SCORE · 장르별 최신 차트 실측 비교'}
               </div>
             </div>
             <div className="rounded-xl border border-white/[0.08] bg-[#141419] px-3 py-2.5">
@@ -2960,7 +2960,7 @@ export default function SingleAnalyzer({
             <div className="growth-hero-row">
               <div className="growth-score-trail">
                 <span style={{ fontSize: '12px', color: '#a1a1aa', fontWeight: 700 }}>
-                  {isEn ? 'Overall Hit Score' : '종합 히트 점수'}
+                  {isEn ? 'RELEASE SCORE' : 'RELEASE SCORE (발매 완성도)'}
                 </span>
                 <strong style={{ fontSize: '15px', color: '#d4d4d8' }}>
                   {isEn ? `${growth.prev.overall}` : `${growth.prev.overall}점`}

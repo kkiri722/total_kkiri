@@ -559,6 +559,7 @@ def test_sound_doctor_kb_parity_and_bugfixes():
 
     # 3) M16 at -0.05 dBTP on WAV triggers without claiming it exceeded 0dBTP
     b["metering"]["true_peak"]["true_peak_dbtp"] = -0.05
+    b["metering"]["true_peak"]["clipped_sample_pct"] = 0.0
     fb_near_zero = sound_doctor.generate_sound_doctor(
         b["audio_feats"],
         [{"name": "Intro", "energy": 55, "loudness": -10.0}, {"name": "Verse", "energy": 65, "loudness": -9.0}, {"name": "Chorus", "energy": 82, "loudness": -8.0}, {"name": "Outro", "energy": 52, "loudness": -10.5}],
@@ -571,3 +572,99 @@ def test_sound_doctor_kb_parity_and_bugfixes():
     m16 = next((x for x in fb_near_zero if x.get("module_id") == "M16_TRUE_PEAK_CLIP"), None)
     assert m16 is not None
     assert "0dBTP를 초과" not in m16["ar_summary"]
+
+    # 4) Fallback score weighting in build_doctor_qa_context must match 30:70 (not legacy 55:45)
+    qa_fallback = sound_doctor.build_doctor_qa_context(
+        audio_feats=b["audio_feats"],
+        detected_genre="k-pop",
+        chart_target={"loudness": -7.8},
+        feedback_list=b["feedback"],
+        similar_tracks=[],
+        engine_a_score=80.0,
+        engine_b_score=50.0,
+        final_score=None,
+    )
+    # 80*0.30 + 50*0.70 = 59.0 (legacy 55:45 would be 66.5)
+    assert qa_fallback["variables"]["final_score"] == 59.0
+
+
+def test_hard_clipping_detection_and_format_invariant_penalty() -> None:
+    """Verify hard-clipping sample-ratio detection & format-invariant penalty across 7 scenarios:
+    orig / +3dB / +6dB / +12dB / LUFS-matched +6dB / soft-limit / MP3 (clean overshoot vs clipped).
+    """
+    import subprocess
+    import tempfile
+    import soundfile as sf
+
+    y_base = _synthesize_commercial_stereo(target_lufs=-8.0, peak_ceiling_db=-1.0)
+    y_orig = mastering_engine.process_master_dsp(y_base, style="balanced", intensity="loud", sr=SR)[0].astype(np.float32)
+    lufs_orig = float(pro_dsp._compute_loudness_standard(y_orig)["integrated_lufs"])
+
+    y_clip3 = np.clip(y_orig * (10.0 ** (3.0 / 20.0)), -1.0, 1.0).astype(np.float32)
+    y_clip6 = np.clip(y_orig * (10.0 ** (6.0 / 20.0)), -1.0, 1.0).astype(np.float32)
+    y_clip12 = np.clip(y_orig * (10.0 ** (12.0 / 20.0)), -1.0, 1.0).astype(np.float32)
+
+    lufs_clip6 = float(pro_dsp._compute_loudness_standard(y_clip6)["integrated_lufs"])
+    y_clip6_lufs_match = (y_clip6 * (10.0 ** ((lufs_orig - lufs_clip6) / 20.0))).astype(np.float32)
+    y_soft_limit = (np.tanh(y_orig * (10.0 ** (3.0 / 20.0)) / 0.95) * 0.89125).astype(np.float32)
+
+    r_orig = _build_analysis_bundle(y_orig, genre="k-pop", clap_raw_score=76.0, is_lossy=False)
+    r_c3 = _build_analysis_bundle(y_clip3, genre="k-pop", clap_raw_score=76.0, is_lossy=False)
+    r_c6 = _build_analysis_bundle(y_clip6, genre="k-pop", clap_raw_score=76.0, is_lossy=False)
+    r_c12 = _build_analysis_bundle(y_clip12, genre="k-pop", clap_raw_score=76.0, is_lossy=False)
+    r_c6_lm = _build_analysis_bundle(y_clip6_lufs_match, genre="k-pop", clap_raw_score=76.0, is_lossy=False)
+    r_soft = _build_analysis_bundle(y_soft_limit, genre="k-pop", clap_raw_score=76.0, is_lossy=False)
+
+    # 1) Clean master: no clipping false positive
+    assert r_orig["metering"]["true_peak"]["clipped_sample_pct"] <= 0.1
+    assert r_orig["breakdown"]["pen_hard_clip"] == 0.0
+
+    # 2-4) Monotonic hard-clipping penalty & score drop across +3 / +6 / +12 dB
+    assert r_c3["metering"]["true_peak"]["clipped_sample_pct"] > 0.1
+    assert r_c3["breakdown"]["pen_hard_clip"] > 0.0
+    assert r_c3["engine_b"] < r_orig["engine_b"]
+
+    assert r_c6["breakdown"]["pen_hard_clip"] > r_c3["breakdown"]["pen_hard_clip"]
+    assert r_c6["engine_b"] < r_c3["engine_b"]
+
+    assert 12.0 <= r_c12["breakdown"]["pen_hard_clip"] <= 15.0
+    assert r_c12["engine_b"] < r_c6["engine_b"]
+
+    # 5) LUFS-matched +6dB clip: pure waveform damage drops score cleanly
+    lufs_c6_lm = float(r_c6_lm["metering"]["loudness_standard"]["integrated_lufs"])
+    assert abs(lufs_c6_lm - lufs_orig) <= 0.25
+    assert r_c6_lm["metering"]["true_peak"]["clipped_sample_pct"] > 0.1
+    assert r_c6_lm["breakdown"]["pen_hard_clip"] > 5.0
+    assert r_c6_lm["engine_b"] < r_orig["engine_b"] - 5.0
+
+    # 6) Smooth soft limiter: no false positive
+    assert r_soft["metering"]["true_peak"]["clipped_sample_pct"] <= 0.1
+    assert r_soft["breakdown"]["pen_hard_clip"] == 0.0
+
+    # 7) MP3 (is_lossy=True): clean MP3 keeps TP tolerance; hard-clipped MP3 MUST be penalized & trigger M16
+    with tempfile.TemporaryDirectory() as td:
+        for tag, arr in (("clean", y_orig), ("clip6", y_clip6)):
+            wav_p = Path(td) / f"{tag}.wav"
+            mp3_p = Path(td) / f"{tag}.mp3"
+            sf.write(str(wav_p), arr.T, SR, subtype="PCM_24")
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_p), "-b:a", "192k", str(mp3_p)],
+                check=True,
+            )
+            y_mp3, _ = librosa.load(str(mp3_p), sr=SR, mono=False)
+            res_mp3 = _build_analysis_bundle(y_mp3.astype(np.float32), genre="k-pop", clap_raw_score=76.0, is_lossy=True)
+            if tag == "clean":
+                r_mp3_clean = res_mp3
+            else:
+                r_mp3_clip = res_mp3
+
+    assert r_mp3_clean["metering"]["true_peak"]["clipped_sample_pct"] <= 0.1
+    assert r_mp3_clean["breakdown"]["pen_hard_clip"] == 0.0
+    assert "M16_TRUE_PEAK_CLIP" not in {x["module_id"] for x in r_mp3_clean["feedback"]}
+
+    assert r_mp3_clip["metering"]["true_peak"]["clipped_sample_pct"] > 0.1
+    assert r_mp3_clip["breakdown"]["pen_hard_clip"] > 0.0
+    assert r_mp3_clip["engine_b"] < r_mp3_clean["engine_b"]
+    mp3_m16 = next((x for x in r_mp3_clip["feedback"] if x.get("module_id") == "M16_TRUE_PEAK_CLIP"), None)
+    assert mp3_m16 is not None
+    assert "클리핑 샘플" in mp3_m16["delta_badge"]
