@@ -67,26 +67,26 @@ const HERO_DEMO_METRICS: Record<
 > = {
   before: {
     score: 75,
-    headlineKo: '원본 합본 · 보컬 묻힘 / 피크 경계',
-    headlineEn: 'Raw Sum · Buried Vocal / Borderline Peak',
-    metaKo: '음압 -12.6 LUFS · 피크 -0.44 dBTP',
-    metaEn: 'Loudness -12.6 LUFS · Peak -0.44 dBTP',
+    headlineKo: '원본 합본 · 보컬 묻힘 / 소리 깨짐 경계',
+    headlineEn: 'Raw Sum · Buried Vocal / Peak Risk',
+    metaKo: '볼륨 작음 (-12.6 LUFS) · 피크 여유 부족 (-0.44 dBTP)',
+    metaEn: 'Quiet Level (-12.6 LUFS) · Tight Peak (-0.44 dBTP)',
     subscores: [
-      { labelKo: '음압 완성도', labelEn: 'Loudness', score: 72, barClass: 'bg-amber-400' },
-      { labelKo: '클리핑 안전', labelEn: 'Headroom', score: 88, barClass: 'bg-amber-400' },
+      { labelKo: '볼륨 체급', labelEn: 'Loudness', score: 72, barClass: 'bg-amber-400' },
+      { labelKo: '소리 깨짐 방지', labelEn: 'Headroom', score: 88, barClass: 'bg-amber-400' },
       { labelKo: '보컬·저역 밸런스', labelEn: 'Vocal & Bass', score: 76, barClass: 'bg-amber-400' },
     ],
   },
   after: {
     score: 84,
     delta: '+8.6',
-    headlineKo: '2트랙 믹스+마스터 · 보컬 전진 / -1.02 dBTP 안전',
-    headlineEn: '2-Track Mix+Master · Clear Vocal / -1.02 dBTP',
-    metaKo: '음압 -10.1 LUFS · 저역 퍼짐 0.7%',
-    metaEn: 'Loudness -10.1 LUFS · Sub Side 0.7%',
+    headlineKo: '2트랙 믹스+마스터 · 보컬 선명 / 소리 깨짐 없음',
+    headlineEn: '2-Track Mix+Master · Clear Vocal / Clip-Safe',
+    metaKo: '상업 볼륨 기준 (-10.1 LUFS) · 피크 안전 (-1.02 dBTP)',
+    metaEn: 'Commercial Level (-10.1 LUFS) · Safe Peak (-1.02 dBTP)',
     subscores: [
-      { labelKo: '음압 완성도', labelEn: 'Loudness', score: 95, barClass: 'bg-[#1ed760]' },
-      { labelKo: '클리핑 안전', labelEn: 'Headroom', score: 100, barClass: 'bg-[#1ed760]' },
+      { labelKo: '볼륨 체급', labelEn: 'Loudness', score: 95, barClass: 'bg-[#1ed760]' },
+      { labelKo: '소리 깨짐 방지', labelEn: 'Headroom', score: 100, barClass: 'bg-[#1ed760]' },
       { labelKo: '보컬·저역 밸런스', labelEn: 'Vocal & Bass', score: 94, barClass: 'bg-[#1ed760]' },
     ],
   },
@@ -291,8 +291,8 @@ export function HomeDashboard() {
                     <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
                     <span>
                       {isEn
-                        ? '48kHz SCAN · 74K CHART BENCHMARK'
-                        : '48kHz 진단 · 7.4만 곡 차트 기준'}
+                        ? '48kHz DSP SCAN · LIVE CHART REF'
+                        : '48kHz 정밀 계측 · 최신 차트 실측'}
                     </span>
                   </div>
                   <h1 className="break-keep text-[clamp(20px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">

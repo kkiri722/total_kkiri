@@ -1321,10 +1321,10 @@ export default function SingleAnalyzer({
           dual_scores: { genre_score: 91.6, global_score: 88.4, trend_bonus: 1.1, chart_updated_at: '최신 차트' },
           dual_brain: {
             final_hit_score: 91.6,
-            left_brain_ml: { score: 92.5, global_score: 89.0, weight: '55%' },
+            left_brain_ml: { score: 92.5, global_score: 89.0, weight: '30%' },
             right_brain_dl: {
               score: 88.0,
-              weight: '45%',
+              weight: '70%',
               comment: '보컬 선명도와 사운드 텍스처가 최신 글로벌 상업 차트 기준에 부합합니다.',
             },
           },
@@ -1385,10 +1385,10 @@ export default function SingleAnalyzer({
           dual_scores: { genre_score: 42.5, global_score: 36.8, trend_bonus: -1.9, chart_updated_at: '최신 차트' },
           dual_brain: {
             final_hit_score: 42.5,
-            left_brain_ml: { score: 41.0, global_score: 35.0, weight: '55%' },
+            left_brain_ml: { score: 41.0, global_score: 35.0, weight: '30%' },
             right_brain_dl: {
               score: 48.5,
-              weight: '45%',
+              weight: '70%',
               comment: '데모 수준의 믹싱 질감이 감지됩니다. 보컬 톤 정리 및 마스터링 보강이 필요합니다.',
             },
           },
@@ -1718,7 +1718,7 @@ export default function SingleAnalyzer({
       ctx.fillStyle = '#a1a1aa';
       ctx.font = `700 16.5px ${FONT}`;
       ctx.fillText(
-        isEn ? 'HIT SCORE (Composition + Sound)' : 'HIT SCORE (작곡·편곡 + 사운드)',
+        isEn ? 'RELEASE SCORE (Sound 70% + Structure 30%)' : 'RELEASE SCORE (사운드 70% + 작곡·편곡 30%)',
         80,
         scoreY + 32
       );
@@ -2551,9 +2551,14 @@ export default function SingleAnalyzer({
                   <span className="eq-bar"></span>
                 </div>
                 <div className="dropzone-main-text">
-                  {isEn
-                    ? 'Select an audio file (.mp3 / .wav) or drag & drop here'
-                    : '분석할 음원(.mp3 / .wav) 선택 또는 끌어다 놓기'}
+                  <span className="sm:hidden">
+                    {isEn ? 'Tap to select audio (.mp3 / .wav)' : '분석할 음원(.mp3 / .wav) 파일 선택'}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isEn
+                      ? 'Select an audio file (.mp3 / .wav) or drag & drop here'
+                      : '분석할 음원(.mp3 / .wav) 선택 또는 끌어다 놓기'}
+                  </span>
                 </div>
                 <div className="dropzone-sub-text">
                   {isEn
@@ -2643,8 +2648,8 @@ export default function SingleAnalyzer({
           <div
             style={{
               marginTop: '8px',
-              fontSize: '11.5px',
-              color: '#71717a',
+              fontSize: '12px',
+              color: '#a1a1aa',
               textAlign: 'center',
               lineHeight: 1.45,
             }}
@@ -2656,6 +2661,42 @@ export default function SingleAnalyzer({
             {isEn
               ? 'Deleted right after analysis · Never used for AI training'
               : '분석 직후 음원 즉시 파기 · AI 학습 미사용'}
+          </div>
+
+          <div
+            className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3"
+            aria-label={isEn ? 'What you get from analysis' : '분석으로 확인하는 항목'}
+          >
+            <div className="rounded-xl border border-white/[0.08] bg-[#141419] px-3 py-2.5">
+              <div className="text-[12px] font-extrabold text-zinc-100">
+                {isEn ? 'Chart Fit & Live Ref' : '차트 적합도 · 최신 실측'}
+              </div>
+              <div className="mt-0.5 text-[11.5px] leading-snug text-zinc-400">
+                {isEn
+                  ? 'Score + latest genre chart trend'
+                  : '종합 점수 · 장르별 최신 차트 트렌드 비교'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/[0.08] bg-[#141419] px-3 py-2.5">
+              <div className="text-[12px] font-extrabold text-zinc-100">
+                {isEn ? '48kHz Sound Check' : '48kHz 사운드 안전 진단'}
+              </div>
+              <div className="mt-0.5 text-[11.5px] leading-snug text-zinc-400">
+                {isEn
+                  ? 'Volume, clip safety & vocal balance'
+                  : '볼륨 체급 · 소리 깨짐(피크) · 보컬 묻힘 검진'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/[0.08] bg-[#141419] px-3 py-2.5">
+              <div className="text-[12px] font-extrabold text-zinc-100">
+                {isEn ? 'AI Sound Doctor' : 'AI 사운드 닥터 처방'}
+              </div>
+              <div className="mt-0.5 text-[11.5px] leading-snug text-zinc-400">
+                {isEn
+                  ? 'Exact band-by-band fix guide'
+                  : '어느 대역을 어떻게 고칠지 맞춤 가이드 제시'}
+              </div>
+            </div>
           </div>
 
           {/* 최근 분석 아카이브 (최신 5곡 + 마이페이지 전체 관리 바로가기) */}
@@ -3105,8 +3146,15 @@ export default function SingleAnalyzer({
             </div>
           </div>
 
-          <div className="verdict-score-cluster" title={isEn ? 'Hit Score' : '히트 스코어'}>
-            <span className="verdict-score-eyebrow">HIT SCORE</span>
+          <div
+            className="verdict-score-cluster"
+            title={
+              isEn
+                ? 'Release Readiness Score (Sound 70% + Structure 30%)'
+                : '발매 완성도 점수 (사운드 70% + 작곡·편곡 30%)'
+            }
+          >
+            <span className="verdict-score-eyebrow">RELEASE SCORE</span>
             <div className="verdict-score-value-row">
               <span className="verdict-score-num">{hitProbPercent}</span>
               <span className="verdict-score-unit">{isEn ? '/100' : '점'}</span>
@@ -3132,7 +3180,7 @@ export default function SingleAnalyzer({
               <div className="brain-score-card blue">
                 <div className="brain-card-head">
                   <span style={{ color: '#38bdf8', fontWeight: 800 }}>
-                    {isEn ? 'Composition & Arrangement' : '작곡·편곡'}
+                    {isEn ? 'Composition & Trend · 30%' : '작곡·편곡 · 30%'}
                   </span>
                   <strong style={{ color: '#fff', fontSize: '13.5px' }}>
                     {isEn ? `${leftScore} pts` : `${leftScore}점`}
@@ -3155,7 +3203,7 @@ export default function SingleAnalyzer({
               <div className="brain-score-card purple">
                 <div className="brain-card-head">
                   <span style={{ color: '#c084fc', fontWeight: 800 }}>
-                    {isEn ? 'Sound Quality' : '사운드 완성도'}
+                    {isEn ? 'Sound Quality · 70%' : '사운드 완성도 · 70%'}
                   </span>
                   <strong style={{ color: '#fff', fontSize: '13.5px' }}>
                     {isEn ? `${rightScore} pts` : `${rightScore}점`}

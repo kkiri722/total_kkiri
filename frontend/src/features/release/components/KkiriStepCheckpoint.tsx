@@ -5,7 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ShieldCheck,
+  Circle,
 } from 'lucide-react';
 
 export interface KkiriCheckpointItem {
@@ -87,7 +87,7 @@ export function KkiriStepCheckpoint({
               </span>
             </div>
             {subtext && (
-              <p className="mt-0.5 text-[11px] leading-relaxed text-[#B4C0CE]">
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#C2CCDA] sm:text-xs">
                 {subtext}
               </p>
             )}
@@ -144,7 +144,7 @@ export function KkiriStepCheckpoint({
               ) : item.tone === 'danger' ? (
                 <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
               ) : (
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#4ADE80]" />
+                <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
               );
 
             const content = (

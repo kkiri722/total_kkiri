@@ -10,6 +10,7 @@ from app.core.security import (
     LLM_RATE_LIMITER,
     LoginLockoutTracker,
     SlidingWindowRateLimiter,
+    get_client_ip,
 )
 from app.main import app
 
@@ -209,3 +210,38 @@ def test_rate_limiter_and_lockout_evict_stale_entries() -> None:
         tracker.record_failure(f"active-{i}@example.com", now=80.0)
     assert len(tracker._entries) <= 64
     assert "active-0@example.com" in tracker._entries
+
+
+def test_get_client_ip_resists_xff_and_cf_header_spoofing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from starlette.requests import Request
+
+    def make_req(headers: dict[str, str], client_host: str = "127.0.0.1") -> Request:
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in headers.items()],
+            "client": (client_host, 12345),
+        }
+        return Request(scope)
+
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXY_HOPS", raising=False)
+
+    # Spoofed CF-Connecting-IP and prepended X-Forwarded-For must be ignored by default
+    req_spoof = make_req(
+        {
+            "CF-Connecting-IP": "1.1.1.1",
+            "X-Forwarded-For": "8.8.8.8, 203.0.113.77",
+        }
+    )
+    assert get_client_ip(req_spoof) == "203.0.113.77"
+
+    # Multi-hop proxy support via TRUSTED_PROXY_HOPS
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "2")
+    req_multi = make_req({"X-Forwarded-For": "9.9.9.9, 198.51.100.25, 10.0.0.2"})
+    assert get_client_ip(req_multi) == "198.51.100.25"
+
+    # Explicit opt-in honors CF-Connecting-IP
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    assert get_client_ip(req_spoof) == "1.1.1.1"

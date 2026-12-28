@@ -1088,7 +1088,7 @@ async def predict_hit(
         if isinstance(studio_meter, dict) and engine_b_breakdown.get("tonal_corridor"):
             studio_meter["tonal_corridor"] = engine_b_breakdown["tonal_corridor"]
 
-        # 6. 월간 최신 차트 기준점 대비 트렌드 정렬 보정 & 비율 분리(단일곡 55:45 / 타이틀 선정 75:25) + 원석 게이트
+        # 6. 월간 최신 차트 기준점 대비 트렌드 정렬 보정 & 비율 분리(단일곡 30:70 / 타이틀 선정 55:45) + 원석 게이트
         monthly_db = get_monthly_chart_db()
         targets_map = monthly_db.get("chart_dna_targets", DEFAULT_CHART_DNA)
         chart_target = targets_map.get(genre_key_lower, DEFAULT_CHART_DNA["pop"])
@@ -1110,13 +1110,13 @@ async def predict_hit(
         elif engine_a_score >= 75.0 and engine_b_score < 70.0:
             dl_comment = f"작곡·편곡 구조({engine_a_score:.1f}점)는 상업 히트급이나 마스터링 음압·고역 믹싱 보강이 시급합니다."
 
-        # 단일곡 정밀 분석: 작곡·구조 55% + 사운드 45%
+        # 단일곡 정밀 분석 (Strategy B): 작곡·구조 30% + 사운드 실측 70%
         final_genre_score, final_global_score = _combine_dual_scores_with_gate(
-            engine_a_score, engine_a_global, engine_b_score, trend_bonus, 0.55, 0.45
+            engine_a_score, engine_a_global, engine_b_score, trend_bonus, 0.30, 0.70
         )
-        # 타이틀곡 선정(A&R 다중 비교): 상업성·편곡 우선 75% + 사운드 25%
+        # 타이틀곡 선정(A&R 다중 비교): 작곡·트렌드 55% + 사운드 45%
         title_genre_score, title_global_score = _combine_dual_scores_with_gate(
-            engine_a_score, engine_a_global, engine_b_score, trend_bonus, 0.75, 0.25
+            engine_a_score, engine_a_global, engine_b_score, trend_bonus, 0.55, 0.45
         )
 
         if engine_a_score >= 74.0 and engine_b_score >= 70.0:
@@ -1229,8 +1229,8 @@ async def predict_hit(
                 "chart_updated_at": monthly_db.get("updated_at", "최신 차트"),
                 "latest_chart_reference": latest_chart_ref,
                 "scoring_weights": {
-                    "single": {"engine_a": 0.55, "engine_b": 0.45},
-                    "title_selector": {"engine_a": 0.75, "engine_b": 0.25},
+                    "single": {"engine_a": 0.30, "engine_b": 0.70},
+                    "title_selector": {"engine_a": 0.55, "engine_b": 0.45},
                 },
                 "engine_b_breakdown": engine_b_breakdown,
             },
@@ -1239,13 +1239,13 @@ async def predict_hit(
                 "left_brain_ml": {
                     "score": engine_a_score,
                     "global_score": engine_a_global,
-                    "weight": "55%",
-                    "role": "엔진 A · 73,975곡 차트 학습 작곡·편곡 구조 & 장르 백분위"
+                    "weight": "30%",
+                    "role": "엔진 A · 7.5만 곡 Spotify 인기도 기반 곡 구조·장르 경향성 참고"
                 },
                 "right_brain_dl": {
                     "score": engine_b_score,
-                    "weight": "45%",
-                    "role": "엔진 B v2 · 스튜디오 Pro 미터링(LUFS·True Peak·M/S 위상·보컬 포켓) + CLAP 48kHz",
+                    "weight": "70%",
+                    "role": "엔진 B v4 · 48kHz Pro DSP 물리 계측(78%) + LAION-CLAP 멀티모달(22%)",
                     "comment": dl_comment,
                     "breakdown": engine_b_breakdown,
                     "clap_diag": clap_info.get("clap_diag") or {},

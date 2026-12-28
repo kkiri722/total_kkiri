@@ -464,7 +464,8 @@ export function Step1DropAll({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A32] bg-[#1A1A20] px-3.5 py-2 text-xs font-semibold text-[#F1F2F2] transition hover:border-[#22C55E]/55 hover:bg-[#27272C] cursor-pointer"
                     >
                       <ClipboardPaste className="h-3.5 w-3.5 text-[#22C55E]" />
-                      메모 입력 / Ctrl+V
+                      <span className="sm:hidden">메모 입력 · 붙여넣기</span>
+                      <span className="hidden sm:inline">메모 입력 / Ctrl+V</span>
                     </button>
                   </div>
                 </div>
@@ -495,8 +496,9 @@ export function Step1DropAll({
                         <p className="truncate text-xs font-bold text-[#F2F6FC]">
                           추가 파일이나 폴더, 여기로 던져주세요
                         </p>
-                        <p className="truncate text-[11px] text-[#9AA8BA]">
-                          음원·커버·가사·텍스트 · Ctrl+V 메모 추가
+                        <p className="truncate text-[11px] text-[#B0BDCC]">
+                          <span className="sm:hidden">음원·커버·가사·텍스트 · 메모 추가</span>
+                          <span className="hidden sm:inline">음원·커버·가사·텍스트 · Ctrl+V 메모 추가</span>
                         </p>
                       </div>
                     </div>

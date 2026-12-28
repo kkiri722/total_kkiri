@@ -161,7 +161,7 @@ def get_daily_quiz() -> dict[str, Any]:
 @hub_router.post("/daily-quiz/submit")
 def submit_daily_quiz(req: QuizSubmitRequest, request: Request) -> dict[str, Any]:
     """Grade today's 3-minute Zero-API quiz with rate-limit protection."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     allowed, retry_after = HUB_RATE_LIMITER.check(f"quiz:{client_ip}")
     if not allowed:
         raise HTTPException(

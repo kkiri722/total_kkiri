@@ -2211,11 +2211,16 @@ export default function AiMixingStudio({
                       TRACK 1 · 보컬
                     </span>
                     <div className="mt-2.5 w-full max-w-xs truncate text-[14.5px] font-extrabold text-white">
-                      {vocalDecoding
-                        ? '보컬 트랙 불러오는 중...'
-                        : vocalFile
-                          ? vocalFile.name
-                          : '보컬(아카펠라) 선택 또는 끌어다 놓기'}
+                      {vocalDecoding ? (
+                        '보컬 트랙 불러오는 중...'
+                      ) : vocalFile ? (
+                        vocalFile.name
+                      ) : (
+                        <>
+                          <span className="sm:hidden">보컬(아카펠라) 파일 선택</span>
+                          <span className="hidden sm:inline">보컬(아카펠라) 선택 또는 끌어다 놓기</span>
+                        </>
+                      )}
                     </div>
                     <div className="mt-1.5 text-[11.5px] text-zinc-400">
                       {vocalBuffer
@@ -2296,11 +2301,16 @@ export default function AiMixingStudio({
                       TRACK 2 · 비트 (MR)
                     </span>
                     <div className="mt-2.5 w-full max-w-xs truncate text-[14.5px] font-extrabold text-white">
-                      {beatDecoding
-                        ? '비트 트랙 불러오는 중...'
-                        : beatFile
-                          ? beatFile.name
-                          : '비트(MR) 선택 또는 끌어다 놓기'}
+                      {beatDecoding ? (
+                        '비트 트랙 불러오는 중...'
+                      ) : beatFile ? (
+                        beatFile.name
+                      ) : (
+                        <>
+                          <span className="sm:hidden">비트(MR) 파일 선택</span>
+                          <span className="hidden sm:inline">비트(MR) 선택 또는 끌어다 놓기</span>
+                        </>
+                      )}
                     </div>
                     <div className="mt-1.5 text-[11.5px] text-zinc-400">
                       {beatBuffer
@@ -2313,7 +2323,7 @@ export default function AiMixingStudio({
             </div>
 
             {!(vocalBuffer && beatBuffer) && (
-              <p className="text-center text-[11.5px] text-zinc-500">
+              <p className="text-center text-xs text-zinc-400">
                 DAW에서 같은 시작점(0:00)으로 뽑은 보컬·비트를 올리면 싱크가 정확해요 · 100% 브라우저 로컬 처리
               </p>
             )}

@@ -1881,9 +1881,14 @@ export default function TitleSelector({
           <div className="eq-bar" />
         </div>
         <div className="dropzone-main-text">
-          {isEn
-            ? 'Select multiple demo tracks or drag & drop together'
-            : '후보 음원 여러 개 선택 또는 한꺼번에 끌어다 놓기'}
+          <span className="sm:hidden">
+            {isEn ? 'Tap to select 2–10 demo tracks' : '후보 음원 여러 개 파일 선택'}
+          </span>
+          <span className="hidden sm:inline">
+            {isEn
+              ? 'Select multiple demo tracks or drag & drop together'
+              : '후보 음원 여러 개 선택 또는 한꺼번에 끌어다 놓기'}
+          </span>
         </div>
         <div className="dropzone-sub-text">
           {isEn

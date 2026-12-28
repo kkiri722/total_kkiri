@@ -672,8 +672,8 @@ def _combine_dual_scores_with_gate(
     if engine_a_genre >= 75.0 and engine_b < 70.0:
         capped_g = 65.0 + (engine_b / 70.0) * 6.5 + min(3.0, (engine_a_genre - 75.0) * 0.2)
         return (
-            round(float(np.clip(min(raw_g, capped_g), 65.0, 74.5)), 1),
-            round(float(np.clip(min(raw_gl, capped_g), 62.0, 74.5)), 1),
+            round(float(np.clip(min(raw_g, capped_g), 5.0, 74.5)), 1),
+            round(float(np.clip(min(raw_gl, capped_g), 5.0, 74.5)), 1),
         )
     return (
         round(float(np.clip(raw_g, 5.0, 92.0)), 1),

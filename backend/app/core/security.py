@@ -29,15 +29,23 @@ def compute_content_hash(payload: bytes | str) -> str:
 
 
 def get_client_ip(request: Request) -> str:
-    """Resolve real client IP behind Cloudflare / reverse proxies."""
-    cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
-    if cf_ip:
-        return cf_ip
+    """Resolve client IP safely behind reverse proxies (resists XFF prefix & CF header spoofing)."""
+    if os.getenv("TRUST_CF_CONNECTING_IP", "").strip() == "1":
+        cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
+        if cf_ip:
+            return cf_ip
     xff = request.headers.get("X-Forwarded-For", "").strip()
     if xff:
-        first_hop = xff.split(",")[0].strip()
-        if first_hop:
-            return first_hop
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            try:
+                hops = max(1, int(os.getenv("TRUSTED_PROXY_HOPS", "1") or "1"))
+            except ValueError:
+                hops = 1
+            return parts[-min(len(parts), hops)]
+    real_ip = request.headers.get("X-Real-IP", "").strip()
+    if real_ip:
+        return real_ip
     return request.client.host if request.client else "unknown"
 
 

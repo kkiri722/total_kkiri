@@ -268,7 +268,7 @@ def _build_analysis_bundle(
         chart_target,
         clap_diag={"top_defect": clap_top_defect, "clean_master_pct": 25.0, "all_probs": {}},
         top_ref=None,
-        final_score=round(76.0 * 0.55 + eng_b * 0.45, 1),
+        final_score=round(76.0 * 0.30 + eng_b * 0.70, 1),
         studio_metering=metering,
         is_instrumental=False,
         is_lossy=is_lossy,

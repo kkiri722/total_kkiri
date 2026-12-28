@@ -1037,7 +1037,12 @@ export default function MasteringStudio({
               </svg>
             </div>
             <div className="dropzone-main-text">
-              {isEn ? 'Select a track to master or drag & drop' : '마스터링할 음원 선택 또는 끌어다 놓기'}
+              <span className="sm:hidden">
+                {isEn ? 'Tap to select a track to master' : '마스터링할 음원 파일 선택'}
+              </span>
+              <span className="hidden sm:inline">
+                {isEn ? 'Select a track to master or drag & drop' : '마스터링할 음원 선택 또는 끌어다 놓기'}
+              </span>
             </div>
             <div className="dropzone-sub-text">
               {isEn

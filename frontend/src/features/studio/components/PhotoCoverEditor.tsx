@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Download,
   Eraser,
   Eye,
@@ -154,6 +155,19 @@ function sanitizeCoverStem(rawTitle: string, fallbackName: string): string {
   return base || 'album_cover';
 }
 
+const SAMPLE_COVER_ASSET_URL = '/assets/studio/kkiri-sample-cover.webp';
+
+async function buildSampleCoverPhotoFile(): Promise<File> {
+  const res = await fetch(SAMPLE_COVER_ASSET_URL);
+  if (!res.ok) {
+    throw new Error(`Sample cover fetch failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  return new File([blob], 'kkiri_sample_cover.webp', {
+    type: blob.type || 'image/webp',
+  });
+}
+
 export function PhotoCoverEditor({
   lang = 'ko',
   user = null,
@@ -173,6 +187,9 @@ export function PhotoCoverEditor({
   const lastConsumedIncomingTsRef = useRef<number>(0);
   const resetAllOnNextLoadRef = useRef(false);
   const [isAiOrigin, setIsAiOrigin] = useState(false);
+  const [isSamplePhoto, setIsSamplePhoto] = useState(false);
+  const [showAdvTypo, setShowAdvTypo] = useState(false);
+  const [showAdvGrade, setShowAdvGrade] = useState(false);
   const [confirmAction, setConfirmAction] = useState<null | 'reset' | 'replace'>(null);
 
   const requireLogin = useCallback(() => {
@@ -438,11 +455,12 @@ export function PhotoCoverEditor({
     setPhoto(null);
     setThumbUrl('');
     setIsAiOrigin(false);
+    setIsSamplePhoto(false);
     resetAllEditsToClean();
   }, [resetAllEditsToClean]);
 
   const handleLoadFile = useCallback(
-    async (file: File | undefined, opts?: { isAiOrigin?: boolean; preserveTitle?: boolean }) => {
+    async (file: File | undefined, opts?: { isAiOrigin?: boolean; preserveTitle?: boolean; isSample?: boolean }) => {
       if (!file) {
         resetAllOnNextLoadRef.current = false;
         return;
@@ -467,6 +485,7 @@ export function PhotoCoverEditor({
         }
         setPhoto({ ...loaded, name: file.name });
         setIsAiOrigin(Boolean(opts?.isAiOrigin));
+        setIsSamplePhoto(Boolean(opts?.isSample));
         setZoom(1);
         setPanX(0);
         setPanY(0);
@@ -1221,7 +1240,12 @@ export function PhotoCoverEditor({
           <div className="space-y-2.5 lg:sticky lg:top-4 lg:col-span-6">
             <div className="space-y-2.5 rounded-2xl border border-white/[0.09] bg-[#131319] p-3 shadow-[0_12px_36px_rgba(0,0,0,0.38)]">
               {/* 3-Mode Canvas Bar */}
-              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
+              <div
+                aria-disabled={!photo}
+                className={`grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1 transition ${
+                  !photo ? 'pointer-events-none select-none opacity-45' : ''
+                }`}
+              >
                 {(
                   [
                     { id: 'pan', icon: Move, ko: '구도 이동', en: 'Frame' },
@@ -1280,29 +1304,56 @@ export function PhotoCoverEditor({
                     className="mb-2.5 h-20 w-20 object-contain drop-shadow-[0_8px_18px_rgba(30,215,96,0.22)]"
                   />
                   <div className="text-[14.5px] font-extrabold text-white">
-                    {decoding
-                      ? isEn
-                        ? 'Loading photo...'
-                        : '사진 불러오는 중...'
-                      : !user
-                        ? isEn
-                          ? 'Sign in to upload your photo'
-                          : '로그인하고 내 사진 올리기'
-                        : isEn
-                          ? 'Select photo or drop here'
-                          : '내 사진 선택 또는 끌어다 놓기'}
+                    {decoding ? (
+                      isEn ? 'Loading photo...' : '사진 불러오는 중...'
+                    ) : !user ? (
+                      isEn ? 'Sign in to upload your photo' : '로그인하고 내 사진 올리기'
+                    ) : (
+                      <>
+                        <span className="sm:hidden">{isEn ? 'Select my photo' : '내 사진 선택하기'}</span>
+                        <span className="hidden sm:inline">
+                          {isEn ? 'Select photo or drop here' : '내 사진 선택 또는 끌어다 놓기'}
+                        </span>
+                      </>
+                    )}
                   </div>
-                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-zinc-400">
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-400">
                     {!user
                       ? isEn
                         ? 'Free account required · Unlimited & 0 Shells'
-                        : '무료 로그인 후 이용 · 조개 0개 무제한'
+                        : '무료 로그인 후 저장 · 조개 0개 무제한'
                       : isEn
                         ? 'Local browser edit · Unlimited free'
                         : '브라우저 로컬 보정 · 무료 무제한'}
                   </p>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void (async () => {
+                        try {
+                          const sampleFile = await buildSampleCoverPhotoFile();
+                          if (!title.trim()) setTitle(isEn ? 'Midnight Signal' : '새벽의 잔상');
+                          if (!artist.trim()) setArtist('KKIRI Studio');
+                          await handleLoadFile(sampleFile, {
+                            isAiOrigin: false,
+                            preserveTitle: true,
+                            isSample: true,
+                          });
+                        } catch {
+                          toast.error(
+                            isEn ? 'Could not load sample photo.' : '샘플 사진을 불러오지 못했습니다.',
+                          );
+                        }
+                      })();
+                    }}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#1ed760]/45 bg-[#1ed760]/12 px-3.5 py-2 text-[12px] font-bold text-[#4ade80] transition hover:border-[#1ed760]/75 hover:bg-[#1ed760]/20 cursor-pointer"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    <span>{isEn ? 'Try with Sample Photo' : '샘플 사진으로 먼저 체험하기'}</span>
+                  </button>
                   <span className="mt-2.5 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-semibold text-zinc-400">
-                    {!user ? (isEn ? 'FREE SIGN IN' : '무료 로그인 필요 · 조개 0개') : 'JPG · PNG · WebP'}
+                    {!user ? (isEn ? 'FREE SIGN IN TO SAVE' : '저장 시 무료 로그인 · 조개 0개') : 'JPG · PNG · WebP'}
                   </span>
                   {onSwitchToAiCover && (
                     <button
@@ -1311,7 +1362,7 @@ export function PhotoCoverEditor({
                         e.stopPropagation();
                         onSwitchToAiCover();
                       }}
-                      className="mt-4 inline-flex items-center gap-1 text-[11.5px] font-semibold text-zinc-400 underline underline-offset-4 transition hover:text-sky-300"
+                      className="mt-3 inline-flex items-center gap-1 text-[11.5px] font-semibold text-zinc-400 underline underline-offset-4 transition hover:text-[#4ade80]"
                     >
                       <Sparkles className="h-3 w-3" />
                       <span>
@@ -1436,7 +1487,12 @@ export function PhotoCoverEditor({
               )}
 
               {/* Zoom & Framing Controls */}
-              <div className="flex items-center gap-1.5">
+              <div
+                aria-disabled={!photo}
+                className={`flex items-center gap-1.5 transition ${
+                  !photo ? 'pointer-events-none select-none opacity-45' : ''
+                }`}
+              >
                 <span className="shrink-0 text-[11px] font-bold text-zinc-400">
                   {isEn ? 'Zoom' : '확대'}
                 </span>
@@ -1489,6 +1545,11 @@ export function PhotoCoverEditor({
 
               {/* Compact Quality Audit Pills + Replace / Full Reset Actions */}
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
+                {isSamplePhoto && photo && (
+                  <span className="rounded-md border border-[#1ed760]/40 bg-[#1ed760]/12 px-2 py-0.5 text-[#4ade80]">
+                    {isEn ? 'Sample Preview' : '샘플 체험 중'}
+                  </span>
+                )}
                 {isAiOrigin && (
                   <span className="rounded-md border border-sky-400/40 bg-sky-500/12 px-2 py-0.5 text-sky-200">
                     {isEn ? 'AI Artwork Linked' : 'AI 아트워크 연동'}
@@ -1532,7 +1593,7 @@ export function PhotoCoverEditor({
                   </span>
                 )}
                 {stickers.length > 0 && (
-                  <span className="rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-sky-200">
+                  <span className="rounded-md border border-[#1ed760]/35 bg-[#1ed760]/10 px-2 py-0.5 text-[#4ade80]">
                     {isEn ? `${stickers.length} stickers` : `스티커 ${stickers.length}`}
                   </span>
                 )}
@@ -1627,6 +1688,22 @@ export function PhotoCoverEditor({
 
           {/* Right 6 Cols: 1. Lookbooks -> 2. Typo / Grade / Sticker Sub-tabs -> 3. Simplified Export */}
           <div className="space-y-2.5 lg:col-span-6">
+            {!photo && (
+              <div className="flex items-center gap-2 rounded-xl border border-[#1ed760]/30 bg-[#1ed760]/[0.07] px-3 py-2 text-[12px] font-semibold text-[#bbf7d0]">
+                <ImagePlus className="h-4 w-4 shrink-0 text-[#4ade80]" />
+                <span>
+                  {isEn
+                    ? 'Upload a photo or click "Try with Sample Photo" on the left to unlock editing tools.'
+                    : '왼쪽에서 내 사진을 올리거나 [샘플 사진으로 먼저 체험하기]를 누르면 편집 도구가 켜집니다.'}
+                </span>
+              </div>
+            )}
+            <div
+              aria-disabled={!photo}
+              className={`space-y-2.5 transition ${
+                !photo ? 'pointer-events-none select-none opacity-45' : ''
+              }`}
+            >
             {/* 1. One-Click Album Lookbooks */}
             <div className="space-y-2 rounded-2xl border border-white/[0.09] bg-[#131319] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1737,91 +1814,40 @@ export function PhotoCoverEditor({
 
               {detailTab === 'typo' ? (
                 <div className="space-y-3">
-                  {/* Text Layer Strip: Main Title + Added Layers + Add Button */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTextId('main')}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                        activeTextId === 'main'
-                          ? 'border-[#1ed760]/65 bg-[#1ed760]/16 text-[#4ade80]'
-                          : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      {isEn ? 'Main Title' : '메인 제목'}
-                    </button>
-                    {extraTexts.map((layer, idx) => {
-                      const active = activeTextId === layer.id;
-                      const label = layer.text.trim()
-                        ? layer.text.trim().slice(0, 10)
-                        : isEn
-                          ? `Text ${idx + 1}`
-                          : `텍스트 ${idx + 1}`;
-                      return (
-                        <span
-                          key={layer.id}
-                          className={`inline-flex items-center gap-1 rounded-lg border pl-2.5 pr-1 py-1 text-[11px] font-bold transition ${
-                            active
-                              ? 'border-sky-400/65 bg-sky-500/18 text-sky-200'
-                              : 'border-white/10 bg-[#0b0b0f] text-zinc-300 hover:border-white/25'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setActiveTextId(layer.id)}
-                            className="cursor-pointer"
-                          >
-                            {label}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteExtraLayer(layer.id)}
-                            aria-label={isEn ? 'Delete layer' : '텍스트 삭제'}
-                            className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-red-300"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      disabled={extraTexts.length >= 6}
-                      onClick={handleAddTextLayer}
-                      className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#1ed760]/45 bg-[#1ed760]/[0.07] px-2.5 py-1 text-[11px] font-bold text-[#4ade80] transition hover:bg-[#1ed760]/15 disabled:opacity-40"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>{isEn ? 'Add Text' : '텍스트 추가'}</span>
-                    </button>
-                  </div>
-
                   {activeExtraLayer ? (
-                    <div className="space-y-3 rounded-xl border border-sky-400/25 bg-sky-500/[0.04] p-3">
-                      <div className="flex items-center gap-2">
-                        <input
-                          ref={extraInputRef}
-                          type="text"
-                          value={activeExtraLayer.text}
-                          onChange={(e) =>
-                            handleUpdateExtraLayer(activeExtraLayer.id, { text: e.target.value })
-                          }
-                          maxLength={60}
-                          placeholder={
-                            isEn
-                              ? 'Extra text (e.g. feat. Artist, 2026, Side A)'
-                              : '추가할 문구 입력 (예: feat. 이름, 2026, Side A)'
-                          }
-                          className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-sky-400/60 focus:outline-none"
-                        />
+                    <div className="space-y-3 rounded-xl border border-[#1ed760]/30 bg-[#1ed760]/[0.04] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTextId('main')}
+                          className="rounded-lg border border-white/12 bg-[#0b0b0f] px-2.5 py-1 text-[11px] font-bold text-zinc-300 hover:border-white/25 hover:text-white"
+                        >
+                          {isEn ? '← Back to Main Title' : '← 메인 제목으로'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteExtraLayer(activeExtraLayer.id)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[11.5px] font-bold text-red-300 transition hover:bg-red-500/20"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11.5px] font-bold text-red-300 transition hover:bg-red-500/20"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           <span>{isEn ? 'Delete' : '삭제'}</span>
                         </button>
                       </div>
+                      <input
+                        ref={extraInputRef}
+                        type="text"
+                        value={activeExtraLayer.text}
+                        onChange={(e) =>
+                          handleUpdateExtraLayer(activeExtraLayer.id, { text: e.target.value })
+                        }
+                        maxLength={60}
+                        placeholder={
+                          isEn
+                            ? 'Extra text (e.g. feat. Artist, 2026, Side A)'
+                            : '추가할 문구 입력 (예: feat. 이름, 2026, Side A)'
+                        }
+                        className="w-full rounded-xl border border-white/[0.12] bg-[#0b0b0f] px-3 py-2 text-[13px] font-semibold text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none"
+                      />
 
                       {/* Independent Font Picker */}
                       <div className="flex flex-wrap gap-1.5">
@@ -1837,7 +1863,7 @@ export function PhotoCoverEditor({
                               style={{ fontFamily: f.cssFamily }}
                               className={`rounded-lg border px-2.5 py-1 text-[12px] font-bold transition ${
                                 active
-                                  ? 'border-sky-400/65 bg-sky-500/20 text-sky-200'
+                                  ? 'border-[#1ed760]/65 bg-[#1ed760]/18 text-[#4ade80]'
                                   : 'border-white/[0.08] bg-[#0b0b0f] text-zinc-300 hover:border-white/20'
                               }`}
                             >
@@ -1867,7 +1893,7 @@ export function PhotoCoverEditor({
                                 fontScale: Number(e.target.value),
                               })
                             }
-                            className="h-1.5 w-full cursor-pointer accent-sky-400"
+                            className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
                           />
                         </div>
                         <div className="space-y-1">
@@ -1888,7 +1914,7 @@ export function PhotoCoverEditor({
                                 letterSpacing: Number(e.target.value),
                               })
                             }
-                            className="h-1.5 w-full cursor-pointer accent-sky-400"
+                            className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
                           />
                         </div>
                         <div className="space-y-1">
@@ -1909,7 +1935,7 @@ export function PhotoCoverEditor({
                                 rotationDeg: Number(e.target.value),
                               })
                             }
-                            className="h-1.5 w-full cursor-pointer accent-sky-400"
+                            className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
                           />
                         </div>
                       </div>
@@ -1930,7 +1956,7 @@ export function PhotoCoverEditor({
                               }
                               className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
                                 active
-                                  ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                                  ? 'border-[#1ed760]/60 bg-[#1ed760]/18 text-[#4ade80]'
                                   : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
                               }`}
                             >
@@ -1955,7 +1981,7 @@ export function PhotoCoverEditor({
                                 aria-label={hex}
                                 className={`h-5 w-5 rounded-full border transition ${
                                   active
-                                    ? 'scale-110 border-sky-400 ring-2 ring-sky-400/40'
+                                    ? 'scale-110 border-[#1ed760] ring-2 ring-[#1ed760]/40'
                                     : 'border-white/25'
                                 }`}
                                 style={{ backgroundColor: hex }}
@@ -2045,7 +2071,7 @@ export function PhotoCoverEditor({
                                   style={{ fontFamily: f.cssFamily }}
                                   className={`rounded-lg border px-2.5 py-1 text-[12px] font-bold transition ${
                                     active
-                                      ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                                      ? 'border-[#1ed760]/65 bg-[#1ed760]/15 text-[#4ade80]'
                                       : 'border-white/[0.08] bg-[#0b0b0f] text-zinc-300 hover:border-white/20'
                                   }`}
                                 >
@@ -2055,138 +2081,226 @@ export function PhotoCoverEditor({
                             })}
                           </div>
 
-                          {/* Size & Tracking Sliders */}
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
-                                <span>{isEn ? 'Text Size' : '글자 크기'}</span>
-                                <span className="font-mono-code text-zinc-200">
-                                  {Math.round(fontScale * 100)}%
-                                </span>
-                              </div>
-                              <input
-                                type="range"
-                                min={0.7}
-                                max={1.5}
-                                step={0.02}
-                                value={fontScale}
-                                onChange={(e) => setFontScale(Number(e.target.value))}
-                                className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
-                              />
+                          {/* Core Text Size Slider */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11.5px] font-semibold text-zinc-400">
+                              <span>{isEn ? 'Text Size' : '글자 크기'}</span>
+                              <span className="font-mono-code text-zinc-200">
+                                {Math.round(fontScale * 100)}%
+                              </span>
                             </div>
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
-                                <span>{isEn ? 'Letter Spacing' : '자간'}</span>
-                                <span className="font-mono-code text-zinc-200">
-                                  {Math.round(letterSpacing * 100)}
-                                </span>
-                              </div>
-                              <input
-                                type="range"
-                                min={0}
-                                max={0.22}
-                                step={0.01}
-                                value={letterSpacing}
-                                onChange={(e) => setLetterSpacing(Number(e.target.value))}
-                                className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Text Effect Pills */}
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="mr-1 text-[10.5px] font-bold text-zinc-400">
-                              {isEn ? 'Effect' : '글자 효과'}
-                            </span>
-                            {PHOTO_TEXT_EFFECT_OPTIONS.map((ef) => {
-                              const active = mainTextEffect === ef.id;
-                              return (
-                                <button
-                                  key={ef.id}
-                                  type="button"
-                                  onClick={() => setMainTextEffect(ef.id)}
-                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
-                                    active
-                                      ? 'border-[#1ed760]/60 bg-[#1ed760]/16 text-[#4ade80]'
-                                      : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
-                                  }`}
-                                >
-                                  {isEn ? ef.en : ef.ko}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* Position, Color, Scrim */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {typoStyle !== 'gallery' &&
-                                (['bottom', 'top'] as const).map((pos) => (
-                                  <button
-                                    key={pos}
-                                    type="button"
-                                    onClick={() => {
-                                      setTypoPosition(pos);
-                                      setTextOffsetY(0);
-                                    }}
-                                    className={`rounded-md border px-2 py-1 font-semibold transition ${
-                                      typoPosition === pos
-                                        ? 'border-sky-400/55 bg-sky-500/15 text-sky-300'
-                                        : 'border-white/10 bg-[#0b0b0f] text-zinc-400'
-                                    }`}
-                                  >
-                                    {pos === 'bottom' ? (isEn ? 'Bottom' : '하단') : isEn ? 'Top' : '상단'}
-                                  </button>
-                                ))}
-                              {(['auto', 'white', 'black'] as const).map((col) => (
-                                <button
-                                  key={col}
-                                  type="button"
-                                  onClick={() => setTypoColor(col)}
-                                  className={`rounded-md border px-2 py-1 font-semibold transition ${
-                                    typoColor === col
-                                      ? 'border-sky-400/55 bg-sky-500/15 text-sky-300'
-                                      : 'border-white/10 bg-[#0b0b0f] text-zinc-400'
-                                  }`}
-                                >
-                                  {col === 'auto'
-                                    ? isEn
-                                      ? 'Auto Color'
-                                      : '자동 색상'
-                                    : col === 'white'
-                                      ? isEn
-                                        ? 'White'
-                                        : '화이트'
-                                      : isEn
-                                        ? 'Black'
-                                        : '블랙'}
-                                </button>
-                              ))}
-                              {(Math.abs(textOffsetX) > 0.005 || Math.abs(textOffsetY) > 0.005) && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTextOffsetX(0);
-                                    setTextOffsetY(0);
-                                  }}
-                                  className="rounded-md border border-white/12 bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.08]"
-                                >
-                                  {isEn ? 'Reset pos' : '위치 초기화'}
-                                </button>
-                              )}
-                            </div>
-                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-300">
-                              <input
-                                type="checkbox"
-                                checked={autoScrim}
-                                onChange={(e) => setAutoScrim(e.target.checked)}
-                                className="accent-[#1ed760]"
-                              />
-                              <span>{isEn ? 'Auto Scrim' : '가독성 음영'}</span>
-                            </label>
+                            <input
+                              type="range"
+                              min={0.7}
+                              max={1.5}
+                              step={0.02}
+                              value={fontScale}
+                              onChange={(e) => setFontScale(Number(e.target.value))}
+                              className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
+                            />
                           </div>
                         </>
                       )}
+
+                      {/* Collapsible Advanced Typography Controls */}
+                      <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0f]/70">
+                        <button
+                          type="button"
+                          onClick={() => setShowAdvTypo((v) => !v)}
+                          aria-expanded={showAdvTypo || extraTexts.length > 0 || mainTextEffect !== 'none'}
+                          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-[11.5px] font-bold text-zinc-300 transition hover:text-white cursor-pointer"
+                        >
+                          <span>
+                            {isEn
+                              ? 'Advanced Typography (Spacing · Effects · Extra Text)'
+                              : '고급 타이포 설정 (자간 · 글자 효과 · 추가 문구)'}
+                          </span>
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${
+                              showAdvTypo || extraTexts.length > 0 || mainTextEffect !== 'none'
+                                ? 'rotate-180'
+                                : ''
+                            }`}
+                          />
+                        </button>
+                        {(showAdvTypo || extraTexts.length > 0 || mainTextEffect !== 'none') && (
+                          <div className="space-y-3 border-t border-white/[0.07] px-3 py-2.5">
+                            {/* Text Layer Strip: Main Title + Added Layers + Add Button */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setActiveTextId('main')}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                  activeTextId === 'main'
+                                    ? 'border-[#1ed760]/65 bg-[#1ed760]/16 text-[#4ade80]'
+                                    : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                                }`}
+                              >
+                                {isEn ? 'Main Title' : '메인 제목'}
+                              </button>
+                              {extraTexts.map((layer, idx) => {
+                                const active = activeTextId === layer.id;
+                                const label = layer.text.trim()
+                                  ? layer.text.trim().slice(0, 10)
+                                  : isEn
+                                    ? `Text ${idx + 1}`
+                                    : `텍스트 ${idx + 1}`;
+                                return (
+                                  <span
+                                    key={layer.id}
+                                    className={`inline-flex items-center gap-1 rounded-lg border py-1 pl-2.5 pr-1 text-[11px] font-bold transition ${
+                                      active
+                                        ? 'border-[#1ed760]/65 bg-[#1ed760]/18 text-[#4ade80]'
+                                        : 'border-white/10 bg-[#0b0b0f] text-zinc-300 hover:border-white/25'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveTextId(layer.id)}
+                                      className="cursor-pointer"
+                                    >
+                                      {label}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteExtraLayer(layer.id)}
+                                      aria-label={isEn ? 'Delete layer' : '텍스트 삭제'}
+                                      className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-red-300"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </span>
+                                );
+                              })}
+                              <button
+                                type="button"
+                                disabled={extraTexts.length >= 6}
+                                onClick={handleAddTextLayer}
+                                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#1ed760]/45 bg-[#1ed760]/[0.07] px-2.5 py-1 text-[11px] font-bold text-[#4ade80] transition hover:bg-[#1ed760]/15 disabled:opacity-40"
+                              >
+                                <Plus className="h-3 w-3" />
+                                <span>{isEn ? 'Add Text' : '텍스트 추가'}</span>
+                              </button>
+                            </div>
+
+                            {typoStyle !== 'none' && (
+                              <>
+                                {/* Tracking Slider */}
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                                    <span>{isEn ? 'Letter Spacing' : '자간'}</span>
+                                    <span className="font-mono-code text-zinc-200">
+                                      {Math.round(letterSpacing * 100)}
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={0.22}
+                                    step={0.01}
+                                    value={letterSpacing}
+                                    onChange={(e) => setLetterSpacing(Number(e.target.value))}
+                                    className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
+                                  />
+                                </div>
+
+                                {/* Text Effect Pills */}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="mr-1 text-[11px] font-bold text-zinc-400">
+                                    {isEn ? 'Effect' : '글자 효과'}
+                                  </span>
+                                  {PHOTO_TEXT_EFFECT_OPTIONS.map((ef) => {
+                                    const active = mainTextEffect === ef.id;
+                                    return (
+                                      <button
+                                        key={ef.id}
+                                        type="button"
+                                        onClick={() => setMainTextEffect(ef.id)}
+                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                          active
+                                            ? 'border-[#1ed760]/60 bg-[#1ed760]/16 text-[#4ade80]'
+                                            : 'border-white/10 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                                        }`}
+                                      >
+                                        {isEn ? ef.en : ef.ko}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                {/* Position, Color, Scrim */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {typoStyle !== 'gallery' &&
+                                      (['bottom', 'top'] as const).map((pos) => (
+                                        <button
+                                          key={pos}
+                                          type="button"
+                                          onClick={() => {
+                                            setTypoPosition(pos);
+                                            setTextOffsetY(0);
+                                          }}
+                                          className={`rounded-md border px-2 py-1 font-semibold transition ${
+                                            typoPosition === pos
+                                              ? 'border-[#1ed760]/60 bg-[#1ed760]/16 text-[#4ade80]'
+                                              : 'border-white/10 bg-[#0b0b0f] text-zinc-400'
+                                          }`}
+                                        >
+                                          {pos === 'bottom' ? (isEn ? 'Bottom' : '하단') : isEn ? 'Top' : '상단'}
+                                        </button>
+                                      ))}
+                                    {(['auto', 'white', 'black'] as const).map((col) => (
+                                      <button
+                                        key={col}
+                                        type="button"
+                                        onClick={() => setTypoColor(col)}
+                                        className={`rounded-md border px-2 py-1 font-semibold transition ${
+                                          typoColor === col
+                                            ? 'border-[#1ed760]/60 bg-[#1ed760]/16 text-[#4ade80]'
+                                            : 'border-white/10 bg-[#0b0b0f] text-zinc-400'
+                                        }`}
+                                      >
+                                        {col === 'auto'
+                                          ? isEn
+                                            ? 'Auto Color'
+                                            : '자동 색상'
+                                          : col === 'white'
+                                            ? isEn
+                                              ? 'White'
+                                              : '화이트'
+                                            : isEn
+                                              ? 'Black'
+                                              : '블랙'}
+                                      </button>
+                                    ))}
+                                    {(Math.abs(textOffsetX) > 0.005 || Math.abs(textOffsetY) > 0.005) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setTextOffsetX(0);
+                                          setTextOffsetY(0);
+                                        }}
+                                        className="rounded-md border border-white/12 bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.08]"
+                                      >
+                                        {isEn ? 'Reset pos' : '위치 초기화'}
+                                      </button>
+                                    )}
+                                  </div>
+                                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-300">
+                                    <input
+                                      type="checkbox"
+                                      checked={autoScrim}
+                                      onChange={(e) => setAutoScrim(e.target.checked)}
+                                      className="accent-[#1ed760]"
+                                    />
+                                    <span>{isEn ? 'Auto Scrim' : '가독성 음영'}</span>
+                                  </label>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </>
                   )}
                 </div>
@@ -2290,45 +2404,11 @@ export function PhotoCoverEditor({
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <div className="text-[11.5px] font-bold text-zinc-300">
-                      {isEn ? 'Analog Sleeve Texture' : '음반 질감 오버레이'}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PHOTO_TEXTURE_OPTIONS.map((tx) => {
-                        const active = texture === tx.id;
-                        return (
-                          <button
-                            key={tx.id}
-                            type="button"
-                            onClick={() => {
-                              setTexture(tx.id);
-                              setActiveLookbook('custom');
-                            }}
-                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                              active
-                                ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
-                                : 'border-white/[0.1] bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
-                            }`}
-                          >
-                            {isEn ? tx.en : tx.ko}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Fine Tone Sliders */}
+                  {/* Core 2 Tone Sliders */}
                   <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
                     {[
                       { labelKo: '색보정 강도', labelEn: 'Grade', val: gradeStrength, set: setGradeStrength, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
                       { labelKo: '밝기', labelEn: 'Exposure', val: exposure, set: setExposure, min: -0.4, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
-                      { labelKo: '대비', labelEn: 'Contrast', val: contrast, set: setContrast, min: -0.3, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
-                      { labelKo: '색온도', labelEn: 'Warmth', val: warmth, set: setWarmth, min: -0.4, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
-                      { labelKo: '필름 그레인', labelEn: 'Grain', val: grainAmount, set: setGrainAmount, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
-                      { labelKo: '비네팅', labelEn: 'Vignette', val: vignette, set: setVignette, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
-                      { labelKo: '드림 글로우', labelEn: 'Dream Glow', val: softFocus, set: setSoftFocus, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
-                      { labelKo: 'RGB 색수차', labelEn: 'RGB Split', val: rgbSplit, set: setRgbSplit, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
                     ].map((s) => (
                       <div key={s.labelEn} className="space-y-1">
                         <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
@@ -2349,6 +2429,88 @@ export function PhotoCoverEditor({
                         />
                       </div>
                     ))}
+                  </div>
+
+                  {/* Collapsible Advanced Tone & Optical Effects */}
+                  <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0f]/70">
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvGrade((v) => !v)}
+                      aria-expanded={showAdvGrade}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-[11.5px] font-bold text-zinc-300 transition hover:text-white cursor-pointer"
+                    >
+                      <span>
+                        {isEn
+                          ? 'Advanced Tone & Effects (Texture · Grain · Glow · RGB)'
+                          : '고급 색감 · 특수효과 (질감 · 그레인 · 글로우 · 색수차)'}
+                      </span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${
+                          showAdvGrade ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {showAdvGrade && (
+                      <div className="space-y-3 border-t border-white/[0.07] px-3 py-2.5">
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-bold text-zinc-300">
+                            {isEn ? 'Analog Sleeve Texture' : '음반 질감 오버레이'}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {PHOTO_TEXTURE_OPTIONS.map((tx) => {
+                              const active = texture === tx.id;
+                              return (
+                                <button
+                                  key={tx.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setTexture(tx.id);
+                                    setActiveLookbook('custom');
+                                  }}
+                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                    active
+                                      ? 'border-[#1ed760]/65 bg-[#1ed760]/15 text-[#4ade80]'
+                                      : 'border-white/[0.1] bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                                  }`}
+                                >
+                                  {isEn ? tx.en : tx.ko}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {[
+                            { labelKo: '대비', labelEn: 'Contrast', val: contrast, set: setContrast, min: -0.3, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
+                            { labelKo: '색온도', labelEn: 'Warmth', val: warmth, set: setWarmth, min: -0.4, max: 0.4, step: 0.02, fmt: (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
+                            { labelKo: '필름 그레인', labelEn: 'Grain', val: grainAmount, set: setGrainAmount, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                            { labelKo: '비네팅', labelEn: 'Vignette', val: vignette, set: setVignette, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                            { labelKo: '드림 글로우', labelEn: 'Dream Glow', val: softFocus, set: setSoftFocus, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                            { labelKo: 'RGB 색수차', labelEn: 'RGB Split', val: rgbSplit, set: setRgbSplit, min: 0, max: 1, step: 0.02, fmt: (v: number) => `${Math.round(v * 100)}%` },
+                          ].map((s) => (
+                            <div key={s.labelEn} className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+                                <span>{isEn ? s.labelEn : s.labelKo}</span>
+                                <span className="font-mono-code text-zinc-200">{s.fmt(s.val)}</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={s.min}
+                                max={s.max}
+                                step={s.step}
+                                value={s.val}
+                                onChange={(e) => {
+                                  s.set(Number(e.target.value));
+                                  setActiveLookbook('custom');
+                                }}
+                                className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -2384,7 +2546,7 @@ export function PhotoCoverEditor({
 
                   {/* Active Stickers Chips */}
                   {stickers.length > 0 ? (
-                    <div className="space-y-2.5 rounded-xl border border-sky-400/25 bg-sky-500/[0.04] p-2.5">
+                    <div className="space-y-2.5 rounded-xl border border-[#1ed760]/30 bg-[#1ed760]/[0.04] p-2.5">
                       <div className="flex flex-wrap gap-1.5">
                         {stickers.map((s) => {
                           const meta = PHOTO_STICKER_OPTIONS.find((o) => o.id === s.kind);
@@ -2394,7 +2556,7 @@ export function PhotoCoverEditor({
                               key={s.id}
                               className={`inline-flex items-center gap-1 rounded-lg border py-1 pl-2.5 pr-1 text-[11px] font-bold transition ${
                                 active
-                                  ? 'border-sky-400/65 bg-sky-500/20 text-sky-200'
+                                  ? 'border-[#1ed760]/65 bg-[#1ed760]/18 text-[#4ade80]'
                                   : 'border-white/10 bg-[#0b0b0f] text-zinc-300 hover:border-white/25'
                               }`}
                             >
@@ -2442,7 +2604,7 @@ export function PhotoCoverEditor({
                                     scale: Number(e.target.value),
                                   })
                                 }
-                                className="h-1.5 w-full cursor-pointer accent-sky-400"
+                                className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
                               />
                             </div>
                             <div className="space-y-1">
@@ -2463,7 +2625,7 @@ export function PhotoCoverEditor({
                                     rotationDeg: Number(e.target.value),
                                   })
                                 }
-                                className="h-1.5 w-full cursor-pointer accent-sky-400"
+                                className="h-1.5 w-full cursor-pointer accent-[#1ed760]"
                               />
                             </div>
                           </div>
@@ -2482,7 +2644,7 @@ export function PhotoCoverEditor({
                                     aria-label={hex}
                                     className={`h-5 w-5 rounded-full border transition ${
                                       active
-                                        ? 'scale-110 border-sky-400 ring-2 ring-sky-400/40'
+                                        ? 'scale-110 border-[#1ed760] ring-2 ring-[#1ed760]/40'
                                         : 'border-white/25'
                                     }`}
                                     style={{ backgroundColor: hex }}
@@ -2582,7 +2744,7 @@ export function PhotoCoverEditor({
                   type="button"
                   disabled={Boolean(exporting)}
                   onClick={() => void handleSendToRelease()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2.5 text-[12px] font-bold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50 lg:py-2"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#1ed760]/45 bg-[#1ed760]/12 px-3 py-2.5 text-[12px] font-bold text-[#4ade80] transition hover:bg-[#1ed760]/20 disabled:opacity-50 lg:py-2"
                 >
                   <Send className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
@@ -2613,6 +2775,7 @@ export function PhotoCoverEditor({
                   </span>
                 </button>
               </div>
+            </div>
             </div>
           </div>
       </div>

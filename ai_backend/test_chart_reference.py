@@ -408,3 +408,21 @@ def test_parse_classic_itunes_rss_entries_extracts_preview_url() -> None:
     assert items[0]["preview_url"] == "https://audio-ssl.itunes.apple.com/preview.m4a"
 
 
+def test_strategy_b_weights_and_rough_diamond_gate_no_floor_inflation() -> None:
+    from scoring_engine import _combine_dual_scores_with_gate  # noqa: PLC0415
+
+    # Clean commercial track (30:70 favors real 48kHz sound quality over Spotify tabular ML)
+    g_clean, _ = _combine_dual_scores_with_gate(74.0, 72.0, 88.0, 1.5, 0.30, 0.70)
+    assert abs(g_clean - 85.3) < 1e-6
+
+    # Catchy tempo rough demo must NOT be artificially inflated to 65.0 by the gate
+    g_rough, gl_rough = _combine_dual_scores_with_gate(78.0, 76.0, 40.0, 0.0, 0.30, 0.70)
+    assert abs(g_rough - 51.4) < 1e-6
+    assert abs(gl_rough - 50.8) < 1e-6
+
+    # High-composition medium-sound track is still capped at <= 74.5 when EngB < 70
+    g_capped, _ = _combine_dual_scores_with_gate(84.0, 82.0, 68.0, 2.0, 0.30, 0.70)
+    assert g_capped <= 74.5
+
+
+
