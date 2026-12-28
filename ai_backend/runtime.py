@@ -580,13 +580,19 @@ def register_cover_trends_reloader(fn: Callable[[], None]) -> None:
 def _background_chart_refresh_worker(target_ym: str) -> None:
     global MONTHLY_CHART_DB
     try:
-        from update_monthly_chart_db import build_monthly_chart_benchmark
+        if int(MONTHLY_CHART_DB.get("reference_version") or 1) >= 2:
+            print(
+                f"ℹ️ [{target_ym}] 실측 v2 레퍼런스(monthly_chart_benchmark.json) 유지 — "
+                "레거시 하드코딩 갱신을 건너뜁니다."
+            )
+        else:
+            from update_monthly_chart_db import build_monthly_chart_benchmark
 
-        build_monthly_chart_benchmark(_MONTHLY_CHART_PATH)
-        if os.path.exists(_MONTHLY_CHART_PATH):
-            with open(_MONTHLY_CHART_PATH, "r", encoding="utf-8") as f:
-                MONTHLY_CHART_DB = json.load(f)
-            print(f"✅ [{target_ym}] 월간 인기 차트 DB 백그라운드 자동 갱신 완료!")
+            build_monthly_chart_benchmark(_MONTHLY_CHART_PATH)
+            if os.path.exists(_MONTHLY_CHART_PATH):
+                with open(_MONTHLY_CHART_PATH, "r", encoding="utf-8") as f:
+                    MONTHLY_CHART_DB = json.load(f)
+                print(f"✅ [{target_ym}] 월간 인기 차트 DB 백그라운드 자동 갱신 완료!")
     except Exception as e:
         print(f"⚠️ 월간 인기 차트 자동 갱신 예외 (기존 캐시 유지): {e}")
 

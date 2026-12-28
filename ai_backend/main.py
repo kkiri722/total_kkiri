@@ -48,6 +48,7 @@ from scoring_engine import (  # noqa: E402
     _combine_dual_scores_with_gate,
     compute_genre_aware_structure_fit,
     compute_studio_engine_b,
+    compute_v2_trend_adjustment,
     is_lossy_filename,
 )
 from sound_doctor import build_doctor_qa_context, generate_sound_doctor  # noqa: E402
@@ -593,6 +594,7 @@ def run_clap_and_genre_brain(file_path: str, highlight_offset: float, requested_
 
     with torch.no_grad():
         raw_logits = None
+        clap_audio_embed: list[float] | None = None
         if cached_text_embeds is not None:
             try:
                 audio_inputs = CLAP_PROCESSOR(
@@ -605,11 +607,13 @@ def run_clap_and_genre_brain(file_path: str, highlight_offset: float, requested_
                     "audio_embeds",
                 )
                 a_feats = a_feats / a_feats.norm(p=2, dim=-1, keepdim=True)
+                clap_audio_embed = a_feats[0].detach().cpu().numpy().astype(float).tolist()
                 logit_scale = CLAP_MODEL.logit_scale_a.exp()
                 raw_logits = (torch.matmul(a_feats, cached_text_embeds.t()) * logit_scale)[0]
             except Exception as exc:
                 print(f"⚠️ [CLAP Cached Audio Fast-Path] 폴백 모드 전환: {exc}")
                 raw_logits = None
+                clap_audio_embed = None
         if raw_logits is None:
             inputs = CLAP_PROCESSOR(
                 text=all_texts,
@@ -759,6 +763,7 @@ def run_clap_and_genre_brain(file_path: str, highlight_offset: float, requested_
         "is_non_music": bool(is_non_music),
         "is_instrumental": bool(is_instrumental),
         "inst_vocal_margin": round(inst_margin, 2),
+        "audio_embed": clap_audio_embed,
         "clap_diag": {
             "top_defect": top_defect_key,
             "top_defect_pct": top_defect_pct,
@@ -1087,12 +1092,17 @@ async def predict_hit(
         monthly_db = get_monthly_chart_db()
         targets_map = monthly_db.get("chart_dna_targets", DEFAULT_CHART_DNA)
         chart_target = targets_map.get(genre_key_lower, DEFAULT_CHART_DNA["pop"])
-
-        loud_diff = abs(raw_loud - chart_target["loudness"])
-        energy_diff = abs(a_energy - chart_target["energy"])
-        dance_diff = abs(a_dance - chart_target["danceability"])
-        align_ratio = max(0.0, 1.0 - (loud_diff / 11.0 + energy_diff + dance_diff) / 2.1)
-        trend_bonus = float(np.clip(round((align_ratio - 0.55) * 5.0, 1), -2.5, 2.0))
+        trend_bonus, latest_chart_ref = compute_v2_trend_adjustment(
+            monthly_db,
+            genre_key_lower,
+            raw_loud,
+            a_energy,
+            a_dance,
+            DEFAULT_CHART_DNA,
+            clap_info.get("audio_embed"),
+        )
+        if isinstance(studio_meter, dict) and latest_chart_ref is not None:
+            studio_meter["latest_chart_reference"] = latest_chart_ref
 
         dl_comment = clap_info["dl_comment"]
         if engine_a_score < 55.0 and engine_b_score >= 65.0:
@@ -1217,6 +1227,7 @@ async def predict_hit(
                 "xray_desc": xray_desc,
                 "trend_bonus": trend_bonus,
                 "chart_updated_at": monthly_db.get("updated_at", "최신 차트"),
+                "latest_chart_reference": latest_chart_ref,
                 "scoring_weights": {
                     "single": {"engine_a": 0.55, "engine_b": 0.45},
                     "title_selector": {"engine_a": 0.75, "engine_b": 0.25},

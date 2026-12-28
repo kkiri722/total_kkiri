@@ -113,6 +113,9 @@ def _build_coaching_prompt(
         "spectral_profile": context_info.get("spectral_profile", {}),
         "target_daw": daw_desc,
     }
+    latest_chart_ref = metering.get("latest_chart_reference")
+    if isinstance(latest_chart_ref, dict) and int(latest_chart_ref.get("sample_count") or 0) >= 15:
+        facts_payload["latest_chart_reference"] = latest_chart_ref
 
     if lang == "en":
         lang_rule = (
@@ -235,7 +238,10 @@ def _build_coaching_prompt(
         f"6. For `timecode_notes` and `producer_directing.moment_sec`, keep the JSON integer fields `clip_sec` and `moment_sec` strictly clip-relative (integer `0` to `{int(clip_dur)}`)—do NOT add `highlight_clip_start_sec_in_song` to those integer fields, because Python converts them into the clickable `▶ M:SS` full-song buttons. "
         "However, inside ALL human-readable prose (`observation`, `studio_move`, `audio_cue`, `ear_check`, `comment`, `shortform_cut_strategy`), NEVER write raw clip-relative seconds like `0~4초` or `24초` when `highlight_clip_start_sec_in_song > 0`: instead write the converted full-song `M:SS` timestamp (`highlight_clip_start_sec_in_song + clip_sec`, starting at `highlight_clip_start_label`) or describe the lyric/section cue directly so prose timestamps match the `▶ M:SS` buttons.\n"
         f"{rx_rule}"
-        f"7. {lang_rule}\n\n"
+        "7. If `latest_chart_reference` is present, you may cite its contemporary market context (recent chart BPM median & relative 250Hz–14kHz tonal medians) briefly inside summaries/notes, "
+        "but NEVER quote `latest_chart_reference` numbers inside `daw_prescriptions[*].measured_fact` (quote ONLY this track's own measurements from `sound_doctor_anchor.slots` / `studio_metering`), "
+        "and NEVER let it override `tonal_corridor`, safe `±1.0 to ±3.0 dB` EQ bounds, True Peak `-1.0 dBTP`, or 16kHz+ absolute rules (it comes from 30s AAC previews).\n"
+        f"8. {lang_rule}\n\n"
         f"{json_contract}"
         "MEASURED STUDIO FACTS JSON:\n"
         f"{json.dumps(facts_payload, ensure_ascii=False)}"

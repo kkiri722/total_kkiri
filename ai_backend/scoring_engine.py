@@ -679,3 +679,58 @@ def _combine_dual_scores_with_gate(
         round(float(np.clip(raw_g, 5.0, 92.0)), 1),
         round(float(np.clip(raw_gl, 5.0, 92.0)), 1),
     )
+
+
+def compute_v2_trend_adjustment(
+    monthly_db: dict[str, Any],
+    genre_key_lower: str,
+    raw_loud: float,
+    a_energy: float,
+    a_dance: float,
+    default_chart_dna: dict[str, dict[str, float]],
+    audio_embed: list[float] | None = None,
+) -> tuple[float, dict[str, Any] | None]:
+    """Compute bounded trend adjustment and optional v2 measured chart reference context."""
+    targets_map = monthly_db.get("chart_dna_targets", default_chart_dna)
+    chart_target = targets_map.get(genre_key_lower, default_chart_dna["pop"])
+
+    loud_diff = abs(raw_loud - float(chart_target["loudness"]))
+    energy_diff = abs(a_energy - float(chart_target["energy"]))
+    dance_diff = abs(a_dance - float(chart_target["danceability"]))
+    align_ratio = max(0.0, 1.0 - (loud_diff / 11.0 + energy_diff + dance_diff) / 2.1)
+    base_bonus = float(np.clip(round((align_ratio - 0.55) * 5.0, 1), -2.5, 2.0))
+
+    genre_refs = monthly_db.get("genre_references")
+    ref = genre_refs.get(genre_key_lower) if isinstance(genre_refs, dict) else None
+    sample_count = int(ref.get("sample_count") or 0) if isinstance(ref, dict) else 0
+    clap_delta = 0.0
+    clap_sim: float | None = None
+    ref_context: dict[str, Any] | None = None
+
+    if isinstance(ref, dict) and sample_count >= 15 and not ref.get("fallback_used"):
+        centroid = ref.get("clap_centroid")
+        if (
+            isinstance(audio_embed, list)
+            and isinstance(centroid, list)
+            and len(audio_embed) == 512
+            and len(centroid) == 512
+        ):
+            a_vec = np.asarray(audio_embed, dtype=float)
+            c_vec = np.asarray(centroid, dtype=float)
+            denom = float(np.linalg.norm(a_vec) * np.linalg.norm(c_vec))
+            if denom > 1e-8:
+                clap_sim = round(float(np.clip(np.dot(a_vec, c_vec) / denom, -1.0, 1.0)), 4)
+                clap_delta = float(np.clip((clap_sim - 0.52) * 8.0, -1.5, 2.0))
+        ref_context = {
+            "updated_at": monthly_db.get("updated_at"),
+            "genre": genre_key_lower,
+            "sample_count": sample_count,
+            "window_months": int(ref.get("window_months") or 24),
+            "bpm_median": ref.get("bpm_median"),
+            "relative_tonal_medians": ref.get("relative_tonal_medians") or {},
+            "vocal_to_mud_median_db": ref.get("vocal_to_mud_median_db"),
+            "clap_similarity": clap_sim,
+        }
+
+    trend_bonus = round(float(np.clip(base_bonus + clap_delta, -2.5, 3.5)), 1)
+    return trend_bonus, ref_context

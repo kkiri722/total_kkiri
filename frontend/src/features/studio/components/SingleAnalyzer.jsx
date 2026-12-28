@@ -3055,6 +3055,28 @@ export default function SingleAnalyzer({
       })()}
 
       {/* 1. 컴팩트 듀얼 브레인 판정 카드 */}
+      {(() => {
+        const latestChartRef =
+          result.dual_scores?.latest_chart_reference ||
+          result.studio_metering?.latest_chart_reference ||
+          result.extracted_features?.studio_metering?.latest_chart_reference ||
+          null;
+        const chartRefCount = Number(latestChartRef?.sample_count || 0);
+        const chartRefYm = latestChartRef?.updated_at
+          ? String(latestChartRef.updated_at).slice(0, 7).replace('-', '.')
+          : '';
+        const hasLiveChartRef = Boolean(latestChartRef && chartRefCount >= 15 && chartRefYm);
+        const chartRefTitle = hasLiveChartRef
+          ? isEn
+            ? `Calibrated with ${chartRefCount} recent ${detectedGenreStr} chart tracks (${latestChartRef.window_months || 24}m)`
+            : `최근 ${latestChartRef.window_months || 24}개월 ${detectedGenreStr} 차트 ${chartRefCount}곡 실측 기준 반영`
+          : '';
+        const chartRefLabel = hasLiveChartRef
+          ? isEn
+            ? `${chartRefYm} Chart Ref`
+            : `${chartRefYm} 차트 실측`
+          : '';
+        return (
       <div className="hero-verdict-card">
         <div className="verdict-header-row">
           <div className="verdict-title-col">
@@ -3063,6 +3085,23 @@ export default function SingleAnalyzer({
                 {result.file_name}
               </div>
               <span className="mini-tier-prob-chips">{detectedGenreStr}</span>
+              {hasLiveChartRef && (
+                <span
+                  title={chartRefTitle}
+                  style={{
+                    fontSize: '10.5px',
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    border: '1px solid rgba(56, 189, 248, 0.28)',
+                    background: 'rgba(56, 189, 248, 0.08)',
+                    color: '#bae6fd',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {chartRefLabel}
+                </span>
+              )}
             </div>
           </div>
 
@@ -3137,6 +3176,8 @@ export default function SingleAnalyzer({
           );
         })()}
       </div>
+        );
+      })()}
 
       {/* 2. 스튜디오 파형 & 15초 바이럴 클립 & 4구간 타임라인 카드 */}
       {(audioUrl || result?.viral_hook || result?.timeline) && (
@@ -3768,11 +3809,41 @@ export default function SingleAnalyzer({
                           ? 'DEEP COACH · EAR AUDITION VERIFIED'
                           : 'DEEP COACH · 실전 청음 완료'}
                       </span>
-                      <span className="deep-coach-meta-pill">
-                        {activeDeepCoach?.daw_id && activeDeepCoach.daw_id !== 'universal'
-                          ? activeDeepCoach.daw_id.toUpperCase()
-                          : (isEn ? 'EASY GUIDE' : '쉬운 가이드')}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        {(() => {
+                          const dcRef =
+                            result?.dual_scores?.latest_chart_reference ||
+                            result?.studio_metering?.latest_chart_reference ||
+                            result?.extracted_features?.studio_metering?.latest_chart_reference ||
+                            null;
+                          const dcCount = Number(dcRef?.sample_count || 0);
+                          const dcYm = dcRef?.updated_at
+                            ? String(dcRef.updated_at).slice(0, 7).replace('-', '.')
+                            : '';
+                          if (!dcRef || dcCount < 15 || !dcYm) return null;
+                          return (
+                            <span
+                              className="deep-coach-meta-pill"
+                              title={
+                                isEn
+                                  ? `Calibrated with ${dcCount} recent ${detectedGenreStr} chart tracks`
+                                  : `최근 ${dcRef.window_months || 24}개월 ${detectedGenreStr} 차트 ${dcCount}곡 실측 기준 반영`
+                              }
+                              style={{
+                                borderColor: 'rgba(56, 189, 248, 0.32)',
+                                color: '#bae6fd',
+                              }}
+                            >
+                              {isEn ? `${dcYm} Chart Ref` : `${dcYm} 차트 실측`}
+                            </span>
+                          );
+                        })()}
+                        <span className="deep-coach-meta-pill">
+                          {activeDeepCoach?.daw_id && activeDeepCoach.daw_id !== 'universal'
+                            ? activeDeepCoach.daw_id.toUpperCase()
+                            : (isEn ? 'EASY GUIDE' : '쉬운 가이드')}
+                        </span>
+                      </div>
                     </div>
 
                     {coachLangMismatch && (
