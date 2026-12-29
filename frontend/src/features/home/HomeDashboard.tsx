@@ -343,34 +343,34 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                     <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
                     <span>
                       {isEn
-                        ? '48kHz DSP SCAN · AI SOUND COACHING'
-                        : '48kHz 정밀 계측 · AI 사운드 코칭'}
+                        ? 'ALL-IN-ONE ARTIST RELEASE WORKSPACE'
+                        : '아티스트를 위한 발매 워크스페이스'}
                     </span>
                   </div>
                   <h1 className="break-keep text-[clamp(20px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
                     {isEn ? (
                       <>
-                        Pre-release demo check,
+                        Before you release,
                         <br />
-                        from scan to <span className="text-[#1ed760]">mix &amp; mastering</span>
+                        from <span className="text-[#1ed760]">precision scan</span> to launch
                       </>
                     ) : (
                       <>
                         발매 전 내 곡,
                         <br />
-                        정밀 진단부터 <span className="text-[#1ed760]">믹스·마스터링</span>까지
+                        <span className="text-[#1ed760]">정밀 진단</span>부터 발매까지
                       </>
                     )}
                   </h1>
                   <p className="max-w-lg break-keep text-[13px] leading-relaxed text-zinc-300 @[640px]/hero:text-[14.5px]">
                     {isEn ? (
                       <>
-                        Shows which sections are weak, why, and what to fix first.{' '}
+                        Sound, cover, and release paperwork in one place.{' '}
                         <strong className="font-semibold text-white">100% free, no billing</strong>.
                       </>
                     ) : (
                       <>
-                        어느 구간이 왜 약한지, 뭘 먼저 고칠지 짚어줘요.{' '}
+                        사운드·커버·유통까지 한 번에.{' '}
                         <strong className="font-semibold text-white">결제 없는 100% 무료</strong>.
                       </>
                     )}
