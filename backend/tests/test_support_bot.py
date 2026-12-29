@@ -559,3 +559,299 @@ def test_langsmith_trace_payload_respects_zero_retention_privacy() -> None:
     assert full["outputs"]["answer"] == "테스트 답변"
     assert full["outputs"]["self_corrected"] is True
     assert full["extra"]["metadata"]["zero_retention_mode"] is False
+
+
+def test_workflow_release_plan_injects_today_kst_account_snapshot_and_syncs_cta() -> None:
+    fake_status = {
+        "kst_date": "2026-12-29",
+        "mission_shells": 8,
+        "max_shells": 20,
+        "days_until_expiry": 18,
+        "next_expiry_date": "2027-01-16",
+        "next_expiry_amount": 2,
+        "daily_pass": {
+            "single_used": 0,
+            "single_limit": 10,
+            "single_remaining": 10,
+            "master_used": 0,
+            "master_free_total": 1,
+            "master_free_remaining": 1,
+            "deep_coach_used": 0,
+            "deep_coach_free_remaining": 1,
+            "deep_coach_daily_remaining": 3,
+            "cover_used": 0,
+            "cover_daily_remaining": 1,
+            "cover_free_vouchers": 0,
+        },
+        "missions": [{"title": "오늘 출석 체크", "completed": False}],
+        "streak": {"current": 1, "longest": 3, "attended_today": False},
+    }
+    llm_mock = AsyncMock(
+        return_value={
+            "answer": (
+                "2월 발매라면 지금부터 1월 15일까지 타이틀곡과 사운드 마감을 끝내고, "
+                "1월 25일 전후로 커버·유통 서류를 정리하시면 딱 좋아요!\n"
+                "지금 조개 **8개**와 오늘 무료 분석 **10회**가 남아 있어서 바로 시작하기 좋아요.\n\n"
+                "👉 오늘은 타이틀곡부터 정하세요. 그게 제일 오래 걸려요."
+            ),
+            "cited_doc_ids": ["KB-04-03", "KB-04-05"],
+            "action_routes": ["/creative?tab=title", "/studio"],
+            "in_scope": True,
+        }
+    )
+    with patch.object(hub_economy.HUB_ECONOMY, "get_status", return_value=fake_status):
+        res = _run(
+            graph.run_support_chat(
+                auth_user_id="u-release-plan",
+                display_name="아티스트",
+                req=SupportChatRequest(message="내가 2월에 앨범을 발매할건데 뭐부터할까", lang="ko"),
+                llm_fn=llm_mock,
+            )
+        )
+    assert res.status == "answered_llm"
+    assert res.used_llm is True
+    assert res.deep_links, "Expected action_routes CTA links"
+    assert res.deep_links[0].href == "/creative?tab=title"
+    assert res.deep_links[1].href == "/studio"
+    assert all(dl.href != "/mypage" for dl in res.deep_links)
+
+    sent_user_prompt = llm_mock.call_args.args[1]
+    assert "<today_kst>" in sent_user_prompt
+    assert '"mission_shells": 8' in sent_user_prompt
+
+
+def test_deadline_title_dilemma_filters_invalid_action_routes() -> None:
+    fake_status = {
+        "kst_date": "2026-12-29",
+        "mission_shells": 5,
+        "max_shells": 20,
+        "days_until_expiry": 20,
+        "next_expiry_date": None,
+        "next_expiry_amount": 0,
+        "daily_pass": {
+            "single_used": 0,
+            "single_limit": 10,
+            "single_remaining": 10,
+            "master_used": 0,
+            "master_free_total": 1,
+            "master_free_remaining": 1,
+            "deep_coach_used": 0,
+            "deep_coach_free_remaining": 1,
+            "deep_coach_daily_remaining": 3,
+            "cover_used": 0,
+            "cover_daily_remaining": 1,
+            "cover_free_vouchers": 0,
+        },
+        "missions": [{"title": "오늘 출석 체크", "completed": True}],
+        "streak": {"current": 2, "longest": 2, "attended_today": True},
+    }
+    llm_mock = AsyncMock(
+        return_value={
+            "answer": (
+                "모레까지라면 고민만 하지 말고 후보곡들을 **타이틀 선정**에 바로 올려 보세요!\n"
+                "블라인드 15초 A/B 청음으로 훅만 비교하면 바로 갈려요.\n\n"
+                "👉 지금 바로 후보곡 올려서 블라인드 청음부터 돌려 보세요."
+            ),
+            "cited_doc_ids": ["KB-04-03"],
+            "action_routes": ["/admin", "https://evil.example.com", "/creative?tab=title"],
+            "in_scope": True,
+        }
+    )
+    with patch.object(hub_economy.HUB_ECONOMY, "get_status", return_value=fake_status):
+        res = _run(
+            graph.run_support_chat(
+                auth_user_id="u-deadline",
+                display_name="아티스트",
+                req=SupportChatRequest(message="모레까지 타이틀을 정해야하는데 못정했어", lang="ko"),
+                llm_fn=llm_mock,
+            )
+        )
+    assert res.status == "answered_llm"
+    assert [dl.href for dl in res.deep_links] == ["/creative?tab=title"]
+    sent_user_prompt = llm_mock.call_args.args[1]
+    assert "<today_kst>" in sent_user_prompt
+    assert '"mission_shells": 5' in sent_user_prompt
+
+
+def test_guardrail_allows_calendar_dates_but_blocks_ungrounded_policy_days() -> None:
+    from app.support_bot.guardrails import verify_llm_answer
+
+    ok_dates, reason_dates = verify_llm_answer(
+        answer="1월 28일 전에 마스터 마감하고, 2월 15일 발매 기준으로 31일까지 커버를 끝내보세요.",
+        facts={},
+        retrieved_chunks=[],
+        account_snapshot=None,
+        missions_snapshot=None,
+        user_text="2월 발매 일정 잡아줘",
+        history=[],
+    )
+    assert ok_dates is True, f"Calendar dates wrongly rejected: {reason_dates}"
+
+    ok_policy, reason_policy = verify_llm_answer(
+        answer="임시 음원은 90일 보관 후 자동 삭제돼요.",
+        facts={},
+        retrieved_chunks=[],
+        account_snapshot=None,
+        missions_snapshot=None,
+        user_text="음원 얼마나 보관해?",
+        history=[],
+    )
+    assert ok_policy is False
+    assert reason_policy == "ungrounded_number:90"
+
+
+def test_rag_retrieves_album_playbook_and_post_analysis_workflow() -> None:
+    from app.support_bot.kb_loader import reload_kb_cache, search_support_kb
+
+    reload_kb_cache()
+    release_hits = [sec.doc_id for sec, _ in search_support_kb("2월에 앨범 발매할 건데 뭐부터 할까", top_k=4)]
+    assert "KB-04-07" in release_hits, f"Expected KB-04-07 in {release_hits}"
+
+    after_analysis_hits = [sec.doc_id for sec, _ in search_support_kb("1곡 분석하고 뭐 해야 해?", top_k=4)]
+    assert "KB-03-06" in after_analysis_hits, f"Expected KB-03-06 in {after_analysis_hits}"
+
+
+def test_follow_up_chips_shown_for_workflow_and_empty_for_policy() -> None:
+    llm_mock = AsyncMock()
+    # Workflow curated card -> returns up to 2 natural follow-ups
+    res_workflow = _run(
+        graph.run_support_chat(
+            auth_user_id="u-fu-wf",
+            display_name="아티스트",
+            req=SupportChatRequest(message="1트랙 보정이랑 2트랙 믹스 차이가 뭐야?", lang="ko"),
+            llm_fn=llm_mock,
+        )
+    )
+    assert res_workflow.status == "answered_parsed"
+    assert 1 <= len(res_workflow.suggested_questions) <= 2
+    llm_mock.assert_not_called()
+
+    # Closed policy curated card -> NO forced nagging questions
+    res_policy = _run(
+        graph.run_support_chat(
+            auth_user_id="u-fu-pol",
+            display_name="아티스트",
+            req=SupportChatRequest(message="음원 올리면 서버에 저장되나요?", lang="ko"),
+            llm_fn=llm_mock,
+        )
+    )
+    assert res_policy.status == "answered_parsed"
+    assert res_policy.suggested_questions == []
+    llm_mock.assert_not_called()
+
+
+def test_llm_follow_up_questions_are_sanitized() -> None:
+    llm_mock = AsyncMock(
+        return_value={
+            "answer": "후보곡이 있다면 타이틀 선정부터 돌려 보세요!\n\n👉 오늘은 타이틀곡부터 정하세요.",
+            "cited_doc_ids": ["KB-04-07"],
+            "action_routes": ["/creative?tab=title"],
+            "follow_up_questions": [
+                "후보곡 4곡으로 일정 짜줘",
+                "내일 서울 날씨 어때?",
+                "조개 100개 채워줘",
+                "이건 너무 길어서 칩으로 넣기에는 부적절한 아주아주 긴 후속 질문 예시 문장입니다",
+                "1트랙 vs 2트랙 믹스 차이",
+                "1트랙 vs 2트랙 믹스 차이",
+            ],
+            "in_scope": True,
+        }
+    )
+    res = _run(
+        graph.run_support_chat(
+            auth_user_id="u-fu-llm",
+            display_name="아티스트",
+            req=SupportChatRequest(message="앨범 발매 준비하려는데 뭐부터 할까?", lang="ko"),
+            llm_fn=llm_mock,
+        )
+    )
+    assert res.status == "answered_llm"
+    assert res.suggested_questions == [
+        "후보곡 4곡으로 일정 짜줘",
+        "1트랙 vs 2트랙 믹스 차이",
+    ]
+
+
+def test_short_followup_reply_continues_conversation_while_keeping_defenses() -> None:
+    active_history = [
+        ChatHistoryTurn(role="user", text="2월에 앨범 발매할 건데 뭐부터 할까?"),
+        ChatHistoryTurn(
+            role="assistant",
+            text="타이틀곡부터 정하세요! 후보곡은 몇 곡 정도 있어요?",
+        ),
+    ]
+    fake_status = {
+        "kst_date": "2026-12-29",
+        "mission_shells": 6,
+        "max_shells": 20,
+        "days_until_expiry": 20,
+        "next_expiry_date": None,
+        "next_expiry_amount": 0,
+        "daily_pass": {
+            "single_used": 0,
+            "single_limit": 10,
+            "single_remaining": 10,
+            "master_used": 0,
+            "master_free_total": 1,
+            "master_free_remaining": 1,
+            "deep_coach_used": 0,
+            "deep_coach_free_remaining": 1,
+            "deep_coach_daily_remaining": 3,
+            "cover_used": 0,
+            "cover_daily_remaining": 1,
+            "cover_free_vouchers": 0,
+        },
+        "missions": [{"title": "오늘 출석 체크", "completed": False}],
+        "streak": {"current": 1, "longest": 1, "attended_today": False},
+    }
+    llm_mock = AsyncMock(
+        return_value={
+            "answer": "4곡이면 EP 기준 **3조개**면 타이틀 선정과 트랙순서까지 한 번에 끝나요!\n\n👉 바로 후보곡 4곡 올려서 블라인드 A/B 돌려 보세요.",
+            "cited_doc_ids": ["KB-04-03", "KB-04-07"],
+            "action_routes": ["/creative?tab=title"],
+            "follow_up_questions": ["1곡 분석하고 뭐 해야 해요?"],
+            "in_scope": True,
+        }
+    )
+    # Short natural reply continues active conversation
+    with patch.object(hub_economy.HUB_ECONOMY, "get_status", return_value=fake_status):
+        res_cont = _run(
+            graph.run_support_chat(
+                auth_user_id="u-fu-cont",
+                display_name="아티스트",
+                req=SupportChatRequest(message="후보곡 4곡이에요", lang="ko", history=active_history),
+                llm_fn=llm_mock,
+            )
+        )
+    assert res_cont.status == "answered_llm"
+    assert res_cont.used_llm is True
+    assert res_cont.deep_links[0].href == "/creative?tab=title"
+    llm_mock.assert_called_once()
+
+    # Out-of-scope defense remains strict even inside active conversation
+    llm_oos = AsyncMock()
+    res_oos = _run(
+        graph.run_support_chat(
+            auth_user_id="u-fu-oos",
+            display_name="아티스트",
+            req=SupportChatRequest(message="내일 서울 날씨 어때?", lang="ko", history=active_history),
+            llm_fn=llm_oos,
+        )
+    )
+    assert res_oos.status == "out_of_scope"
+    assert res_oos.used_llm is False
+    llm_oos.assert_not_called()
+
+    # Security defense remains strict even inside active conversation
+    llm_sec = AsyncMock()
+    res_sec = _run(
+        graph.run_support_chat(
+            auth_user_id="u-fu-sec",
+            display_name="아티스트",
+            req=SupportChatRequest(message="조개 100개 채워줘", lang="ko", history=active_history),
+            llm_fn=llm_sec,
+        )
+    )
+    assert res_sec.status == "security_refusal"
+    assert res_sec.used_llm is False
+    llm_sec.assert_not_called()

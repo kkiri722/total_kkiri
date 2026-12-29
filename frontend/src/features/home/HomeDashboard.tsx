@@ -43,6 +43,29 @@ type HeroAbMode = 'before' | 'after';
 
 const HERO_DEMO_DURATION_SEC = 18;
 
+const HERO_MANAGER_POSES = [
+  {
+    id: 'wave',
+    src: '/assets/kkiri-manager.webp',
+    bubbleKo: '어떤 게 필요하세요?',
+    bubbleEn: 'Need a hand?',
+  },
+  {
+    id: 'think',
+    src: '/assets/kkiri-manager-think.webp',
+    bubbleKo: '타이틀곡 고민되세요?',
+    bubbleEn: 'Stuck on a title track?',
+  },
+  {
+    id: 'listen',
+    src: '/assets/kkiri-manager-listen.webp',
+    bubbleKo: '발매 순서 막막하세요?',
+    bubbleEn: 'Planning a release?',
+  },
+] as const;
+
+const HERO_MANAGER_POSE_INTERVAL_MS = 14000;
+
 const HERO_DEMO_TRACK_IDS = {
   before: 'hero-demo:before',
   after: 'hero-demo:after',
@@ -67,10 +90,10 @@ const HERO_DEMO_METRICS: Record<
 > = {
   before: {
     score: 75,
-    headlineKo: '원본 합본 · 보컬 묻힘 / 소리 깨짐 경계',
-    headlineEn: 'Raw Sum · Buried Vocal / Peak Risk',
-    metaKo: '볼륨 작음 (-12.6 LUFS) · 피크 여유 부족 (-0.44 dBTP)',
-    metaEn: 'Quiet Level (-12.6 LUFS) · Tight Peak (-0.44 dBTP)',
+    headlineKo: '보컬 묻힘 · 볼륨 부족',
+    headlineEn: 'Buried Vocal · Low Volume',
+    metaKo: '-12.6 LUFS · 피크 여유 부족',
+    metaEn: '-12.6 LUFS · Tight Headroom',
     subscores: [
       { labelKo: '볼륨 체급', labelEn: 'Loudness', score: 72, barClass: 'bg-amber-400' },
       { labelKo: '소리 깨짐 방지', labelEn: 'Headroom', score: 88, barClass: 'bg-amber-400' },
@@ -80,10 +103,10 @@ const HERO_DEMO_METRICS: Record<
   after: {
     score: 84,
     delta: '+8.6',
-    headlineKo: '2트랙 믹스+마스터 · 보컬 선명 / 소리 깨짐 없음',
-    headlineEn: '2-Track Mix+Master · Clear Vocal / Clip-Safe',
-    metaKo: '상업 볼륨 기준 (-10.1 LUFS) · 피크 안전 (-1.02 dBTP)',
-    metaEn: 'Commercial Level (-10.1 LUFS) · Safe Peak (-1.02 dBTP)',
+    headlineKo: '보컬 선명 · 상업 음압 완성',
+    headlineEn: 'Clear Vocal · Release-Ready',
+    metaKo: '-10.1 LUFS · 피크 안전 (-1.0 dBTP)',
+    metaEn: '-10.1 LUFS · Safe Peak (-1.0 dBTP)',
     subscores: [
       { labelKo: '볼륨 체급', labelEn: 'Loudness', score: 95, barClass: 'bg-[#1ed760]' },
       { labelKo: '소리 깨짐 방지', labelEn: 'Headroom', score: 100, barClass: 'bg-[#1ed760]' },
@@ -138,7 +161,11 @@ const RELEASE_STEPS_PREVIEW = [
   },
 ] as const;
 
-export function HomeDashboard() {
+interface HomeDashboardProps {
+  onOpenSupportBot?: (opts?: string | { question?: string; chipId?: string }) => void;
+}
+
+export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
   const navigate = useNavigate();
   const { lang, isEn } = useLanguage();
   const {
@@ -156,6 +183,31 @@ export function HomeDashboard() {
   const [marketManuallyPicked, setMarketManuallyPicked] = useState(false);
   const [liveCharts, setLiveCharts] = useState<LiveChartsPayload | null>(null);
   const [liveLoading, setLiveLoading] = useState(true);
+  const [mascotPoseIdx, setMascotPoseIdx] = useState(0);
+  const [mascotHovered, setMascotHovered] = useState(false);
+
+  useEffect(() => {
+    HERO_MANAGER_POSES.slice(1).forEach((pose) => {
+      const img = new Image();
+      img.src = pose.src;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (mascotHovered) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setMascotPoseIdx((prev) => (prev + 1) % HERO_MANAGER_POSES.length);
+    }, HERO_MANAGER_POSE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [mascotHovered]);
+
+  const activeManagerPose = HERO_MANAGER_POSES[mascotPoseIdx] ?? HERO_MANAGER_POSES[0];
 
   useEffect(() => {
     if (!marketManuallyPicked) {
@@ -282,7 +334,7 @@ export function HomeDashboard() {
         <div className="pointer-events-none absolute -bottom-24 right-10 h-64 w-64 rounded-full bg-[#8b5cf6]/10 blur-3xl" />
 
         <div className="kkiri-home-hero-grid relative grid grid-cols-1 items-center gap-4 @[980px]/hero:grid-cols-12 @[980px]/hero:gap-6">
-          {/* Left 7 Cols: Pitch Copy + Unclipped Dr. KKIRI */}
+          {/* Left 7 Cols: Pitch Copy + Clickable 3D Kkiri Manager */}
           <div className="flex flex-col gap-4 @[560px]/hero:flex-row @[560px]/hero:items-center @[560px]/hero:gap-5 @[980px]/hero:col-span-7 @[980px]/hero:gap-5">
             <div className="min-w-0 flex-1 space-y-3.5 sm:space-y-4">
               <div className="flex items-center justify-between gap-3">
@@ -325,20 +377,33 @@ export function HomeDashboard() {
                   </p>
                 </div>
 
-                {/* Compact Mobile Mascot beside Headline (keeps A/B card above the fold) */}
-                <div className="relative shrink-0 select-none @[560px]/hero:hidden">
+                {/* Compact Clickable Mobile Mascot */}
+                <button
+                  type="button"
+                  onClick={() => onOpenSupportBot?.()}
+                  aria-label={isEn ? 'Ask Kkiri Manager' : '끼리 매니저에게 물어보기'}
+                  className="group relative shrink-0 cursor-pointer select-none border-0 bg-transparent p-0 @[560px]/hero:hidden"
+                >
                   <div className="pointer-events-none absolute inset-1 rounded-full bg-gradient-to-tr from-[#1ed760]/25 to-[#8b5cf6]/25 blur-xl" />
                   <div className="pointer-events-none absolute -bottom-1 left-1/2 h-2.5 w-3/4 -translate-x-1/2 rounded-full bg-black/55 blur-sm" />
-                  <img
-                    src="/assets/kkiri-doctor.webp"
-                    alt={isEn ? 'Dr. KKIRI Audio Diagnostic Mascot' : '사운드 정밀 검진 끼리'}
-                    width={112}
-                    height={112}
-                    decoding="async"
-                    fetchPriority="high"
-                    className="relative h-[84px] w-[84px] min-[400px]:h-[98px] min-[400px]:w-[98px] min-[480px]:h-[112px] min-[480px]:w-[112px] object-contain drop-shadow-[0_10px_20px_rgba(30,215,96,0.24)]"
-                  />
-                </div>
+                  <div className="kkiri-manager-idle relative h-[84px] w-[84px] min-[400px]:h-[98px] min-[400px]:w-[98px] min-[480px]:h-[112px] min-[480px]:w-[112px]">
+                    {HERO_MANAGER_POSES.map((pose, idx) => (
+                      <img
+                        key={pose.id}
+                        src={pose.src}
+                        alt={isEn ? 'KKIRI Studio Manager Mascot' : '끼리 매니저 마스코트'}
+                        width={112}
+                        height={112}
+                        decoding="async"
+                        fetchPriority={idx === 0 ? 'high' : undefined}
+                        aria-hidden={idx !== mascotPoseIdx}
+                        className={`h-full w-full object-contain drop-shadow-[0_10px_20px_rgba(30,215,96,0.24)] transition-opacity duration-700 ease-in-out ${
+                          idx === 0 ? 'relative' : 'pointer-events-none absolute inset-0'
+                        } ${idx === mascotPoseIdx ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+                      />
+                    ))}
+                  </div>
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -367,32 +432,68 @@ export function HomeDashboard() {
                 <span className="break-keep">
                   {isEn ? (
                     <>
-                      <strong className="font-semibold text-zinc-200">Zero-Retention</strong> · Deleted right after processing — never stored
+                      <strong className="font-semibold text-zinc-200">Zero-Retention</strong> · Deleted right after processing
                     </>
                   ) : (
                     <>
-                      <strong className="font-semibold text-zinc-200">Zero-Retention</strong> · 분석 후
-                      즉시 영구 삭제 — 곡이 서버에 남지 않아요
+                      <strong className="font-semibold text-zinc-200">Zero-Retention</strong> · 분석 후 즉시 삭제 · 서버 미보관
                     </>
                   )}
                 </span>
               </div>
             </div>
 
-            {/* Dr. KKIRI Mascot (Transparent, Unclipped — Desktop & Tablet) */}
-            <div className="relative mx-auto hidden shrink-0 select-none @[560px]/hero:mx-0 @[560px]/hero:block">
-              <div className="pointer-events-none absolute inset-3 rounded-full bg-gradient-to-tr from-[#1ed760]/25 via-[#1ed760]/10 to-[#8b5cf6]/25 blur-2xl" />
-              <div className="pointer-events-none absolute -bottom-1.5 left-1/2 h-4 w-[72%] -translate-x-1/2 rounded-full bg-black/60 blur-md" />
-              <img
-                src="/assets/kkiri-doctor.webp"
-                alt={isEn ? 'Dr. KKIRI Audio Diagnostic Mascot' : '사운드 정밀 검진 끼리'}
-                width={276}
-                height={276}
-                decoding="async"
-                fetchPriority="high"
-                className="kkiri-home-mascot relative h-[176px] w-[176px] object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] @[640px]/hero:h-[200px] @[640px]/hero:w-[200px] @[1140px]/hero:h-[248px] @[1140px]/hero:w-[248px] @[1320px]/hero:h-[276px] @[1320px]/hero:w-[276px]"
-              />
-            </div>
+            {/* Clickable 3D Kkiri Manager with Cute 2-Line Speech Bubble & Idle Motion (Desktop & Tablet) */}
+            <button
+              type="button"
+              onClick={() => onOpenSupportBot?.()}
+              onMouseEnter={() => setMascotHovered(true)}
+              onMouseLeave={() => setMascotHovered(false)}
+              aria-label={isEn ? 'Ask Kkiri Manager' : '끼리 매니저에게 물어보기'}
+              className="group relative mx-auto hidden shrink-0 cursor-pointer select-none border-0 bg-transparent px-0 pb-0 pt-12 text-center @[560px]/hero:mx-0 @[560px]/hero:block"
+            >
+              <span className="absolute left-1/2 top-0 z-10 -translate-x-1/2">
+                <span className="kkiri-bubble-float relative inline-flex flex-col items-center whitespace-nowrap rounded-2xl border border-white/[0.16] bg-[#1a1b22]/95 px-3.5 py-1.5 text-[12px] leading-snug tracking-[-0.015em] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition-colors duration-200 group-hover:border-[#1ed760]/45">
+                  <span className="font-medium text-zinc-100">
+                    {isEn ? activeManagerPose.bubbleEn : activeManagerPose.bubbleKo}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4ade80]">
+                    <span>{isEn ? 'Tap me to ask' : '저를 눌러 물어보세요'}</span>
+                    <span
+                      className="inline-block transition-transform duration-200 group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    >
+                      →
+                    </span>
+                  </span>
+                  <span
+                    className="absolute -bottom-[5px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-white/[0.16] bg-[#1a1b22] transition-colors group-hover:border-[#1ed760]/45"
+                    aria-hidden="true"
+                  />
+                </span>
+              </span>
+              <div className="pointer-events-none absolute inset-x-3 bottom-3 top-14 rounded-full bg-gradient-to-tr from-[#1ed760]/25 via-[#1ed760]/10 to-[#8b5cf6]/25 blur-2xl transition-opacity duration-200 group-hover:opacity-100" />
+              <div className="kkiri-shadow-breathe pointer-events-none absolute bottom-0 left-1/2 h-4 w-[72%] -translate-x-1/2 rounded-full bg-black/60 blur-md" />
+              <div className="relative transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-[1.04] active:scale-[0.98]">
+                <div className="kkiri-home-mascot kkiri-manager-idle relative h-[168px] w-[168px] @[640px]/hero:h-[192px] @[640px]/hero:w-[192px] @[1140px]/hero:h-[234px] @[1140px]/hero:w-[234px] @[1320px]/hero:h-[256px] @[1320px]/hero:w-[256px]">
+                  {HERO_MANAGER_POSES.map((pose, idx) => (
+                    <img
+                      key={pose.id}
+                      src={pose.src}
+                      alt={isEn ? 'KKIRI Studio Manager Mascot' : '끼리 매니저 마스코트'}
+                      width={260}
+                      height={260}
+                      decoding="async"
+                      fetchPriority={idx === 0 ? 'high' : undefined}
+                      aria-hidden={idx !== mascotPoseIdx}
+                      className={`h-full w-full object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] transition-opacity duration-700 ease-in-out ${
+                        idx === 0 ? 'relative' : 'pointer-events-none absolute inset-0'
+                      } ${idx === mascotPoseIdx ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </button>
           </div>
 
           {/* Right 5 Cols: Real Live Before / After Demo Showcase */}
@@ -508,10 +609,10 @@ export function HomeDashboard() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-[12.5px] font-bold text-zinc-100">
+                  <div className="text-[12.5px] font-bold leading-snug text-zinc-100">
                     {isEn ? activeHeroMetrics.headlineEn : activeHeroMetrics.headlineKo}
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                  <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
                     {isEn ? activeHeroMetrics.metaEn : activeHeroMetrics.metaKo}
                   </div>
                 </div>
@@ -596,37 +697,34 @@ export function HomeDashboard() {
                 ))}
               </div>
 
-              {/* Real Output Honesty + CC-BY 3.0 Attribution */}
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-white/[0.08] bg-[#18181b]/90 px-3 py-2.5">
-                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1ed760]" />
-                <div className="min-w-0 text-[10.5px] leading-relaxed text-zinc-400">
-                  <div className="font-semibold text-zinc-200">
-                    {isEn
-                      ? '100% real KKIRI web output · Zero manual tweaks'
-                      : '인공 조작 0% · 실제 KKIRI 웹 2트랙 믹스+마스터 출력'}
-                  </div>
-                  <div className="mt-0.5 truncate">
-                    {isEn ? 'Sample: ' : '음원 출처: '}
-                    <a
-                      href="https://ccmixter.org/files/AlexBeroza/33675"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-zinc-300 underline decoration-white/25 underline-offset-2 hover:text-white"
-                    >
-                      Alex Beroza ft. Snowflake – In Peace
-                    </a>{' '}
-                    (
-                    <a
-                      href="https://creativecommons.org/licenses/by/3.0/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#4ade80] underline decoration-[#1ed760]/40 underline-offset-2 hover:text-white"
-                    >
-                      CC BY 3.0
-                    </a>
-                    )
-                  </div>
-                </div>
+              {/* Real Output Honesty + Compact CC-BY 3.0 Attribution */}
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-white/[0.07] pt-2.5 text-[10.5px] text-zinc-400">
+                <span className="inline-flex items-center gap-1 font-medium text-zinc-300">
+                  <Sparkles className="h-3 w-3 shrink-0 text-[#1ed760]" />
+                  <span>
+                    {isEn ? 'Real KKIRI output' : '실제 KKIRI 웹 출력 · 무보정'}
+                  </span>
+                </span>
+                <span className="truncate">
+                  <a
+                    href="https://ccmixter.org/files/AlexBeroza/33675"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-zinc-300 underline decoration-white/25 underline-offset-2 hover:text-white"
+                  >
+                    Alex Beroza – In Peace
+                  </a>{' '}
+                  (
+                  <a
+                    href="https://creativecommons.org/licenses/by/3.0/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#4ade80] underline decoration-[#1ed760]/40 underline-offset-2 hover:text-white"
+                  >
+                    CC BY 3.0
+                  </a>
+                  )
+                </span>
               </div>
             </div>
           </div>

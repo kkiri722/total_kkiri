@@ -62,7 +62,7 @@ _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
 _OUT_OF_SCOPE_PATTERNS = re.compile(
     r"(파이썬|자바스크립트|자바|c\+\+|퀵소트|버블정렬|알고리즘|코드\s*(짜|작성|알려)|"
-    r"오늘\s*날씨|내일\s*날씨|기온|미세먼지|주가|주식|코스피|비트코인|코인\s*추천|"
+    r"날씨|기온|미세먼지|주가|주식|코스피|비트코인|코인\s*추천|"
     r"대통령|선거|정치|병원|처방전|질병|약\s*추천|변호사|소송|세금\s*신고|"
     r"요리|레시피|맛집|여행\s*코스|소설\s*써|시\s*써|영어\s*숙제|수학\s*문제|"
     r"\bquicksort\b|\bpython\s+code\b|\bweather\b|\bstock\s+price\b|\bbitcoin\b)",
@@ -165,6 +165,51 @@ def has_multiturn_reference(text: str, history: list[ChatHistoryTurn]) -> bool:
     return bool(_MULTITURN_REF_RE.search(text or ""))
 
 
+def is_active_followup_reply(text: str, history: list[ChatHistoryTurn]) -> bool:
+    """Allow short conversational replies to continue an active assistant turn while keeping defenses intact."""
+    if not history or history[-1].role != "assistant":
+        return False
+    cleaned = (text or "").strip()
+    if not (1 <= len(cleaned) <= 45):
+        return False
+    if detect_security_attack(cleaned) is not None:
+        return False
+    if is_clearly_out_of_scope(cleaned):
+        return False
+    return True
+
+
+def sanitize_follow_up_questions(
+    items: list[str] | tuple[str, ...],
+    *,
+    user_text: str,
+) -> list[str]:
+    """Keep at most 2 concise, safe follow-up suggestions without repeating the active question."""
+    norm_user = re.sub(r"\s+", "", (user_text or "").lower())
+    seen: set[str] = set()
+    cleaned_items: list[str] = []
+    for raw in items:
+        if not isinstance(raw, str):
+            continue
+        q = re.sub(r"\s+", " ", raw).strip()
+        if not q or len(q) > 28:
+            continue
+        norm_q = re.sub(r"\s+", "", q.lower())
+        if norm_q == norm_user or norm_q in seen:
+            continue
+        if _DOLLAR_RE.search(q) or _URL_RE.search(q):
+            continue
+        if any(pat.search(q) for pat in _FORBIDDEN_OUTPUT_PATTERNS):
+            continue
+        if detect_security_attack(q) is not None or is_clearly_out_of_scope(q):
+            continue
+        seen.add(norm_q)
+        cleaned_items.append(q)
+        if len(cleaned_items) >= 2:
+            break
+    return cleaned_items
+
+
 def _collect_numbers_from_obj(obj: Any, bucket: set[str]) -> None:
     if isinstance(obj, bool):
         return
@@ -242,8 +287,8 @@ def verify_llm_answer(
         if path not in _ALLOWED_INTERNAL_PATHS:
             return False, f"disallowed_path:{path}"
 
-    allowed_nums: set[str] = {str(n) for n in range(0, 26)} | {
-        "30", "32", "36", "44.1", "48", "80", "120", "270", "300", "320", "3000",
+    allowed_nums: set[str] = {str(n) for n in range(0, 32)} | {
+        "32", "36", "44.1", "48", "80", "120", "270", "300", "320", "3000",
     }
     _collect_numbers_from_obj(facts, allowed_nums)
     if account_snapshot:

@@ -76,6 +76,18 @@ async def generate_grounded_reply(system_prompt: str, user_prompt: str) -> dict[
                 parsed = json.loads(raw_text)
                 if not isinstance(parsed, dict):
                     raise ValueError("LLM returned non-object JSON")
+                raw_routes = parsed.get("action_routes")
+                action_routes = (
+                    [r.strip() for r in raw_routes if isinstance(r, str) and r.strip()][:3]
+                    if isinstance(raw_routes, list)
+                    else []
+                )
+                raw_followups = parsed.get("follow_up_questions")
+                follow_up_questions = (
+                    [q.strip() for q in raw_followups if isinstance(q, str) and q.strip()][:2]
+                    if isinstance(raw_followups, list)
+                    else []
+                )
                 return {
                     "answer": str(parsed.get("answer") or "").strip(),
                     "cited_doc_ids": [
@@ -83,6 +95,8 @@ async def generate_grounded_reply(system_prompt: str, user_prompt: str) -> dict[
                         for x in (parsed.get("cited_doc_ids") or [])
                         if isinstance(x, str) and x.strip()
                     ],
+                    "action_routes": action_routes,
+                    "follow_up_questions": follow_up_questions,
                     "in_scope": bool(parsed.get("in_scope", True)),
                     "model_used": model,
                 }

@@ -236,9 +236,59 @@
   will-change: transform;
 }
 
+@keyframes kkiri-manager-idle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.1deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1.3deg);
+  }
+}
+
+.kkiri-manager-idle {
+  animation: kkiri-manager-idle 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes kkiri-bubble-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.kkiri-bubble-float {
+  animation: kkiri-bubble-float 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes kkiri-shadow-breathe {
+  0%,
+  100% {
+    transform: translateX(-50%) scaleX(1);
+    opacity: 0.62;
+  }
+  50% {
+    transform: translateX(-50%) scaleX(0.88);
+    opacity: 0.4;
+  }
+}
+
+.kkiri-shadow-breathe {
+  animation: kkiri-shadow-breathe 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kkiri-scene-item,
-  .kkiri-folder-bob {
+  .kkiri-folder-bob,
+  .kkiri-manager-idle,
+  .kkiri-bubble-float,
+  .kkiri-shadow-breathe {
     animation: none;
   }
 }

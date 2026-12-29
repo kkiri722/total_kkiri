@@ -64,6 +64,8 @@ _SYNONYM_GROUPS: list[set[str]] = [
     {"언어", "영어", "한글", "영문", "en", "kr", "단독앱", "통합웹", "twa"},
     {"환불", "복구", "오류", "실패", "차감", "중단"},
     {"차트", "미리듣기", "단축키", "cmd+k", "ctrl+k", "새소식"},
+    {"발매준비", "앨범준비", "앨범발매", "뭐부터", "다음단계", "작업순서", "마감", "일정", "역산", "모레", "후보곡", "싱글", "ep", "정규"},
+    {"release score", "발매완성도", "종합점수", "점수낮", "보컬묻힘", "다이아몬드원석"},
 ]
 
 _LINK_LABELS_KO: dict[str, str] = {
@@ -129,6 +131,13 @@ ALLOWED_TOPIC_LINKS: dict[str, str] = {
     "privacy": "/privacy.html",
     "delete_account": "/delete-account.html",
 }
+
+ALLOWED_ACTION_ROUTES: frozenset[str] = frozenset(_LINK_LABELS_KO.keys())
+
+
+def is_allowed_action_route(route: str) -> bool:
+    """Return True when the route string is in the allowlisted deep-link map."""
+    return isinstance(route, str) and route.strip() in ALLOWED_ACTION_ROUTES
 
 _LEGAL_DOC_PREFIXES = ("KB-06-01", "KB-06-02", "KB-01-02", "KB-01-03", "KB-01-05", "KB-02-04")
 _KO_STOPWORDS = {

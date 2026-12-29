@@ -201,6 +201,7 @@ export function HubShell() {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [supportBotOpen, setSupportBotOpen] = useState(false);
   const [supportBotInitialQ, setSupportBotInitialQ] = useState<string | null>(null);
+  const [supportBotInitialChipId, setSupportBotInitialChipId] = useState<string | null>(null);
   const [hasUnreadNews, setHasUnreadNews] = useState(() => hasUnreadHubUpdate());
   const [isReturningVisitor] = useState(() => detectReturningVisitor());
   const autoOpenedNewsRef = useRef(false);
@@ -302,8 +303,17 @@ export function HubShell() {
     });
   };
 
-  const openSupportBot = (prefill?: string) => {
-    setSupportBotInitialQ(prefill && prefill.trim() ? prefill.trim() : null);
+  const openSupportBot = (prefillOrOpts?: string | { question?: string; chipId?: string }) => {
+    if (typeof prefillOrOpts === 'string') {
+      setSupportBotInitialChipId(null);
+      setSupportBotInitialQ(prefillOrOpts.trim() || null);
+    } else if (prefillOrOpts && typeof prefillOrOpts === 'object') {
+      setSupportBotInitialChipId(prefillOrOpts.chipId?.trim() || null);
+      setSupportBotInitialQ(prefillOrOpts.question?.trim() || null);
+    } else {
+      setSupportBotInitialChipId(null);
+      setSupportBotInitialQ(null);
+    }
     setCmdOpen(false);
     setSupportBotOpen(true);
   };
@@ -759,7 +769,7 @@ export function HubShell() {
         >
           {activeTab === 'home' && (
             <ErrorBoundary sectionName={isEn ? 'Home' : '홈'} onGoHome={() => go('/')}>
-              <HomeDashboard />
+              <HomeDashboard onOpenSupportBot={openSupportBot} />
             </ErrorBoundary>
           )}
           {activeTab === 'community' && (
@@ -942,6 +952,8 @@ export function HubShell() {
         onClose={() => setSupportBotOpen(false)}
         initialQuestion={supportBotInitialQ}
         onConsumeInitialQuestion={() => setSupportBotInitialQ(null)}
+        initialChipId={supportBotInitialChipId}
+        onConsumeInitialChip={() => setSupportBotInitialChipId(null)}
         onNavigate={go}
       />
     </div>

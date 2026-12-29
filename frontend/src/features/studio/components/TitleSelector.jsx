@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getFreshAccessToken } from '../supabaseClient';
@@ -6,16 +6,24 @@ import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
-import { API_BASE_URL, getKeyName } from '../utils/studioConstants';
+import { resolveApiUrl } from '../../release/api/client';
+import { API_BASE_URL } from '../utils/studioConstants';
 import { makePredictCacheKey, getCachedPrediction, setCachedPrediction } from '../utils/predictCache';
 import {
+  TITLE_STRATEGY_OPTIONS,
+  buildClientFallbackBriefing,
+  buildSmartTracklist,
   buildVersionDeltaRows,
   computeLoudnessMatchGain,
   computeTitlePickerCost,
+  createBlindPairOrder,
+  evaluateTrackForTitle,
+  formatChartMonthBadge,
+  moveTrackInOrder,
   renderBattleMatchupCardToCanvas,
 } from '../utils/trackBattleUtils';
 import ShellConfirmModal from './ShellConfirmModal';
-import { localizeVocalMatchEn, localizeFeedbackItemEn } from '../utils/localizeCoachingEn';
+import { localizeFeedbackItemEn } from '../utils/localizeCoachingEn';
 import { validateAudioFileClient } from '../utils/audioValidation';
 import {
   KkiriBusyBanner,
@@ -26,292 +34,214 @@ import {
 const ALBUM_SHELL_COST = 5;
 
 const FUN_LOADING_MESSAGES = [
-  'KKIRI가 앨범 타이틀을 신중하게 선정하고 있습니다...',
-  '이번 앨범의 대박곡을 고르고 있습니다...',
-  'KKIRI가 헤드폰을 고쳐 쓰고 후렴구 킬링파트를 찾는 중...',
-  '대규모 차트 데이터와 흥행 공식을 대조하고 있습니다...',
-  '릴스·틱톡에서 터질 15초 숏폼 구간을 탐색하고 있습니다...',
-  '보컬 존재감과 베이스 타격감이 가장 좋은 곡을 가려내는 중...',
-  '과연 이번 앨범의 1위 메인 타이틀은 어느 곡이 차지할까요?',
+  'KKIRI가 앨범 타이틀을 신중하게 비교하고 있어요...',
+  '러프 데모도 억울하지 않게 공정 기준으로 보는 중...',
+  'KKIRI가 헤드폰 쓰고 15초 킬링파트 낙차를 찾는 중...',
+  '최신 월간 차트 실측 기준선과 대조하고 있어요...',
+  '릴스·쇼츠에서 바로 꽂힐 초반 훅을 탐색하는 중...',
+  '보컬 선명도와 트랙별 에너지 흐름을 정리하고 있어요...',
+  '발매 목적별 최적 1위 타이틀과 트랙순서가 곧 완성돼요!',
 ];
 
 const FUN_LOADING_MESSAGES_EN = [
-  'KKIRI AI Sound Producer is screening candidates for your lead single...',
-  'Weighing commercial hit potential across every demo...',
-  'Checking chorus lift and 15-second viral hooks...',
-  'Benchmarking audio specs against chart hit data...',
-  'Scanning groove & short-form replay magnetism...',
-  'Auditioning vocal presence and low-end punch...',
-  'Crowning the #1 focus track for your release...',
+  'KKIRI is comparing every candidate fairly...',
+  'Leveling rough demos so songwriting shines through...',
+  'Scanning 15-second chorus lift and hook arrival...',
+  'Benchmarking against the latest monthly chart references...',
+  'Checking short-form replay magnetism...',
+  'Mapping vocal presence and album energy flow...',
+  'Preparing your #1 title pick and smart track order...',
 ];
 
 const SAMPLE_ALBUM_TRACKS = [
   {
-    file_name: '01_Neon_Rush_(Demo_Master).wav',
+    file_name: '01_Neon_Rush_(Demo_Cut).wav',
     detected_genre: 'k-pop',
     genre_confidence: 94,
     prediction_tier: 2,
-    dual_scores: { genre_score: 88.6, global_score: 85.2, trend_bonus: 1.8 },
+    dual_scores: {
+      genre_score: 72.5,
+      global_score: 71.0,
+      title_genre_score: 89.2,
+      title_global_score: 86.4,
+      demo_fair_lift: true,
+      trend_bonus: 2.0,
+      chart_updated_at: '2026-12-28',
+      latest_chart_reference: { updated_at: '2026-12-28', clap_similarity: 0.65, sample_count: 30 },
+    },
     dual_brain: {
-      final_hit_score: 88.6,
+      final_hit_score: 72.5,
       left_brain_ml: { score: 89.5, global_score: 86.0 },
-      right_brain_dl: { score: 84.5, comment: '상업 차트급 해상도와 단단한 로우엔드 펀치감이 확보된 트랙입니다.' },
+      right_brain_dl: { score: 73.0, comment: '훅과 편곡 잠재력이 압도적인 원석 데모예요. 음압과 고역 마감만 다듬으면 바로 메인 타이틀급입니다.' },
     },
     extracted_features: {
-      tempo: 126, key: 1, mode: 0, key_name: 'C# Minor', loudness: -5.8,
-      danceability: 0.84, energy: 0.89, valence: 0.74, acousticness: 0.08, speechiness: 0.11, liveness: 0.14,
+      tempo: 126, key: 1, mode: 0, key_name: 'C# Minor', loudness: -11.4,
+      danceability: 0.84, energy: 0.86, valence: 0.74, acousticness: 0.08, speechiness: 0.11, liveness: 0.14,
     },
     timeline: [
-      { name: 'Intro', energy: 52, loudness: -8.9 },
-      { name: 'Verse', energy: 66, loudness: -7.6 },
-      { name: 'Chorus', energy: 94, loudness: -5.2 },
-      { name: 'Outro', energy: 74, loudness: -6.8 },
+      { name: 'Intro', energy: 52, loudness: -13.9 },
+      { name: 'Verse', energy: 66, loudness: -12.6 },
+      { name: 'Chorus', energy: 88, loudness: -9.8 },
+      { name: 'Outro', energy: 70, loudness: -11.8 },
     ],
-    viral_hook: { label: '0:48 ~ 1:03', start_sec: 48, viral_score: 95 },
-    similar_tracks: [
-      { title: 'Supernova', artist: 'aespa', genre: 'K-POP', similarity: 89.4 },
-    ],
-    vocal_match: {
-      tone: '트렌디한 에어리(Airy) 팔세토 & 리드미컬 팝 보컬',
-      artists: 'aespa, NewJeans, Sabrina Carpenter 스타일',
-    },
+    viral_hook: { label: '0:48 ~ 1:03', start_sec: 48, viral_score: 85, hook_lift_pct: 22 },
     feedback: [
-      { status: 'good', category: '48kHz 스펙트럼 밸런스 합격' },
-      { status: 'good', category: '상업 스트리밍 최적 음압(-5.8dB) 확보' },
-      { status: 'good', category: 'Verse→Chorus 다이내믹 폭발력 우수' },
+      { status: 'warning', category: '마스터링 음압 보강(-11.4 LUFS) 권장' },
+      { status: 'good', category: '스펙트럼 밸런스 안정권' },
+      { status: 'good', category: 'Verse→Chorus 다이내믹 낙차 우수' },
     ],
   },
   {
-    file_name: '02_Midnight_Call_(Groove_Ver).mp3',
+    file_name: '02_Midnight_Call_(Groove).mp3',
     detected_genre: 'pop',
     genre_confidence: 91,
     prediction_tier: 2,
-    dual_scores: { genre_score: 84.2, global_score: 89.4, trend_bonus: 1.5 },
+    dual_scores: {
+      genre_score: 79.0,
+      global_score: 81.2,
+      title_genre_score: 84.0,
+      title_global_score: 83.0,
+      demo_fair_lift: false,
+      trend_bonus: 1.5,
+      chart_updated_at: '2026-12-28',
+      latest_chart_reference: { updated_at: '2026-12-28', clap_similarity: 0.59, sample_count: 30 },
+    },
     dual_brain: {
-      final_hit_score: 84.2,
-      left_brain_ml: { score: 85.0, global_score: 90.2 },
-      right_brain_dl: { score: 81.0, comment: '세련된 스테레오 공간감과 매끄러운 보컬 밸런스가 돋보입니다.' },
+      final_hit_score: 79.0,
+      left_brain_ml: { score: 84.0, global_score: 83.0 },
+      right_brain_dl: { score: 80.0, comment: '세련된 공간감과 매끄러운 보컬 밸런스로 선공개 싱글에 잘 어울립니다.' },
     },
     extracted_features: {
-      tempo: 114, key: 5, mode: 0, key_name: 'F Minor', loudness: -6.6,
-      danceability: 0.81, energy: 0.78, valence: 0.62, acousticness: 0.14, speechiness: 0.08, liveness: 0.12,
+      tempo: 116, key: 5, mode: 0, key_name: 'F Minor', loudness: -9.2,
+      danceability: 0.80, energy: 0.78, valence: 0.62, acousticness: 0.14, speechiness: 0.08, liveness: 0.12,
     },
     timeline: [
-      { name: 'Intro', energy: 48, loudness: -9.2 },
-      { name: 'Verse', energy: 64, loudness: -7.8 },
-      { name: 'Chorus', energy: 84, loudness: -6.1 },
-      { name: 'Outro', energy: 68, loudness: -7.5 },
+      { name: 'Intro', energy: 48, loudness: -11.2 },
+      { name: 'Verse', energy: 63, loudness: -10.0 },
+      { name: 'Chorus', energy: 82, loudness: -8.3 },
+      { name: 'Outro', energy: 66, loudness: -9.8 },
     ],
-    viral_hook: { label: '0:52 ~ 1:07', start_sec: 52, viral_score: 89 },
-    similar_tracks: [
-      { title: 'Blinding Lights', artist: 'The Weeknd', genre: 'POP', similarity: 88.1 },
-    ],
-    vocal_match: {
-      tone: '그루비한 싱잉랩 & 로우·미드 펀치 보컬',
-      artists: 'The Weeknd, 정국(Jung Kook), Dua Lipa 스타일',
-    },
+    viral_hook: { label: '0:52 ~ 1:07', start_sec: 52, viral_score: 81, hook_lift_pct: 19 },
     feedback: [
-      { status: 'good', category: '글로벌 팝 스트리밍 표준 스펙 부합' },
-      { status: 'good', category: '상업 마스터링 음압(-6.6dB) 안정권' },
+      { status: 'good', category: '최신 팝 음향 밸런스 부합' },
+      { status: 'good', category: '상업 스트리밍 음압 안정권' },
       { status: 'warning', category: '후렴 스테레오 폭 소폭 확장 여지' },
     ],
   },
   {
-    file_name: '03_TikTok_Bounce_Challenge.mp3',
+    file_name: '03_Shortform_Bounce_Cut.mp3',
     detected_genre: 'hip-hop',
     genre_confidence: 89,
     prediction_tier: 2,
-    dual_scores: { genre_score: 81.5, global_score: 79.8, trend_bonus: 1.2 },
+    dual_scores: {
+      genre_score: 70.0,
+      global_score: 69.2,
+      title_genre_score: 80.5,
+      title_global_score: 78.5,
+      demo_fair_lift: true,
+      trend_bonus: 1.6,
+      chart_updated_at: '2026-12-28',
+      latest_chart_reference: { updated_at: '2026-12-28', clap_similarity: 0.62, sample_count: 30 },
+    },
     dual_brain: {
-      final_hit_score: 81.5,
-      left_brain_ml: { score: 82.8, global_score: 80.5 },
-      right_brain_dl: { score: 76.5, comment: '중독성 강한 808 바운스를 갖췄으나 초저역 부밍 정리가 권장됩니다.' },
+      final_hit_score: 70.0,
+      left_brain_ml: { score: 80.5, global_score: 78.5 },
+      right_brain_dl: { score: 71.0, comment: '초반 18초 훅과 리듬 바운스가 강해 릴스·쇼츠 공략용으로 최적이에요.' },
     },
     extracted_features: {
-      tempo: 102, key: 7, mode: 1, key_name: 'G Major', loudness: -6.9,
-      danceability: 0.92, energy: 0.83, valence: 0.81, acousticness: 0.05, speechiness: 0.19, liveness: 0.16,
+      tempo: 106, key: 7, mode: 1, key_name: 'G Major', loudness: -11.9,
+      danceability: 0.92, energy: 0.84, valence: 0.81, acousticness: 0.05, speechiness: 0.19, liveness: 0.16,
     },
     timeline: [
-      { name: 'Intro', energy: 60, loudness: -8.4 },
-      { name: 'Verse', energy: 65, loudness: -7.9 },
-      { name: 'Chorus', energy: 93, loudness: -5.9 },
-      { name: 'Outro', energy: 70, loudness: -7.4 },
+      { name: 'Intro', energy: 58, loudness: -13.1 },
+      { name: 'Verse', energy: 58, loudness: -12.8 },
+      { name: 'Chorus', energy: 94, loudness: -9.9 },
+      { name: 'Outro', energy: 68, loudness: -11.6 },
     ],
-    viral_hook: { label: '0:18 ~ 0:33', start_sec: 18, viral_score: 98 },
-    similar_tracks: [
-      { title: 'Seven (feat. Latto)', artist: 'Jung Kook', genre: 'K-POP', similarity: 87.3 },
-    ],
-    vocal_match: {
-      tone: '그루비한 싱잉랩(Singing-Rap) & 펀치 보컬',
-      artists: '박재범(Jay Park), Drake, ZICO 스타일',
-    },
+    viral_hook: { label: '0:18 ~ 0:33', start_sec: 18, viral_score: 97, hook_lift_pct: 36 },
     feedback: [
-      { status: 'warning', category: '220Hz 중저역 부밍 다이나믹 EQ 컷 권장' },
-      { status: 'good', category: '음압 및 리듬 트랜지언트 타격감 최상' },
-      { status: 'good', category: '초반 30초 내 강력한 바이럴 훅 배치' },
+      { status: 'warning', category: '220Hz 중저역 부밍 정리 권장' },
+      { status: 'good', category: '리듬 트랜지언트 타격감 최상' },
+      { status: 'good', category: '초반 20초 내 강력한 훅 배치' },
     ],
   },
   {
-    file_name: '04_Velvet_Masterpiece_(Final_Mix).wav',
+    file_name: '04_Velvet_Final_Master.wav',
     detected_genre: 'r-n-b',
     genre_confidence: 92,
     prediction_tier: 2,
-    dual_scores: { genre_score: 83.4, global_score: 82.0, trend_bonus: 1.4 },
+    dual_scores: {
+      genre_score: 90.0,
+      global_score: 86.2,
+      title_genre_score: 81.5,
+      title_global_score: 79.5,
+      demo_fair_lift: false,
+      trend_bonus: 1.4,
+      chart_updated_at: '2026-12-28',
+      latest_chart_reference: { updated_at: '2026-12-28', clap_similarity: 0.60, sample_count: 30 },
+    },
     dual_brain: {
-      final_hit_score: 83.4,
-      left_brain_ml: { score: 82.5, global_score: 81.0 },
-      right_brain_dl: { score: 86.2, comment: '클린 마스터 완성도가 후보곡 중 가장 뛰어나 즉시 발매 가능한 음질입니다.' },
+      final_hit_score: 90.0,
+      left_brain_ml: { score: 81.5, global_score: 79.5 },
+      right_brain_dl: { score: 91.5, comment: '사운드 완성도가 후보곡 중 가장 뛰어나 즉시 발매 가능한 마스터 수준이에요.' },
     },
     extracted_features: {
-      tempo: 94, key: 9, mode: 0, key_name: 'A Minor', loudness: -6.4,
-      danceability: 0.75, energy: 0.73, valence: 0.54, acousticness: 0.22, speechiness: 0.09, liveness: 0.11,
+      tempo: 96, key: 9, mode: 0, key_name: 'A Minor', loudness: -9.6,
+      danceability: 0.74, energy: 0.71, valence: 0.54, acousticness: 0.24, speechiness: 0.09, liveness: 0.11,
     },
     timeline: [
-      { name: 'Intro', energy: 45, loudness: -9.1 },
-      { name: 'Verse', energy: 62, loudness: -7.6 },
-      { name: 'Chorus', energy: 82, loudness: -6.0 },
-      { name: 'Outro', energy: 58, loudness: -8.0 },
+      { name: 'Intro', energy: 45, loudness: -11.4 },
+      { name: 'Verse', energy: 60, loudness: -10.3 },
+      { name: 'Chorus', energy: 81, loudness: -8.6 },
+      { name: 'Outro', energy: 56, loudness: -10.6 },
     ],
-    viral_hook: { label: '1:02 ~ 1:17', start_sec: 62, viral_score: 84 },
-    similar_tracks: [
-      { title: 'LOVE DIVE', artist: 'IVE', genre: 'K-POP', similarity: 85.8 },
-    ],
-    vocal_match: {
-      tone: '매혹적인 중저음 브레스 & 소울풀 R&B 보컬',
-      artists: 'DEAN, 백예린, SZA 스타일',
-    },
+    viral_hook: { label: '1:02 ~ 1:17', start_sec: 62, viral_score: 79, hook_lift_pct: 21 },
     feedback: [
-      { status: 'good', category: '48kHz 5-Band 스펙트럼 & 스테레오 밸런스 최상' },
-      { status: 'good', category: '상업 스트리밍 최적 음압(-6.4dB) & 다이내믹 확보' },
-      { status: 'good', category: '기승전결 다이내믹 구성 완벽' },
+      { status: 'good', category: '스펙트럼 & 스테레오 밸런스 최상' },
+      { status: 'good', category: '상업 발매 표준 음압 & 다이내믹 확보' },
+      { status: 'good', category: '보컬 선명도 및 기승전결 균형 우수' },
     ],
   },
   {
-    file_name: '05_Starlight_Acoustic_(Rough_Demo).mp3',
+    file_name: '05_Starlight_Acoustic_(Rough).mp3',
     detected_genre: 'indie',
     genre_confidence: 88,
     prediction_tier: 1,
-    dual_scores: { genre_score: 64.8, global_score: 59.2, trend_bonus: -0.8 },
+    dual_scores: {
+      genre_score: 61.5,
+      global_score: 59.0,
+      title_genre_score: 72.0,
+      title_global_score: 68.0,
+      demo_fair_lift: false,
+      trend_bonus: -0.4,
+      chart_updated_at: '2026-12-28',
+      latest_chart_reference: { updated_at: '2026-12-28', clap_similarity: 0.50, sample_count: 30 },
+    },
     dual_brain: {
-      final_hit_score: 64.8,
-      left_brain_ml: { score: 66.0, global_score: 60.0 },
-      right_brain_dl: { score: 59.5, comment: '감성적인 코드 진행이 좋으나 데모 단계의 낮은 음압 보강이 필요합니다.' },
+      final_hit_score: 61.5,
+      left_brain_ml: { score: 72.0, global_score: 68.0 },
+      right_brain_dl: { score: 62.0, comment: '감성적인 코드 진행이 좋아 앨범 피날레 수록곡으로 여운을 남기기 좋아요.' },
     },
     extracted_features: {
-      tempo: 88, key: 0, mode: 1, key_name: 'C Major', loudness: -10.8,
-      danceability: 0.54, energy: 0.48, valence: 0.42, acousticness: 0.68, speechiness: 0.05, liveness: 0.18,
+      tempo: 88, key: 0, mode: 1, key_name: 'C Major', loudness: -13.2,
+      danceability: 0.54, energy: 0.46, valence: 0.42, acousticness: 0.72, speechiness: 0.05, liveness: 0.18,
     },
     timeline: [
-      { name: 'Intro', energy: 34, loudness: -13.2 },
-      { name: 'Verse', energy: 46, loudness: -11.5 },
-      { name: 'Chorus', energy: 62, loudness: -9.8 },
-      { name: 'Outro', energy: 40, loudness: -12.4 },
+      { name: 'Intro', energy: 34, loudness: -15.2 },
+      { name: 'Verse', energy: 44, loudness: -14.0 },
+      { name: 'Chorus', energy: 62, loudness: -11.9 },
+      { name: 'Outro', energy: 40, loudness: -14.6 },
     ],
-    viral_hook: { label: '1:12 ~ 1:27', start_sec: 72, viral_score: 71 },
-    similar_tracks: [
-      { title: '밤양갱', artist: '비비(BIBI)', genre: 'INDIE', similarity: 83.2 },
-    ],
-    vocal_match: {
-      tone: '담백한 중저음 브레스 & 감성 인디 보컬',
-      artists: '아이유(IU), 10CM, 폴킴 스타일',
-    },
+    viral_hook: { label: '1:10 ~ 1:25', start_sec: 70, viral_score: 76, hook_lift_pct: 18 },
     feedback: [
-      { status: 'warning', category: '마스터링 음압 부족(-10.8dB) 보강 권장' },
-      { status: 'warning', category: '보컬 전면 존재감(Presence) 부스트 필요' },
+      { status: 'warning', category: '마스터링 음압 부족(-13.2 LUFS) 보강 권장' },
+      { status: 'warning', category: '보컬 전면 존재감 보강 필요' },
       { status: 'good', category: '어쿠스틱 배음 및 감성 무드 우수' },
     ],
   },
 ];
 
-// KKIRI 단일 타이틀 공식: 곡 대중성(45%) · 킬링파트(25%) · 후렴·그루브(15%) · 사운드 완성도(15%)
-function evaluateTrackForTitle(track) {
-  const genreScore = Number(
-    track.dual_scores?.title_genre_score ??
-      track.dual_scores?.genre_score ??
-      track.dual_brain?.final_hit_score ??
-      70
-  );
-  const globalScore = Number(
-    track.dual_scores?.title_global_score ?? track.dual_scores?.global_score ?? genreScore
-  );
-  const dlScore = Number(track.dual_brain?.right_brain_dl?.score ?? 72);
-  const viralScore = Number(track.viral_hook?.viral_score ?? 75);
-
-  const feats = track.extracted_features || {};
-  const groovePct = Math.round((feats.danceability ?? 0.65) * 100);
-  const energyPct = Math.round((feats.energy ?? 0.7) * 100);
-  const valencePct = Math.round((feats.valence ?? 0.55) * 100);
-  const acousticPct = Math.round((feats.acousticness ?? 0.2) * 100);
-  const loudness = Number(feats.loudness ?? -8.0);
-  const tempo = Math.round(feats.tempo ?? 118);
-  const keyName = feats.key_name || getKeyName(feats.key ?? 0, feats.mode ?? 1);
-
-  const tl = track.timeline || [];
-  const verseE = tl[1]?.energy ?? 60;
-  const chorusE = tl[2]?.energy ?? 78;
-  const chorusJump = Math.max(0, chorusE - verseE);
-  const chorusJumpScore = Math.min(98, 55 + chorusJump * 1.6);
-
-  const feedbacks = track.feedback || [];
-  const goodCount = feedbacks.filter((f) => f.status === 'good').length;
-  const totalFb = Math.max(1, feedbacks.length);
-  const soundDoctorReadyScore = Math.round((goodCount / totalFb) * 100);
-
-  const viralStartSec = Number(track.viral_hook?.start_sec ?? 45);
-  const hookTimingScore = viralStartSec <= 45 ? 92 : viralStartSec <= 65 ? 84 : 72;
-
-  const appealScore = Number((genreScore * 0.72 + globalScore * 0.28).toFixed(1));
-  const hookPowerScore = Number((viralScore * 0.75 + hookTimingScore * 0.25).toFixed(1));
-  const driveScore = Number((chorusJumpScore * 0.55 + groovePct * 0.45).toFixed(1));
-  const mixReadyScore = Number((dlScore * 0.70 + soundDoctorReadyScore * 0.30).toFixed(1));
-
-  const titleScore = Number(
-    (
-      appealScore * 0.45 +
-      hookPowerScore * 0.25 +
-      driveScore * 0.15 +
-      mixReadyScore * 0.15
-    ).toFixed(1)
-  );
-
-  return {
-    raw: track,
-    fileName: track.file_name || 'Untitled Track',
-    cleanName: (track.file_name || 'Untitled Track')
-      .replace(/\.[^/.]+$/, '')
-      .replace(/_/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
-    genre: (track.detected_genre || track.genre || 'pop').toUpperCase(),
-    genreScore,
-    globalScore,
-    dlScore,
-    viralScore,
-    viralLabel: track.viral_hook?.label || '0:45 ~ 1:00',
-    viralStartSec,
-    groovePct,
-    energyPct,
-    valencePct,
-    acousticPct,
-    loudness,
-    tempo,
-    keyName,
-    verseE,
-    chorusE,
-    chorusJump,
-    chorusJumpScore,
-    goodCount,
-    totalFb,
-    soundDoctorReadyScore,
-    appealScore,
-    hookPowerScore,
-    driveScore,
-    mixReadyScore,
-    titleScore,
-  };
-}
-
-// 업로드된 다른 후보곡들과 비교해 1위 곡만의 상대적 강점과 선정 근거를 도출
+// 업로드된 다른 후보곡들과 비교해 1위 곡만의 상대적 강점과 선정 근거를 도출 (legacy similar_tracks 제거)
 function buildRelativeAdvantages(winner, allEvaluated, isEn = false) {
   const others = allEvaluated.filter((t) => t.fileName !== winner.fileName);
   const runnerUp = others[0] || null;
@@ -326,126 +256,106 @@ function buildRelativeAdvantages(winner, allEvaluated, isEn = false) {
     ? Number((winner.titleScore - runnerUp.titleScore).toFixed(1))
     : 0;
 
-  const avgAppeal = avgOf((t) => t.appealScore);
-  const avgViral = avgOf((t) => t.viralScore);
+  const avgSong = avgOf((t) => t.songPotential);
+  const avgTrend = avgOf((t) => t.chartTrendFit);
+  const avgHook = avgOf((t) => t.hookPowerScore);
   const avgJump = avgOf((t) => t.chorusJump);
-  const avgGroove = avgOf((t) => t.groovePct);
   const avgMix = avgOf((t) => t.mixReadyScore);
+
+  const fmtDelta = (v, unit = '') => `${v >= 0 ? '+' : ''}${v}${unit}`;
 
   const dimensions = [
     {
-      key: 'appeal',
-      delta: winner.appealScore - avgAppeal,
-      isTop: allEvaluated.every((t) => winner.appealScore >= t.appealScore - 0.05),
+      key: 'song',
+      delta: winner.songPotential - avgSong,
+      isTop: allEvaluated.every((t) => winner.songPotential >= t.songPotential - 0.05),
       tag: isEn
-        ? 'Mass Appeal Lead'
-        : allEvaluated.every((t) => winner.appealScore >= t.appealScore - 0.05)
-          ? '대중성·경쟁력 1위'
-          : '대중성 상위권',
+        ? 'Song Potential Lead'
+        : allEvaluated.every((t) => winner.songPotential >= t.songPotential - 0.05)
+          ? '곡 잠재력 1위'
+          : '곡 잠재력 상위권',
       heroText: isEn
-        ? `Mainstream appeal leads the other demos by ${(winner.appealScore - avgAppeal) >= 0 ? '+' : ''}${(winner.appealScore - avgAppeal).toFixed(1)} pts on average.`
-        : `장르·글로벌 대중성 지표가 다른 후보곡 평균보다 ${(winner.appealScore - avgAppeal) >= 0 ? '+' : ''}${(winner.appealScore - avgAppeal).toFixed(1)}점 높아 첫인상 타율이 가장 안정적입니다.`,
+        ? `Fair-demo song potential leads the batch avg by ${fmtDelta((winner.songPotential - avgSong).toFixed(1), ' pts')}.`
+        : `데모 불이익을 뺀 곡 잠재력이 다른 후보곡 평균보다 ${fmtDelta((winner.songPotential - avgSong).toFixed(1), '점')} 앞섭니다.`,
       reasonTitle: isEn
-        ? `Commercial Appeal Outperforms Batch Avg by ${(winner.appealScore - avgAppeal) >= 0 ? '+' : ''}${(winner.appealScore - avgAppeal).toFixed(1)} pts`
-        : `다른 후보곡 평균 대비 곡 대중성 ${(winner.appealScore - avgAppeal) >= 0 ? '+' : ''}${(winner.appealScore - avgAppeal).toFixed(1)}점 우위`,
+        ? `Fair Song Potential (${winner.songPotential.toFixed(1)} vs ${avgSong.toFixed(1)} avg)`
+        : `다른 후보곡 평균 대비 곡 잠재력 ${fmtDelta((winner.songPotential - avgSong).toFixed(1), '점')} 우위`,
       reasonDesc: isEn
-        ? `Beats the remaining ${others.length} track(s) in overall chart competitiveness (${winner.appealScore.toFixed(1)} vs. batch avg ${avgAppeal.toFixed(1)}).`
-        : `함께 올린 ${others.length}곡 평균(${avgAppeal.toFixed(1)}점)보다 높은 ${winner.appealScore.toFixed(1)}점을 기록해 타이틀곡의 핵심인 대중적 흡입력이 가장 뛰어납니다.`,
+        ? `Even before final mastering, songwriting and arrangement structure beat the remaining ${others.length} track(s).`
+        : `최종 마스터링 유무와 무관하게 곡 자체의 구조·매력이 다른 ${others.length}곡 평균(${avgSong.toFixed(1)}점)보다 뛰어납니다.`,
     },
     {
-      key: 'viral',
-      delta: winner.viralScore - avgViral,
-      isTop: allEvaluated.every((t) => winner.viralScore >= t.viralScore - 0.5),
-      tag: isEn
-        ? '15s Killing-Part Hook'
-        : allEvaluated.every((t) => winner.viralScore >= t.viralScore - 0.5)
-          ? '15초 킬링파트 1위'
-          : '킬링파트 강점',
+      key: 'trend',
+      delta: winner.chartTrendFit - avgTrend,
+      isTop: allEvaluated.every((t) => winner.chartTrendFit >= t.chartTrendFit - 0.2),
+      tag: isEn ? 'Latest Chart Fit' : '최신 차트 정렬',
       heroText: isEn
-        ? `15s hook (${winner.viralLabel}) beats the batch avg by ${(winner.viralScore - avgViral) >= 0 ? '+' : ''}${Math.round(winner.viralScore - avgViral)} pts${winner.viralStartSec <= 60 ? ' and hits within the first 60s' : ''}.`
-        : `${winner.viralLabel} 킬링파트 흡입력이 다른 곡 평균보다 ${(winner.viralScore - avgViral) >= 0 ? '+' : ''}${Math.round(winner.viralScore - avgViral)}점 높${winner.viralStartSec <= 60 ? '고 초반 1분 안에 터집니다' : '습니다'}.`,
+        ? `Latest chart sound alignment beats the batch avg by ${fmtDelta((winner.chartTrendFit - avgTrend).toFixed(1), ' pts')}.`
+        : `월간 최신 차트 실측 기준선과의 정렬도가 평균보다 ${fmtDelta((winner.chartTrendFit - avgTrend).toFixed(1), '점')} 높습니다.`,
       reasonTitle: isEn
-        ? `Stronger 15s Highlight Retention (${winner.viralLabel})`
-        : `킬링파트(${winner.viralLabel}) 구간 숏폼·초반 몰입력 우위`,
+        ? `Closest to Latest Chart Sound (${winner.chartTrendFit.toFixed(1)})`
+        : `최신 차트 실측 사운드 정렬도 우위 (${winner.chartTrendFit.toFixed(1)}점)`,
       reasonDesc: isEn
-        ? `The 15-second peak scores ${winner.viralScore} vs. ${avgViral.toFixed(0)} batch average, making it the sharpest snippet for reels and short-form teasers.`
-        : `하이라이트 15초 후킹 지수가 ${winner.viralScore}점(다른 곡 평균 ${avgViral.toFixed(0)}점)으로, 숏폼 티저나 첫 1분 완청률을 붙잡는 힘이 가장 돋보입니다.`,
+        ? `Closer tonal and sonic balance to current commercial releases than the batch avg (${avgTrend.toFixed(1)}).`
+        : `다른 후보곡 평균(${avgTrend.toFixed(1)}점)보다 현재 장르별 차트 실측 흐름에 더 잘 맞습니다.`,
     },
     {
-      key: 'chorusJump',
-      delta: (winner.chorusJump - avgJump) * 0.9,
-      isTop: allEvaluated.every((t) => winner.chorusJump >= t.chorusJump - 0.5),
+      key: 'hook',
+      delta: winner.hookPowerScore - avgHook,
+      isTop: allEvaluated.every((t) => winner.hookPowerScore >= t.hookPowerScore - 0.5),
       tag: isEn
-        ? 'Chorus Drop Lift'
-        : allEvaluated.every((t) => winner.chorusJump >= t.chorusJump - 0.5)
-          ? '후렴 폭발력 1위'
-          : '후렴 다이내믹 우위',
+        ? '15s Hook Impact'
+        : allEvaluated.every((t) => winner.hookPowerScore >= t.hookPowerScore - 0.5)
+          ? '15초 훅 임팩트 1위'
+          : '훅 임팩트 강점',
       heroText: isEn
-        ? `Verse (${winner.verseE}%) → Chorus (${winner.chorusE}%) jumps +${winner.chorusJump}%p (${(winner.chorusJump - avgJump) >= 0 ? '+' : ''}${Math.round(winner.chorusJump - avgJump)}%p vs. other tracks).`
-        : `벌스(${winner.verseE}%)→후렴(${winner.chorusE}%) 에너지 상승폭이 +${winner.chorusJump}%p로 다른 곡 평균보다 ${(winner.chorusJump - avgJump) >= 0 ? '+' : ''}${Math.round(winner.chorusJump - avgJump)}%p 더 극적입니다.`,
+        ? `15s hook (${winner.viralLabel}) leads the batch avg by ${fmtDelta((winner.hookPowerScore - avgHook).toFixed(1), ' pts')}${winner.viralStartSec <= 50 ? ' and arrives early' : ''}.`
+        : `${winner.viralLabel} 훅 임팩트가 평균보다 ${fmtDelta((winner.hookPowerScore - avgHook).toFixed(1), '점')} 높${winner.viralStartSec <= 50 ? '고 초반에 바로 터집니다' : '습니다'}.`,
       reasonTitle: isEn
-        ? `Verse → Chorus Lift (+${winner.chorusJump}%p) Leads the Album`
-        : `후렴구 에너지 낙차(+${winner.chorusJump}%p)가 다른 곡보다 뚜렷함`,
+        ? `Stronger 15s Hook Lift (${winner.viralLabel})`
+        : `킬링파트(${winner.viralLabel}) 장르 적응형 훅 임팩트 우위`,
       reasonDesc: isEn
-        ? `Builds tension in the verse and releases +${winner.chorusJump}%p at the chorus compared to an average +${avgJump.toFixed(0)}%p across the other tracks.`
-        : `다른 수록곡들의 평균 벌스→후렴 상승폭(+${avgJump.toFixed(0)}%p)과 비교해 대비가 선명해, 한 번 들었을 때 후렴 멜로디 각인이 잘 됩니다.`,
-    },
-    {
-      key: 'groove',
-      delta: (winner.groovePct - avgGroove) * 0.85,
-      isTop: allEvaluated.every((t) => winner.groovePct >= t.groovePct - 1),
-      tag: isEn ? 'Groove & Bounce' : '리듬 추진력 우위',
-      heroText: isEn
-        ? `Rhythm groove (${winner.groovePct}%) runs ${(winner.groovePct - avgGroove) >= 0 ? '+' : ''}${Math.round(winner.groovePct - avgGroove)}%p ahead of the other tracks (${winner.tempo} BPM).`
-        : `리듬 그루브(${winner.groovePct}% · ${winner.tempo} BPM)가 다른 후보곡 평균보다 ${(winner.groovePct - avgGroove) >= 0 ? '+' : ''}${Math.round(winner.groovePct - avgGroove)}%p 앞서 몸을 움직이게 합니다.`,
-      reasonTitle: isEn
-        ? `Higher Rhythm Drive (${winner.groovePct}% vs. ${avgGroove.toFixed(0)}% avg)`
-        : `후보곡 중 가장 탄탄한 리듬 추진력 (${winner.groovePct}%)`,
-      reasonDesc: isEn
-        ? `At ${winner.tempo} BPM, rhythm bounce beats the remaining tracks by ${(winner.groovePct - avgGroove) >= 0 ? '+' : ''}${Math.round(winner.groovePct - avgGroove)}%p, supporting repeat streaming.`
-        : `다른 후보곡 평균 그루브(${avgGroove.toFixed(0)}%) 대비 리듬의 탄력과 반복 재생 몰입도가 높습니다.`,
+        ? `Chorus contrast (+${winner.chorusJump}%p vs +${avgJump.toFixed(0)}%p avg) and vocal focus hold listener attention cleanly.`
+        : `벌스→후렴 낙차(+${winner.chorusJump}%p, 평균 +${avgJump.toFixed(0)}%p)와 훅 진입 타이밍이 몰입감을 높여줍니다.`,
     },
     {
       key: 'mix',
       delta: winner.mixReadyScore - avgMix,
       isTop: allEvaluated.every((t) => winner.mixReadyScore >= t.mixReadyScore - 0.5),
-      tag: isEn ? 'Mix Polish' : '사운드 완성도 우위',
+      tag: isEn ? 'RELEASE SCORE' : '발매 완성도 우위',
       heroText: isEn
-        ? `Mix polish beats the batch avg by ${(winner.mixReadyScore - avgMix) >= 0 ? '+' : ''}${(winner.mixReadyScore - avgMix).toFixed(1)} pts (${winner.goodCount}/${winner.totalFb} checks passed).`
-        : `사운드 닥터 기준 ${winner.goodCount}/${winner.totalFb} 항목을 통과해 다른 후보곡 평균보다 완성도가 +${(winner.mixReadyScore - avgMix).toFixed(1)}점 앞섭니다.`,
+        ? `RELEASE SCORE (${winner.releaseScore.toFixed(1)}) runs ${fmtDelta((winner.mixReadyScore - avgMix).toFixed(1), ' pts')} ahead of the batch avg.`
+        : `RELEASE SCORE(${winner.releaseScore.toFixed(1)}점) 기준 ${winner.goodCount}/${winner.totalFb} 항목 통과로 완성도가 +${Math.max(0, winner.mixReadyScore - avgMix).toFixed(1)}점 앞섭니다.`,
       reasonTitle: isEn
-        ? `Release-Ready Mix Balance (${winner.goodCount}/${winner.totalFb} checks passed)`
-        : `즉시 발매에 가장 가까운 사운드 완성도 (${winner.goodCount}/${winner.totalFb} 합격)`,
+        ? `Release-Ready Audio Polish (RELEASE SCORE ${winner.releaseScore.toFixed(1)})`
+        : `즉시 발매에 가까운 사운드 완성도 (RELEASE SCORE ${winner.releaseScore.toFixed(1)}점)`,
       reasonDesc: isEn
-        ? `Holds a +${(winner.mixReadyScore - avgMix).toFixed(1)} pt edge in neural audio polish and loudness stability (${winner.loudness} LUFS).`
-        : `다른 후보곡 평균보다 믹싱 밸런스·음질 완성도가 +${(winner.mixReadyScore - avgMix).toFixed(1)}점 높아 추가 수정 부담이 적습니다.`,
+        ? `Balanced dynamics (${winner.loudness.toFixed(1)} LUFS) and ${winner.goodCount}/${winner.totalFb} Sound Doctor checks passed.`
+        : `음압 안정성(${winner.loudness.toFixed(1)} LUFS)과 사운드 닥터 합격률(${winner.goodCount}/${winner.totalFb})이 우수합니다.`,
     },
   ];
 
   const positiveDims = dimensions
-    .filter((d) => d.delta > 0.4)
+    .filter((d) => d.delta > 0.2)
     .sort((a, b) => (b.isTop ? 3 : 0) + b.delta - ((a.isTop ? 3 : 0) + a.delta));
   const fallbackDims = [...dimensions].sort((a, b) => b.delta - a.delta);
   const chosenDims = (positiveDims.length >= 3 ? positiveDims : fallbackDims).slice(0, 3);
 
-  const heroAdvantages = chosenDims.map((d) => ({
-    tag: d.tag,
-    text: d.heroText,
-  }));
+  const heroAdvantages = chosenDims.map((d) => ({ tag: d.tag, text: d.heroText }));
 
   const detailedReasons = [
     {
-      tag: isEn ? '#1 KKIRI Title Score' : '종합 타이틀 1위',
+      tag: isEn ? '#1 Title Fit' : '타이틀 적합도 1위',
       title: isEn
-        ? `Scored ${winner.titleScore} — ${leadOverAvg >= 0 ? `+${leadOverAvg}` : leadOverAvg} pts above the other ${others.length} track(s)`
-        : `KKIRI 타이틀 지수 ${winner.titleScore}점 (다른 ${others.length}곡 평균 대비 ${leadOverAvg >= 0 ? '+' : ''}${leadOverAvg}점)`,
+        ? `Scored ${winner.titleScore} — ${fmtDelta(leadOverAvg, ' pts')} above the other ${others.length} track(s)`
+        : `타이틀 적합도 ${winner.titleScore}점 (다른 ${others.length}곡 평균 대비 ${fmtDelta(leadOverAvg, '점')})`,
       desc: runnerUp
         ? isEn
-          ? `Leads #2 "${runnerUp.cleanName}" (${runnerUp.titleScore}) by +${leadOverRunnerUp} pts across Appeal (45%), Hook (25%), Drive (15%), and Mix Polish (15%).`
-          : `대중성 · 킬링파트 · 후렴 에너지 · 사운드 완성도 종합 비교에서 2위 「${runnerUp.cleanName}」(${runnerUp.titleScore}점)을 +${leadOverRunnerUp}점 차로 앞섰습니다.`
+          ? `Leads #2 "${runnerUp.cleanName}" (${runnerUp.titleScore}) by +${leadOverRunnerUp} pts under the active release strategy.`
+          : `현재 선택한 발매 전략 기준으로 2위 「${runnerUp.cleanName}」(${runnerUp.titleScore}점)을 +${leadOverRunnerUp}점 앞섰어요.`
         : isEn
-          ? `Ranked #1 across commercial appeal, hook power, and mix balance.`
-          : `대중성 · 킬링파트 · 사운드 완성도 전반에서 가장 균형 잡힌 경쟁력을 보였습니다.`,
+          ? 'Ranked #1 across all evaluated dimensions.'
+          : '비교 항목 전반에서 가장 균형 잡힌 점수를 기록했어요.',
     },
     ...chosenDims.map((d) => ({
       tag: d.tag,
@@ -454,31 +364,17 @@ function buildRelativeAdvantages(winner, allEvaluated, isEn = false) {
     })),
   ];
 
-  // 다른 곡 중 사운드 완성도(믹싱/마스터링)가 더 높은 트랙이 있으면 솔직한 비교 코멘트 추가
-  const topMixTrack = [...allEvaluated].sort((a, b) => b.mixReadyScore - a.mixReadyScore)[0];
-  if (topMixTrack && topMixTrack.fileName !== winner.fileName && topMixTrack.mixReadyScore - winner.mixReadyScore >= 2.0) {
+  const topMixTrack = [...allEvaluated].sort((a, b) => b.releaseScore - a.releaseScore)[0];
+  if (topMixTrack && topMixTrack.fileName !== winner.fileName && topMixTrack.releaseScore - winner.releaseScore >= 3.0) {
     detailedReasons.push({
-      tag: isEn ? 'Mix Polish Note' : '다른 후보곡과 비교 팁',
+      tag: isEn ? 'Demo Fair-Play Note' : '원석 데모 공정 비교',
       title: isEn
-        ? `"${topMixTrack.cleanName}" currently leads in raw mix polish (+${(topMixTrack.mixReadyScore - winner.mixReadyScore).toFixed(1)} pts)`
-        : `사운드 믹스 안정성은 「${topMixTrack.cleanName}」이 조금 더 앞섭니다`,
+        ? `"${topMixTrack.cleanName}" currently leads in RELEASE SCORE (+${(topMixTrack.releaseScore - winner.releaseScore).toFixed(1)})`
+        : `현재 음질 점수(RELEASE SCORE)는 「${topMixTrack.cleanName}」이 더 높아요`,
       desc: isEn
-        ? `However, "${winner.cleanName}" wins #1 overall on hook power and commercial potential. Running AI Mastering or tightening the mix will lock in its lead.`
-        : `현재 믹스·음압 마감 점수는 「${topMixTrack.cleanName}」이 +${(topMixTrack.mixReadyScore - winner.mixReadyScore).toFixed(1)}점 높지만, 곡 자체의 흥행력과 킬링파트 임팩트가 「${winner.cleanName}」이 압도적이라 1위로 선정되었습니다. AI 마스터링으로 마무리하면 1위 타이틀로 손색없습니다.`,
+        ? `However, "${winner.cleanName}" won on song potential and hook impact. Finishing its polish/master will turn it into an undeniable #1.`
+        : `지금 당장 음향 마감은 「${topMixTrack.cleanName}」이 +${(topMixTrack.releaseScore - winner.releaseScore).toFixed(1)}점 높지만, 곡 잠재력과 훅은 「${winner.cleanName}」이 더 강해 1위로 올렸어요. 스튜디오 보정·마스터링만 거치면 바로 완성돼요!`,
     });
-  } else {
-    const simTop = winner.raw.similar_tracks?.[0];
-    if (simTop) {
-      detailedReasons.push({
-        tag: isEn ? 'Chart Reference' : '차트 레퍼런스 매칭',
-        title: isEn
-          ? `Shares ${simTop.similarity}% sonic DNA with "${simTop.title} - ${simTop.artist}"`
-          : `차트 레퍼런스곡 「${simTop.title} - ${simTop.artist}」과 사운드 DNA ${simTop.similarity}% 일치`,
-        desc: isEn
-          ? `Tempo (${winner.tempo} BPM) and energy (${winner.energyPct}%) align closely with a proven commercial release.`
-          : `템포(${winner.tempo} BPM)와 에너지(${winner.energyPct}%) 배합이 차트에서 검증된 상업 발매곡의 흐름과 닮아 있습니다.`,
-      });
-    }
   }
 
   return {
@@ -490,98 +386,89 @@ function buildRelativeAdvantages(winner, allEvaluated, isEn = false) {
   };
 }
 
-// 순위별 앨범 내 포지션(역할) 자동 배정
 function assignAlbumRole(track, rank, winner, isEn = false) {
   if (isEn) {
     if (rank === 0) {
       return {
         roleBadge: 'Main Title',
-        roleColor: '#1ed760',
-        roleReason: 'Undisputed #1 focus single to drive chart performance and album buzz.',
+        roleReason: track.isRoughDemo
+          ? 'Top focus track potential — polish & master this demo first.'
+          : 'Clear #1 focus single to lead your release.',
       };
     }
     if (rank === 1) {
-      const moodDiff = Math.abs(track.valencePct - winner.valencePct);
+      const moodDiff = Math.abs((track.valencePct ?? 50) - (winner.valencePct ?? 50));
       return {
         roleBadge: 'Pre-Release · Sub Title',
-        roleColor: '#38bdf8',
         roleReason:
           moodDiff >= 15
-            ? `Offers contrasting mood (${track.valencePct}% vs. ${winner.valencePct}% brightness)—ideal as a pre-release or double title.`
-            : `Near-title hit potential (${track.genreScore} score), perfect for a follow-up single or pre-release drop.`,
+            ? `Offers contrasting mood (${track.valencePct}% vs ${winner.valencePct}% brightness) — ideal as a pre-release or double title.`
+            : 'Strong runner-up suited for a pre-release single or follow-up focus track.',
       };
     }
-    if (track.viralScore >= 88 || track.groovePct >= 80) {
+    if (track.viralScore >= 86 || track.groovePct >= 80) {
       return {
         roleBadge: 'Viral B-Side',
-        roleColor: '#a855f7',
-        roleReason: `High 15s viral score (${track.viralScore}) & groove (${track.groovePct}%) built for short-form dance challenges and sleeper hits.`,
+        roleReason: `High 15s hook (${track.viralScore}) & groove (${track.groovePct}%) built for short-form reels.`,
       };
     }
-    if (track.acousticPct >= 40 || track.valencePct <= 48) {
+    if ((track.acousticPct ?? 20) >= 40 || (track.valencePct ?? 50) <= 48) {
       return {
         roleBadge: 'Mood Maker',
-        roleColor: '#fbbf24',
-        roleReason: `Deep emotional texture (brightness ${track.valencePct}%, acoustic ${track.acousticPct}%) anchoring the album's mid-to-late narrative.`,
+        roleReason: `Warm emotional texture anchoring the album's mid-to-late narrative.`,
       };
     }
-    if (track.soundDoctorReadyScore < 50 || track.loudness < -10.0) {
+    if (track.isRoughDemo || track.soundDoctorReadyScore < 50) {
       return {
         roleBadge: 'Needs Polish',
-        roleColor: '#f87171',
-        roleReason: `Strong melodic raw material that will shine once loudness (${track.loudness}dB) and mix balance are tightened.`,
+        roleReason: `Good core idea that will shine once loudness (${track.loudness.toFixed(1)} LUFS) and mix balance are tightened.`,
       };
     }
     return {
       roleBadge: 'Album Core',
-      roleColor: '#60a5fa',
-      roleReason: `Solid energy (${track.energyPct}%) and ${track.tempo} BPM drive supporting the core pacing of the release.`,
+      roleReason: `Solid energy (${track.energyPct}%) and ${track.tempo} BPM drive supporting album pacing.`,
     };
   }
 
   if (rank === 0) {
     return {
-      roleBadge: '메인 타이틀 (Main Title)',
-      roleColor: '#1ed760',
-      roleReason: '앨범의 대중적 화제성과 차트 성적을 견인할 부동의 1순위 타이틀 트랙',
+      roleBadge: '메인 타이틀',
+      roleReason: track.isRoughDemo
+        ? '곡 잠재력 1순위! 보정·마스터링만 먼저 마감하면 완벽한 메인 타이틀이에요.'
+        : '발매의 중심을 잡아줄 1순위 메인 타이틀 트랙이에요.',
     };
   }
   if (rank === 1) {
-    const moodDiff = Math.abs(track.valencePct - winner.valencePct);
+    const moodDiff = Math.abs((track.valencePct ?? 50) - (winner.valencePct ?? 50));
     return {
-      roleBadge: '선공개 · 더블 타이틀 (Sub Title)',
-      roleColor: '#38bdf8',
+      roleBadge: '선공개 · 더블 타이틀',
       roleReason:
         moodDiff >= 15
-          ? `메인 타이틀과 상반된 무드(밝기 ${track.valencePct}% vs ${winner.valencePct}%)로 앨범의 스펙트럼을 넓혀줄 최적의 더블 타이틀/선공개곡`
-          : `메인 타이틀 못지않은 히트 포텐셜(${track.genreScore}점)로 컴백 후속 활동이나 선공개 싱글에 적합한 트랙`,
+          ? `1위와 다른 무드(밝기 ${track.valencePct}% vs ${winner.valencePct}%)로 앨범 스펙트럼을 넓혀줄 선공개·더블 타이틀 후보예요.`
+          : `1위에 버금가는 완성도로 선공개 싱글이나 후속 활동곡으로 딱 좋아요.`,
     };
   }
-  if (track.viralScore >= 88 || track.groovePct >= 80) {
+  if (track.viralScore >= 86 || track.groovePct >= 80) {
     return {
-      roleBadge: '숏폼·릴스 공략 트랙 (Viral B-Side)',
-      roleColor: '#a855f7',
-      roleReason: `15초 바이럴 점수(${track.viralScore}점)와 그루브(${track.groovePct}%)가 뛰어나 댄스 챌린지·수록곡 역주행을 노릴 수 있는 히든 카드`,
+      roleBadge: '숏폼·릴스 공략 트랙',
+      roleReason: `15초 훅(${track.viralScore}점)과 그루브(${track.groovePct}%)가 살아 있어 숏폼 역주행을 노리기 좋은 곡이에요.`,
     };
   }
-  if (track.acousticPct >= 40 || track.valencePct <= 48) {
+  if ((track.acousticPct ?? 20) >= 40 || (track.valencePct ?? 50) <= 48) {
     return {
-      roleBadge: '앨범 무드·감성 트랙 (Mood Maker)',
-      roleColor: '#fbbf24',
-      roleReason: `깊이 있는 감성(밝기 ${track.valencePct}%, 어쿠스틱 ${track.acousticPct}%)으로 앨범 중후반부의 몰입도와 서사를 완성하는 수록곡`,
+      roleBadge: '무드·감성 트랙',
+      roleReason: `깊은 감성(어쿠스틱 ${track.acousticPct}%)으로 앨범 후반부 여운과 서사를 마무리해 줘요.`,
     };
   }
-  if (track.soundDoctorReadyScore < 50 || track.loudness < -10.0) {
+  if (track.isRoughDemo || track.soundDoctorReadyScore < 50) {
     return {
-      roleBadge: '리빌딩 후 수록 권장 (Needs Polish)',
-      roleColor: '#f87171',
-      roleReason: `멜로디·아이디어 원석은 좋으나 음압(${track.loudness}dB) 및 믹싱 밸런스 보강 후 수록할 때 가치가 살아나는 트랙`,
+      roleBadge: '보정 후 수록 권장',
+      roleReason: `아이디어는 좋지만 음압(${track.loudness.toFixed(1)} LUFS)과 밸런스를 다듬은 뒤 수록하는 게 좋아요.`,
     };
   }
   return {
-    roleBadge: '퍼포먼스·에너지 수록곡 (Album Core)',
-    roleColor: '#60a5fa',
-    roleReason: `탄탄한 에너지(${track.energyPct}%)와 ${track.tempo} BPM 템포감으로 앨범의 허리를 받쳐주는 핵심 수록곡`,
+    roleBadge: '앨범 핵심 수록곡',
+    roleReason: `안정적인 에너지(${track.energyPct}%)와 ${track.tempo} BPM 흐름으로 앨범 허리를 받쳐줘요.`,
   };
 }
 
@@ -595,7 +482,8 @@ export default function TitleSelector({
   onOpenAuth,
   onOpenShop = null,
   onOpenCoverWithTrack = null,
-  onOpenRhyme = null,
+  onOpenMixingWithTrack = null,
+  onOpenMasterWithTrack = null,
 }) {
   const isEn = lang === 'en';
   const navigate = useNavigate();
@@ -637,12 +525,25 @@ export default function TitleSelector({
     labelEn: 'Title Picker',
   });
 
+  // Phase 1+2 interactive states
+  const [strategy, setStrategy] = useState('balanced');
   const [resultTab, setResultTab] = useState('tracklist');
   const [expandedTrack, setExpandedTrack] = useState(null);
+  const [showDeltaTable, setShowDeltaTable] = useState(false);
+  const [customOrderNames, setCustomOrderNames] = useState(null);
+
+  // Blind A/B matchup & ear vote
   const [blindMode, setBlindMode] = useState(false);
   const [blindRevealed, setBlindRevealed] = useState(false);
-  const [abPlayingSide, setAbPlayingSide] = useState(''); // '' | 'A' | 'B'
-  const [showDeltaTable, setShowDeltaTable] = useState(false);
+  const [blindPairOrder, setBlindPairOrder] = useState([]); // [leftFileName, rightFileName]
+  const [selectedMatchNames, setSelectedMatchNames] = useState(['', '']);
+  const [blindVoteFile, setBlindVoteFile] = useState('');
+  const [abPlayingSide, setAbPlayingSide] = useState('');
+
+  // Phase 2 AI A&R Briefing state + cache
+  const [aiBriefing, setAiBriefing] = useState(null);
+  const [briefingLoading, setBriefingLoading] = useState(false);
+  const briefingCacheRef = useRef(new Map());
 
   const fileInputRef = useRef(null);
   const fileUrlMapRef = useRef(new Map());
@@ -657,9 +558,7 @@ export default function TitleSelector({
       abStopTimerRef.current = null;
     }
     if (abAudioRef.current) {
-      try {
-        abAudioRef.current.pause();
-      } catch { /* ignore */ }
+      try { abAudioRef.current.pause(); } catch { /* ignore */ }
     }
     setAbPlayingSide('');
   };
@@ -668,9 +567,7 @@ export default function TitleSelector({
     return () => {
       stopBlindAb();
       if (abCtxRef.current) {
-        try {
-          void abCtxRef.current.close();
-        } catch { /* ignore */ }
+        try { void abCtxRef.current.close(); } catch { /* ignore */ }
         abCtxRef.current = null;
       }
     };
@@ -696,6 +593,122 @@ export default function TitleSelector({
     };
   }, []);
 
+  const rankedList = useMemo(() => {
+    const evaluated = rawResults.map((t) => evaluateTrackForTitle(t, strategy));
+    return [...evaluated].sort((a, b) => b.titleScore - a.titleScore);
+  }, [rawResults, strategy]);
+
+  const rankMap = useMemo(
+    () => new Map(rankedList.map((t, idx) => [t.fileName, idx])),
+    [rankedList],
+  );
+  const trackByName = useMemo(
+    () => new Map(rankedList.map((t) => [t.fileName, t])),
+    [rankedList],
+  );
+
+  const winner = rankedList[0] || null;
+  const runnerUp = rankedList[1] || null;
+
+  const batchSignature = useMemo(
+    () => rankedList.map((t) => `${t.fileName}:${t.titleScore}`).join('|'),
+    [rankedList],
+  );
+
+  // Sync default matchup tracks when a new batch or strategy changes
+  useEffect(() => {
+    if (rankedList.length < 2) {
+      setSelectedMatchNames(['', '']);
+      setBlindPairOrder([]);
+      setBlindVoteFile('');
+      return;
+    }
+    const valid = new Set(rankedList.map((t) => t.fileName));
+    const curA = selectedMatchNames[0];
+    const curB = selectedMatchNames[1];
+    const nextA = valid.has(curA) ? curA : rankedList[0].fileName;
+    const nextB =
+      valid.has(curB) && curB !== nextA
+        ? curB
+        : (rankedList.find((t) => t.fileName !== nextA)?.fileName || rankedList[1].fileName);
+
+    if (nextA !== curA || nextB !== curB) {
+      setSelectedMatchNames([nextA, nextB]);
+      setBlindPairOrder(createBlindPairOrder(nextA, nextB));
+    } else if (blindPairOrder.length !== 2 || !valid.has(blindPairOrder[0]) || !valid.has(blindPairOrder[1])) {
+      setBlindPairOrder(createBlindPairOrder(nextA, nextB));
+    }
+  }, [batchSignature]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fetch cached Phase 2 AI A&R Briefing for real uploaded batches
+  useEffect(() => {
+    if (rankedList.length < 2 || !winner) {
+      setAiBriefing(null);
+      return;
+    }
+    const localFallback = buildClientFallbackBriefing(rankedList, strategy, isEn);
+    if (!user || files.length < 2) {
+      setAiBriefing(localFallback);
+      setBriefingLoading(false);
+      return;
+    }
+    const cacheKey = `${batchSignature}::${strategy}::${isEn ? 'en' : 'ko'}`;
+    const cached = briefingCacheRef.current.get(cacheKey);
+    if (cached) {
+      setAiBriefing(cached);
+      setBriefingLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setAiBriefing(localFallback);
+    setBriefingLoading(true);
+
+    (async () => {
+      try {
+        const token = await getFreshAccessToken();
+        if (!token || cancelled) return;
+        const res = await fetch(resolveApiUrl('/api/hub/title/briefing'), {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            lang: isEn ? 'en' : 'ko',
+            strategy,
+            candidates: rankedList.slice(0, 10).map((t) => ({
+              title: t.cleanName.slice(0, 96),
+              genre: String(t.genre || 'POP').slice(0, 30),
+              title_score: t.titleScore,
+              release_score: t.releaseScore,
+              hook_score: t.hookPowerScore,
+              chart_trend_fit: t.chartTrendFit,
+              bpm: t.tempo,
+              loudness: Math.max(-60, Math.min(6, Number(t.loudness) || -10)),
+              is_rough_demo: Boolean(t.isRoughDemo),
+              top_fix: String(t.topFixCategory || '').slice(0, 130),
+            })),
+          }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (data?.headline && data?.why_winner && !cancelled) {
+          briefingCacheRef.current.set(cacheKey, data);
+          setAiBriefing(data);
+        }
+      } catch {
+        // Silently keep deterministic fallback briefing
+      } finally {
+        if (!cancelled) setBriefingLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [batchSignature, strategy, isEn, user, files.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const getTrackItemForFile = (f) => {
     if (!(f instanceof File)) return null;
     let url = fileUrlMapRef.current.get(f);
@@ -706,13 +719,13 @@ export default function TitleSelector({
     return {
       id: `title:${f.name}:${f.size}`,
       title: f.name,
-      artist: '스튜디오 · 타이틀 후보',
+      artist: isEn ? 'Studio · Title Candidate' : '스튜디오 · 타이틀 후보',
       src: url,
       source: 'studio',
     };
   };
 
-  const playTitleCandidate = (fileOrName) => {
+  const playTitleCandidate = (fileOrName, orderedList = null) => {
     const targetFile =
       fileOrName instanceof File
         ? fileOrName
@@ -720,7 +733,10 @@ export default function TitleSelector({
     if (!targetFile) return;
     const targetTrack = getTrackItemForFile(targetFile);
     if (!targetTrack) return;
-    const queue = files.map(getTrackItemForFile).filter(Boolean);
+    const sourceFiles = orderedList
+      ? orderedList.map((t) => files.find((f) => f.name === t.fileName)).filter(Boolean)
+      : files;
+    const queue = sourceFiles.map(getTrackItemForFile).filter(Boolean);
     playTrack(targetTrack, queue);
   };
 
@@ -741,20 +757,20 @@ export default function TitleSelector({
 
   const handleAddFiles = async (fileList) => {
     if (!fileList || fileList.length === 0) return;
-    const incoming = Array.from(fileList).filter((f) =>
-      /\.(mp3|wav|m4a|flac|ogg)$/i.test(f.name) || f.type.startsWith('audio/')
+    const incoming = Array.from(fileList).filter(
+      (f) => /\.(mp3|wav|m4a|flac|ogg)$/i.test(f.name) || f.type.startsWith('audio/'),
     );
     if (incoming.length === 0) {
       alert(
         isEn
           ? 'Only audio files (.mp3, .wav, .m4a, .flac) can be added.'
-          : '오디오 파일(.mp3, .wav, .m4a, .flac)만 추가할 수 있습니다.'
+          : '오디오 파일(.mp3, .wav, .m4a, .flac)만 추가할 수 있습니다.',
       );
       return;
     }
 
     const checks = await Promise.all(
-      incoming.map(async (f) => ({ file: f, ...(await validateAudioFileClient(f, { isEn })) }))
+      incoming.map(async (f) => ({ file: f, ...(await validateAudioFileClient(f, { isEn })) })),
     );
     const rejected = checks.filter((c) => !c.ok);
     const validFiles = checks.filter((c) => c.ok).map((c) => c.file);
@@ -781,7 +797,7 @@ export default function TitleSelector({
         alert(
           isEn
             ? 'You can compare up to 10 tracks per session.'
-            : '한 번에 최대 10곡까지 비교·선정할 수 있습니다.'
+            : '한 번에 최대 10곡까지 비교·선정할 수 있습니다.',
         );
         return merged.slice(0, 10);
       }
@@ -793,6 +809,19 @@ export default function TitleSelector({
     setFiles((prev) => prev.filter((f) => f.name !== name));
   };
 
+  const resetReportState = () => {
+    stopBlindAb();
+    setStrategy('balanced');
+    setResultTab('tracklist');
+    setExpandedTrack(null);
+    setCustomOrderNames(null);
+    setBlindMode(false);
+    setBlindRevealed(false);
+    setBlindVoteFile('');
+    setShowDeltaTable(false);
+    briefingCacheRef.current.clear();
+  };
+
   const handleRequestBatchAnalysis = () => {
     if (!user) {
       setShellError(
@@ -801,8 +830,8 @@ export default function TitleSelector({
             ? `Sign in to screen titles with ${effectiveCost} Mission Shells (earn daily free shells via Missions).`
             : `타이틀곡 선정은 로그인 후 미션 조개 ${effectiveCost}개로 이용할 수 있습니다.`
           : isEn
-            ? `Sign in to run Album Multi-Track Screening (${effectiveCost} 🐚 Shells per run · 4 Welcome + 6 on 1st track analysis = 10 total!).`
-            : `앨범 다중 분석은 로그인 후 이용할 수 있어요. (웰컴 4개 + 첫 1곡 분석 시 +6개 = 총 10개 선물!)`
+            ? `Sign in to run Album Multi-Track Screening (${effectiveCost} Shells per run).`
+            : `앨범 다중 분석은 로그인 후 이용할 수 있어요.`,
       );
       onOpenAuth?.();
       return;
@@ -814,8 +843,8 @@ export default function TitleSelector({
             ? `Not enough Mission Shells (${shellTokens}/${effectiveCost} · Complete daily missions to earn more)`
             : `미션 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 오늘의 미션으로 조개를 모아보세요)`
           : isEn
-            ? `Not enough 🐚 Shells (${shellTokens}/${effectiveCost} · Analyze 1 track daily for +1 Shell)`
-            : `🐚 조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개 · 매일 1곡 분석 시 +1개 선물)`
+            ? `Not enough Shells (${shellTokens}/${effectiveCost})`
+            : `조개가 부족해요! (현재 ${shellTokens}개 / 필요 ${effectiveCost}개)`,
       );
       if (useUnifiedEconomy) {
         openMissionsModal();
@@ -831,7 +860,7 @@ export default function TitleSelector({
       alert(
         isEn
           ? 'Please drop at least 2 tracks to pick your lead single!'
-          : '타이틀곡 선정을 위해 최소 2곡 이상의 음원 파일을 올려주세요!'
+          : '타이틀곡 선정을 위해 최소 2곡 이상의 음원 파일을 올려주세요!',
       );
       return;
     }
@@ -849,15 +878,16 @@ export default function TitleSelector({
     setAnalyzing(true);
     setRawResults([]);
     setShellError('');
-    stopBlindAb();
-    setBlindRevealed(false);
+    resetReportState();
     let hubConsumed = null;
 
     try {
       const accessToken = await getFreshAccessToken();
       if (!accessToken) {
         onOpenAuth?.();
-        throw new Error(isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+        throw new Error(
+          isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+        );
       }
 
       if (useUnifiedEconomy) {
@@ -932,16 +962,18 @@ export default function TitleSelector({
         } else if (consumeRes.status === 404) {
           const spent = await onConsumeShells?.(effectiveCost);
           if (spent === false) {
-            throw new Error(isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.');
+            throw new Error(
+              isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.',
+            );
           }
         } else {
           const cData = await consumeRes.json().catch(() => ({}));
-          throw new Error(cData?.detail || (isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.'));
+          throw new Error(
+            cData?.detail || (isEn ? 'Failed to deduct shells. Please check your balance.' : '조개 차감에 실패했어요. 보유 조개를 확인해 주세요.'),
+          );
         }
       }
       setRawResults(collected);
-      setResultTab('tracklist');
-      setExpandedTrack(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       if (useUnifiedEconomy && hubConsumed) {
@@ -950,7 +982,7 @@ export default function TitleSelector({
       alert(
         isEn
           ? `Analysis failed: ${err.message || 'Server connection error'}`
-          : `분석 중 오류가 발생했습니다: ${err.message || '서버 연결 오류'}`
+          : `분석 중 오류가 발생했습니다: ${err.message || '서버 연결 오류'}`,
       );
     } finally {
       setAnalyzing(false);
@@ -958,42 +990,13 @@ export default function TitleSelector({
   };
 
   const handleLoadSampleAlbum = () => {
+    resetReportState();
     setRawResults(SAMPLE_ALBUM_TRACKS);
-    setResultTab('tracklist');
-    setExpandedTrack(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // KKIRI 타이틀 선정 종합 점수 기준 순위 정렬
-  const evaluatedList = rawResults.map(evaluateTrackForTitle);
-  const rankedList = [...evaluatedList].sort((a, b) => b.titleScore - a.titleScore);
-  const rankMap = new Map(rankedList.map((t, idx) => [t.fileName, idx]));
-
-  const winner = rankedList[0] || null;
-  const runnerUp = rankedList[1] || null;
-  const relativeInfo = winner
-    ? buildRelativeAdvantages(winner, rankedList, isEn)
-    : {
-        heroAdvantages: [],
-        detailedReasons: [],
-        avgOtherScore: 0,
-        leadOverAvg: 0,
-        leadOverRunnerUp: 0,
-      };
-
-  // 추천 트랙리스트 배치
-  const buildRecommendedTracklist = (tracks) => {
-    if (tracks.length <= 2) return tracks;
-    const mainTitle = tracks[0];
-    const subTitle = tracks[1];
-    const rest = tracks.slice(2);
-    const sortedRest = [...rest].sort((a, b) => (a.acousticPct - b.acousticPct) || (b.energyPct - a.energyPct));
-    const finale = sortedRest.pop();
-    return [subTitle, mainTitle, ...sortedRest, finale].filter(Boolean);
-  };
-
   // =====================================================================
-  // 1. 분석 진행 중 화면 (실시간 순차 큐 표시)
+  // 1. 분석 진행 중 화면
   // =====================================================================
   if (analyzing) {
     const pct = Math.round((progressIdx / Math.max(1, files.length)) * 100);
@@ -1002,7 +1005,7 @@ export default function TitleSelector({
         ? [...rawResults].sort(
             (a, b) =>
               (b.dual_scores?.title_genre_score ?? b.dual_scores?.genre_score ?? 0) -
-              (a.dual_scores?.title_genre_score ?? a.dual_scores?.genre_score ?? 0)
+              (a.dual_scores?.title_genre_score ?? a.dual_scores?.genre_score ?? 0),
           )[0]
         : null;
 
@@ -1017,8 +1020,6 @@ export default function TitleSelector({
               ? `TITLE TRACK SCREENING (Track ${progressIdx} / ${files.length})`
               : `TITLE TRACK SCREENING (${progressIdx} / ${files.length}곡 진행 중)`}
           </div>
-
-          {/* 롤링되는 재밌는 메인 문구 */}
           <h3
             style={{
               fontSize: '19px',
@@ -1031,8 +1032,6 @@ export default function TitleSelector({
           >
             {funMessages[funMsgIdx]}
           </h3>
-
-          {/* 현재 듣고 있는 곡 표시 */}
           <div
             style={{
               display: 'inline-block',
@@ -1046,9 +1045,8 @@ export default function TitleSelector({
               marginBottom: '16px',
             }}
           >
-            {isEn ? `Auditioning: '${currentTrackName}'` : `현재 청취 중: ‘${currentTrackName}’`}
+            {isEn ? `Auditioning: '${currentTrackName}'` : `현재 분석 중: ‘${currentTrackName}’`}
           </div>
-
           <div className="bar-track" style={{ height: '10px', marginBottom: '16px' }}>
             <div
               className="bar-fill"
@@ -1059,7 +1057,6 @@ export default function TitleSelector({
               }}
             />
           </div>
-
           {showSlowNotice && (
             <div
               style={{
@@ -1080,15 +1077,10 @@ export default function TitleSelector({
               </strong>
               <br />
               {isEn
-                ? 'KKIRI is waking up the AI audio engine — '
-                : 'KKIRI가 음악을 정밀하게 분석하는 중이니까요 '}
-              <span style={{ color: '#94a3b8' }}>
-                {isEn ? '(Next tracks process much faster!)' : '(다음 곡부터는 훨씬 빨라집니다!)'}
-              </span>
+                ? 'KKIRI is waking up the AI audio engine — next tracks process faster!'
+                : 'KKIRI가 음악을 정밀하게 분석하는 중이에요. 다음 곡부터는 훨씬 빨라집니다!'}
             </div>
           )}
-
-          {/* 실시간 잠정 1위 중계 배너 */}
           {currentLeader && (
             <div
               style={{
@@ -1096,56 +1088,12 @@ export default function TitleSelector({
                 border: '1px solid rgba(30, 215, 96, 0.35)',
                 borderRadius: '10px',
                 padding: '9px 12px',
-                marginBottom: '12px',
                 fontSize: '12px',
                 color: '#d4d4d8',
               }}
             >
               <strong>{isEn ? 'Current Front-Runner:' : '현재 잠정 1위 선두:'}</strong>{' '}
-              <span style={{ color: '#1ed760', fontWeight: 800 }}>{currentLeader.file_name}</span>{' '}
-              ({currentLeader.dual_scores?.title_genre_score ?? currentLeader.dual_scores?.genre_score}{isEn ? ' pts' : '점'})
-            </div>
-          )}
-
-          {rawResults.length > 0 && (
-            <div style={{ textAlign: 'left', marginTop: '10px' }}>
-              <div style={{ fontSize: '11.5px', color: '#a1a1aa', fontWeight: 700, marginBottom: '8px' }}>
-                {isEn ? `✓ Completed Demos (${rawResults.length})` : `✓ 분석 완료된 후보곡 (${rawResults.length}곡)`}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {rawResults.map((r, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '12px',
-                      padding: '8px 12px',
-                      borderRadius: '8px',
-                      background: 'rgba(255,255,255,0.04)',
-                      fontSize: '12px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        color: '#e4e4e7',
-                        fontWeight: 600,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {r.file_name}
-                    </span>
-                    <strong style={{ color: '#1ed760', flexShrink: 0 }}>
-                      {isEn
-                        ? `Genre ${r.dual_scores?.title_genre_score ?? r.dual_scores?.genre_score} · Global ${r.dual_scores?.title_global_score ?? r.dual_scores?.global_score}`
-                        : `장르 ${r.dual_scores?.title_genre_score ?? r.dual_scores?.genre_score}점 · 글로벌 ${r.dual_scores?.title_global_score ?? r.dual_scores?.global_score}점`}
-                    </strong>
-                  </div>
-                ))}
-              </div>
+              <span style={{ color: '#1ed760', fontWeight: 800 }}>{currentLeader.file_name}</span>
             </div>
           )}
         </div>
@@ -1157,22 +1105,41 @@ export default function TitleSelector({
   // 2. 분석 완료 후 타이틀 선정 리포트 화면
   // =====================================================================
   if (rankedList.length >= 2 && winner) {
-    const recommendedOrder = buildRecommendedTracklist(rankedList);
+    const relativeInfo = buildRelativeAdvantages(winner, rankedList, isEn);
+    const defaultRecommended = buildSmartTracklist(rankedList);
+    const activeOrder =
+      customOrderNames && customOrderNames.length === rankedList.length
+        ? customOrderNames.map((n) => trackByName.get(n)).filter(Boolean)
+        : defaultRecommended;
+    const isCustomOrder = Boolean(customOrderNames && customOrderNames.length === rankedList.length);
+
     const deltaRows = runnerUp ? buildVersionDeltaRows(winner, runnerUp, isEn) : [];
     const fileByName = new Map(files.map((f) => [f.name, f]));
     const winnerFile = fileByName.get(winner.fileName) || null;
-    const runnerUpFile = runnerUp ? fileByName.get(runnerUp.fileName) || null : null;
-    const canBlindAb = Boolean(winnerFile && runnerUpFile);
-    const abCandidates = canBlindAb
-      ? blindMode
+    const chartBadge = formatChartMonthBadge(winner.chartUpdatedAt, isEn);
+
+    // Blind matchup pair (randomized!)
+    const matchA = trackByName.get(selectedMatchNames[0]) || winner;
+    const matchB = trackByName.get(selectedMatchNames[1]) || runnerUp;
+    const fileA = fileByName.get(matchA?.fileName) || null;
+    const fileB = fileByName.get(matchB?.fileName) || null;
+    const canBlindAb = Boolean(matchA && matchB && fileA && fileB);
+
+    const displayPair =
+      blindMode && blindPairOrder.length === 2
         ? [
-            { side: 'A', label: isEn ? 'Candidate A' : '후보 A', track: runnerUp, file: runnerUpFile },
-            { side: 'B', label: isEn ? 'Candidate B' : '후보 B', track: winner, file: winnerFile },
+            trackByName.get(blindPairOrder[0]) || matchA,
+            trackByName.get(blindPairOrder[1]) || matchB,
           ]
-        : [
-            { side: 'A', label: winner.cleanName, track: winner, file: winnerFile },
-            { side: 'B', label: runnerUp.cleanName, track: runnerUp, file: runnerUpFile },
-          ]
+        : [matchA, matchB];
+
+    const abCandidates = canBlindAb
+      ? displayPair.map((tr, idx) => ({
+          side: idx === 0 ? 'A' : 'B',
+          blindLabel: isEn ? `Candidate ${idx === 0 ? 'A' : 'B'}` : `후보 ${idx === 0 ? 'A' : 'B'}`,
+          track: tr,
+          file: fileByName.get(tr.fileName),
+        }))
       : [];
 
     const playBlindCandidate = (cand) => {
@@ -1221,10 +1188,13 @@ export default function TitleSelector({
           }
         };
         el.onended = () => stopBlindAb();
-        void el.play().then(() => {
-          setAbPlayingSide(cand.side);
-          abStopTimerRef.current = setTimeout(() => stopBlindAb(), 15000);
-        }).catch(() => stopBlindAb());
+        void el
+          .play()
+          .then(() => {
+            setAbPlayingSide(cand.side);
+            abStopTimerRef.current = setTimeout(() => stopBlindAb(), 15000);
+          })
+          .catch(() => stopBlindAb());
       } catch {
         stopBlindAb();
       }
@@ -1237,13 +1207,14 @@ export default function TitleSelector({
           isEn,
           rankedList,
           leadOverRunnerUp: relativeInfo.leadOverRunnerUp,
+          strategy,
         });
         canvas.toBlob((blob) => {
           if (!blob) return;
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = 'kkiri_title_picker_card.png';
+          a.download = `kkiri_title_${strategy}_card.png`;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -1256,59 +1227,145 @@ export default function TitleSelector({
     };
 
     const handleSendToRelease = () => {
-      const toSend = recommendedOrder.map((t) => fileByName.get(t.fileName)).filter(Boolean);
+      const toSend = activeOrder.map((t) => fileByName.get(t.fileName)).filter(Boolean);
       if (toSend.length === 0) {
         toast.info(
           isEn
             ? 'Upload your own tracks (not sample) to send to Release.'
-            : '샘플 대신 직접 올린 음원이 있을 때 릴리즈로 보낼 수 있어요.'
+            : '샘플 대신 직접 올린 음원이 있을 때 릴리즈로 보낼 수 있어요.',
         );
         return;
       }
       toSend.forEach((f) => enqueueFile('audio', f, f.name));
       toast.success(
         isEn
-          ? `Queued ${toSend.length} track(s) for Release in recommended order.`
-          : `${toSend.length}곡을 추천 순서대로 릴리즈 대기열에 담았습니다.`,
+          ? `Queued ${toSend.length} track(s) for Release in the active order.`
+          : `${toSend.length}곡을 현재 트랙 순서대로 릴리즈 대기열에 담았어요.`,
         {
           action: {
             label: isEn ? 'Open Release' : '릴리즈로 이동',
             onClick: () => navigate('/release'),
           },
-        }
+        },
       );
     };
+
+    const handleSendWinnerToStudio = () => {
+      if (!winnerFile) return;
+      const shouldMasterDirect = winner.soundDoctorReadyScore >= 85 && !winner.isRoughDemo;
+      const payload = {
+        file: winnerFile,
+        analysisResult: winner.raw,
+        highlightOffset: winner.viralStartSec,
+        masterPreviewId: winner.raw?.master_preview_id || '',
+      };
+      if (shouldMasterDirect && onOpenMasterWithTrack) {
+        onOpenMasterWithTrack(payload);
+      } else if (onOpenMixingWithTrack) {
+        onOpenMixingWithTrack(payload);
+      } else if (onOpenMasterWithTrack) {
+        onOpenMasterWithTrack(payload);
+      }
+    };
+
+    const handleMoveRow = (idx, dir) => {
+      const names = activeOrder.map((t) => t.fileName);
+      setCustomOrderNames(moveTrackInOrder(names, idx, dir));
+    };
+
+    const winnerReadyForMaster = winner.soundDoctorReadyScore >= 85 && !winner.isRoughDemo;
+    const earVotedTrack = blindVoteFile ? trackByName.get(blindVoteFile) : null;
+    const pairHigher =
+      matchA && matchB
+        ? matchA.titleScore >= matchB.titleScore
+          ? matchA
+          : matchB
+        : null;
+    const earMatchedAi = Boolean(earVotedTrack && pairHigher && earVotedTrack.fileName === pairHigher.fileName);
 
     return (
       <div className="app-stage-container">
         {/* 상단 컨트롤 바 */}
         <div className="title-report-topbar">
-          <span className="lounge-step-tag" style={{ margin: 0 }}>
-            {isEn
-              ? `KKIRI TITLE PICKER · ${rankedList.length} TRACKS`
-              : `KKIRI 타이틀 선정 · ${rankedList.length}곡 심사 완료`}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="lounge-step-tag" style={{ margin: 0 }}>
+              {isEn
+                ? `TITLE PICKER · ${rankedList.length} TRACKS`
+                : `타이틀 선정 · ${rankedList.length}곡 비교`}
+            </span>
+            <span className="rounded-full border border-sky-400/35 bg-sky-500/12 px-2.5 py-0.5 text-[10.5px] font-bold text-sky-200">
+              {chartBadge}
+            </span>
+          </div>
           <button
             type="button"
             className="title-reset-btn"
             onClick={() => {
-              stopBlindAb();
+              resetReportState();
               setRawResults([]);
-              setExpandedTrack(null);
-              setResultTab('tracklist');
-              setBlindRevealed(false);
             }}
           >
-            {isEn ? '← New Batch' : '← 다른 후보곡 심사하기'}
+            {isEn ? '← New Batch' : '← 다른 후보곡 비교하기'}
           </button>
+        </div>
+
+        {/* 발매 목적 3모드 전환 바 (추가 조개 0개 · 실시간 재정렬) */}
+        <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {TITLE_STRATEGY_OPTIONS.map((opt) => {
+            const active = strategy === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  stopBlindAb();
+                  setStrategy(opt.id);
+                  setCustomOrderNames(null);
+                  setBlindRevealed(false);
+                  setBlindVoteFile('');
+                  setBlindPairOrder(
+                    selectedMatchNames[0] && selectedMatchNames[1]
+                      ? createBlindPairOrder(selectedMatchNames[0], selectedMatchNames[1])
+                      : [],
+                  );
+                }}
+                className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                  active
+                    ? 'border-[#1ed760]/65 bg-[#1ed760]/12 text-white shadow-[0_0_0_1px_rgba(30,215,96,0.2)]'
+                    : 'border-white/[0.09] bg-[#131319] text-zinc-300 hover:border-white/25'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-[12.5px] font-extrabold ${active ? 'text-[#4ade80]' : 'text-zinc-100'}`}>
+                    {isEn ? opt.labelEn : opt.labelKo}
+                  </span>
+                  {active && (
+                    <span className="rounded bg-[#1ed760]/20 px-1.5 py-0.5 text-[9.5px] font-bold text-[#4ade80]">
+                      {isEn ? 'ON' : '적용 중'}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-400">
+                  {isEn ? opt.subEn : opt.subKo}
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {/* 1위 추천 타이틀곡 히어로 카드 */}
         <div className="title-winner-hero">
           <div className="title-winner-top">
-            <span className="title-winner-badge">
-              {isEn ? '#1 RECOMMENDED TITLE' : 'AI 추천 1위 타이틀'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="title-winner-badge">
+                {isEn ? '#1 RECOMMENDED TITLE' : '추천 1위 타이틀'}
+              </span>
+              {winner.isRoughDemo && (
+                <span className="rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-200">
+                  {isEn ? '💎 Rough Demo · High Upside' : '💎 원석 데모 · 보정 시 급상승'}
+                </span>
+              )}
+            </div>
             <span className="title-winner-meta">
               {winner.genre} · {winner.tempo} BPM · {winner.keyName}
             </span>
@@ -1316,11 +1373,11 @@ export default function TitleSelector({
 
           <h2 className="title-winner-name">{winner.cleanName}</h2>
 
-          {/* 단일 통합 점수 배너 */}
+          {/* 2축 분리 배너: 타이틀 적합도 + RELEASE SCORE */}
           <div className="title-single-score-banner">
             <div className="title-single-score-left">
               <div className="title-single-score-label">
-                {isEn ? 'KKIRI Title Score' : 'KKIRI 타이틀 지수'}
+                {isEn ? 'Title Fit Score' : '타이틀 적합도'}
               </div>
               <div className="title-single-score-num">
                 {winner.titleScore}
@@ -1328,7 +1385,15 @@ export default function TitleSelector({
               </div>
             </div>
             <div className="title-single-score-meta">
-              <div className="title-single-score-rankline">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-lg border border-white/12 bg-white/[0.05] px-2 py-0.5 font-mono-code text-[11px] font-bold text-zinc-200">
+                  RELEASE SCORE {winner.releaseScore.toFixed(1)}
+                </span>
+                <span className="rounded-lg border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 font-mono-code text-[11px] font-bold text-sky-200">
+                  {isEn ? 'Chart Fit' : '최신 차트'} {winner.chartTrendFit.toFixed(1)}
+                </span>
+              </div>
+              <div className="title-single-score-rankline mt-1.5">
                 {isEn
                   ? `#1 of ${rankedList.length} tracks · ${relativeInfo.leadOverAvg >= 0 ? '+' : ''}${relativeInfo.leadOverAvg} vs. avg`
                   : `후보 ${rankedList.length}곡 중 1위 · 평균 대비 ${relativeInfo.leadOverAvg >= 0 ? '+' : ''}${relativeInfo.leadOverAvg}점`}
@@ -1339,15 +1404,15 @@ export default function TitleSelector({
               </div>
               <div className="title-single-score-formula">
                 {isEn
-                  ? 'Balanced across chart appeal, killing-part hook, energy & sound polish'
-                  : '대중성 · 킬링파트 · 후렴 에너지 · 사운드 완성도 종합 분석'}
+                  ? 'Demos are compared fairly without penalizing unmastered loudness.'
+                  : '러프 데모도 음압 불이익 없이 곡 잠재력·훅·최신 차트 정렬로 공정 비교해요.'}
               </div>
             </div>
           </div>
 
           {/* 다른 후보곡 대비 강점 요약 */}
           <div className="title-hero-adv-label">
-            {isEn ? 'Why this beats the other uploaded tracks' : '다른 후보곡 대비 이 곡만의 강점'}
+            {isEn ? 'Why this beats the other candidates' : '다른 후보곡 대비 이 곡만의 강점'}
           </div>
           <div className="title-hero-highlights">
             {relativeInfo.heroAdvantages.map((adv, idx) => (
@@ -1358,14 +1423,25 @@ export default function TitleSelector({
             ))}
           </div>
 
-          {/* 액션 버튼 바: 9:16 결과 카드 · 릴리즈 직송 · 앨범 커버 만들기 */}
+          {/* 액션 버튼 바: 스튜디오 직결 · 9:16 결과 카드 · 릴리즈 직송 · 앨범 커버 */}
           <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">
+            {winnerFile && (onOpenMixingWithTrack || onOpenMasterWithTrack) && (
+              <button
+                type="button"
+                onClick={handleSendWinnerToStudio}
+                className="rounded-xl border border-emerald-400/55 bg-emerald-500/18 px-3.5 py-2 text-[12px] font-extrabold text-emerald-200 transition hover:bg-emerald-500/28"
+              >
+                {winnerReadyForMaster
+                  ? isEn ? 'Master #1 Track →' : '1위 곡 AI 마스터링 →'
+                  : isEn ? 'Polish #1 Track →' : '1위 곡 사운드 보정 →'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDownloadBattleCard}
               className="rounded-xl border border-violet-400/45 bg-violet-500/15 px-3.5 py-2 text-[12px] font-bold text-violet-200 transition hover:bg-violet-500/25"
             >
-              {isEn ? 'Save 9:16 Result Card' : '9:16 결과 카드 저장'}
+              {isEn ? 'Save 9:16 Card' : '9:16 결과 카드 저장'}
             </button>
             {files.length > 0 && (
               <button
@@ -1373,7 +1449,9 @@ export default function TitleSelector({
                 onClick={handleSendToRelease}
                 className="rounded-xl border border-sky-400/45 bg-sky-500/15 px-3.5 py-2 text-[12px] font-bold text-sky-200 transition hover:bg-sky-500/25"
               >
-                {isEn ? 'Queue Order to Release →' : '추천 순서로 릴리즈 보내기 →'}
+                {isCustomOrder
+                  ? isEn ? 'Queue Custom Order →' : '현재 순서로 릴리즈 보내기 →'
+                  : isEn ? 'Queue Order to Release →' : '추천 순서로 릴리즈 보내기 →'}
               </button>
             )}
             {onOpenCoverWithTrack && (
@@ -1397,35 +1475,79 @@ export default function TitleSelector({
                   cursor: 'pointer',
                 }}
               >
-                {isEn ? 'Create Cover for #1 →' : '1위 곡으로 앨범 커버 만들기 →'}
+                {isEn ? 'Create Cover for #1 →' : '1위 곡으로 앨범 커버 →'}
               </button>
             )}
           </div>
         </div>
 
-        {/* 동일 음량(LUFS-Matched) 15초 블라인드 A/B 비교 플레이어 */}
+        {/* Phase 2: AI A&R 프로듀서 비교 브리핑 */}
+        {aiBriefing && (
+          <div className="mb-3 rounded-2xl border border-violet-400/25 bg-[#14131d] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded-md bg-violet-500/20 px-2 py-0.5 text-[10px] font-extrabold text-violet-200">
+                  {aiBriefing.source === 'llm'
+                    ? isEn ? '✨ AI A&R Briefing' : '✨ AI A&R 브리핑'
+                    : isEn ? 'A&R Summary' : 'A&R 핵심 요약'}
+                </span>
+                {briefingLoading && (
+                  <span className="animate-pulse text-[11px] text-zinc-400">
+                    {isEn ? 'Polishing insights...' : '맞춤 총평 정리 중...'}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="mt-2 text-[13.5px] font-extrabold text-zinc-100">
+              {aiBriefing.headline}
+            </div>
+            <div className="mt-2.5 space-y-1.5 text-[12px] leading-relaxed text-zinc-300">
+              <div>
+                <strong className="text-[#4ade80]">{isEn ? 'Why #1: ' : '1위 이유: '}</strong>
+                {aiBriefing.why_winner}
+              </div>
+              <div>
+                <strong className="text-sky-300">{isEn ? '#2 Role: ' : '2위 활용: '}</strong>
+                {aiBriefing.runner_up_role}
+              </div>
+              <div>
+                <strong className="text-amber-200">{isEn ? 'Next Step: ' : '발매 전 할 일: '}</strong>
+                {aiBriefing.pre_release_fix}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 동일 음량(LUFS-Matched) 랜덤 블라인드 15초 A/B + 자유 매치업 + 내 귀 투표 */}
         {canBlindAb && (
           <div className="mb-3 rounded-2xl border border-white/[0.09] bg-[#131319] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-[13px] font-extrabold text-zinc-100">
                   {isEn
-                    ? 'Loudness-Matched 15s A/B Audition (-12 LUFS)'
-                    : '동일 음량 15초 블라인드 A/B 비교 (-12 LUFS)'}
+                    ? 'Loudness-Matched 15s Blind A/B Audition (-12 LUFS)'
+                    : '동일 음량 15초 블라인드 A/B 청음 (-12 LUFS)'}
                 </div>
                 <div className="text-[11.5px] text-zinc-400">
                   {isEn
-                    ? 'Levels volume automatically so louder masters don’t trick your ears.'
-                    : '음압 차이를 자동 보정해 큰 소리 착각 없이 순수 완성도만 비교해요.'}
+                    ? 'Randomizes A/B sides fairly and lets you vote with your ears before revealing.'
+                    : '큰 소리 착각 없이 A/B 좌우를 진짜 랜덤으로 섞어 내 귀로 먼저 골라보세요.'}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     stopBlindAb();
-                    setBlindMode((v) => !v);
+                    setBlindMode((v) => {
+                      const next = !v;
+                      if (next && matchA && matchB) {
+                        setBlindPairOrder(createBlindPairOrder(matchA.fileName, matchB.fileName));
+                      }
+                      return next;
+                    });
                     setBlindRevealed(false);
+                    setBlindVoteFile('');
                   }}
                   className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
                     blindMode
@@ -1434,64 +1556,151 @@ export default function TitleSelector({
                   }`}
                 >
                   {blindMode
-                    ? isEn
-                      ? 'Blind ON'
-                      : '블라인드 ON'
-                    : isEn
-                      ? 'Blind Test'
-                      : '블라인드 모드'}
+                    ? isEn ? 'Blind ON' : '블라인드 ON'
+                    : isEn ? 'Blind Test' : '블라인드 모드'}
                 </button>
                 {blindMode && (
-                  <button
-                    type="button"
-                    onClick={() => setBlindRevealed((v) => !v)}
-                    className="rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/12 px-2.5 py-1 text-[11px] font-bold text-[#4ade80]"
-                  >
-                    {blindRevealed
-                      ? isEn
-                        ? 'Hide Names'
-                        : '정답 숨기기'
-                      : isEn
-                        ? 'Reveal Winner'
-                        : '정답 공개'}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopBlindAb();
+                        setBlindPairOrder(createBlindPairOrder(matchA.fileName, matchB.fileName));
+                        setBlindRevealed(false);
+                        setBlindVoteFile('');
+                      }}
+                      className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-zinc-300 hover:border-white/30"
+                    >
+                      {isEn ? 'Reshuffle' : '다시 섞기'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBlindRevealed((v) => !v)}
+                      className="rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/12 px-2.5 py-1 text-[11px] font-bold text-[#4ade80]"
+                    >
+                      {blindRevealed
+                        ? isEn ? 'Hide Names' : '정답 숨기기'
+                        : isEn ? 'Reveal' : '정답 공개'}
+                    </button>
+                  </>
                 )}
               </div>
             </div>
+
+            {/* 비교할 2곡 자유 선택 (블라인드 가림 중엔 스포 방지 숨김) */}
+            {rankedList.length >= 3 && (!blindMode || blindRevealed) && (
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="flex items-center gap-2 text-[11px] text-zinc-400">
+                  <span className="shrink-0 font-bold">{isEn ? 'Slot A' : '비교 1'}</span>
+                  <select
+                    value={matchA.fileName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === matchB.fileName) return;
+                      stopBlindAb();
+                      setSelectedMatchNames([val, matchB.fileName]);
+                      setBlindPairOrder(createBlindPairOrder(val, matchB.fileName));
+                      setBlindVoteFile('');
+                    }}
+                    className="w-full min-w-0 rounded-lg border border-white/12 bg-[#0b0b0f] px-2 py-1.5 text-[11.5px] text-zinc-200"
+                  >
+                    {rankedList.map((tr, i) => (
+                      <option key={tr.fileName} value={tr.fileName} disabled={tr.fileName === matchB.fileName}>
+                        #{i + 1} · {tr.cleanName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 text-[11px] text-zinc-400">
+                  <span className="shrink-0 font-bold">{isEn ? 'Slot B' : '비교 2'}</span>
+                  <select
+                    value={matchB.fileName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === matchA.fileName) return;
+                      stopBlindAb();
+                      setSelectedMatchNames([matchA.fileName, val]);
+                      setBlindPairOrder(createBlindPairOrder(matchA.fileName, val));
+                      setBlindVoteFile('');
+                    }}
+                    className="w-full min-w-0 rounded-lg border border-white/12 bg-[#0b0b0f] px-2 py-1.5 text-[11.5px] text-zinc-200"
+                  >
+                    {rankedList.map((tr, i) => (
+                      <option key={tr.fileName} value={tr.fileName} disabled={tr.fileName === matchA.fileName}>
+                        #{i + 1} · {tr.cleanName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
 
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {abCandidates.map((cand) => {
                 const isPlayingThis = abPlayingSide === cand.side;
                 const displayName =
                   blindMode && !blindRevealed
-                    ? cand.label
+                    ? cand.blindLabel
                     : `${cand.track.cleanName} (${cand.track.titleScore}${isEn ? '' : '점'})`;
                 return (
-                  <button
-                    key={cand.side}
-                    type="button"
-                    onClick={() => playBlindCandidate(cand)}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${
-                      isPlayingThis
-                        ? 'border-[#1ed760]/70 bg-[#1ed760]/15 text-white'
-                        : 'border-white/10 bg-[#0b0b0f] text-zinc-200 hover:border-white/25'
-                    }`}
-                  >
-                    <span className="truncate text-[12.5px] font-bold">
-                      {isPlayingThis ? '⏸ ' : '▶ '}
-                      {displayName}
-                    </span>
-                    <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
-                      {cand.track.viralLabel}
-                    </span>
-                  </button>
+                  <div key={cand.side} className="space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => playBlindCandidate(cand)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                        isPlayingThis
+                          ? 'border-[#1ed760]/70 bg-[#1ed760]/15 text-white'
+                          : 'border-white/10 bg-[#0b0b0f] text-zinc-200 hover:border-white/25'
+                      }`}
+                    >
+                      <span className="truncate text-[12.5px] font-bold">
+                        {isPlayingThis ? '⏸ ' : '▶ '}
+                        {displayName}
+                      </span>
+                      <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
+                        {cand.track.viralLabel}
+                      </span>
+                    </button>
+                    {blindMode && !blindRevealed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlindVoteFile(cand.track.fileName);
+                          setBlindRevealed(true);
+                        }}
+                        className="w-full rounded-lg border border-amber-400/35 bg-amber-500/10 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/20"
+                      >
+                        {isEn
+                          ? `My Ear Picks ${cand.blindLabel}`
+                          : `내 귀 선택: ${cand.blindLabel}가 더 끌려요`}
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
+
+            {blindRevealed && earVotedTrack && (
+              <div
+                className={`mt-2.5 rounded-xl border px-3 py-2 text-[11.5px] font-semibold ${
+                  earMatchedAi
+                    ? 'border-[#1ed760]/40 bg-[#1ed760]/10 text-[#86efac]'
+                    : 'border-sky-400/40 bg-sky-500/10 text-sky-200'
+                }`}
+              >
+                {earMatchedAi
+                  ? isEn
+                    ? `Your ears matched the AI pick! Both favored 「${earVotedTrack.cleanName}」.`
+                    : `내 귀와 AI 선택이 일치해요! 둘 다 「${earVotedTrack.cleanName}」을 골랐어요.`
+                  : isEn
+                    ? `Your ears picked 「${earVotedTrack.cleanName}」 while the data favored 「${pairHigher?.cleanName}」 — try switching strategy mode or trusting your gut!`
+                    : `내 귀는 「${earVotedTrack.cleanName}」, 데이터는 「${pairHigher?.cleanName}」을 골랐어요 — 발매 목적 모드를 바꿔 보거나 내 취향을 믿어 보세요!`}
+              </div>
+            )}
           </div>
         )}
 
-        {/* 1위 vs 2위 상세 비교표 (접기/펼치기) */}
+        {/* 1위 vs 2위 상세 비교표 */}
         {runnerUp && deltaRows.length > 0 && showDeltaTable && (
           <div className="mb-3 overflow-hidden rounded-2xl border border-white/[0.09] bg-[#131319]">
             <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-2.5">
@@ -1548,17 +1757,13 @@ export default function TitleSelector({
               className="text-[11.5px] font-semibold text-zinc-400 underline underline-offset-4 transition hover:text-zinc-200"
             >
               {showDeltaTable
-                ? isEn
-                  ? 'Hide #1 vs #2 Comparison'
-                  : '1위 vs 2위 상세 비교표 접기'
-                : isEn
-                  ? 'Compare #1 vs #2 Metrics'
-                  : '1위 vs 2위 상세 비교표 보기'}
+                ? isEn ? 'Hide #1 vs #2 Comparison' : '1위 vs 2위 상세 비교표 접기'
+                : isEn ? 'Compare #1 vs #2 Metrics' : '1위 vs 2위 상세 비교표 보기'}
             </button>
           </div>
         )}
 
-        {/* 2분할 리포트 탭: 추천 트랙순서(전면) + 선정 근거 */}
+        {/* 2분할 리포트 탭 */}
         <div className="title-subtabs" role="tablist">
           <button
             type="button"
@@ -1572,7 +1777,7 @@ export default function TitleSelector({
               <span>{isEn ? 'Recommended Order' : '추천 트랙순서'}</span>
             </span>
             <span className="title-subtab-sub">
-              {isEn ? 'Energy arc & track notes' : '에너지 흐름 · 곡별 진단'}
+              {isEn ? 'Smooth BPM flow · reorderable' : 'BPM 흐름 보정 · 직접 순서 조정'}
             </span>
           </button>
           <button
@@ -1596,10 +1801,10 @@ export default function TitleSelector({
           </button>
         </div>
 
-        {/* 탭 1 (전면): AI 추천 앨범 트랙순서 + 에너지 서사 */}
+        {/* 탭 1: 스마트 트랙순서 (▲/▼ 편집 지원) */}
         {resultTab === 'tracklist' && (() => {
-          const arcCount = recommendedOrder.length;
-          const arcPts = recommendedOrder.map((t, i) => {
+          const arcCount = activeOrder.length;
+          const arcPts = activeOrder.map((t, i) => {
             const x = arcCount === 1 ? 210 : 34 + (i / (arcCount - 1)) * 352;
             const e = Math.max(10, Math.min(96, t.energyPct));
             const y = 74 - (e / 100) * 52;
@@ -1609,14 +1814,25 @@ export default function TitleSelector({
 
           return (
             <div className="title-section-card">
-              <div className="title-sec-hint">
-                {isEn
-                  ? 'Sequenced for album flow (Opener → Main Climax → Bridge → Finale). Tap any track for role & mix notes.'
-                  : '감상 몰입도를 높이는 오프닝 → 메인 타이틀 → 브릿지 → 피날레 순서입니다. 트랙을 누르면 상세 진단이 열립니다.'}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="title-sec-hint" style={{ marginBottom: 0 }}>
+                  {isEn
+                    ? 'Sequenced to avoid harsh BPM jumps. Use ▲/▼ to tweak order before queuing to Release.'
+                    : '급격한 BPM 점프를 줄인 추천 순서예요. ▲/▼ 버튼으로 직접 미세 조정 후 릴리즈로 보낼 수 있어요.'}
+                </div>
+                {isCustomOrder && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomOrderNames(null)}
+                    className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-zinc-300 hover:border-white/30"
+                  >
+                    {isEn ? 'Reset Order' : '추천 순서 초기화'}
+                  </button>
+                )}
               </div>
 
               {arcPts.length >= 2 && (
-                <div className="title-story-arc-box">
+                <div className="title-story-arc-box mt-3">
                   <div className="title-story-arc-label">
                     {isEn ? 'Album Energy Story Arc' : '앨범 에너지 서사 곡선 (Story Arc)'}
                   </div>
@@ -1667,18 +1883,18 @@ export default function TitleSelector({
               )}
 
               <div className="title-flow-list">
-                {recommendedOrder.map((t, i) => {
+                {activeOrder.map((t, i) => {
                   const rankIdx = rankMap.get(t.fileName) ?? i;
                   const roleInfo = assignAlbumRole(t, rankIdx, winner, isEn);
                   const isMain = t.fileName === winner.fileName;
                   const isOpen = expandedTrack === t.fileName;
-                  let flowLabel = isEn ? 'Album Track (B-Side)' : '수록곡 (B-Side)';
+                  let flowLabel = isEn ? 'Album Track' : '수록곡';
                   if (i === 0 && !isMain) flowLabel = isEn ? 'Opener · Pre-Release' : '오프닝 · 선공개 추천';
-                  if (isMain) flowLabel = isEn ? 'Lead Title (Climax)' : '메인 타이틀 (Climax)';
-                  else if (i === recommendedOrder.length - 1) flowLabel = isEn ? 'Closing Finale' : '여운 마무리 피날레';
-                  else if (i > 0) flowLabel = isEn ? 'Mood & Groove Bridge' : '무드 전환 브릿지';
+                  if (isMain) flowLabel = isEn ? 'Lead Title' : '메인 타이틀';
+                  else if (i === activeOrder.length - 1) flowLabel = isEn ? 'Closing Finale' : '여운 피날레';
+                  else if (i > 0) flowLabel = isEn ? 'Bridge' : '무드 브릿지';
 
-                  const cleanRowDlComment = String(t.raw.dual_brain?.right_brain_dl?.comment || '')
+                  const cleanRowDlComment = String(t.raw?.dual_brain?.right_brain_dl?.comment || '')
                     .replace(/48kHz\s*/gi, '')
                     .trim();
 
@@ -1688,7 +1904,7 @@ export default function TitleSelector({
                       onClick={() => setExpandedTrack(isOpen ? null : t.fileName)}
                       className={`title-flow-row interactive${isMain ? ' is-main' : ''}`}
                     >
-                      <div className="title-flow-num">0{i + 1}</div>
+                      <div className="title-flow-num">{String(i + 1).padStart(2, '0')}</div>
                       <div className="title-flow-body">
                         <div className="title-flow-top">
                           <div className="title-rank-title-wrap">
@@ -1696,8 +1912,39 @@ export default function TitleSelector({
                             <span className={`title-flow-role${isMain ? ' is-main' : ''}`}>
                               {flowLabel}
                             </span>
+                            {t.isRoughDemo && (
+                              <span className="rounded border border-amber-400/35 bg-amber-500/12 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-200">
+                                {isEn ? 'Demo' : '원석 데모'}
+                              </span>
+                            )}
                           </div>
                           <div className="title-flow-right">
+                            <div className="flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={i === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveRow(i, -1);
+                                }}
+                                aria-label={isEn ? 'Move up' : '위로 이동'}
+                                className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-[10px] text-zinc-300 disabled:opacity-30"
+                              >
+                                ▲
+                              </button>
+                              <button
+                                type="button"
+                                disabled={i === activeOrder.length - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveRow(i, 1);
+                                }}
+                                aria-label={isEn ? 'Move down' : '아래로 이동'}
+                                className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-[10px] text-zinc-300 disabled:opacity-30"
+                              >
+                                ▼
+                              </button>
+                            </div>
                             {hubEmbedded && files.some((f) => f.name === t.fileName) && (() => {
                               const matched = files.find((f) => f.name === t.fileName);
                               const trackId = matched ? `title:${matched.name}:${matched.size}` : '';
@@ -1707,7 +1954,7 @@ export default function TitleSelector({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    playTitleCandidate(matched);
+                                    playTitleCandidate(matched, activeOrder);
                                   }}
                                   style={{
                                     padding: '2px 8px',
@@ -1722,7 +1969,7 @@ export default function TitleSelector({
                                     cursor: 'pointer',
                                   }}
                                 >
-                                  {isPlayingThis ? '일시정지' : '▶ 듣기'}
+                                  {isPlayingThis ? (isEn ? 'Pause' : '정지') : (isEn ? '▶ Play' : '▶ 듣기')}
                                 </button>
                               );
                             })()}
@@ -1734,7 +1981,7 @@ export default function TitleSelector({
                         </div>
 
                         <div className="title-flow-meta">
-                          {t.genre} · {t.tempo} BPM · {isEn ? `Energy ${t.energyPct}%` : `에너지 ${t.energyPct}%`} · {isEn ? `Hook ${t.viralLabel}` : `킬링파트 ${t.viralLabel}`}
+                          {t.genre} · {t.tempo} BPM · RELEASE {t.releaseScore.toFixed(1)} · {isEn ? `Hook ${t.viralLabel}` : `훅 ${t.viralLabel}`}
                         </div>
 
                         {isOpen && (
@@ -1747,15 +1994,9 @@ export default function TitleSelector({
                                 • <strong>{isEn ? 'Sound Scan:' : '사운드 총평:'}</strong> {cleanRowDlComment}
                               </div>
                             )}
-                            {t.raw.similar_tracks?.[0] && (
-                              <div>
-                                • <strong>{isEn ? 'Reference Track:' : '유사 레퍼런스곡:'}</strong>{' '}
-                                {t.raw.similar_tracks[0].title} - {t.raw.similar_tracks[0].artist} ({t.raw.similar_tracks[0].similarity}%)
-                              </div>
-                            )}
                             <div>
                               • <strong>{isEn ? 'Sound Doctor:' : '사운드 닥터:'}</strong>{' '}
-                              {(t.raw.feedback || [])
+                              {(t.raw?.feedback || [])
                                 .map((fb) => (isEn ? localizeFeedbackItemEn(fb, t.raw)?.category : fb.category))
                                 .join(' / ')}
                             </div>
@@ -1775,8 +2016,8 @@ export default function TitleSelector({
           <div className="title-section-card">
             <div className="title-sec-hint">
               {isEn
-                ? 'Why this track beat the other uploaded candidates under KKIRI’s unified formula.'
-                : '함께 업로드한 다른 후보곡들과 비교했을 때 이 곡이 1위로 선정된 핵심 근거입니다.'}
+                ? 'Why this track leads under the selected release strategy.'
+                : '선택한 발매 목적 기준으로 이 곡이 1위로 선정된 핵심 근거예요.'}
             </div>
             <div className="title-reason-list">
               {relativeInfo.detailedReasons.map((r, idx) => (
@@ -1809,40 +2050,40 @@ export default function TitleSelector({
         </h2>
         <p className="lounge-subtitle">
           {isEn
-            ? 'Upload 2 to 10 demos at once and get your #1 chart-fit lead single, relative strengths, and optimal album track order.'
-            : '후보곡 2~10곡을 한꺼번에 올리면, 차트 데이터 기준으로 1위 타이틀과 최적 앨범 트랙 순서까지 한 번에 정리해 드려요.'}
+            ? 'Upload 2–10 demos to compare them fairly against the latest chart references, switch release strategies, and test blind 15s A/B hooks.'
+            : '후보곡 2~10곡을 올리면 데모 음압 불이익 없이 최신 차트 기준으로 공정 비교하고, 발매 목적별 1위와 추천 트랙순서까지 한 번에 잡아드려요.'}
         </p>
       </div>
 
       <div className="title-value-grid">
         <div className="title-value-card">
           <div className="title-value-num">
-            {isEn ? '01 · #1 Title & Strengths' : '01 · 1위 타이틀 & 강점 비교'}
+            {isEn ? '01 · Fair Demo Comparison' : '01 · 데모 공정 비교 & 3모드'}
           </div>
           <div className="title-value-desc">
             {isEn
-              ? 'See clearly why the winning track outperforms every other candidate.'
-              : '다른 후보곡보다 이 곡이 왜 더 강한지 한눈에 비교'}
+              ? 'Switch between Balanced, Short-Form Viral, and Sound Polish with zero extra shells.'
+              : '밸런스 · 숏폼 바이럴 · 사운드 우선 모드를 무료로 실시간 전환'}
           </div>
         </div>
         <div className="title-value-card">
           <div className="title-value-num">
-            {isEn ? '02 · Track Order & Flow' : '02 · 앨범 트랙 순서 & 에너지 흐름'}
+            {isEn ? '02 · True Blind 15s A/B' : '02 · 랜덤 블라인드 15초 A/B'}
           </div>
           <div className="title-value-desc">
             {isEn
-              ? 'Sequenced from Opener to Main Climax and Closing Finale.'
-              : '오프닝 → 클라이맥스 → 피날레까지 최적 트랙 배치'}
+              ? 'Pick any 2 tracks, match loudness, and vote with your ears before revealing.'
+              : '원하는 2곡을 동일 음량으로 섞어 내 귀로 먼저 고르고 AI와 비교'}
           </div>
         </div>
         <div className="title-value-card">
           <div className="title-value-num">
-            {isEn ? '03 · 15s Killing-Part Hook' : '03 · 15초 킬링파트 구간 탐지'}
+            {isEn ? '03 · Smart Order & Studio Link' : '03 · 트랙순서 편집 & 직결'}
           </div>
           <div className="title-value-desc">
             {isEn
-              ? 'Pinpoint the exact 15-second highlight built for Reels & Shorts.'
-              : '릴스·쇼츠에 가장 잘 먹힐 핵심 하이라이트 포착'}
+              ? 'Smooth BPM order with ▲/▼ editing, AI A&R briefing, and direct Studio/Release handoff.'
+              : 'AI A&R 브리핑, ▲/▼ 순서 편집, 1위 곡 스튜디오·릴리즈 바로 연결'}
           </div>
         </div>
       </div>
@@ -1952,63 +2193,63 @@ export default function TitleSelector({
               const trackId = `title:${f.name}:${f.size}`;
               const isPlayingThis = Boolean(hubEmbedded && gpCurrent?.id === trackId && gpIsPlaying);
               return (
-              <div
-                key={f.name}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '8px',
-                  background: 'rgba(255,255,255,0.04)',
-                  padding: '7px 10px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#e4e4e7', fontWeight: 600, minWidth: 0 }}>
-                  <span className="title-queue-slot">{String(idx + 1).padStart(2, '0')}</span>
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {f.name}
+                <div
+                  key={f.name}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    background: 'rgba(255,255,255,0.04)',
+                    padding: '7px 10px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#e4e4e7', fontWeight: 600, minWidth: 0 }}>
+                    <span className="title-queue-slot">{String(idx + 1).padStart(2, '0')}</span>
+                    <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {f.name}
+                    </span>
                   </span>
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                  {hubEmbedded && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    {hubEmbedded && (
+                      <button
+                        type="button"
+                        onClick={() => playTitleCandidate(f)}
+                        style={{
+                          background: isPlayingThis ? 'rgba(30, 215, 96, 0.14)' : '#18181b',
+                          border: isPlayingThis
+                            ? '1px solid rgba(30, 215, 96, 0.55)'
+                            : '1px solid rgba(255, 255, 255, 0.14)',
+                          color: isPlayingThis ? '#1ed760' : '#d4d4d8',
+                          borderRadius: '6px',
+                          padding: '2px 8px',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isPlayingThis ? (isEn ? 'Pause' : '정지') : (isEn ? '▶ Play' : '▶ 듣기')}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => playTitleCandidate(f)}
+                      onClick={() => removeFile(f.name)}
                       style={{
-                        background: isPlayingThis ? 'rgba(30, 215, 96, 0.14)' : '#18181b',
-                        border: isPlayingThis
-                          ? '1px solid rgba(30, 215, 96, 0.55)'
-                          : '1px solid rgba(255, 255, 255, 0.14)',
-                        color: isPlayingThis ? '#1ed760' : '#d4d4d8',
+                        background: 'rgba(239, 68, 68, 0.15)',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        color: '#f87171',
                         borderRadius: '6px',
                         padding: '2px 8px',
                         fontSize: '11px',
-                        fontWeight: 700,
                         cursor: 'pointer',
                       }}
                     >
-                      {isPlayingThis ? '일시정지' : '▶ 듣기'}
+                      {isEn ? 'Remove' : '제외'}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => removeFile(f.name)}
-                    style={{
-                      background: 'rgba(239, 68, 68, 0.15)',
-                      border: '1px solid rgba(239, 68, 68, 0.35)',
-                      color: '#f87171',
-                      borderRadius: '6px',
-                      padding: '2px 8px',
-                      fontSize: '11px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {isEn ? 'Remove' : '제외'}
-                  </button>
+                  </div>
                 </div>
-              </div>
               );
             })}
           </div>
@@ -2061,45 +2302,29 @@ export default function TitleSelector({
       <div style={{ fontSize: '11.5px', color: '#71717a', textAlign: 'center', marginBottom: shellError ? '8px' : '12px', lineHeight: 1.45 }}>
         {user ? (
           isEn ? (
-            useUnifiedEconomy ? (
-              isHubAdmin ? (
-                <>
-                  Balance: <strong style={{ color: '#4ade80' }}>ADMIN Unlimited</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
-                </>
-              ) : (
-                <>
-                  Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}/{hubEconomy?.max_shells ?? 20}</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
-                </>
-              )
-            ) : (
-              <>
-                Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}</strong> · 1 run: <strong style={{ color: '#c4b5fd' }}>{effectiveCost}</strong>
-              </>
-            )
-          ) : useUnifiedEconomy ? (
             isHubAdmin ? (
               <>
-                보유 조개 <strong style={{ color: '#4ade80' }}>ADMIN 무제한</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+                Balance: <strong style={{ color: '#4ade80' }}>ADMIN Unlimited</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
               </>
             ) : (
               <>
-                보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+                Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}/{hubEconomy?.max_shells ?? 20}</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
               </>
             )
+          ) : isHubAdmin ? (
+            <>
+              보유 조개 <strong style={{ color: '#4ade80' }}>ADMIN 무제한</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+            </>
           ) : (
             <>
-              🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}개</strong> · 1회 <strong style={{ color: '#c4b5fd' }}>{effectiveCost}개</strong> 사용
+              보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
             </>
           )
         ) : (
           <span style={{ color: '#a1a1aa' }}>
-            {useUnifiedEconomy
-              ? isEn
-                ? `Sign in · 2–5 tracks: ${epShellCost} Shells · 6–10 tracks: ${fullShellCost} Shells`
-                : `로그인 후 이용 가능 · 2~5곡 조개 ${epShellCost}개 · 6~10곡 조개 ${fullShellCost}개`
-              : isEn
-                ? `Sign in required · 4 Welcome + 6 on 1st track analysis (10 total)`
-                : `로그인 후 이용 가능 · 웰컴 4개 + 첫 1곡 분석 시 +6개`}
+            {isEn
+              ? `Sign in · 2–5 tracks: ${epShellCost} Shells · 6–10 tracks: ${fullShellCost} Shells`
+              : `로그인 후 이용 가능 · 2~5곡 조개 ${epShellCost}개 · 6~10곡 조개 ${fullShellCost}개`}
           </span>
         )}
       </div>
@@ -2119,8 +2344,8 @@ export default function TitleSelector({
       <div style={{ textAlign: 'center', marginTop: '6px' }}>
         <div style={{ fontSize: '11.5px', color: '#a1a1aa', marginBottom: '8px' }}>
           {isEn
-            ? "Don't have demos handy right now? Try our 5-track mini-album sample to preview #1 title selection and track order."
-            : '지금 당장 여러 곡을 올리기 어렵다면? 5곡 미니앨범 샘플로 타이틀 선정과 추천 트랙순서를 바로 체험해 보세요!'}
+            ? 'Try our 5-track sample album to test strategy switching (Balanced / Viral / Sound) and smart track ordering!'
+            : '5곡 샘플로 발매 목적 3모드 전환(밸런스 · 바이럴 · 사운드)과 원석 데모 비교를 바로 체험해 보세요!'}
         </div>
         <button
           type="button"
@@ -2137,9 +2362,7 @@ export default function TitleSelector({
             cursor: 'pointer',
           }}
         >
-          {isEn
-            ? 'Try 5-Track Sample Album'
-            : '5곡 샘플로 바로 체험하기'}
+          {isEn ? 'Try 5-Track Sample Album' : '5곡 샘플로 바로 체험하기'}
         </button>
       </div>
 
@@ -2152,37 +2375,25 @@ export default function TitleSelector({
         lang={lang}
         onOpenShop={onOpenShop}
         title={
-          useUnifiedEconomy
-            ? isHubAdmin
-              ? 'ADMIN 무제한 분석'
-              : isEn
-                ? `Use ${effectiveCost} Mission Shells`
-                : `미션 조개 ${effectiveCost}개 사용`
+          isHubAdmin
+            ? 'ADMIN 무제한 분석'
             : isEn
-              ? `🐚 ${effectiveCost} Shells required`
-              : `🐚 조개 ${effectiveCost}개가 필요해요!`
+              ? `Use ${effectiveCost} Mission Shells`
+              : `미션 조개 ${effectiveCost}개 사용`
         }
         message={
-          useUnifiedEconomy
-            ? isHubAdmin
-              ? `관리자 계정으로 조개 차감 없이 후보 ${files.length}곡 타이틀 분석을 바로 시작합니다.\n지금 바로 시작할까요?`
-              : isEn
-                ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
-                : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡의 차트 경쟁력을 비교 분석합니다.\n지금 바로 시작할까요?`
+          isHubAdmin
+            ? `관리자 계정으로 조개 차감 없이 후보 ${files.length}곡 타이틀 분석을 바로 시작합니다.\n지금 바로 시작할까요?`
             : isEn
-              ? `KKIRI will screen ${files.length} tracks and pick your lead single.\nReady to start?`
-              : `KKIRI가 헤드폰 쓰고 후보 ${files.length}곡 중 타이틀곡을 골라드릴게요.\n지금 바로 시작할까요?`
+              ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
+              : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡을 공정 비교합니다.\n지금 바로 시작할까요?`
         }
         confirmLabel={
-          useUnifiedEconomy
-            ? isHubAdmin
-              ? '바로 분석 시작'
-              : isEn
-                ? `Spend ${effectiveCost} Shells & Start`
-                : `미션 조개 ${effectiveCost}개 쓰고 시작`
+          isHubAdmin
+            ? '바로 분석 시작'
             : isEn
-              ? `🐚 Spend ${effectiveCost} & Start`
-              : `🐚 ${effectiveCost}개 쓰고 시작`
+              ? `Spend ${effectiveCost} Shells & Start`
+              : `미션 조개 ${effectiveCost}개 쓰고 시작`
         }
         cancelLabel={isEn ? 'Cancel' : '취소'}
       />

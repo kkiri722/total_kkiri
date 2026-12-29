@@ -1841,6 +1841,8 @@ export default function AiStudioRoot({
                 onSyncShellTokens={activeSyncTokens}
                 onOpenShop={activeOpenShop}
                 onOpenCoverWithTrack={handleOpenCoverWithTrack}
+                onOpenMixingWithTrack={handleOpenMixingWithTrack}
+                onOpenMasterWithTrack={handleOpenMasterWithTrack}
                 onOpenRhyme={() => setActiveStudioTab('rhyme')}
               />
             </Suspense>

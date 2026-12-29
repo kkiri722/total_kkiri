@@ -46,6 +46,8 @@ from mastering_engine import cache_preview_clip_from_full_48k  # noqa: E402
 from scoring_engine import (  # noqa: E402
     GENRE_LUFS_TARGETS,
     _combine_dual_scores_with_gate,
+    compute_fair_title_scores,
+    compute_genre_adaptive_hook_score,
     compute_genre_aware_structure_fit,
     compute_studio_engine_b,
     compute_v2_trend_adjustment,
@@ -456,11 +458,21 @@ def extract_full_audio_features(file_path: str, cache_master_clip: bool = False)
         "mud_vs_body_db": bands_ms.get("mud_vs_body_db"),
     }
 
+    hook_score_init, hook_lift_init = compute_genre_adaptive_hook_score(
+        timeline_sections=timeline_sections,
+        viral_start_sec=viral_start,
+        danceability=danceability,
+        energy=energy,
+        presence_pct=spectral_profile["presence_pct"],
+        crest_factor_db=crest_factor_db,
+        chart_target=DEFAULT_CHART_DNA.get("pop"),
+    )
     viral_hook_info = {
         "start_sec": viral_start,
         "end_sec": viral_end,
         "label": f"{fmt_sec(viral_start)} ~ {fmt_sec(viral_end)}",
-        "viral_score": int(min(98, round((danceability * 0.55 + energy * 0.45) * 100 + 8)))
+        "viral_score": hook_score_init,
+        "hook_lift_pct": hook_lift_init,
     }
 
     # [v3.0] 엔진 A 전용 RMS=0.18 볼륨 정규화 + 4kHz 이내 4-Band 스펙트럼 대역폭 채움률 기반 구조 피처 추출
@@ -1117,13 +1129,38 @@ async def predict_hit(
         elif engine_a_score >= 75.0 and engine_b_score < 70.0:
             dl_comment = f"작곡·편곡 구조({engine_a_score:.1f}점)는 상업 히트급이나 마스터링 음압·고역 믹싱 보강이 시급합니다."
 
+        # 장르 확정 후 15초 훅 임팩트를 장르 상대 기준으로 재보정
+        spec_prof = audio_feats.get("spectral_profile") or {}
+        refined_hook_score, refined_hook_lift = compute_genre_adaptive_hook_score(
+            timeline_sections=timeline_sections,
+            viral_start_sec=float((viral_hook or {}).get("start_sec", 45.0)),
+            danceability=a_dance,
+            energy=a_energy,
+            presence_pct=float(spec_prof.get("presence_pct", 24.0)),
+            crest_factor_db=float(spec_prof.get("crest_factor_db", 10.5)),
+            chart_target=chart_target,
+        )
+        viral_hook = {
+            **(viral_hook or {}),
+            "viral_score": refined_hook_score,
+            "hook_lift_pct": refined_hook_lift,
+        }
+
         # 단일곡 정밀 분석 (Strategy B): 작곡·구조 30% + 사운드 실측 70%
         final_genre_score, final_global_score = _combine_dual_scores_with_gate(
             engine_a_score, engine_a_global, engine_b_score, trend_bonus, 0.30, 0.70
         )
-        # 타이틀곡 선정(A&R 다중 비교): 작곡·트렌드 55% + 사운드 45%
-        title_genre_score, title_global_score = _combine_dual_scores_with_gate(
-            engine_a_score, engine_a_global, engine_b_score, trend_bonus, 0.55, 0.45
+        # 타이틀곡 선정(데모 공정 비교): 원석 캡 해제 + 장르 적응형 훅 + 최신 차트 정렬
+        tp_clip_info = studio_meter.get("true_peak_clipping") or {}
+        hard_clip_ratio = float(tp_clip_info.get("hard_clip_sample_ratio") or 0.0)
+        title_genre_score, title_global_score, demo_fair_lift = compute_fair_title_scores(
+            engine_a_genre=engine_a_score,
+            engine_a_global=engine_a_global,
+            engine_b=engine_b_score,
+            trend_bonus=trend_bonus,
+            hook_viral_score=refined_hook_score,
+            clap_similarity=(latest_chart_ref or {}).get("clap_similarity"),
+            hard_clip_ratio=hard_clip_ratio,
         )
 
         if engine_a_score >= 74.0 and engine_b_score >= 70.0:
@@ -1228,6 +1265,7 @@ async def predict_hit(
                 "global_score": final_global_score,
                 "title_genre_score": title_genre_score,
                 "title_global_score": title_global_score,
+                "demo_fair_lift": demo_fair_lift,
                 "engine_a_score": engine_a_score,
                 "engine_b_score": engine_b_score,
                 "xray_verdict": xray_verdict,
@@ -1237,7 +1275,12 @@ async def predict_hit(
                 "latest_chart_reference": latest_chart_ref,
                 "scoring_weights": {
                     "single": {"engine_a": 0.30, "engine_b": 0.70},
-                    "title_selector": {"engine_a": 0.55, "engine_b": 0.45},
+                    "title_selector": {
+                        "engine_a": 0.38,
+                        "hook": 0.22,
+                        "chart_align": 0.15,
+                        "engine_b": 0.25,
+                    },
                 },
                 "engine_b_breakdown": engine_b_breakdown,
             },

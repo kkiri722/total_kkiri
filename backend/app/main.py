@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth_routes import auth_router
 from app.api.hub_routes import hub_router
 from app.api.routes import router
+from app.api.title_briefing_routes import title_briefing_router
 from app.config import get_settings
 from app.parser.llm_adapter import llm_enabled
 from app.support_bot import support_bot_router
@@ -58,6 +59,7 @@ async def add_security_headers(request: Request, call_next):
 
 app.include_router(router)
 app.include_router(hub_router)
+app.include_router(title_briefing_router)
 app.include_router(auth_router)
 app.include_router(support_bot_router)
 

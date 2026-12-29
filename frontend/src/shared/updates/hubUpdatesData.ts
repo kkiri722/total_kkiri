@@ -34,20 +34,29 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const HUB_UPDATES: HubUpdateEntry[] = [
   {
-    id: '2026-12-24-news-roundup',
-    date: '2026.12.24',
-    title: 'KKIRI 새소식',
+    id: '2026-12-29-kkiri-manager-launch',
+    badge: '정식 출시 · 주요 업데이트',
+    date: '2026.12.29',
+    title: '끼리 매니저 정식 출시 & 타이틀 선정 개편',
     autoOpen: false,
+    reassuranceTitle: '끼리 매니저가 정식 출시됐어요!',
+    reassuranceBody:
+      'KKIRI의 다양한 기능을 더 쉽고 알차게 쓰실 수 있도록 전담 A&R·이용 도우미가 합류했어요. 홈 화면 마스코트나 좌측 하단 [끼리 매니저]를 눌러 발매 순서·타이틀/믹스 방향·내 남은 패스/조개까지 바로 물어보세요.',
     highlights: [
       {
-        title: '끼리 매니저 (Beta)가 생겼어요',
+        title: '끼리 매니저 정식 출시 — 홈·사이드바에서 바로 묻는 KKIRI 가이드',
         description:
-          '좌측 메뉴 하단에서 이용가이드, 패스·조개 계산, 내 계정 현황을 바로 물어볼 수 있어요. 퀵 질문과 단순 조회는 횟수 차감 없이 즉시 안내해 드려요.',
+          '홈 화면 마스코트를 누르거나 좌측 하단 메뉴에서 바로 열 수 있고, 데스크톱 대화창도 중앙 모달로 깔끔하게 개선됐어요. 발매 D-Day 순서, 타이틀·믹스 선택 코칭, 실시간 패스·조개 조회까지 자연스럽게 이어서 안내해 드려요. (기본 가이드·단순 조회는 횟수 미차감 · AI 맞춤 질문 일 10회 무료)',
       },
       {
-        title: '커뮤니티에 내 작업실이 생겼어요',
+        title: '타이틀 선정 전면 개편 — 데모 공정 비교 & AI A&R 브리핑',
         description:
-          '커뮤니티 첫 탭에 나만의 작업실이 열렸어요. 테마와 소품으로 꾸미고, 공개하면 AI 아트워크 1회 무료 이용권도 드려요.',
+          '발매 목적별 3모드(균형 추천 · 숏폼/바이럴 · 사운드 완성도), 데모 원석 공정 비교와 최신 차트 실측 기준, 랜덤 블라인드 15초 A/B & 내 귀 투표, 트랙순서 직접 조정, AI A&R 브리핑까지 한 번에 지원해요.',
+      },
+      {
+        title: "커뮤니티 '내 작업실' & 무료 커버 에디터",
+        description:
+          '나만의 작업실을 테마·소품으로 꾸미고 공개하면 AI 아트워크 1회 무료 이용권을 드려요. 커버 에디터에서는 사진 한 장으로 3000px 앨범 커버와 9:16 스토리를 무료로 만들 수 있어요.',
       },
       {
         title: '드림보트 앱·서비스 모음에 KKIRI가 소개됐어요',
@@ -56,31 +65,35 @@ export const HUB_UPDATES: HubUpdateEntry[] = [
         linkUrl: 'https://dreamboat.kr/discover/kkiri-the-plug-ai-song-analysis-mixing-mastering',
         linkLabel: '소개 글 보러 가기',
       },
-      {
-        title: '커버 에디터가 생겼어요',
-        description:
-          '크리에이티브에서 내 사진으로 3000px 앨범 커버와 9:16 스토리를 무료로 만들 수 있어요. AI 아트워크로 만든 이미지도 바로 이어서 꾸밀 수 있습니다.',
-      },
     ],
   },
 ];
 
 export const HUB_UPDATES_EN: HubUpdateEntry[] = [
   {
-    id: '2026-12-24-news-roundup',
-    date: '2026.12.24',
-    title: "KKIRI What's New",
+    id: '2026-12-29-kkiri-manager-launch',
+    badge: 'Official Launch · Major Update',
+    date: '2026.12.29',
+    title: 'Kkiri Manager Official Launch & Title Picker Overhaul',
     autoOpen: false,
+    reassuranceTitle: 'Kkiri Manager is now officially live!',
+    reassuranceBody:
+      'Get more out of every KKIRI tool with your built-in A&R and site guide. Tap the Home mascot or [Kkiri Manager] in the sidebar for release order, title & mix direction, and live pass/shell checks.',
     highlights: [
       {
-        title: 'Kkiri Manager (Beta) is here',
+        title: 'Kkiri Manager Official Launch — Built-in KKIRI Guide',
         description:
-          'Ask about guides, pass & shell costs, or your account snapshot from the bottom of the sidebar. Quick chips and simple lookups are instant and free.',
+          'Open it directly from the Home mascot or the sidebar with a clean centered desktop modal. Get D-Day release sequencing, title & mix coaching, and live pass/shell snapshots in one flow. (Basic guides & simple lookups are free · 10 personalized AI chats/day)',
       },
       {
-        title: 'My Studio is now in Community',
+        title: 'Title Picker Overhaul — Fair Demo Comparison & AI A&R Briefing',
         description:
-          'Decorate your own studio with themes and props. Publish it to get a free AI Artwork voucher.',
+          'Switch between 3 release modes (Balanced · Viral · Sound), compare demos fairly against the latest chart benchmarks, run random blind 15s A/B ear votes, reorder your tracklist, and read an AI A&R briefing.',
+      },
+      {
+        title: "Community 'My Studio' & Free Cover Editor",
+        description:
+          'Decorate your studio with themes and props and publish it to earn a free AI Artwork voucher. Turn any photo into a 3000px album cover and 9:16 story for free.',
       },
       {
         title: 'KKIRI was featured on Dreamboat',
@@ -88,11 +101,6 @@ export const HUB_UPDATES_EN: HubUpdateEntry[] = [
           'The Dreamboat operator tested KKIRI with a generated test tone and wrote an introduction to its free AI track analysis, mixing, and mastering.',
         linkUrl: 'https://dreamboat.kr/discover/kkiri-the-plug-ai-song-analysis-mixing-mastering',
         linkLabel: 'Read the introduction',
-      },
-      {
-        title: 'Cover Editor is here',
-        description:
-          'Make 3000px album covers and 9:16 stories from your photos for free, and keep editing AI artwork right away.',
       },
     ],
   },

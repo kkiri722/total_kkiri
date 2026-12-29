@@ -747,3 +747,123 @@ def compute_v2_trend_adjustment(
 
     trend_bonus = round(float(np.clip(base_bonus + clap_delta, -2.5, 3.5)), 1)
     return trend_bonus, ref_context
+
+
+def compute_genre_adaptive_hook_score(
+    timeline_sections: list[dict[str, Any]] | None,
+    viral_start_sec: float,
+    danceability: float,
+    energy: float,
+    presence_pct: float,
+    crest_factor_db: float,
+    chart_target: dict[str, float] | None = None,
+) -> tuple[int, int]:
+    """Genre-adaptive 15s hook impact score removing danceability/energy triple-count bias.
+
+    Returns (viral_score_52_to_98, chorus_lift_pct).
+    """
+    sections = timeline_sections if isinstance(timeline_sections, list) else []
+    energies = [float(s.get("energy", 60.0)) for s in sections if isinstance(s, dict)]
+    if len(energies) >= 3:
+        verse_e = float(energies[1])
+        peak_e = float(max(energies[2:]))
+    elif len(energies) == 2:
+        verse_e = float(min(energies))
+        peak_e = float(max(energies))
+    else:
+        verse_e = 58.0
+        peak_e = float(np.clip(energy * 100.0, 58.0, 96.0))
+
+    chorus_lift = max(0, int(round(peak_e - verse_e)))
+    lift_score = float(np.clip(54.0 + chorus_lift * 1.65, 50.0, 98.0))
+
+    crest = float(crest_factor_db) if np.isfinite(crest_factor_db) else 10.5
+    if 7.5 <= crest <= 15.5:
+        crest_score = 92.0
+    elif crest < 7.5:
+        crest_score = float(np.clip(92.0 - (7.5 - crest) * 6.5, 60.0, 92.0))
+    else:
+        crest_score = float(np.clip(92.0 - (crest - 15.5) * 4.5, 64.0, 92.0))
+    contrast_axis = lift_score * 0.85 + crest_score * 0.15
+
+    target_e = float((chart_target or {}).get("energy", 0.70))
+    target_d = float((chart_target or {}).get("danceability", 0.68))
+
+    def _genre_fit(val: float, target: float) -> float:
+        delta = float(val) - max(0.25, target)
+        if delta >= -0.05:
+            return float(np.clip(88.0 + min(delta, 0.16) * 45.0, 86.0, 96.0))
+        return float(np.clip(88.0 + (delta + 0.05) * 110.0, 54.0, 88.0))
+
+    genre_fit_axis = _genre_fit(energy, target_e) * 0.5 + _genre_fit(danceability, target_d) * 0.5
+
+    pres = float(presence_pct) if np.isfinite(presence_pct) else 24.0
+    if 16.0 <= pres <= 38.0:
+        # Smooth peak around 26% vocal/lead presence
+        dist = abs(pres - 26.0)
+        presence_axis = float(np.clip(95.0 - (dist / 12.0) * 7.0, 88.0, 95.0))
+    elif pres < 16.0:
+        presence_axis = float(np.clip(88.0 - (16.0 - pres) * 2.2, 64.0, 88.0))
+    else:
+        presence_axis = float(np.clip(88.0 - (pres - 38.0) * 1.8, 64.0, 88.0))
+
+    start_s = float(viral_start_sec) if np.isfinite(viral_start_sec) else 45.0
+    if start_s <= 50.0:
+        timing_axis = 94.0
+    elif start_s <= 75.0:
+        timing_axis = 86.0
+    else:
+        timing_axis = 76.0
+
+    weighted = (
+        contrast_axis * 0.38
+        + genre_fit_axis * 0.34
+        + presence_axis * 0.16
+        + timing_axis * 0.12
+    )
+    return int(round(float(np.clip(weighted, 52.0, 98.0)))), chorus_lift
+
+
+def compute_fair_title_scores(
+    engine_a_genre: float,
+    engine_a_global: float,
+    engine_b: float,
+    trend_bonus: float,
+    hook_viral_score: float,
+    clap_similarity: float | None = None,
+    hard_clip_ratio: float = 0.0,
+) -> tuple[float, float, bool]:
+    """Fair demo Title Picker scores removing the 74.5 Rough Diamond hard cap.
+
+    Returns (title_genre_score, title_global_score, demo_fair_lift).
+    """
+    eng_a_g = float(engine_a_genre)
+    eng_a_gl = float(engine_a_global)
+    eng_b = float(engine_b)
+    hook_v = float(hook_viral_score)
+    t_bonus = float(trend_bonus)
+    clip_r = float(hard_clip_ratio) if np.isfinite(hard_clip_ratio) else 0.0
+
+    if eng_b < 68.0 and clip_r <= 0.01:
+        effective_b = 68.0 - (68.0 - eng_b) * 0.35
+        demo_fair_lift = bool(eng_a_g >= 70.0 or hook_v >= 78.0)
+    else:
+        effective_b = eng_b
+        demo_fair_lift = False
+
+    if clap_similarity is not None and np.isfinite(clap_similarity):
+        chart_align = float(np.clip(55.0 + (float(clap_similarity) - 0.35) * 95.0, 52.0, 96.0))
+    else:
+        chart_align = float(np.clip(72.0 + t_bonus * 6.0, 55.0, 92.0))
+
+    raw_title_genre = (
+        eng_a_g * 0.38 + hook_v * 0.22 + chart_align * 0.15 + effective_b * 0.25 + t_bonus * 0.6
+    )
+    raw_title_global = (
+        eng_a_gl * 0.38 + hook_v * 0.22 + chart_align * 0.15 + effective_b * 0.25 + t_bonus * 0.6
+    )
+    return (
+        round(float(np.clip(raw_title_genre, 5.0, 94.0)), 1),
+        round(float(np.clip(raw_title_global, 5.0, 94.0)), 1),
+        demo_fair_lift,
+    )

@@ -26,6 +26,7 @@ import {
   type SupportQuotaInfo,
 } from './supportBotApi';
 import {
+  findQuickOrConciergeChip,
   KAKAO_OPENCHAT_URL,
   KKIRI_BOT_HELPER_FACE_IMG,
   KKIRI_BOT_HELPER_IMG,
@@ -49,6 +50,8 @@ interface SupportBotDrawerProps {
   onClose: () => void;
   initialQuestion?: string | null;
   onConsumeInitialQuestion?: () => void;
+  initialChipId?: string | null;
+  onConsumeInitialChip?: () => void;
   onNavigate: (path: string) => void;
 }
 
@@ -111,7 +114,7 @@ function renderInlineTokens(text: string, keyPrefix = 't'): ReactNode[] {
 function renderFormattedText(raw: string): ReactNode {
   const lines = raw.split('\n');
   return (
-    <div className="space-y-1 text-[12.5px] leading-relaxed text-zinc-200">
+    <div className="space-y-1 text-[12.5px] leading-relaxed text-zinc-200 sm:text-[13px]">
       {lines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) return <div key={idx} className="h-1" />;
@@ -160,6 +163,8 @@ export function SupportBotDrawer({
   onClose,
   initialQuestion,
   onConsumeInitialQuestion,
+  initialChipId,
+  onConsumeInitialChip,
   onNavigate,
 }: SupportBotDrawerProps) {
   const { user, openAuthModal } = useAuth();
@@ -324,28 +329,39 @@ export function SupportBotDrawer({
     }
   }, [initialQuestion, onConsumeInitialQuestion, open, sendMessageToServer, userId]);
 
-  const handleQuickChip = (chip: SupportQuickChip) => {
-    const q = isEn ? chip.questionEn : chip.questionKo;
-    if (chip.requiresAuthForLive && userId) {
-      void sendMessageToServer(q);
-      return;
-    }
-    const nowIso = new Date().toISOString();
-    setMessages((prev) => [
-      ...prev,
-      { id: makeMsgId(), role: 'user', text: q, createdAt: nowIso },
-      {
-        id: makeMsgId(),
-        role: 'assistant',
-        text: isEn ? chip.answerEn : chip.answerKo,
-        status: 'local_quick',
-        deepLinks: isEn ? chip.deepLinksEn : chip.deepLinksKo,
-        showLegalNotice: chip.showLegalNotice,
-        usedLlm: false,
-        createdAt: nowIso,
-      },
-    ]);
-  };
+  const handleQuickChip = useCallback(
+    (chip: SupportQuickChip) => {
+      const q = isEn ? chip.questionEn : chip.questionKo;
+      if (chip.requiresAuthForLive && userId) {
+        void sendMessageToServer(q);
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      setMessages((prev) => [
+        ...prev,
+        { id: makeMsgId(), role: 'user', text: q, createdAt: nowIso },
+        {
+          id: makeMsgId(),
+          role: 'assistant',
+          text: isEn ? chip.answerEn : chip.answerKo,
+          status: 'local_quick',
+          deepLinks: isEn ? chip.deepLinksEn : chip.deepLinksKo,
+          showLegalNotice: chip.showLegalNotice,
+          usedLlm: false,
+          createdAt: nowIso,
+        },
+      ]);
+    },
+    [isEn, sendMessageToServer, userId],
+  );
+
+  useEffect(() => {
+    if (!open || !initialChipId) return;
+    const chip = findQuickOrConciergeChip(initialChipId);
+    onConsumeInitialChip?.();
+    if (!chip) return;
+    handleQuickChip(chip);
+  }, [handleQuickChip, initialChipId, onConsumeInitialChip, open]);
 
   const handleClearChat = () => {
     setMessages([]);
@@ -370,35 +386,33 @@ export function SupportBotDrawer({
   if (!open) return null;
 
   const quotaExhausted = Boolean(userId && quota && quota.remaining <= 0);
+  const lastAssistantMsgId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-end bg-black/55 backdrop-blur-[2px] sm:items-stretch"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Kkiri Manager' : '끼리 매니저'}
     >
       <div
-        className="flex h-[88vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-white/[0.12] bg-[#0e0f12] shadow-2xl sm:h-full sm:w-[410px] sm:rounded-none sm:border-l sm:border-t-0"
+        className="flex h-[88vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-white/[0.14] bg-[#0f1014] shadow-2xl sm:h-[min(700px,82vh)] sm:max-w-[560px] sm:rounded-2xl sm:border sm:border-white/[0.14] sm:shadow-[0_28px_90px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header with bold face-closeup avatar */}
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#111114] px-3.5 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#13141a] px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <img
               src={KKIRI_BOT_HELPER_FACE_IMG}
               alt="Kkiri Manager"
-              className="h-9 w-9 shrink-0 rounded-full border border-[#1ed760]/45 bg-[#18181b] object-cover"
+              className="h-9 w-9 shrink-0 rounded-full border border-[#1ed760]/45 bg-[#18181b] object-cover sm:h-10 sm:w-10"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="truncate text-[13.5px] font-bold text-zinc-100">
+                <h2 className="truncate text-[13.5px] font-bold text-zinc-100 sm:text-[14.5px]">
                   {isEn ? 'Kkiri Manager' : '끼리 매니저'}
                 </h2>
-                <span className="rounded border border-[#1ed760]/35 bg-[#1ed760]/12 px-1.5 py-0.5 text-[9.5px] font-bold text-[#4ade80]">
-                  BETA
-                </span>
               </div>
               <div className="text-[10.5px] text-zinc-400">
                 {userId ? (
@@ -432,6 +446,9 @@ export function SupportBotDrawer({
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
               </button>
             )}
+            <span className="mr-0.5 hidden rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 font-mono-code text-[9.5px] font-semibold text-zinc-400 sm:inline-block">
+              ESC
+            </span>
             <button
               type="button"
               onClick={onClose}
@@ -444,7 +461,7 @@ export function SupportBotDrawer({
         </header>
 
         {/* Body */}
-        <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3.5">
+        <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3.5 sm:px-5 sm:py-4">
           {/* Welcome Card with waist-up illustration */}
           <div className="rounded-xl border border-white/[0.08] bg-[#141519] p-3">
             <div className="flex items-start gap-2.5">
@@ -461,8 +478,8 @@ export function SupportBotDrawer({
                 </div>
                 <p className="text-[11.5px] leading-relaxed text-zinc-400">
                   {isEn
-                    ? 'Ask about studio tools, passes, shells, your own snapshot, or policies. Quick chips don’t use your daily AI quota!'
-                    : '기능 차이 · 패스/조개 · 내 계정 현황 · 약관을 친절하게 알려 드릴게요. 퀵 질문과 단순 조회는 횟수가 차감되지 않아요!'}
+                    ? "From release timelines, title picks, and mix choices to your live passes & shells — I'll point you to the right next step. Basic guides & balance lookups are free; only personalized AI coaching uses your daily quota."
+                    : '발매 일정 · 타이틀 고민 · 믹스 방향부터 남은 패스·조개까지 한 번에 정리해 드릴게요. 기본 기능 안내·잔액 조회는 차감 없이 바로 답해 드리고, 맞춤 AI 상담만 일일 횟수가 차감돼요.'}
                 </p>
               </div>
             </div>
@@ -547,20 +564,31 @@ export function SupportBotDrawer({
                     renderFormattedText(msg.text)
                   )}
 
-                  {msg.suggestedQuestions && msg.suggestedQuestions.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {msg.suggestedQuestions.map((sq) => (
-                        <button
-                          key={sq}
-                          type="button"
-                          onClick={() => void sendMessageToServer(sq)}
-                          className="rounded-full border border-white/[0.12] bg-[#1e2027] px-2.5 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#86efac]"
-                        >
-                          {sq}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  {msg.id === lastAssistantMsgId &&
+                    msg.suggestedQuestions &&
+                    msg.suggestedQuestions.length > 0 && (
+                      <div className="mt-2.5 border-t border-white/[0.06] pt-2">
+                        <div className="mb-1.5 text-[10px] font-medium text-zinc-400">
+                          {isEn ? 'Continue asking' : '이어서 물어보기'}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.suggestedQuestions.map((sq) => (
+                            <button
+                              key={sq}
+                              type="button"
+                              disabled={sending}
+                              onClick={() => void sendMessageToServer(sq)}
+                              className="inline-flex items-center gap-1 rounded-full border border-white/[0.12] bg-[#1e2027] px-2.5 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-[#86efac] disabled:opacity-50"
+                            >
+                              <span className="text-zinc-500" aria-hidden="true">
+                                ↳
+                              </span>
+                              <span>{sq}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                   {msg.deepLinks && msg.deepLinks.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -660,13 +688,13 @@ export function SupportBotDrawer({
                         ? 'Ask Kkiri Manager anything about KKIRI...'
                         : '끼리 매니저에게 편하게 물어보세요...'
                   }
-                  className="min-w-0 flex-1 rounded-xl border border-white/[0.12] bg-[#0a0b0d] px-3 py-2 text-[12.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none disabled:opacity-50"
+                  className="min-w-0 flex-1 rounded-xl border border-white/[0.12] bg-[#0a0b0d] px-3.5 py-2.5 text-[12.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/60 focus:outline-none disabled:opacity-50 sm:text-[13px]"
                 />
                 <button
                   type="submit"
                   disabled={sending || quotaExhausted || !input.trim()}
                   aria-label={isEn ? 'Send' : '전송'}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1ed760] text-[#09090b] transition hover:brightness-105 disabled:opacity-40"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1ed760] text-[#09090b] transition hover:brightness-105 disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" strokeWidth={2.2} />
                 </button>

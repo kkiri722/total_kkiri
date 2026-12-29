@@ -22,6 +22,8 @@ class CuratedCard:
     answer_en: str
     links: tuple[str, ...]
     show_legal_notice: bool = False
+    follow_ups_ko: tuple[str, ...] = ()
+    follow_ups_en: tuple[str, ...] = ()
 
 
 CURATED_CARDS: tuple[CuratedCard, ...] = (
@@ -34,12 +36,12 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             re.IGNORECASE,
         ),
         answer_ko=(
-            "두 기능은 **지금 손에 들고 있는 파일이 무엇인지**에 따라 딱 갈려요!\n\n"
-            "- **1트랙 빠른 보정 (합본 1파일 다듬기)**\n"
-            "  이미 믹싱을 끝냈거나 한 파일로 뽑아둔 **합본 음원(1파일)**을 깔끔하게 '보정'하는 기능이에요. 먼저 `1곡 분석`으로 먹먹함·치찰음·밸런스를 진단한 뒤, 그 결과에 맞춰 3단계(원곡 보존 · 표준 · 적극 보정)로 다듬어 드려요. 이미 밸런스가 잘 잡힌 완성곡은 억지로 건드리지 않고 자동으로 넘겨서 원곡 톤을 지켜 줍니다! *(30초 A/B 비교 일 6회 무료 · 24-bit WAV 저장 2조개)*\n"
-            "- **2트랙 AI 믹스 (드라이 보컬 + 비트 직접 믹싱)**\n"
-            "  녹음한 **드라이 보컬**과 **비트(WAV/MR)**를 따로 넣어주시면 진짜 믹싱을 해드리는 기능이에요! 곡 분석 없이 바로 올릴 수 있고, 박자 싱크 추천 → 보컬 노이즈·컴프·치찰음·리버브 정리 → 보컬이 나올 때 비트 중역대를 살짝 비워 주는 덕킹까지 한 번에 처리해요. 브라우저 로컬에서 바로 돌아가서 **무제한 무료**고, 끝나면 AI 마스터링으로 바로 이어집니다! *(4분 30초 초과 곡은 16-bit WAV로 안전하게 저장)*\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** 합본 1파일만 있으면 **1트랙 보정**, 드라이 보컬+비트가 따로 있으면 **2트랙 AI 믹스**로 시작해 보세요!"
+            "지금 손에 들고 있는 파일이 뭔지에 따라 딱 갈려요!\n\n"
+            "- **1트랙 빠른 보정 (합본 1파일)**\n"
+            "  이미 뽑아둔 합본 음원을 가볍게 다듬는 보정이에요. `1곡 분석` 결과를 보고 먹먹함·치찰음·밸런스만 3단계로 정리해 주고, 이미 잘 나온 곡은 **자동**으로 건너뛰어 원곡 톤을 지켜 줘요. *(30초 A/B 일 6회 무료 · WAV 저장 2조개)*\n"
+            "- **2트랙 AI 믹스 (드라이 보컬 + 비트)**\n"
+            "  녹음한 **드라이 보컬**과 **비트(WAV/MR)**를 따로 넣어 주시면 진짜 믹싱을 해드려요! 박자 싱크 추천, 보컬 노이즈·컴프·리버브 정리, 보컬 나올 때 비트 중역대 비워 주기(덕킹)까지 **무제한 무료**로 끝나고 바로 마스터링으로 이어져요.\n\n"
+            "👉 **끼리 매니저 한 줄 추천:** 합본 1파일만 있으면 **1트랙 보정**, 드라이 보컬+비트가 따로 있으면 **2트랙 AI 믹스**로 바로 시작해 보세요."
         ),
         answer_en=(
             "It comes down to **which files you have right now**!\n\n"
@@ -50,6 +52,8 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "💡 **Kkiri Manager tip:** Have one stereo file? Go **1-Track Polish**. Have vocal + beat stems? Go **2-Track AI Mix**!"
         ),
         links=("/studio?tab=mixing", "/studio?tab=master"),
+        follow_ups_ko=("AI 마스터링은 어떻게 해요?", "보컬이 비트에 묻혀요"),
+        follow_ups_en=("How does AI Mastering work?", "My vocal is buried in the beat"),
     ),
     CuratedCard(
         card_id="single_analysis",
@@ -59,12 +63,11 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             re.IGNORECASE,
         ),
         answer_ko=(
-            "**1곡 분석**은 인지도나 마케팅 거품을 빼고, **곡의 작곡·편곡 매력**과 **현재 사운드 완성도**를 나눠서 진단해 드리는 기능이에요.\n\n"
-            "- **듀얼 분석:** 곡 자체의 구성·에너지 경쟁력과, 음압·밸런스·보컬 선명도 같은 믹싱 상태를 함께 확인해요.\n"
-            "- **다이아몬드 원석 배지:** 작곡·편곡 잠재력은 좋은데 믹싱만 조금 아쉬운 곡에 떠요. 사운드만 다듬어도 크게 좋아질 수 있다는 신호예요!\n"
-            "- **믹스 수정 후 재업로드:** 처방대로 보정하고 다시 올리시면 음향 점수와 종합 점수가 실제로 반영돼요. *(로딩 바가 95%에서 잠깐 멈춘 것처럼 보여도 마지막 채점을 정리하는 중이니 안심하세요!)*\n"
-            "- **이용량:** 비로그인 1회 체험 · 로그인 **10회/일 무료** (MP3/WAV/M4A/FLAC, 최대 6분 · 80MB)\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** 가장 정확한 계측을 원하시면 **무손실 WAV** 파일로 올려 보시는 걸 추천해요!"
+            "**1곡 분석**은 인지도 빼고 곡의 **작곡·편곡 매력**과 **사운드 완성도**를 나눠서 **RELEASE SCORE(발매 완성도)**로 보여주는 진단이에요.\n\n"
+            "- **다이아몬드 원석 배지:** 곡 자체는 좋은데 믹싱만 조금 아쉬울 때 떠요. 사운드만 다듬어도 체감이 확 달라져요!\n"
+            "- **수정 후 재업로드:** 처방대로 고쳐서 다시 올리면 바뀐 음향 점수와 RELEASE SCORE(발매 완성도)가 바로 반영돼요.\n"
+            "- **이용량:** 비로그인 1회 체험 · 로그인 **10회/일 무료**\n\n"
+            "👉 **오늘 바로 할 일:** 가장 정확한 계측을 원하시면 **무손실 WAV**로 1곡부터 올려 보세요."
         ),
         answer_en=(
             "**1-Track Analysis** evaluates your track without hype or follower count — splitting **songwriting/arrangement potential** from **current studio sound quality**.\n\n"
@@ -74,6 +77,8 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "💡 **Kkiri Manager tip:** Upload a **lossless WAV** whenever possible for the sharpest measurement!"
         ),
         links=("/studio",),
+        follow_ups_ko=("1트랙 보정이랑 2트랙 믹스 차이", "점수가 낮게 나왔는데 망한 건가요?"),
+        follow_ups_en=("1-Track vs 2-Track Mix", "My score is low — what now?"),
     ),
     CuratedCard(
         card_id="sound_doctor_deep_coach",
@@ -83,12 +88,11 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             re.IGNORECASE,
         ),
         answer_ko=(
-            "**Sound Doctor**와 **Deep Coach**는 분석 결과에서 '그래서 뭘 고쳐야 하지?'를 딱 짚어 드리는 콤비예요!\n\n"
-            "- **Sound Doctor (자동 진단 처방):** 곡이 보컬 곡인지 반주 곡인지 자동으로 구분해서 먹먹함, 보컬 묻힘, 치찰음, 클리핑, 모노 위상까지 대표 히트곡 기준으로 비교해 드려요.\n"
-            "- **Deep Coach (전곡 정밀 청취 코칭):** 도입부부터 아웃트로까지 곡 전체(최대 4분)를 직접 청취해 **구간별 타임코드 노트(실측 배지 · 즉시 처방 · 귀로 확인 기준 통합)**, **프로듀서 청음 디렉팅**, **3축 정밀 청음(보컬·편곡·훅)**, **출고·15초 숏폼 전략**까지 한눈에 안내해요.\n"
-            "  - 곡 상태에 따라 `Fix`(결함 교정) · `Polish`(미세 튜닝) · `Keep & Shine`(완성곡은 억지 EQ 컷 금지 · 출고 가이드) 3모드로 알아서 바뀝니다!\n"
-            "- **이용량:** Deep Coach는 로그인 시 **매일 1회 무료** · 추가 **3조개** (일 최대 3회)\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** 완성곡에 'EQ를 깎지 말라'고 뜨면 고장이 아니라 **잘 만들었다는 신호**예요!"
+            "**Sound Doctor**와 **Deep Coach**는 분석 결과에서 '그래서 어디부터 고치지?'를 딱 짚어 드리는 콤비예요!\n\n"
+            "- **Sound Doctor (자동 진단 처방):** 보컬 곡인지 반주 곡인지 알아서 구분해서 먹먹함, 보컬 묻힘, 치찰음, 클리핑, 모노 위상을 **장르별 최신 차트 기준**과 비교해 드려요.\n"
+            "- **Deep Coach (전곡 정밀 청취 코칭):** 도입부부터 끝까지 직접 듣고 구간별 타임코드 노트, 프로듀서 디렉팅, 15초 숏폼 전략까지 정리해요. 완성곡엔 `Keep & Shine`으로 억지 수정을 막아 줘요.\n"
+            "- **이용량:** Deep Coach 로그인 **매일 1회 무료** · 추가 **3조개** (일 최대 3회)\n\n"
+            "👉 **오늘 바로 할 일:** 1순위 처방 딱 하나만 먼저 잡아 보세요. 다 고치려 들면 오히려 곡이 망가져요."
         ),
         answer_en=(
             "**Sound Doctor** and **Deep Coach** turn raw numbers into practical mix steps!\n\n"
@@ -98,17 +102,19 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "💡 **Kkiri Manager tip:** If Deep Coach switches to `Keep & Shine`, it’s a compliment — your mix is already close to release-ready!"
         ),
         links=("/studio",),
+        follow_ups_ko=("1트랙 보정이랑 2트랙 믹스 차이", "AI 마스터링은 언제 해요?"),
+        follow_ups_en=("1-Track vs 2-Track Mix", "When should I use Mastering?"),
     ),
     CuratedCard(
         card_id="ai_mastering",
         doc_ids=("KB-03-05",),
         trigger_re=re.compile(r"(ai\s*마스터링|마스터링|kkiri\s*master|lufs|dbtp|음압)", re.IGNORECASE),
         answer_ko=(
-            "**AI 마스터링 (KKIRI MASTER)**은 믹스가 끝난 곡의 최종 음압과 질감, 피크 안전성까지 발매 직전 수준으로 마감해 드리는 단계예요.\n\n"
-            "- **질감 & 강도 선택:** `밸런스 · 펀치 · 선명` 3가지 톤과 3단계 음압 강도를 직접 들어 보며 고를 수 있어요.\n"
-            "- **안전한 출력 규격:** Standard 기준 **`-10.0 LUFS`** (다이나믹이 넓은 곡은 `-10.5 LUFS`), 안전 실링 **`-1.0 dBTP`** 로 **24-bit 48kHz 무손실 WAV**를 바로 뽑아 드려요.\n"
-            "- **이용량:** 30초 Before/After **A/B 비교는 무제한 무료!** 전체 WAV 저장은 기본 **1회/일 무료** (미션 보너스로 최대 **3회/일 무료**) · 소진 후 추가 **2조개**\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** 1곡 분석 미션과 커뮤니티 글·댓글 미션만 챙기면 하루에 마스터링 **무료 3번**까지 쓸 수 있어요!"
+            "**AI 마스터링 (KKIRI MASTER)**은 믹스가 끝난 곡의 볼륨과 질감을 발매 직전 수준으로 마감하는 마지막 단계예요!\n\n"
+            "- **질감 & 강도:** `밸런스 · 펀치 · 선명` 3가지 톤과 3단계 음압을 귀로 직접 비교하며 고를 수 있어요.\n"
+            "- **안전한 발매 마감:** 피크가 깨지지 않게 안전한 출력 기준으로 **무손실 WAV**를 바로 뽑아 드려요.\n"
+            "- **이용량:** 30초 A/B 비교는 **무제한 무료**! 전체 저장은 기본 **1회/일 무료** (미션으로 최대 **3회/일**) · 추가 **2조개**\n\n"
+            "👉 **오늘 바로 할 일:** 먼저 30초 A/B 비교로 3가지 톤부터 들어 보세요. 내 곡에 맞는 질감이 바로 들려요."
         ),
         answer_en=(
             "**AI Mastering (KKIRI MASTER)** finishes your mix with commercial loudness, balance, and true-peak safety.\n\n"
@@ -117,6 +123,8 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "- **Allowance:** 30s A/B preview **unlimited free** · full export **1/day base** (up to **3/day** with missions) · extra **2 shells**."
         ),
         links=("/studio?tab=master",),
+        follow_ups_ko=("커버는 어떻게 만들어요?", "유통 서류는 뭐 준비해요?"),
+        follow_ups_en=("How do I make a cover?", "What do I need for release?"),
     ),
     CuratedCard(
         card_id="cover_editor_vs_artwork",
@@ -126,30 +134,32 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             re.IGNORECASE,
         ),
         answer_ko=(
-            "앨범 커버는 상황에 따라 두 가지 도구를 이어서 쓰시면 가장 예쁘게 나와요!\n\n"
-            "- **커버 에디터 (내 사진 꾸미기 · 로그인 무제한 무료)**\n"
-            "  브라우저 로컬에서 100% 처리되어 서버에 사진이 안 올라가요. 룩북 6종, 색보정, 프레임 6종, LP/CD 질감, 글로우, 손글씨 펜, 스티커, 다중 텍스트를 올려 **`3000×3000`** 커버와 **`9:16` 스토리**로 바로 저장할 수 있어요.\n"
-            "- **AI 아트워크 (곡 분위기 맞춤 그림 생성 · 5조개 · 일 최대 1회)**\n"
-            "  `1곡 분석` 완료 기록이 1곡 이상 있으면 열려요! 곡 분위기에 어울리는 색감과 자동 디렉팅(5종 화풍 직접 선택 가능)으로 1장을 생성한 뒤, **`커버 에디터에서 꾸미기 →`** 버튼으로 다운로드 없이 바로 타이포·프레임을 얹을 수 있어요.\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** AI 아트워크로 그림을 뽑은 뒤 커버 에디터로 넘겨서 **곡 제목과 아티스트명**을 깔끔하게 얹어 보세요!"
+            "앨범 커버는 상황에 따라 두 가지 도구를 이어서 쓰시면 가장 깔끔하게 나와요!\n\n"
+            "- **커버 에디터 (내 사진 꾸미기 · 로그인 후 무제한 무료)**\n"
+            "  사진 한 장 올리면 발매 규격으로 맞춰줘요! 룩북, 프레임, LP/CD 질감, 스티커, 타이포까지 얹어 커버와 9:16 스토리로 바로 저장할 수 있어요. *(샘플 체험은 바로 가능 · 내 사진 편집/저장은 로그인 필요, 0조개)*\n"
+            "- **AI 아트워크 (곡 분위기 그림 생성 · 5조개 · 일 최대 1회)**\n"
+            "  `1곡 분석` 완료 곡이 1곡 이상 있으면 열려요. 곡 분위기에 어울리는 그림을 뽑은 뒤 바로 **커버 에디터**로 넘겨 제목만 얹으면 끝이에요.\n\n"
+            "👉 **오늘 바로 할 일:** 쓸 사진이 있으면 **커버 에디터**, 아직 없으면 **AI 아트워크**로 초안부터 잡아 보세요."
         ),
         answer_en=(
             "You can use both cover tools separately or back-to-back!\n\n"
-            "- **Cover Editor (Unlimited free · signed in):** 100% local browser editing with lookbooks, frames, textures, stickers, pen tools, and typography for **`3000×3000`** covers and **`9:16`** stories.\n"
-            "- **AI Artwork (5 shells · max 1/day):** requires at least one completed `1-Track Analysis`. Generates bespoke art from your track mood, then opens directly in the Cover Editor.\n\n"
-            "💡 **Kkiri Manager tip:** Generate art in AI Artwork, then jump straight to Cover Editor to add clean title typography!"
+            "- **Cover Editor (Unlimited free after sign-in):** upload one photo and we fit it to release spec with lookbooks, frames, textures, stickers, and typography (samples can be previewed before login; saving requires login, 0 shells).\n"
+            "- **AI Artwork (5 shells · max 1/day):** requires at least one completed `1-Track Analysis`. Generates art from your track mood, then hands off straight to Cover Editor.\n\n"
+            "👉 **Next step:** Have a photo? Open Cover Editor. Starting from scratch? Draft with AI Artwork first."
         ),
         links=("/creative?tab=photo-cover", "/creative?tab=cover"),
+        follow_ups_ko=("릴리즈 서류는 뭐 준비해요?", "타이틀곡을 못 정하겠어요"),
+        follow_ups_en=("What do I need for release?", "Can't pick my title track"),
     ),
     CuratedCard(
         card_id="title_selector",
         doc_ids=("KB-04-03",),
         trigger_re=re.compile(r"(타이틀\s*선정|타이틀곡|후보곡|트랙\s*순서|title\s*picker)", re.IGNORECASE),
         answer_ko=(
-            "**타이틀 선정**은 EP·정규 발매 전에 여러 후보곡 중 어떤 곡을 타이틀로 내세울지 고민될 때 딱 맞는 기능이에요!\n\n"
-            "- **비교 규모 & 조개 비용:** 2~5곡(싱글/EP) **`3조개`** · 6~10곡(정규) **`5조개`**\n"
-            "- **제공 결과:** 대중성·편곡 경쟁력 중심으로 1위 타이틀을 뽑고, **블라인드 15초 A/B 청음**, 공유용 **9:16 결과 카드**, 에너지 흐름이 담긴 **추천 트랙순서**까지 정리해 드려요.\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** 내 귀가 익숙해져서 객관성이 떨어질 때, 블라인드 15초 청음을 꼭 해보세요!"
+            "**타이틀 선정**은 여러 후보곡 중 어떤 곡을 앞세울지 고민될 때 제일 빠르게 결론을 내는 도구예요!\n\n"
+            "- **비용:** 2~5곡(싱글/EP) **`3조개`** · 6~10곡(정규) **`5조개`**\n"
+            "- **결과:** 대중성·편곡 경쟁력 기준으로 1위 타이틀과 추천 트랙순서를 잡아 주고, 귀 피로를 빼 주는 **블라인드 15초 A/B 청음**과 공유용 카드까지 만들어 드려요.\n\n"
+            "👉 **오늘 바로 할 일:** 후보곡들만 먼저 올려서 블라인드 15초 A/B부터 돌려 보세요. 내 귀로도 바로 답이 보여요."
         ),
         answer_en=(
             "**Title Picker** compares **2–10 tracks** to pick your strongest lead single and suggested album sequence.\n\n"
@@ -157,6 +167,8 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "- **Extras:** blind 15s A/B listening, shareable 9:16 card, and recommended track order."
         ),
         links=("/creative?tab=title",),
+        follow_ups_ko=("1곡 분석하고 뭐 해야 해요?", "앨범 발매 일정 잡아줘"),
+        follow_ups_en=("What after 1-Track Analysis?", "Help me plan release dates"),
     ),
     CuratedCard(
         card_id="lyrics_rhyme",
@@ -181,17 +193,20 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             re.IGNORECASE,
         ),
         answer_ko=(
-            "**릴리즈 · 발매**는 마스터 음원·커버·가사·메모를 한 번에 넣어 **검수 → 유통 서류 작성 → DDEX ERN 4.3 ZIP · 납품 폴더**까지 4단계로 끝내는 로컬 작업실이에요.\n\n"
-            "- **서식 업로드 방식:** 저작권·보안 보호를 위해 특정 유통사 실물 양식은 내장하지 않아요. 직접 보유한 유통사 `.xlsx`/`.docx` 양식을 올리시면 **원본 서식·수식·병합 셀을 그대로 보존**해 채워 드려요. *(서식 1개 최대 10MB · 일괄 출력 최대 12서식)*\n"
-            "- **로컬 WAV 변환 (`16/24-bit` · `44.1/48kHz`):** 제출 규격을 맞추는 용도이며 원본 음질을 복원하진 않아요. **`44.1kHz` 미만** 파일은 이미 손실된 고음역대를 복원할 수 없으니 DAW 원본 재추출 및 **변환 후 1회 청음**을 꼭 권장해요!\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** 서류를 내기 전에 꼭 변환된 음원을 처음부터 끝까지 한 번 들어 보고 제출해 주세요!"
+            "**릴리즈 · 발매**는 마스터 음원, 커버, **가사 파일이랑 유통사 양식만 올리면 서류 정리부터 납품 패키지까지 한 번에 끝나요**!\n\n"
+            "- **유통사 양식:** 저작권 보호를 위해 직접 가지고 계신 유통사 양식을 올려 주시면, **원본 서식·수식을 그대로 지켜** 채워 드려요.\n"
+            "- **음원 규격 맞추기:** 제출 규격에 맞게 WAV로 변환할 수 있지만, 원본에서 이미 손실된 음질은 복원되지 않아요. 가능하면 DAW에서 원본으로 다시 뽑고 **제출 전 WAV를 처음부터 끝까지 1회 직접 청음**해 주세요!\n\n"
+            "👉 **오늘 바로 할 일:** 음원·커버·가사가 준비됐다면 검수 단계부터 돌려 보세요. 누락된 항목이 바로 잡혀요."
         ),
         answer_en=(
-            "**Release** turns your masters, cover, lyrics, and memo into checked distributor sheets, **DDEX ERN 4.3 ZIP**, and delivery folders in 4 local steps.\n\n"
-            "- **Bring your own sheet:** for copyright/security reasons we don’t ship third-party distributor presets. Upload your own `.xlsx`/`.docx` (max 10 MB each · up to 12 batch) and we preserve original formatting.\n"
-            "- **Local WAV fixer:** choose `16/24-bit` and `44.1/48kHz`. Note that browser conversion fits specs but doesn’t restore lost audio quality — especially below `44.1kHz`."
+            "**Release** takes your master, cover, lyrics, and your own distributor sheet and wraps up paperwork plus the delivery package in one flow.\n\n"
+            "- **Your own sheet:** upload your distributor template and we preserve its original formatting.\n"
+            "- **WAV conversion check:** browser conversion fits specs but cannot restore lost audio quality — re-export from your DAW when possible and **listen through the final WAV once** before submitting.\n\n"
+            "👉 **Next step:** If your audio, cover, and lyrics are ready, run the check step first to catch anything missing."
         ),
         links=("/release",),
+        follow_ups_ko=("커버 에디터는 무료인가요?", "음원 서버에 저장되나요?"),
+        follow_ups_en=("Is Cover Editor free?", "Are my tracks stored?"),
     ),
     CuratedCard(
         card_id="studio_room",
@@ -233,11 +248,11 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             re.IGNORECASE,
         ),
         answer_ko=(
-            "**안심하세요! 소중한 미발매 음원은 절대 보관하거나 AI 학습에 쓰지 않아요.**\n\n"
-            "- **분석 · 마스터링 · 1트랙 보정 · Deep Coach:** 처리가 끝나자마자 서버 임시 저장소에서 **즉시 영구 삭제(Zero-Retention)** 돼요.\n"
-            "- **2트랙 AI 믹스 · 커버 에디터 · 릴리즈 검수:** **100% 브라우저 로컬(Zero-Upload)** 에서 돌아가서 파일이 서버에 올라가지조차 않아요.\n"
-            "- **새로고침 보호:** 서버에 장기 보관을 안 하다 보니 작업 중 실수로 `F5`나 탭 닫기를 누르면 전용 확인 창으로 작업물을 지켜 드려요!\n\n"
-            "💡 **끼리 매니저 한 줄 추천:** 외부 위탁 처리 내역과 자세한 보관·파기 기준은 아래 개인정보처리방침 원문에서 한눈에 보실 수 있어요."
+            "**안심하세요! 미발매 음원은 절대 보관하거나 AI 학습에 쓰지 않아요.**\n\n"
+            "- **분석 · 마스터링 · 1트랙 보정 · Deep Coach:** 처리가 끝나자마자 **즉시 영구 삭제(Zero-Retention)** 돼요.\n"
+            "- **2트랙 AI 믹스 · 커버 에디터 · 릴리즈 검수:** 파일이 서버로 올라가지 않고 내 기기에서만 처리돼요.\n"
+            "- **새로고침 보호:** 서버에 장기 보관하지 않는 대신, 실수로 `F5`나 탭을 닫을 때 확인 창으로 작업물을 지켜 드려요.\n\n"
+            "👉 자세한 위탁·파기 기준은 아래 개인정보처리방침 원문에서 바로 보실 수 있어요."
         ),
         answer_en=(
             "**Your unreleased music is never kept or used for AI training.**\n\n"
@@ -339,6 +354,11 @@ def build_card_response(card: CuratedCard, lang: str = "ko") -> tuple[str, list[
     answer = card.answer_en if lang == "en" else card.answer_ko
     links = [get_policy_section_link(href, lang) for href in card.links][:3]
     return answer, list(card.doc_ids), links, card.show_legal_notice
+
+
+def get_card_follow_ups(card: CuratedCard, lang: str = "ko") -> list[str]:
+    """Return optional next-step follow-up chip questions for workflow cards."""
+    return list(card.follow_ups_en if lang == "en" else card.follow_ups_ko)
 
 
 def count_direct_curated_hits(query: str) -> int:
