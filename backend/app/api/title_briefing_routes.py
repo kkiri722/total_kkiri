@@ -17,7 +17,11 @@ from app.core.security import (
     get_client_ip,
     verify_supabase_access_token,
 )
-from app.parser.llm_adapter import build_gemini_generation_config, extract_gemini_text
+from app.parser.llm_adapter import (
+    build_gemini_generation_config,
+    call_anthropic_json_async,
+    extract_gemini_text,
+)
 from app.support_bot.llm_client import support_llm_enabled
 
 title_briefing_router = APIRouter(prefix="/api/hub/title", tags=["hub-title"])
@@ -174,9 +178,11 @@ def build_fallback_title_briefing(req: TitleBriefingRequest) -> TitleBriefingRes
 
 
 async def _call_briefing_llm(req: TitleBriefingRequest) -> dict[str, Any]:
-    api_key = (get_settings().gemini_api_key or "").strip()
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY not configured")
+    settings = get_settings()
+    api_key = (settings.gemini_api_key or "").strip()
+    anthropic_key = (getattr(settings, "anthropic_api_key", "") or "").strip()
+    if not api_key and not anthropic_key:
+        raise RuntimeError("No LLM API key configured")
 
     ranked = sorted(req.candidates, key=lambda c: c.title_score, reverse=True)
     lang_desc = (
@@ -204,33 +210,52 @@ async def _call_briefing_llm(req: TitleBriefingRequest) -> dict[str, Any]:
     )
 
     last_exc: Exception | None = None
-    async with httpx.AsyncClient(timeout=_BRIEFING_TIMEOUT_SEC) as client:
-        for model in (_BRIEFING_PRIMARY_MODEL, _BRIEFING_FALLBACK_MODEL):
-            gen_cfg = build_gemini_generation_config(model)
-            gen_cfg["temperature"] = 0.2
-            gen_cfg["maxOutputTokens"] = 550
-            payload = {
-                "systemInstruction": {"parts": [{"text": system_prompt}]},
-                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-                "generationConfig": gen_cfg,
-            }
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            try:
-                resp = await client.post(url, params={"key": api_key}, json=payload)
-                if resp.status_code in _RETRYABLE_STATUS:
-                    last_exc = httpx.HTTPStatusError(
-                        f"HTTP {resp.status_code}", request=resp.request, response=resp
-                    )
+    if api_key:
+        async with httpx.AsyncClient(timeout=_BRIEFING_TIMEOUT_SEC) as client:
+            for model in (_BRIEFING_PRIMARY_MODEL, _BRIEFING_FALLBACK_MODEL):
+                gen_cfg = build_gemini_generation_config(model)
+                gen_cfg["temperature"] = 0.2
+                gen_cfg["maxOutputTokens"] = 550
+                payload = {
+                    "systemInstruction": {"parts": [{"text": system_prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                    "generationConfig": gen_cfg,
+                }
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                try:
+                    resp = await client.post(url, params={"key": api_key}, json=payload)
+                    if resp.status_code in _RETRYABLE_STATUS:
+                        last_exc = httpx.HTTPStatusError(
+                            f"HTTP {resp.status_code}", request=resp.request, response=resp
+                        )
+                        continue
+                    resp.raise_for_status()
+                    raw_text = extract_gemini_text(resp.json()).strip()
+                    parsed = json.loads(raw_text)
+                    if not isinstance(parsed, dict):
+                        raise ValueError("LLM returned non-object JSON")
+                    return parsed
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
                     continue
-                resp.raise_for_status()
-                raw_text = extract_gemini_text(resp.json()).strip()
-                parsed = json.loads(raw_text)
-                if not isinstance(parsed, dict):
-                    raise ValueError("LLM returned non-object JSON")
-                return parsed
-            except Exception as exc:  # noqa: BLE001
-                last_exc = exc
-                continue
+
+    if anthropic_key:
+        try:
+            raw_text, _ = await call_anthropic_json_async(
+                anthropic_key,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                model=getattr(settings, "anthropic_model", "") or "",
+                max_tokens=550,
+                timeout_sec=_BRIEFING_TIMEOUT_SEC,
+            )
+            parsed = json.loads(raw_text)
+            if not isinstance(parsed, dict):
+                raise ValueError("LLM returned non-object JSON")
+            return parsed
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+
     if last_exc is not None:
         raise last_exc
     raise RuntimeError("Title briefing LLM failed")

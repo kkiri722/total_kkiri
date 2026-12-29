@@ -253,6 +253,74 @@ def _post_gemini_generate(
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _post_openai_audio_generate(
+    api_key: str,
+    model: str,
+    b64_mp3: str,
+    prompt: str,
+    timeout_sec: float = 45.0,
+) -> dict[str, Any]:
+    """Call OpenAI Chat Completions with input_audio (omitting `response_format`, which gpt-audio-* rejects)."""
+    payload: dict[str, Any] = {
+        "model": model,
+        "modalities": ["text"],
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "You are an elite commercial music producer and mixing/mastering engineer. "
+                    "Return ONLY a single valid JSON object matching the requested contract, "
+                    "with no markdown code fences or extra commentary."
+                ),
+            },
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "input_audio", "input_audio": {"data": b64_mp3, "format": "mp3"}},
+                ],
+            },
+        ],
+    }
+    req = urllib.request.Request(
+        "https://api.openai.com/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    choice = (data.get("choices") or [{}])[0]
+    msg_content = (choice.get("message") or {}).get("content", "")
+    if isinstance(msg_content, list):
+        content_text = "".join(
+            part.get("text", "")
+            for part in msg_content
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+    else:
+        content_text = str(msg_content or "")
+    finish_reason = str(choice.get("finish_reason") or "")
+    usage = data.get("usage") or {}
+    return {
+        "candidates": [
+            {
+                "finishReason": finish_reason,
+                "content": {"parts": [{"text": content_text}]},
+            }
+        ],
+        "usageMetadata": {
+            "promptTokenCount": int(usage.get("prompt_tokens") or 0),
+            "candidatesTokenCount": int(usage.get("completion_tokens") or 0),
+            "thoughtsTokenCount": 0,
+            "totalTokenCount": int(usage.get("total_tokens") or 0),
+        },
+    }
+
+
 _ALLOWED_TIMECODE_TAGS = {"KILLING_PART", "MIX_BOTTLENECK", "ARRANGEMENT_TIP"}
 
 _SNAKE_KEY_LABELS_KO = {
@@ -644,13 +712,15 @@ def generate_deep_audio_coaching(
     sound_doctor_items: list[dict[str, Any]] | None = None,
     final_score: float | None = None,
 ) -> dict[str, Any]:
-    """Call Gemini Flash Audio API with Sound Doctor anchoring, fast failover, 3-stage verification & cost tracking."""
+    """Call Gemini Flash Audio API with Sound Doctor anchoring, fast failover (incl. OpenAI gpt-audio), 3-stage verification & cost tracking."""
     cfg = _load_runtime_config()
-    api_key = cfg["gemini_api_key"]
-    if not api_key:
+    api_key = cfg.get("gemini_api_key", "")
+    openai_key = cfg.get("openai_api_key", "")
+    openai_audio_model = cfg.get("openai_audio_model") or "gpt-audio-1.5"
+    if not api_key and not openai_key:
         raise RuntimeError("GEMINI_API_KEY is not configured")
 
-    primary_model = cfg["gemini_audio_model"]
+    primary_model = cfg.get("gemini_audio_model") or "gemini-helium"
     candidate_models = [primary_model]
     if primary_model != "gemini-3.8-flash":
         candidate_models.append("gemini-3.8-flash")
@@ -702,38 +772,38 @@ def generate_deep_audio_coaching(
 
     raw_resp = None
     used_model = primary_model
+    used_provider = "gemini"
     last_err: Exception | None = None
     t0 = time.perf_counter()
 
-    for m_idx, model_name in enumerate(candidate_models):
-        payload = json.loads(json.dumps(base_payload))
-        try:
-            raw_resp = _post_gemini_with_400_fallback(api_key, model_name, payload, timeout_sec=42.0)
-            used_model = model_name
-            break
-        except urllib.error.HTTPError as e:
-            err_body = ""
+    if api_key:
+        for m_idx, model_name in enumerate(candidate_models):
+            payload = json.loads(json.dumps(base_payload))
             try:
-                err_body = e.read().decode("utf-8", errors="ignore")
-            except Exception:
-                pass
-            if e.code in (429, 500, 502, 503, 504) and m_idx < len(candidate_models) - 1:
-                last_err = RuntimeError(f"{model_name} HTTP {e.code}: {err_body[:200]}")
-                continue
-            else:
+                raw_resp = _post_gemini_with_400_fallback(api_key, model_name, payload, timeout_sec=42.0)
+                used_model = model_name
+                used_provider = "gemini"
+                break
+            except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="ignore")
+                except Exception:
+                    pass
+                if e.code in (429, 500, 502, 503, 504) and m_idx < len(candidate_models) - 1:
+                    last_err = RuntimeError(f"{model_name} HTTP {e.code}: {err_body[:200]}")
+                    continue
+                if openai_key:
+                    last_err = RuntimeError(f"Gemini API HTTP {e.code} ({model_name}): {err_body[:300]}")
+                    break
                 raise RuntimeError(f"Gemini API HTTP {e.code} ({model_name}): {err_body[:300]}") from e
-        except (TimeoutError, urllib.error.URLError, OSError) as net_err:
-            last_err = net_err
-            if m_idx < len(candidate_models) - 1:
-                continue
-            raise RuntimeError(f"Gemini API timeout/network failure ({model_name}): {net_err}") from net_err
-
-    if raw_resp is None:
-        raise RuntimeError(f"All Gemini candidate models failed: {last_err}")
-
-    candidates = raw_resp.get("candidates") or []
-    if not candidates:
-        raise RuntimeError("Gemini API returned no candidates")
+            except (TimeoutError, urllib.error.URLError, OSError) as net_err:
+                last_err = net_err
+                if m_idx < len(candidate_models) - 1:
+                    continue
+                if openai_key:
+                    break
+                raise RuntimeError(f"Gemini API timeout/network failure ({model_name}): {net_err}") from net_err
 
     def _extract_raw_json_text(resp_obj: dict[str, Any]) -> tuple[str, str]:
         cands = resp_obj.get("candidates") or []
@@ -747,43 +817,98 @@ def generate_deep_audio_coaching(
         if not txt:
             raise RuntimeError(f"Gemini API returned empty text (finishReason={f_reason})")
         if txt.startswith("```"):
-            txt = txt.strip("`").lstrip("json").strip()
+            txt = txt.split("\n", 1)[1] if "\n" in txt else txt[3:]
+            if txt.rstrip().endswith("```"):
+                txt = txt.rstrip()[:-3]
+            txt = txt.strip()
         return txt, f_reason
 
-    raw_text, finish_reason = _extract_raw_json_text(raw_resp)
+    def _try_openai_audio_candidates(prompt_text: str) -> tuple[dict[str, Any], str]:
+        oa_candidates: list[str] = []
+        for m in (openai_audio_model, "gpt-audio-1.5", "gpt-audio-mini"):
+            if m and m not in oa_candidates:
+                oa_candidates.append(m)
+        oa_last: Exception | None = None
+        for oa_model in oa_candidates:
+            try:
+                oa_resp = _post_openai_audio_generate(
+                    openai_key, oa_model, b64_mp3, prompt_text, timeout_sec=45.0
+                )
+                return oa_resp, oa_model
+            except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="ignore")
+                except Exception:
+                    pass
+                if e.code in (401, 403):
+                    raise RuntimeError(f"OpenAI Audio HTTP {e.code} ({oa_model}): {err_body[:300]}") from e
+                oa_last = RuntimeError(f"OpenAI Audio HTTP {e.code} ({oa_model}): {err_body[:200]}")
+                continue
+            except Exception as oa_err:
+                oa_last = oa_err
+                continue
+        raise oa_last or RuntimeError("OpenAI audio fallback failed")
+
+    if raw_resp is None and openai_key:
+        try:
+            raw_resp, used_model = _try_openai_audio_candidates(prompt)
+            used_provider = "openai"
+        except Exception as oa_err:
+            last_err = oa_err
+
+    if raw_resp is None:
+        raise RuntimeError(f"All audio coaching candidate models failed: {last_err}")
+
     extra_prompt_tokens = 0
     extra_cand_tokens = 0
     extra_thought_tokens = 0
+    parsed_coaching: Any = None
 
     try:
-        parsed_coaching = json.loads(raw_text)
-    except json.JSONDecodeError as parse_err:
-        retry_payload = json.loads(json.dumps(base_payload))
-        retry_cfg = dict(retry_payload.get("generationConfig") or {})
-        retry_cfg.pop("thinkingConfig", None)
-        retry_cfg["maxOutputTokens"] = 8192
-        retry_cfg["temperature"] = 0.2
-        retry_payload["generationConfig"] = retry_cfg
-        retry_payload["contents"][0]["parts"].append(
-            {
-                "text": (
-                    "\n\nIMPORTANT: Keep each field concise (1 crisp sentence; compact 1–2 step action_fix in timecode_notes) "
-                    "and return strictly complete valid JSON."
-                )
-            }
-        )
-        retry_resp = _post_gemini_with_400_fallback(api_key, used_model, retry_payload, timeout_sec=36.0)
-        r_usage = retry_resp.get("usageMetadata") or {}
-        extra_prompt_tokens += int(r_usage.get("promptTokenCount") or 0)
-        extra_cand_tokens += int(r_usage.get("candidatesTokenCount") or 0)
-        extra_thought_tokens += int(r_usage.get("thoughtsTokenCount") or 0)
-        raw_retry_text, retry_finish = _extract_raw_json_text(retry_resp)
+        raw_text, finish_reason = _extract_raw_json_text(raw_resp)
         try:
-            parsed_coaching = json.loads(raw_retry_text)
-        except json.JSONDecodeError as retry_err:
-            raise RuntimeError(
-                f"Gemini returned invalid/truncated JSON ({used_model}, finishReason={finish_reason}, retryFinish={retry_finish}): {retry_err}"
-            ) from parse_err
+            parsed_coaching = json.loads(raw_text)
+        except json.JSONDecodeError as parse_err:
+            retry_hint = (
+                "\n\nIMPORTANT: Keep each field concise (1 crisp sentence; compact 1–2 step action_fix in timecode_notes) "
+                "and return strictly complete valid JSON."
+            )
+            if used_provider == "openai":
+                retry_resp = _post_openai_audio_generate(
+                    openai_key, used_model, b64_mp3, prompt + retry_hint, timeout_sec=40.0
+                )
+            else:
+                retry_payload = json.loads(json.dumps(base_payload))
+                retry_cfg = dict(retry_payload.get("generationConfig") or {})
+                retry_cfg.pop("thinkingConfig", None)
+                retry_cfg["maxOutputTokens"] = 8192
+                retry_cfg["temperature"] = 0.2
+                retry_payload["generationConfig"] = retry_cfg
+                retry_payload["contents"][0]["parts"].append({"text": retry_hint})
+                retry_resp = _post_gemini_with_400_fallback(api_key, used_model, retry_payload, timeout_sec=36.0)
+            r_usage = retry_resp.get("usageMetadata") or {}
+            extra_prompt_tokens += int(r_usage.get("promptTokenCount") or 0)
+            extra_cand_tokens += int(r_usage.get("candidatesTokenCount") or 0)
+            extra_thought_tokens += int(r_usage.get("thoughtsTokenCount") or 0)
+            raw_retry_text, retry_finish = _extract_raw_json_text(retry_resp)
+            try:
+                parsed_coaching = json.loads(raw_retry_text)
+            except json.JSONDecodeError as retry_err:
+                raise RuntimeError(
+                    f"Gemini returned invalid/truncated JSON ({used_model}, finishReason={finish_reason}, retryFinish={retry_finish}): {retry_err}"
+                ) from parse_err
+    except RuntimeError:
+        if used_provider == "gemini" and openai_key:
+            raw_resp, used_model = _try_openai_audio_candidates(prompt)
+            used_provider = "openai"
+            extra_prompt_tokens = 0
+            extra_cand_tokens = 0
+            extra_thought_tokens = 0
+            oa_text, _ = _extract_raw_json_text(raw_resp)
+            parsed_coaching = json.loads(oa_text)
+        else:
+            raise
 
     coaching_obj = _validate_and_normalize_coaching_json(
         parsed_coaching,
@@ -798,6 +923,8 @@ def generate_deep_audio_coaching(
         anchor_ref: dict[str, Any],
     ) -> list[dict[str, Any]] | None:
         nonlocal extra_prompt_tokens, extra_cand_tokens, extra_thought_tokens
+        if used_provider != "gemini" or not api_key:
+            return None
         if (time.perf_counter() - t0) >= 20.0:
             return None
 
@@ -909,9 +1036,24 @@ def generate_deep_audio_coaching(
             "estimated_usd": round(usd_cost, 6),
             "estimated_krw": krw_cost,
         }
-    elif "4-hydrogen" in used_model:
-        # Gemini 4 Hydrogen: Input $1.50/1M, Output (incl. thoughts) $7.50/1M
+    elif "helium" in used_model or "4-hydrogen" in used_model:
+        # Gemini Helium / Gemini 4 Hydrogen: Input $1.50/1M, Output (incl. thoughts) $7.50/1M
         usd_cost = (prompt_tokens / 1_000_000.0) * 1.50 + (output_tokens_billed / 1_000_000.0) * 7.50
+        krw_cost = round(usd_cost * 1400.0, 2)
+        usage_payload = {
+            "prompt_tokens": prompt_tokens,
+            "audio_tokens": audio_tokens,
+            "text_prompt_tokens": text_prompt_tokens,
+            "candidates_tokens": cand_tokens,
+            "thoughts_tokens": thought_tokens,
+            "total_tokens": total_tokens,
+            "estimated_usd": round(usd_cost, 6),
+            "estimated_krw": krw_cost,
+        }
+    elif used_model.startswith("gpt-audio"):
+        # Conservative estimate for OpenAI audio text-out fallback
+        in_rate, out_rate = (0.60, 2.40) if "mini" in used_model else (2.50, 10.00)
+        usd_cost = (prompt_tokens / 1_000_000.0) * in_rate + (output_tokens_billed / 1_000_000.0) * out_rate
         krw_cost = round(usd_cost * 1400.0, 2)
         usage_payload = {
             "prompt_tokens": prompt_tokens,

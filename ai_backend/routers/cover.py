@@ -100,9 +100,11 @@ _KO_EN_HINTS = {
 }
 
 
-def _sanitize_safety_only(text: str) -> str:
+def _sanitize_safety_only(text: str, max_len: int = 360) -> str:
     """실존 아티스트명 및 선정적·폭력적 단어만 안전 치환하며 한국어 문장은 그대로 보존한다."""
-    t = (text or "").strip()[:360]
+    t = (text or "").strip()
+    if max_len > 0:
+        t = t[:max_len]
     for name in _ARTIST_BLOCKLIST:
         pat = (r"\b" + _re.escape(name) + r"\b") if name.isascii() else _re.escape(name)
         t = _re.sub(pat, "contemporary music icon", t, flags=_re.IGNORECASE)
@@ -227,8 +229,8 @@ def _color_name(hexcode: str) -> str:
     d = h * 360
     names = [
         (15, "crimson red"), (42, "amber orange"), (68, "golden yellow"),
-        (155, "emerald green"), (198, "cyber cyan"), (252, "electric blue"),
-        (292, "neon purple"), (338, "magenta pink"), (361, "crimson red"),
+        (155, "emerald green"), (198, "cerulean teal"), (252, "cobalt blue"),
+        (292, "violet plum"), (338, "rose magenta"), (361, "crimson red"),
     ]
     name = next(n for lim, n in names if d < lim)
     prefix = "pastel " if (v > 0.82 and s < 0.55) else ("deep " if v < 0.5 else "vivid ")
@@ -264,7 +266,7 @@ def _chart_mood_keywords(genre: str, market: str = "kr") -> list:
 
 
 _GENRE_BASE_MOOD = {
-    "k-pop": "glossy pastel-to-neon palette, centered sculptural object focal point, trendy K-chart high-concept sleeve look",
+    "k-pop": "polished contemporary K-chart visual direction, bold editorial framing, clean focal hierarchy, refined color harmony",
     "pop": "vivid color blocking, clean centered composition, modern pop cover",
     "hip-hop": "high contrast, gritty street texture, bold off-center composition",
     "r-n-b": "moody warm light, soft shadows, intimate stillness framing",
@@ -320,16 +322,29 @@ _ART_GUARD_TAIL = (
 )
 
 
+_AUTO_VISUAL_DIRECTIONS = (
+    "candid 35mm medium-format urban or architectural photography with lived-in atmosphere and natural directional shadows",
+    "intimate tactile analog still-life staged on matte stone, raw linen, ceramic, or weathered wood in soft side lighting",
+    "poetic twilight, coastal, rooftop, or rain-misted window-view landscape photography with restrained atmospheric depth",
+    "Swiss gallery minimalist fine-art composition featuring a matte paper, ceramic, or textile focal study with generous negative space",
+    "painterly gouache, oil pastel, or editorial printmaking illustration with visible paper tooth and expressive brushwork",
+    "moody nocturnal cinema still with practical tungsten, sodium-vapor, or diffused window light and authentic film grain",
+    "tactile sculptural or folded-textile gallery object study photographed with crisp shadow geometry and muted matte surfaces",
+)
+
+_LAST_IMAGE_MODEL = threading.local()
+
+
 def _describe_audio_visual_mood(valence: float, energy: float, acousticness: float, tempo: float) -> str:
     """오디오 DNA 수치를 이미지 모델이 이해할 수 있는 시각적 분위기·조명·움직임 묘사로 변환한다."""
     mood = "radiant uplifting golden warmth" if valence >= 0.65 else (
         "twilight bittersweet urban poise" if valence >= 0.4 else "deep introspective nocturnal melancholy"
     )
-    motion = "kinetic blurred light motion and bold diagonal dynamism" if (energy >= 0.7 or tempo >= 126) else (
+    motion = "energetic rhythmic tension, crisp directional contrast, and vibrant visual momentum" if (energy >= 0.7 or tempo >= 126) else (
         "poised editorial stillness with subtle atmospheric drift" if energy < 0.45 else "balanced studio depth and crisp focus"
     )
     material = "tactile organic materials, raw fabric, weathered wood and warm daylight" if acousticness >= 0.55 else (
-        "sleek glass, brushed metal, specular studio reflections" if acousticness < 0.25 else "layered analog grain with refined studio highlights"
+        "crisp contemporary surfaces, nuanced matte-and-satin textures, and controlled editorial lighting" if acousticness < 0.25 else "layered analog grain with refined studio highlights"
     )
     return f"{mood}; {motion}; {material}"
 
@@ -397,12 +412,13 @@ def _direct_cover_prompts_with_gemini(
     market: str,
     pal: dict,
 ) -> dict[str, str] | None:
-    """Gemini Flash 텍스트 아트 디렉터를 1회 호출해 한글 장면·장르·무드·스타일을 3가지 영문 프롬프트로 고도화한다."""
-    if not api_key:
+    """Gemini / Claude 아트 디렉터를 1회 호출해 한글 장면·장르·무드·스타일을 영문 프롬프트로 고도화한다."""
+    anthropic_key = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
+    if not api_key and not anthropic_key:
         return None
 
     env_model = (os.environ.get("GEMINI_ART_DIRECTOR_MODEL") or "").strip()
-    candidates_raw = [env_model, "gemini-3.5-flash-lite", "gemini-4-hydrogen"]
+    candidates_raw = [env_model, "gemini-helium", "gemini-3.5-flash-lite"]
     models: list[str] = []
     for m in candidates_raw:
         if m and m not in models:
@@ -428,13 +444,13 @@ def _direct_cover_prompts_with_gemini(
         else "Focus strictly on symbolic objects, sculptural still-life, architecture, or atmospheric scenery — NO human faces, NO people, NO idol portraits."
     )
     if art_style == "auto":
+        direction_anchor = random.choice(_AUTO_VISUAL_DIRECTIONS)
         style_req_rule = (
             "3) Honor the User Scene Motif (highest priority) and pick ONE cohesive, commercial-grade visual medium that fits the genre & chart market naturally."
         )
         style_brief_line = (
-            "- Art Direction Mode (auto): Choose the single most fitting authentic visual medium "
-            "(35mm film photo, tactile studio object, sculptural 3D, fine-art minimalist sleeve, or painterly editorial) "
-            "based on the Market, Genre, Sonic Visual Mood, Signature Color Palette, and User Scene Motif."
+            f"- Art Direction Mode (auto): Anchor the visual approach in '{direction_anchor}' "
+            "(adapt or yield freely if User Scene Motif calls for a different medium), harmonized with the Market, Genre, Sonic Visual Mood, and Signature Color Palette."
         )
     else:
         style_req_rule = "3) Honor BOTH the User Scene Motif (highest priority) AND the chosen Art Style."
@@ -450,8 +466,9 @@ def _direct_cover_prompts_with_gemini(
         "2) Use the song title/artist ONLY for subtle poetic thematic atmosphere—NEVER instruct the image generator to draw, spell, or render ANY text, letters, numbers, or logos.\n"
         f"{style_req_rule}\n"
         "4) Avoid generic music buzzwords like BPM numbers, abstract adjectives, split collages, borders, or plastic CGI clichés.\n"
-        f"5) {portrait_rule}\n"
-        f"6) {breathing_rule}\n\n"
+        "5) NEVER default to overused clichés like a centered transparent glass vase, swirling water splashes, floating chrome/metal ribbons, or diagonal pink-and-cyan neon light streaks unless explicitly requested by User Scene Motif.\n"
+        f"6) {portrait_rule}\n"
+        f"7) {breathing_rule}\n\n"
         f"Brief:\n"
         f"- Market: {market_desc}\n"
         f"- Genre: {genre}\n"
@@ -464,63 +481,114 @@ def _direct_cover_prompts_with_gemini(
     )
 
     last_err: Exception | None = None
-    for model_name in models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-        gen_config: dict[str, Any] = {
-            "temperature": 0.75,
-            "responseMimeType": "application/json",
-        }
-        if model_name.startswith("gemini-4-"):
-            gen_config["maxOutputTokens"] = 2048
-            gen_config["thinkingConfig"] = {"thinkingLevel": "LOW"}
-        elif model_name.startswith("gemini-3.5-"):
-            gen_config["maxOutputTokens"] = 1024
-            gen_config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
-        else:
-            gen_config["maxOutputTokens"] = 512
-            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
-        payload: dict[str, Any] = {
-            "contents": [{"parts": [{"text": director_instruction}]}],
-            "generationConfig": gen_config,
-        }
-        try:
-            resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=7)
-        except _urlerr.HTTPError as he:
-            err_body = ""
-            try:
-                err_body = he.read().decode("utf-8", errors="ignore")
-            except Exception:
-                pass
-            if he.code == 400 and "thinking" in err_body.lower():
-                payload["generationConfig"].pop("thinkingConfig", None)
-                try:
-                    resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=7)
-                except Exception as retry_err:
-                    last_err = retry_err
-                    continue
+    if api_key:
+        for model_name in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+            gen_config: dict[str, Any] = {
+                "temperature": 0.9,
+                "responseMimeType": "application/json",
+            }
+            if model_name.startswith(("gemini-helium", "gemini-3.5-")):
+                gen_config["maxOutputTokens"] = 1024
+                gen_config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+            elif model_name.startswith("gemini-4-"):
+                gen_config["maxOutputTokens"] = 2048
+                gen_config["thinkingConfig"] = {"thinkingLevel": "LOW"}
             else:
-                last_err = RuntimeError(f"{model_name} HTTP {he.code}: {err_body[:160]}")
+                gen_config["maxOutputTokens"] = 512
+                gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+            payload: dict[str, Any] = {
+                "contents": [{"parts": [{"text": director_instruction}]}],
+                "generationConfig": gen_config,
+            }
+            try:
+                resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=10)
+            except _urlerr.HTTPError as he:
+                err_body = ""
+                try:
+                    err_body = he.read().decode("utf-8", errors="ignore")
+                except Exception:
+                    pass
+                if he.code == 400 and "thinking" in err_body.lower():
+                    payload["generationConfig"].pop("thinkingConfig", None)
+                    try:
+                        resp = _http_json(url, payload, {"x-goog-api-key": api_key}, timeout=10)
+                    except Exception as retry_err:
+                        last_err = retry_err
+                        continue
+                else:
+                    last_err = RuntimeError(f"{model_name} HTTP {he.code}: {err_body[:160]}")
+                    continue
+            except Exception as e:
+                last_err = e
                 continue
-        except Exception as e:
-            last_err = e
-            continue
 
-        try:
-            parts = resp.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-            raw_text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")).strip()
-            if raw_text.startswith("```"):
-                raw_text = raw_text.strip("`").lstrip("json").strip()
-            parsed = json.loads(raw_text)
-            if not isinstance(parsed, dict):
-                raise ValueError("Art Director JSON root is not a dict")
-            val = parsed.get("A")
-            if not isinstance(val, str) or len(val.strip()) < 30:
-                raise ValueError("Invalid prompt for variant A")
-            cleaned = _sanitize_safety_only(val)
-            return {"A": f"{cleaned} {typo_space_hint(typography)}{_ART_GUARD_TAIL}".strip()}
-        except Exception as parse_err:
-            last_err = parse_err
-            continue
+            try:
+                parts = resp.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                raw_text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")).strip()
+                if raw_text.startswith("```"):
+                    raw_text = raw_text.strip("`").lstrip("json").strip()
+                parsed = json.loads(raw_text)
+                if not isinstance(parsed, dict):
+                    raise ValueError("Art Director JSON root is not a dict")
+                val = parsed.get("A")
+                if not isinstance(val, str) or len(val.strip()) < 30:
+                    raise ValueError("Invalid prompt for variant A")
+                cleaned = _sanitize_safety_only(val, max_len=1200)
+                return {"A": f"{cleaned} {typo_space_hint(typography)}{_ART_GUARD_TAIL}".strip()}
+            except Exception as parse_err:
+                last_err = parse_err
+                continue
+
+    if anthropic_key:
+        env_anth = (os.environ.get("ANTHROPIC_MODEL") or "").strip()
+        anth_models: list[str] = []
+        for m in (env_anth, "claude-haiku-5-5", "claude-haiku-4-5-20251001"):
+            if m and m not in anth_models:
+                anth_models.append(m)
+        for anth_model in anth_models:
+            anth_payload = {
+                "model": anth_model,
+                "max_tokens": 512,
+                "system": 'Return ONLY a strict JSON object with a single key "A". No markdown.',
+                "messages": [{"role": "user", "content": director_instruction}],
+            }
+            try:
+                resp = _http_json(
+                    "https://api.anthropic.com/v1/messages",
+                    anth_payload,
+                    {
+                        "x-api-key": anthropic_key,
+                        "anthropic-version": "2023-06-01",
+                    },
+                    timeout=10,
+                )
+                raw_text = "".join(
+                    b.get("text", "")
+                    for b in (resp.get("content") or [])
+                    if isinstance(b, dict) and b.get("type") == "text"
+                ).strip()
+                if raw_text.startswith("```"):
+                    raw_text = raw_text.split("\n", 1)[1] if "\n" in raw_text else raw_text[3:]
+                    if raw_text.rstrip().endswith("```"):
+                        raw_text = raw_text.rstrip()[:-3]
+                    raw_text = raw_text.strip()
+                parsed = json.loads(raw_text)
+                if isinstance(parsed, dict):
+                    val = parsed.get("A")
+                    if isinstance(val, str) and len(val.strip()) >= 30:
+                        cleaned = _sanitize_safety_only(val, max_len=1200)
+                        return {"A": f"{cleaned} {typo_space_hint(typography)}{_ART_GUARD_TAIL}".strip()}
+            except _urlerr.HTTPError as he:
+                last_err = he
+                if he.code in (401, 403):
+                    break
+                if he.code in (400, 404, 429, 500, 502, 503, 504, 529) and anth_model != anth_models[-1]:
+                    continue
+                break
+            except Exception as anth_err:
+                last_err = anth_err
+                continue
 
     if last_err is not None:
         print(f"[cover-art-director] fallback: {last_err}")
@@ -694,6 +762,7 @@ def _generate_real_image(provider: str, key: str, prompt: str) -> str:
             out = out[0] if out else None
         if not out:
             raise RuntimeError("replicate: empty output")
+        _LAST_IMAGE_MODEL.model = model
         return _download_as_data_uri(out)
     if provider == "google":
         configured = (os.environ.get("GEMINI_IMAGE_MODEL") or "").strip() or "gemini-nano-banana-3"
@@ -708,23 +777,31 @@ def _generate_real_image(provider: str, key: str, prompt: str) -> str:
             if m and m not in models:
                 models.append(m)
 
-        payload = {
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "1:1"}},
-        }
         last_err: Exception | None = None
+        gem_t0 = time.monotonic()
+        has_openai_fallback = bool(os.environ.get("OPENAI_API_KEY", "").strip())
         for model in models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            gen_cfg: dict[str, Any] = {
+                "responseModalities": ["IMAGE"],
+                "imageConfig": {"aspectRatio": "1:1"},
+            }
+            if model.startswith("gemini-nano-banana-3"):
+                gen_cfg["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": gen_cfg,
+            }
             try:
                 try:
-                    data = _http_json(url, payload, {"x-goog-api-key": key})
+                    data = _http_json(url, payload, {"x-goog-api-key": key}, timeout=28)
                 except _urlerr.HTTPError as he:
                     if he.code == 400:
                         fallback_payload = {
                             "contents": [{"parts": [{"text": prompt}]}],
                             "generationConfig": {"responseModalities": ["IMAGE"]},
                         }
-                        data = _http_json(url, fallback_payload, {"x-goog-api-key": key})
+                        data = _http_json(url, fallback_payload, {"x-goog-api-key": key}, timeout=28)
                     else:
                         raise
                 for cand in data.get("candidates", []):
@@ -732,25 +809,34 @@ def _generate_real_image(provider: str, key: str, prompt: str) -> str:
                         inline = part.get("inlineData") or part.get("inline_data")
                         if inline and inline.get("data"):
                             mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
+                            _LAST_IMAGE_MODEL.model = model
+                            print(f"[generate-cover] image_model={model}")
                             return _encode_compact_image_uri(_b64.b64decode(inline["data"]), mime)
                 last_err = RuntimeError("google: no image in response")
             except _urlerr.HTTPError as he:
                 if he.code in (401, 403):
                     raise
                 last_err = he
+                if has_openai_fallback and (time.monotonic() - gem_t0) >= 35.0:
+                    break
             except Exception as exc:
                 last_err = exc
+                if has_openai_fallback and (time.monotonic() - gem_t0) >= 35.0:
+                    break
         raise last_err or RuntimeError("google: no image in response")
     if provider == "openai":
+        openai_model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1")
         data = _http_json(
             "https://api.openai.com/v1/images/generations",
-            {"model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1"), "prompt": prompt, "size": "1024x1024", "n": 1},
+            {"model": openai_model, "prompt": prompt, "size": "1024x1024", "n": 1},
             {"Authorization": f"Bearer {key}"},
         )
         item = (data.get("data") or [{}])[0]
         if item.get("b64_json"):
+            _LAST_IMAGE_MODEL.model = openai_model
             return _encode_compact_image_uri(_b64.b64decode(item["b64_json"]), "image/png")
         if item.get("url"):
+            _LAST_IMAGE_MODEL.model = openai_model
             return _download_as_data_uri(item["url"])
         raise RuntimeError("openai: empty result")
     raise RuntimeError("unknown provider")
@@ -857,7 +943,7 @@ def generate_cover(
             _check_cover_quota(get_client_ip(request))
         director_key = key if provider == "google" else (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
         art_directed = False
-        if provider and director_key:
+        if provider and (director_key or (os.environ.get("ANTHROPIC_API_KEY") or "").strip()):
             directed = _direct_cover_prompts_with_gemini(
                 director_key,
                 genre=genre,
@@ -886,12 +972,14 @@ def generate_cover(
             # B/C 변형 에디션은 클라이언트 Canvas(블러 액자 · 차트 듀오톤 클로즈업)에서 생성한다.
             primary = variants[0]
             used_provider = provider
+            _LAST_IMAGE_MODEL.model = None
             try:
                 image = _generate_real_image(provider, key, primary["prompt"])
             except Exception as e:
                 openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
                 if provider == "google" and openai_key:
                     try:
+                        _LAST_IMAGE_MODEL.model = None
                         image = _generate_real_image("openai", openai_key, primary["prompt"])
                         used_provider = "openai"
                     except Exception as oe:
@@ -906,6 +994,7 @@ def generate_cover(
                         status_code=503,
                         detail="AI 앨범 커버 생성 서버 연결이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요. (조개는 차감되지 않았습니다.)",
                     )
+            used_image_model = getattr(_LAST_IMAGE_MODEL, "model", None) or used_provider
             AI_SPEND_BREAKER.record_spend(0.045)
             covers = [
                 {
@@ -913,11 +1002,13 @@ def generate_cover(
                     "label": primary["label"],
                     "image": image,
                     "source": used_provider,
+                    "model": used_image_model,
                     "prompt": primary["prompt"],
                 }
             ]
             all_mock = False
         else:
+            used_image_model = "mock"
             covers = [
                 {
                     "id": v["id"],
@@ -961,6 +1052,7 @@ def generate_cover(
             "edition_mode": "mock_1" if all_mock else "single_master",
             "ai_metadata_embedded": not all_mock,
             "art_directed": art_directed,
+            "image_model": used_image_model,
             "typography_mode": "canvas",
             "genre": genre,
             "market": market,

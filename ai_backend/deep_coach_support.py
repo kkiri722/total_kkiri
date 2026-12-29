@@ -119,31 +119,43 @@ def _parse_env_file(path: Path) -> dict[str, str]:
     parsed: dict[str, str] = {}
     if not path.exists():
         return parsed
-    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+    with open(path, "r", encoding="utf-8-sig", errors="ignore") as f:
         for raw_line in f:
             line = raw_line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, v = line.split("=", 1)
-            parsed[k.strip()] = v.strip().strip('"').strip("'")
+            key = k.strip()
+            if key.startswith("export "):
+                key = key[7:].strip()
+            if key:
+                parsed[key] = v.strip().strip('"').strip("'")
     return parsed
 
 
 def _load_runtime_config() -> dict[str, str]:
     """Safely load API/Supabase runtime configuration without exposing secrets."""
     backend_env = _parse_env_file(_HERE_DIR / ".env")
+    hub_backend_env = _parse_env_file(_ROOT_DIR / "backend" / ".env")
     frontend_env = _parse_env_file(_ROOT_DIR / "frontend" / ".env")
 
     def _pick(*keys: str) -> str:
         for k in keys:
-            val = os.environ.get(k) or backend_env.get(k) or frontend_env.get(k)
+            val = (
+                os.environ.get(k)
+                or backend_env.get(k)
+                or hub_backend_env.get(k)
+                or frontend_env.get(k)
+            )
             if val:
                 return val.strip()
         return ""
 
     return {
         "gemini_api_key": _pick("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-        "gemini_audio_model": _pick("GEMINI_AUDIO_MODEL") or "gemini-4-hydrogen",
+        "gemini_audio_model": _pick("GEMINI_AUDIO_MODEL") or "gemini-helium",
+        "openai_api_key": _pick("OPENAI_API_KEY"),
+        "openai_audio_model": _pick("OPENAI_AUDIO_MODEL") or "gpt-audio-1.5",
         "supabase_url": (
             _pick("SUPABASE_URL", "VITE_SUPABASE_URL")
             or "https://jinythhqgbrklnbabklx.supabase.co"

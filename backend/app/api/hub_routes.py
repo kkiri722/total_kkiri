@@ -5,9 +5,11 @@ import base64
 import datetime
 import html
 import io
+import json
 import os
 import random
 import re
+import time
 from typing import Any
 
 import httpx
@@ -319,7 +321,7 @@ _COVER_ART_STYLES: dict[str, str] = {
 }
 
 _COVER_GENRE_MOODS: dict[str, str] = {
-    "k-pop": "glossy pastel-to-neon palette, centered iconic sculptural object, trendy K-chart high-concept sleeve aesthetic",
+    "k-pop": "polished contemporary K-chart visual direction, bold editorial framing, clean focal hierarchy, refined color harmony",
     "pop": "vivid color blocking, clean centered composition, modern pop album sleeve",
     "hip-hop": "high contrast, gritty street texture, bold architectural off-center composition",
     "r-n-b": "moody warm ambient light, soft shadows, tactile nocturnal still-life framing",
@@ -343,6 +345,51 @@ _PERSON_REQUEST_RE = re.compile(
 )
 
 
+_HUB_AUTO_VISUAL_DIRECTIONS: tuple[str, ...] = (
+    "candid 35mm medium-format urban or architectural photography with lived-in atmosphere and natural directional shadows",
+    "intimate tactile analog still-life staged on matte stone, raw linen, ceramic, or weathered wood in soft side lighting",
+    "poetic twilight, coastal, rooftop, or rain-misted window-view landscape photography with restrained atmospheric depth",
+    "Swiss gallery minimalist fine-art composition featuring a matte paper, ceramic, or textile focal study with generous negative space",
+    "painterly gouache, oil pastel, or editorial printmaking illustration with visible paper tooth and expressive brushwork",
+    "moody nocturnal cinema still with practical tungsten, sodium-vapor, or diffused window light and authentic film grain",
+    "tactile sculptural or folded-textile gallery object study photographed with crisp shadow geometry and muted matte surfaces",
+)
+
+_COVER_UNSAFE_WORDS: dict[str, str] = {
+    "nude": "silhouette", "naked": "silhouette", "sex": "romance", "sexy": "elegant", "porn": "art",
+    "blood": "red light", "gore": "dark mood", "kill": "fade", "gun": "object", "weapon": "object",
+    "suicide": "melancholy", "drug": "haze", "violence": "tension", "corpse": "shadow",
+    "누드": "실루엣", "나체": "실루엣", "섹시": "우아한", "야한": "우아한", "살인": "긴장감",
+    "마약": "안개", "자살": "우수", "시체": "그림자", "폭력": "긴장감",
+}
+
+_HUB_ANTI_CLICHE_RULE = (
+    "NEVER default to overused clichés like a centered transparent glass vase, swirling water splashes, "
+    "floating chrome/metal ribbons, or diagonal pink-and-cyan neon light streaks unless explicitly requested by the user scene."
+)
+
+_HUB_ART_GUARD_TAIL = (
+    "Full-bleed 1:1 square commercial sleeve, no borders, no frames, no split panels, no collage, no plastic CGI look. "
+    "STRICT: Absolutely NO text, NO letters, NO words, NO numbers, NO logos, NO watermark anywhere in the image."
+)
+
+
+def _sanitize_hub_cover_text(text: str, max_len: int = 360) -> str:
+    clean = (text or "").strip()
+    if max_len > 0:
+        clean = clean[:max_len]
+    for name in _COVER_ARTIST_BLOCKLIST:
+        pat = (r"\b" + re.escape(name) + r"\b") if name.isascii() else re.escape(name)
+        clean = re.sub(pat, "contemporary music motif", clean, flags=re.IGNORECASE)
+    for bad, good in _COVER_UNSAFE_WORDS.items():
+        if re.fullmatch(r"[A-Za-z ]+", bad):
+            clean = re.sub(r"\b" + re.escape(bad) + r"\b", good, clean, flags=re.IGNORECASE)
+        else:
+            clean = clean.replace(bad, good)
+    clean = re.sub(r"[#]", " ", clean)
+    return re.sub(r"\s+", " ", clean).strip()
+
+
 def _describe_cover_audio_dna(valence: float, energy: float, acousticness: float, tempo: float) -> str:
     mood = (
         "radiant uplifting golden warmth"
@@ -352,7 +399,7 @@ def _describe_cover_audio_dna(valence: float, energy: float, acousticness: float
         else "deep introspective nocturnal melancholy"
     )
     motion = (
-        "kinetic blurred light motion and bold diagonal dynamism"
+        "energetic rhythmic tension, crisp directional contrast, and vibrant visual momentum"
         if (energy >= 0.7 or tempo >= 126)
         else "poised editorial stillness with subtle atmospheric drift"
         if energy < 0.45
@@ -361,7 +408,7 @@ def _describe_cover_audio_dna(valence: float, energy: float, acousticness: float
     material = (
         "tactile organic paper, weathered wood and soft natural daylight"
         if acousticness >= 0.55
-        else "sleek glass, brushed metal and specular studio reflections"
+        else "crisp contemporary surfaces, nuanced matte-and-satin textures, and controlled editorial lighting"
         if acousticness < 0.25
         else "layered analog grain with refined studio highlights"
     )
@@ -478,10 +525,10 @@ def _build_hub_cover_prompt(
         )
 
     if norm_style == "auto":
+        direction_anchor = random.choice(_HUB_AUTO_VISUAL_DIRECTIONS)
         style_block = (
-            "Visual direction mode (auto): Choose the single most cohesive, commercial-grade visual medium "
-            "(35mm film photo, tactile studio object, sculptural 3D, fine-art minimalist sleeve, or painterly editorial) "
-            "that best fits the genre, sonic mood, signature palette, and scene motif."
+            f"Visual direction mode (auto): Anchor in '{direction_anchor}' "
+            "(adapt freely if the user scene calls for another medium), matched to the genre, sonic mood, and signature palette."
         )
     else:
         style_block = f"Visual style ({norm_style}): {style_desc}."
@@ -513,10 +560,175 @@ def _build_hub_cover_prompt(
         f"Sonic visual mood: {audio_mood}.\n"
         f"{theme_hint}"
         f"{subject_rule}\n"
+        f"{_HUB_ANTI_CLICHE_RULE}\n"
         f"{breathing_rule}\n"
-        "Full-bleed 1:1 square commercial sleeve, no borders, no frames, no split panels, no collage.\n"
-        "STRICT: Absolutely NO text, NO letters, NO words, NO numbers, NO logos, NO watermark anywhere in the image."
+        f"{_HUB_ART_GUARD_TAIL}"
     )
+
+
+def _direct_hub_cover_prompt_with_gemini(
+    api_key: str,
+    *,
+    genre: str,
+    valence: float,
+    energy: float,
+    acousticness: float,
+    tempo: float,
+    user_prompt: str,
+    art_style: str,
+    album_title: str,
+    artist_name: str,
+    include_typography: bool,
+    market: str,
+    signature_colors: list[str] | None = None,
+) -> str | None:
+    """Call Gemini text art director (gemini-helium MINIMAL) with Claude Haiku 5.5 fallback."""
+    settings = get_settings()
+    anthropic_key = (
+        getattr(settings, "anthropic_api_key", "") or os.getenv("ANTHROPIC_API_KEY", "")
+    ).strip()
+    if not api_key and not anthropic_key:
+        return None
+
+    env_model = (os.getenv("GEMINI_ART_DIRECTOR_MODEL") or "").strip()
+    models: list[str] = []
+    for m in (env_model, "gemini-helium", "gemini-3.5-flash-lite"):
+        if m and m not in models:
+            models.append(m)
+            if len(models) >= 2:
+                break
+
+    norm_style = (art_style or "auto").strip().lower()
+    if norm_style not in _COVER_ART_STYLES:
+        norm_style = "auto"
+    safe_user_raw = _sanitize_hub_cover_text(user_prompt, max_len=360)
+    safe_title_raw = _sanitize_hub_cover_text(album_title, max_len=40)
+    safe_artist_raw = _sanitize_hub_cover_text(artist_name, max_len=30)
+    style_desc = _COVER_ART_STYLES[norm_style]
+    audio_mood = _describe_cover_audio_dna(valence, energy, acousticness, tempo)
+    sig_list = [c for c in (signature_colors or []) if _HEX_COLOR_RE.fullmatch(str(c or "").strip())]
+    palette_hint = ", ".join(sig_list[:3]) if sig_list else "balanced contemporary editorial palette"
+    market_norm = (market or "KR").strip().upper()
+    market_desc = (
+        "Korean streaming charts (Melon/Genie/FLO) high-impact thumbnail readability"
+        if market_norm == "KR"
+        else "Global Billboard/Spotify/Apple Music editorial sleeve aesthetic"
+    )
+    breathing_rule = (
+        "Reserve clean, uncluttered negative space along the lower or upper edge so external typography overlays legibly."
+        if include_typography
+        else "Balance composition across the full square frame with no margin gaps."
+    )
+    portrait_rule = (
+        "Honor the requested person/character naturally as the artistic subject."
+        if _PERSON_REQUEST_RE.search(safe_user_raw)
+        else "Focus strictly on symbolic objects, sculptural still-life, architecture, or atmospheric scenery — NO human faces, NO people, NO idol portraits."
+    )
+    if norm_style == "auto":
+        direction_anchor = random.choice(_HUB_AUTO_VISUAL_DIRECTIONS)
+        style_req_rule = (
+            "3) Honor the User Scene Motif (highest priority) and pick ONE cohesive, commercial-grade visual medium that fits the genre & chart market naturally."
+        )
+        style_brief_line = (
+            f"- Art Direction Mode (auto): Anchor the visual approach in '{direction_anchor}' "
+            "(adapt or yield freely if User Scene Motif calls for a different medium), harmonized with the Market, Genre, Sonic Visual Mood, and Signature Color Palette."
+        )
+    else:
+        style_req_rule = "3) Honor BOTH the User Scene Motif (highest priority) AND the chosen Art Style."
+        style_brief_line = f"- Art Style ({norm_style}): {style_desc}"
+
+    director_instruction = (
+        "You are an elite commercial music album cover art director. Return ONLY a strict JSON object with a single key \"A\".\n"
+        "The value must be a single vivid, concrete English image generation prompt (65 to 100 words) specifying: "
+        "exact physical subject/scene, camera lens/medium, lighting setup, color palette, surface texture, and spatial composition "
+        "for a flagship hero shot with unmistakable focal readability even at tiny streaming thumbnail size.\n"
+        "Requirements:\n"
+        "1) Translate and faithfully place EVERY object, environment, and lighting detail from User Scene Motif as the #1 hero centerpiece.\n"
+        "2) Use the song title/artist ONLY for subtle poetic thematic atmosphere—NEVER instruct the image generator to draw, spell, or render ANY text, letters, numbers, or logos.\n"
+        f"{style_req_rule}\n"
+        "4) Avoid generic music buzzwords like BPM numbers, abstract adjectives, split collages, borders, or plastic CGI clichés.\n"
+        f"5) {_HUB_ANTI_CLICHE_RULE}\n"
+        f"6) {portrait_rule}\n"
+        f"7) {breathing_rule}\n\n"
+        f"Brief:\n"
+        f"- Market: {market_desc}\n"
+        f"- Genre: {genre}\n"
+        f"{style_brief_line}\n"
+        f"- Sonic Visual Mood: {audio_mood}\n"
+        f"- Signature Color Palette: {palette_hint}\n"
+        f"- User Scene Motif: {safe_user_raw or '(none provided — invent an iconic subject matching the genre and mood)'}\n"
+        f"- Song Title (mood inspiration only, NO text in image): {safe_title_raw or '(untitled)'}\n"
+        f"- Artist (mood inspiration only, NO text in image): {safe_artist_raw or '(independent)'}"
+    )
+
+    if api_key:
+        headers = {"x-goog-api-key": api_key}
+        with httpx.Client(timeout=10.0) as client:
+            for model_name in models:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+                gen_config: dict[str, Any] = {
+                    "temperature": 0.9,
+                    "responseMimeType": "application/json",
+                }
+                if model_name.startswith(("gemini-helium", "gemini-3.5-")):
+                    gen_config["maxOutputTokens"] = 1024
+                    gen_config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+                elif model_name.startswith("gemini-4-"):
+                    gen_config["maxOutputTokens"] = 2048
+                    gen_config["thinkingConfig"] = {"thinkingLevel": "LOW"}
+                else:
+                    gen_config["maxOutputTokens"] = 512
+                    gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+                payload: dict[str, Any] = {
+                    "contents": [{"parts": [{"text": director_instruction}]}],
+                    "generationConfig": gen_config,
+                }
+                try:
+                    resp = client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 400 and "thinking" in resp.text.lower():
+                        payload["generationConfig"].pop("thinkingConfig", None)
+                        resp = client.post(url, headers=headers, json=payload)
+                    resp.raise_for_status()
+                    parts = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    raw_text = "".join(
+                        p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")
+                    ).strip()
+                    if raw_text.startswith("```"):
+                        raw_text = raw_text.strip("`").lstrip("json").strip()
+                    parsed = json.loads(raw_text)
+                    if not isinstance(parsed, dict):
+                        continue
+                    val = parsed.get("A")
+                    if not isinstance(val, str) or len(val.strip()) < 30:
+                        continue
+                    cleaned = _sanitize_hub_cover_text(val, max_len=1200)
+                    typo_hint = "Clean uncluttered framing edge for overlay typography. " if include_typography else ""
+                    return f"{cleaned} {typo_hint}{_HUB_ART_GUARD_TAIL}".strip()
+                except Exception:  # noqa: BLE001
+                    continue
+
+    if anthropic_key:
+        try:
+            from app.parser.llm_adapter import call_anthropic_json_sync
+
+            raw_text, _ = call_anthropic_json_sync(
+                anthropic_key,
+                system_prompt='Return ONLY a strict JSON object with a single key "A". No markdown.',
+                user_prompt=director_instruction,
+                model=getattr(settings, "anthropic_model", "") or "",
+                max_tokens=512,
+                timeout_sec=10.0,
+            )
+            parsed = json.loads(raw_text)
+            if isinstance(parsed, dict):
+                val = parsed.get("A")
+                if isinstance(val, str) and len(val.strip()) >= 30:
+                    cleaned = _sanitize_hub_cover_text(val, max_len=1200)
+                    typo_hint = "Clean uncluttered framing edge for overlay typography. " if include_typography else ""
+                    return f"{cleaned} {typo_hint}{_HUB_ART_GUARD_TAIL}".strip()
+        except Exception:  # noqa: BLE001
+            pass
+    return None
 
 
 def _call_gemini_single_cover(
@@ -534,10 +746,12 @@ def _call_gemini_single_cover(
     tempo: float = 122.0,
     signature_colors: list[str] | None = None,
 ) -> tuple[str, str]:
-    """Generate 1 album cover image via Gemini Image model; returns (data_uri, model_used)."""
+    """Generate 1 album cover image via Gemini Image model (fallback: OpenAI gpt-image-1); returns (data_uri, model_used)."""
     settings = get_settings()
     api_key = settings.gemini_api_key or os.getenv("GEMINI_API_KEY", "").strip()
-    openai_key = settings.openai_api_key or os.getenv("OPENAI_API_KEY", "").strip()
+    openai_key = (
+        getattr(settings, "openai_api_key", "") or os.getenv("OPENAI_API_KEY", "")
+    ).strip()
     if not api_key and not openai_key:
         raise RuntimeError("GEMINI_API_KEY가 설정되지 않았습니다.")
 
@@ -553,7 +767,29 @@ def _call_gemini_single_cover(
         if m and m not in models:
             models.append(m)
 
-    prompt = _build_hub_cover_prompt(
+    directed_prompt = None
+    has_director_key = bool(
+        api_key
+        or (getattr(settings, "anthropic_api_key", "") or os.getenv("ANTHROPIC_API_KEY", "")).strip()
+    )
+    if has_director_key:
+        directed_prompt = _direct_hub_cover_prompt_with_gemini(
+            api_key,
+            genre=genre,
+            valence=valence,
+            energy=energy,
+            acousticness=acousticness,
+            tempo=tempo,
+            user_prompt=user_prompt,
+            art_style=art_style,
+            album_title=album_title,
+            artist_name=artist_name,
+            include_typography=include_typography,
+            market=market,
+            signature_colors=signature_colors,
+        )
+
+    prompt = directed_prompt or _build_hub_cover_prompt(
         genre=genre,
         album_title=album_title,
         artist_name=artist_name,
@@ -570,13 +806,20 @@ def _call_gemini_single_cover(
 
     headers = {"x-goog-api-key": api_key}
     last_err: Exception | None = None
-    with httpx.Client(timeout=45.0) as client:
+    with httpx.Client(timeout=28.0) as client:
         if api_key:
+            gem_t0 = time.monotonic()
             for model in models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                gen_cfg: dict[str, Any] = {
+                    "responseModalities": ["IMAGE"],
+                    "imageConfig": {"aspectRatio": "1:1"},
+                }
+                if model.startswith("gemini-nano-banana-3"):
+                    gen_cfg["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
                 body: dict[str, Any] = {
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "1:1"}},
+                    "generationConfig": gen_cfg,
                 }
                 try:
                     resp = client.post(url, headers=headers, json=body)
@@ -590,6 +833,8 @@ def _call_gemini_single_cover(
                         resp.raise_for_status()
                     if resp.status_code >= 400 and model != models[-1]:
                         last_err = RuntimeError(f"{model} HTTP {resp.status_code}")
+                        if openai_key and (time.monotonic() - gem_t0) >= 35.0:
+                            break
                         continue
                     resp.raise_for_status()
                     data = resp.json()
@@ -606,8 +851,12 @@ def _call_gemini_single_cover(
                     last_err = exc
                     if exc.response.status_code in (401, 403):
                         break
+                    if openai_key and (time.monotonic() - gem_t0) >= 35.0:
+                        break
                 except Exception as exc:  # noqa: BLE001
                     last_err = exc
+                    if openai_key and (time.monotonic() - gem_t0) >= 35.0:
+                        break
 
         if openai_key:
             openai_img_model = os.getenv("OPENAI_IMAGE_MODEL", "").strip() or "gpt-image-1"
@@ -628,6 +877,11 @@ def _call_gemini_single_cover(
                 if item.get("b64_json"):
                     raw_bytes = base64.b64decode(item["b64_json"])
                     data_uri, _ = _encode_compact_hub_image_uri(raw_bytes, "image/png")
+                    return data_uri, openai_img_model
+                if item.get("url"):
+                    img_r = client.get(item["url"], timeout=30.0)
+                    img_r.raise_for_status()
+                    data_uri, _ = _encode_compact_hub_image_uri(img_r.content, "image/png")
                     return data_uri, openai_img_model
             except Exception as exc:  # noqa: BLE001
                 last_err = exc

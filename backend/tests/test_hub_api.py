@@ -220,6 +220,7 @@ def test_hub_cover_nano_banana_3_fallback_chain(monkeypatch: pytest.MonkeyPatch)
         )
 
     monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    monkeypatch.setattr(hub_routes, "_direct_hub_cover_prompt_with_gemini", lambda *a, **kw: None)
 
     data_uri, model_used = hub_routes._call_gemini_single_cover(
         genre="jazz",
@@ -236,5 +237,241 @@ def test_hub_cover_nano_banana_3_fallback_chain(monkeypatch: pytest.MonkeyPatch)
     assert "gemini-nano-banana-3:generateContent" in called_urls[0]
     assert "gemini-nano-banana-2.1:generateContent" in called_urls[1]
     assert seen_bodies[0]["generationConfig"]["imageConfig"]["aspectRatio"] == "1:1"
+    assert seen_bodies[0]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MINIMAL"
+    assert "thinkingConfig" not in seen_bodies[1]["generationConfig"]
     assert model_used == "gemini-nano-banana-2.1"
+    assert data_uri.startswith(("data:image/jpeg;base64,", "data:image/png;base64,"))
+
+
+def test_hub_direct_cover_prompt_uses_helium_and_preserves_long_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import httpx
+    from app.api import hub_routes
+
+    monkeypatch.delenv("GEMINI_ART_DIRECTOR_MODEL", raising=False)
+    long_prompt = (
+        "Candid 35mm medium-format film photograph of a rain-damp Seoul rooftop terrace at twilight, "
+        "matte terracotta plant pots beside a weathered wooden chair, soft muted coral reflection on wet concrete "
+        "under deep slate-blue evening clouds, warm tungsten light spilling from a nearby doorway, authentic "
+        "silver-halide film grain, poised editorial framing with generous uncluttered sky space, refined textures, "
+        "and quiet nocturnal atmosphere captured with a natural 50mm lens at shallow depth of field."
+    )
+    assert len(long_prompt) > 450
+
+    seen_calls: list[tuple[str, dict]] = []
+
+    class _FakeResp:
+        status_code = 200
+        text = ""
+
+        def json(self) -> dict:
+            return {
+                "candidates": [
+                    {"content": {"parts": [{"text": json.dumps({"A": long_prompt})}]}}
+                ]
+            }
+
+        def raise_for_status(self) -> None:
+            return None
+
+    def _fake_post(self, url: str, headers=None, json=None):
+        seen_calls.append((url, json))
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+
+    result = hub_routes._direct_hub_cover_prompt_with_gemini(
+        "fake-gemini-key",
+        genre="k-pop",
+        valence=0.45,
+        energy=0.72,
+        acousticness=0.2,
+        tempo=128.0,
+        user_prompt="",
+        art_style="auto",
+        album_title="Rooftop Dusk",
+        artist_name="KKIRI",
+        include_typography=True,
+        market="KR",
+        signature_colors=["#334155", "#E07A5F", "#F4F1DE"],
+    )
+
+    assert result is not None
+    assert seen_calls[0][0].endswith("gemini-helium:generateContent")
+    assert seen_calls[0][1]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MINIMAL"
+    assert "shallow depth of field." in result
+    assert len(result) > 550
+    assert "Absolutely NO text" in result
+
+    def _fake_fail(self, url: str, headers=None, json=None):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_fail)
+    assert (
+        hub_routes._direct_hub_cover_prompt_with_gemini(
+            "fake-gemini-key",
+            genre="k-pop",
+            valence=0.5,
+            energy=0.6,
+            acousticness=0.2,
+            tempo=120.0,
+            user_prompt="",
+            art_style="auto",
+            album_title="",
+            artist_name="",
+            include_typography=False,
+            market="KR",
+        )
+        is None
+    )
+
+
+def test_hub_cover_falls_back_to_openai_when_gemini_image_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+    import httpx
+    from app.api import hub_routes
+
+    tiny_png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC"
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-key")
+    monkeypatch.delenv("GEMINI_IMAGE_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_IMAGE_MODEL", raising=False)
+    monkeypatch.setattr(
+        hub_routes,
+        "get_settings",
+        lambda: types.SimpleNamespace(
+            gemini_api_key="fake-gemini-key",
+            openai_api_key="fake-openai-key",
+            anthropic_api_key="",
+        ),
+    )
+    monkeypatch.setattr(hub_routes, "_direct_hub_cover_prompt_with_gemini", lambda *a, **kw: None)
+
+    seen_urls: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict) -> None:
+            self.status_code = status_code
+            self._body = body
+            self.request = httpx.Request("POST", "https://example.com")
+
+        def json(self) -> dict:
+            return self._body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise httpx.HTTPStatusError("err", request=self.request, response=httpx.Response(self.status_code, request=self.request))
+
+    def _fake_post(self, url: str, headers=None, json=None):
+        seen_urls.append(url)
+        if "generativelanguage.googleapis.com" in url:
+            return _FakeResp(503, {"error": "down"})
+        return _FakeResp(200, {"data": [{"b64_json": tiny_png_b64}]})
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+
+    data_uri, model_used = hub_routes._call_gemini_single_cover(
+        genre="pop",
+        album_title="Fallback",
+        artist_name="KKIRI",
+        art_style="auto",
+        user_prompt="",
+        market="KR",
+        include_typography=False,
+    )
+    assert model_used == "gpt-image-1"
+    assert data_uri.startswith(("data:image/jpeg;base64,", "data:image/png;base64,"))
+    assert any("api.openai.com/v1/images/generations" in u for u in seen_urls)
+
+
+def test_hub_cover_art_director_works_with_anthropic_only_and_openai_url_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+    import base64
+    import httpx
+    from app.api import hub_routes
+
+    tiny_png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC"
+    )
+    monkeypatch.setattr(
+        hub_routes,
+        "get_settings",
+        lambda: types.SimpleNamespace(
+            gemini_api_key="",
+            openai_api_key="fake-openai-key",
+            anthropic_api_key="sk-ant-test",
+            anthropic_model="",
+        ),
+    )
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict | None = None, content: bytes = b"") -> None:
+            self.status_code = status_code
+            self._body = body or {}
+            self.content = content
+            self.request = httpx.Request("GET", "https://example.com")
+
+        def json(self) -> dict:
+            return self._body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise httpx.HTTPStatusError("err", request=self.request, response=self)
+
+    def _fake_post(self, url: str, headers=None, json=None):
+        if "api.anthropic.com" in url:
+            return _FakeResp(
+                200,
+                {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": '{"A": "Minimal matte ceramic cup photographed on textured linen under soft overcast window light for calm editorial sleeve."}',
+                        }
+                    ]
+                },
+            )
+        return _FakeResp(200, {"data": [{"url": "https://cdn.example.com/out.png"}]})
+
+    def _fake_get(self, url: str, timeout=30.0):
+        return _FakeResp(200, content=tiny_png)
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    monkeypatch.setattr(httpx.Client, "get", _fake_get)
+
+    directed = hub_routes._direct_hub_cover_prompt_with_gemini(
+        "",
+        genre="indie-pop",
+        valence=0.5,
+        energy=0.5,
+        acousticness=0.6,
+        tempo=100.0,
+        user_prompt="",
+        art_style="auto",
+        album_title="Tea",
+        artist_name="KKIRI",
+        include_typography=False,
+        market="KR",
+    )
+    assert directed is not None
+    assert "ceramic cup" in directed
+
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-key")
+    data_uri, model_used = hub_routes._call_gemini_single_cover(
+        genre="indie-pop",
+        album_title="Tea",
+        artist_name="KKIRI",
+        art_style="auto",
+        user_prompt="",
+        market="KR",
+        include_typography=False,
+    )
+    assert model_used == "gpt-image-1"
     assert data_uri.startswith(("data:image/jpeg;base64,", "data:image/png;base64,"))

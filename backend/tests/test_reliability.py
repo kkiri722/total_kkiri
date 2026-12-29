@@ -35,6 +35,7 @@ def _parser(model: str = "model-a") -> LLMMemoParser:
             "llm_model": model,
             "gemini_api_key": "test-key",
             "openai_api_key": "",
+            "anthropic_api_key": "",
         }
     )
     return LLMMemoParser(st)

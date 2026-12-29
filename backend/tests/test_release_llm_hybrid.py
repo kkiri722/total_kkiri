@@ -212,28 +212,36 @@ def test_hybrid_parser_direct_helper(monkeypatch: pytest.MonkeyPatch) -> None:
     assert rel.album.title_kr.value == "테스트"
 
 
-def test_gemini_failure_falls_back_to_openai_when_key_present(
+def test_gemini_failure_falls_back_to_anthropic_and_skips_openai(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen_models: list[str] = []
+    openai_called = False
 
     def fail_gemini(self, raw_text: str, target_market: str, risk_gates: RiskGates | None):
         raise RuntimeError("gemini temporary outage")
 
-    def fake_openai(self, raw_text: str, target_market: str, risk_gates: RiskGates | None):
-        model = self._resolve_openai_model()
+    def fake_anthropic(self, raw_text: str, target_market: str, risk_gates: RiskGates | None):
+        model = self._resolve_anthropic_model()
         seen_models.append(model)
         self.last_model_used = model
         return _fake_gemini_release(raw_text)
 
+    def fail_if_openai_called(self, raw_text: str, target_market: str, risk_gates: RiskGates | None):
+        nonlocal openai_called
+        openai_called = True
+        raise AssertionError("OpenAI fallback should not be called")
+
     monkeypatch.setattr(LLMMemoParser, "_call_gemini", fail_gemini)
-    monkeypatch.setattr(LLMMemoParser, "_call_openai", fake_openai)
+    monkeypatch.setattr(LLMMemoParser, "_call_anthropic", fake_anthropic)
+    monkeypatch.setattr(LLMMemoParser, "_call_openai", fail_if_openai_called)
 
     parser = LLMMemoParser(
         settings=Settings(
             llm_provider="gemini",
-            llm_model="gemini-4-hydrogen",
+            llm_model="gemini-helium",
             gemini_api_key="test-gemini-key",
+            anthropic_api_key="test-anthropic-key",
             openai_api_key="test-openai-key",
         )
     )
@@ -243,11 +251,87 @@ def test_gemini_failure_falls_back_to_openai_when_key_present(
     )
     rel = parser.parse(messy_memo, hybrid=True)
     assert parser.llm_attempted is True
-    assert parser.last_provider_used == "openai"
-    assert parser.last_model_used == "gpt-6-luna"
+    assert parser.last_provider_used == "anthropic"
+    assert parser.last_model_used == "claude-haiku-5-5"
     assert parser.last_error is None
-    assert seen_models == ["gpt-6-luna"]
+    assert openai_called is False
+    assert seen_models == ["claude-haiku-5-5"]
     assert rel.album.title_kr.value == "새벽 공원"
+
+
+def test_call_anthropic_json_sync_omits_temperature_and_strips_code_fence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from app.parser.llm_adapter import call_anthropic_json_sync
+
+    seen: dict[str, object] = {}
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self) -> dict:
+            return {"content": [{"type": "text", "text": '```json\n{"ok": true}\n```'}]}
+
+        def raise_for_status(self) -> None:
+            return None
+
+    def _fake_post(self, url: str, json=None, headers=None):
+        seen["url"] = url
+        seen["json"] = json
+        seen["headers"] = headers
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    text, used_model = call_anthropic_json_sync(
+        "sk-ant-test",
+        system_prompt="Return JSON",
+        user_prompt="ping",
+    )
+    assert text == '{"ok": true}'
+    assert used_model == "claude-haiku-5-5"
+    assert seen["url"] == "https://api.anthropic.com/v1/messages"
+    assert "temperature" not in seen["json"]
+    assert seen["headers"]["x-api-key"] == "sk-ant-test"
+    assert seen["headers"]["anthropic-version"] == "2023-06-01"
+
+
+def test_call_anthropic_json_sync_falls_back_on_529_overloaded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from app.parser.llm_adapter import call_anthropic_json_sync
+
+    models_tried: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict) -> None:
+            self.status_code = status_code
+            self._body = body
+            self.request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+
+        def json(self) -> dict:
+            return self._body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise httpx.HTTPStatusError("err", request=self.request, response=self)
+
+    def _fake_post(self, url: str, json=None, headers=None):
+        models_tried.append(json["model"])
+        if len(models_tried) == 1:
+            return _FakeResp(529, {"error": {"type": "overloaded_error"}})
+        return _FakeResp(200, {"content": [{"type": "text", "text": '{"ok": true}'}]})
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    text, used_model = call_anthropic_json_sync(
+        "sk-ant-test",
+        system_prompt="Return JSON",
+        user_prompt="ping",
+    )
+    assert models_tried == ["claude-haiku-5-5", "claude-haiku-4-5-20251001"]
+    assert used_model == "claude-haiku-4-5-20251001"
+    assert text == '{"ok": true}'
 
 
 def test_llm_enabled_auto_activates_in_production_and_respects_explicit_disable(

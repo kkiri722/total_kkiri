@@ -68,7 +68,8 @@ app.include_router(support_bot_router)
 def health() -> dict[str, str | bool]:
     s = get_settings()
     configured = (
-        (s.llm_provider == "gemini" and bool(s.gemini_api_key))
+        (s.llm_provider == "gemini" and bool(s.gemini_api_key or s.anthropic_api_key))
+        or (s.llm_provider == "anthropic" and bool(s.anthropic_api_key))
         or (s.llm_provider == "openai" and bool(s.openai_api_key))
     )
     return {

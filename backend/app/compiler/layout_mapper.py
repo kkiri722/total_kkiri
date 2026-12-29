@@ -215,7 +215,9 @@ def _tier_c_gemini_map(
         return {}
     from app.core.security import HUB_CIRCUIT_BREAKER
     from app.parser.llm_adapter import (
+        _GEMINI_DEFAULT_MODEL,
         build_gemini_generation_config,
+        call_anthropic_json_sync,
         extract_gemini_text,
         llm_enabled,
     )
@@ -226,7 +228,10 @@ def _tier_c_gemini_map(
         return {}
 
     settings = get_settings()
-    if settings.llm_provider != "gemini" or not settings.gemini_api_key:
+    anthropic_key = (getattr(settings, "anthropic_api_key", "") or "").strip()
+    if settings.llm_provider not in ("gemini", "anthropic") or not (
+        settings.gemini_api_key or anthropic_key
+    ):
         return {}
 
     allowed_keys = sorted(COLUMN_SYNONYMS.keys())
@@ -242,7 +247,7 @@ def _tier_c_gemini_map(
         ensure_ascii=False,
     )
 
-    primary_model = settings.llm_model or "gemini-4-hydrogen"
+    primary_model = settings.llm_model or _GEMINI_DEFAULT_MODEL
     models_to_try: list[str] = []
     for m in [primary_model, "gemini-flash-lite-latest", "gemini-flash-latest"]:
         if m and m not in models_to_try:
@@ -250,24 +255,39 @@ def _tier_c_gemini_map(
 
     headers = {"x-goog-api-key": settings.gemini_api_key}
     raw_text: Optional[str] = None
-    try:
-        with httpx.Client(timeout=12.0) as client:
-            for model in models_to_try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                body = {
-                    "systemInstruction": {"parts": [{"text": system_prompt}]},
-                    "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
-                    "generationConfig": build_gemini_generation_config(model),
-                }
-                resp = client.post(url, headers=headers, json=body)
-                if resp.status_code == 404 and model != models_to_try[-1]:
-                    continue
-                resp.raise_for_status()
-                HUB_CIRCUIT_BREAKER.record_spend(0.0004)
-                raw_text = extract_gemini_text(resp.json())
-                break
-    except Exception:
-        return {}
+    if settings.llm_provider == "gemini" and settings.gemini_api_key:
+        try:
+            with httpx.Client(timeout=12.0) as client:
+                for model in models_to_try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                    body = {
+                        "systemInstruction": {"parts": [{"text": system_prompt}]},
+                        "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
+                        "generationConfig": build_gemini_generation_config(model),
+                    }
+                    resp = client.post(url, headers=headers, json=body)
+                    if resp.status_code == 404 and model != models_to_try[-1]:
+                        continue
+                    resp.raise_for_status()
+                    HUB_CIRCUIT_BREAKER.record_spend(0.0004)
+                    raw_text = extract_gemini_text(resp.json())
+                    break
+        except Exception:
+            raw_text = None
+
+    if not raw_text and anthropic_key:
+        try:
+            raw_text, _ = call_anthropic_json_sync(
+                anthropic_key,
+                system_prompt=system_prompt,
+                user_prompt=user_payload,
+                model=getattr(settings, "anthropic_model", "") or "",
+                max_tokens=1024,
+                timeout_sec=12.0,
+            )
+            HUB_CIRCUIT_BREAKER.record_spend(0.0008)
+        except Exception:
+            return {}
 
     if not raw_text:
         return {}

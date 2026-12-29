@@ -28,19 +28,24 @@ if HERE_DIR not in sys.path:
 
 
 def load_dotenv(path: str = os.path.join(HERE_DIR, ".env")) -> None:
-    """Load local backend/.env without overriding existing environment variables."""
+    """Load local .env (BOM-safe, optional `export ` prefix) without overriding existing env vars."""
     if not os.path.isfile(path):
         return
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+            key = k.strip()
+            if key.startswith("export "):
+                key = key[7:].strip()
+            if key:
+                os.environ.setdefault(key, v.strip().strip('"').strip("'"))
 
 
 load_dotenv()
+load_dotenv(os.path.join(os.path.dirname(HERE_DIR), "backend", ".env"))
 
 from deep_coach import SupabaseShellGuard, _resolve_ffmpeg_binary  # noqa: E402
 

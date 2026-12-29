@@ -90,7 +90,11 @@ class CoverTests(unittest.TestCase):
 
         self.assertIsNotNone(res)
         self.assertEqual(set(res.keys()), {"A"})
-        self.assertTrue(captured_urls[0][0].endswith("gemini-3.5-flash-lite:generateContent"))
+        self.assertTrue(captured_urls[0][0].endswith("gemini-helium:generateContent"))
+        self.assertEqual(
+            captured_urls[0][1]["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+            "MINIMAL",
+        )
         self.assertNotIn("BTS", res["A"])
         self.assertIn("contemporary music icon", res["A"])
         self.assertNotIn("blood", res["A"].lower())
@@ -98,8 +102,46 @@ class CoverTests(unittest.TestCase):
         for val in res.values():
             self.assertIn("Absolutely no text", val)
 
+    def test_direct_cover_prompts_preserves_long_prompt_without_360_truncation(self):
+        long_prompt = (
+            "Cinematic 35mm medium-format film photograph of a quiet coastal bus shelter at dusk, "
+            "weathered concrete walls textured with subtle sea mist and damp moss, warm sodium streetlamp "
+            "glowing softly across a wet wooden bench holding a single folded cream canvas tote bag, "
+            "distant slate-blue horizon fading into muted coral twilight clouds, authentic Kodak Portra 400 grain, "
+            "shallow depth of field focusing sharply on water droplets along the bench edge, poetic solitary framing "
+            "with generous sky breathing room and refined editorial color contrast, balanced square composition."
+        )
+        self.assertGreater(len(long_prompt), 480)
+        fake_response = {
+            "candidates": [
+                {"content": {"parts": [{"text": json.dumps({"A": long_prompt})}]}}
+            ]
+        }
+        with patch.object(cover, "_http_json", return_value=fake_response):
+            res = cover._direct_cover_prompts_with_gemini(
+                "fake-gemini-key",
+                genre="k-pop",
+                valence=0.5,
+                energy=0.6,
+                acousticness=0.25,
+                tempo=118.0,
+                user_prompt="",
+                art_style="auto",
+                title="Dusk Stop",
+                artist="KKIRI",
+                typography=False,
+                market="kr",
+                pal={"hue": "balanced twilight", "signature_colors": ["#1e3a8a"]},
+            )
+        self.assertIsNotNone(res)
+        self.assertIn("balanced square composition.", res["A"])
+        self.assertGreater(len(res["A"]), 550)
+
     def test_direct_cover_prompts_with_gemini_falls_back_on_failure(self):
-        with patch.object(cover, "_http_json", side_effect=RuntimeError("network timeout")):
+        with (
+            patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}, clear=False),
+            patch.object(cover, "_http_json", side_effect=RuntimeError("network timeout")),
+        ):
             res = cover._direct_cover_prompts_with_gemini(
                 "fake-gemini-key",
                 genre="pop",
@@ -216,8 +258,10 @@ class CoverTests(unittest.TestCase):
         self.assertEqual(len(gen_calls), 1)
         self.assertEqual(res["edition_mode"], "single_master")
         self.assertTrue(res["ai_metadata_embedded"])
+        self.assertIn("image_model", res)
         self.assertEqual(len(res["covers"]), 1)
         self.assertEqual(res["covers"][0]["id"], "A")
+        self.assertIn("model", res["covers"][0])
 
     def test_auto_art_style_uses_chart_palette_and_auto_direction(self):
         fake_trend = {"colors": [("#112233", 0.5), ("#445566", 0.3), ("#778899", 0.2)], "n": 400, "brightness": 0.4, "saturation": 0.35}
@@ -331,9 +375,11 @@ class CoverTests(unittest.TestCase):
         b64_png = base64.b64encode(buf.getvalue()).decode("ascii")
 
         called_urls = []
+        called_payloads = []
 
         def fake_http_json(url, payload, headers, timeout=45):
             called_urls.append(url)
+            called_payloads.append(payload)
             if "gemini-nano-banana-3:" in url:
                 raise urllib.error.HTTPError(
                     url, 404, "Not Found", None, io.BytesIO(b"model not found")
@@ -359,10 +405,110 @@ class CoverTests(unittest.TestCase):
         self.assertEqual(len(called_urls), 2)
         self.assertIn("gemini-nano-banana-3:generateContent", called_urls[0])
         self.assertIn("gemini-nano-banana-2.1:generateContent", called_urls[1])
+        self.assertEqual(
+            called_payloads[0]["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+            "MINIMAL",
+        )
+        self.assertNotIn("thinkingConfig", called_payloads[1]["generationConfig"])
+        self.assertEqual(getattr(cover._LAST_IMAGE_MODEL, "model", None), "gemini-nano-banana-2.1")
         self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
         decoded = base64.b64decode(uri.split(",", 1)[1])
         with Image.open(io.BytesIO(decoded)) as out_img:
             self.assertIn(b"trainedAlgorithmicMedia", out_img.info.get("xmp") or b"")
+
+    def test_direct_cover_prompts_falls_back_to_claude_haiku_5_5_without_temperature(self):
+        seen_calls = []
+
+        def fake_http_json(url, payload, headers, timeout=45):
+            seen_calls.append((url, payload, headers))
+            if "generativelanguage.googleapis.com" in url:
+                raise RuntimeError("gemini temporary outage")
+            return {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "A": "Intimate analog 35mm still life of a ceramic teacup on weathered linen beside soft twilight rain shadows on plaster wall."
+                            }
+                        ),
+                    }
+                ]
+            }
+
+        with (
+            patch.dict("os.environ", {"ANTHROPIC_API_KEY": "sk-ant-test", "ANTHROPIC_MODEL": ""}, clear=False),
+            patch.object(cover, "_http_json", side_effect=fake_http_json),
+        ):
+            res = cover._direct_cover_prompts_with_gemini(
+                "fake-gemini-key",
+                genre="indie-pop",
+                valence=0.5,
+                energy=0.45,
+                acousticness=0.65,
+                tempo=96.0,
+                user_prompt="",
+                art_style="auto",
+                title="Rain Tea",
+                artist="KKIRI",
+                typography=False,
+                market="kr",
+                pal={"hue": "balanced twilight"},
+            )
+
+        self.assertIsNotNone(res)
+        self.assertIn("ceramic teacup", res["A"])
+        anth_call = next(c for c in seen_calls if "api.anthropic.com" in c[0])
+        self.assertEqual(anth_call[1]["model"], "claude-haiku-5-5")
+        self.assertNotIn("temperature", anth_call[1])
+        self.assertEqual(anth_call[2]["x-api-key"], "sk-ant-test")
+
+    def test_generate_cover_falls_back_to_openai_on_google_image_failure(self):
+        calls = []
+
+        def fake_gen(provider, key, prompt):
+            calls.append(provider)
+            if provider == "google":
+                raise RuntimeError("google down")
+            cover._LAST_IMAGE_MODEL.model = "gpt-image-1"
+            return "data:image/jpeg;base64,OPENAI_OK"
+
+        with (
+            patch.dict("os.environ", {"OPENAI_API_KEY": "sk-openai-test"}, clear=False),
+            patch.object(cover, "extract_bearer_token", return_value="tok"),
+            patch.object(cover, "verify_supabase_user_token", return_value={"user_id": "u1", "email": "u@example.com"}),
+            patch.object(cover.HUB_ECONOMY, "verify_can_use", return_value={"mission_shells": 20}),
+            patch.object(cover.DEEP_COACH_GUARD, "acquire_user_inflight", return_value=True),
+            patch.object(cover.DEEP_COACH_GUARD, "release_user_inflight"),
+            patch.object(
+                cover.HUB_ECONOMY,
+                "consume_feature",
+                return_value={"economy": {"mission_shells": 15}, "shells_spent": 5, "used_source": "mission_shells"},
+            ),
+            patch.object(cover, "ensure_monthly_chart_fresh"),
+            patch.object(cover, "_resolve_image_provider", return_value=("google", "fake-key")),
+            patch.object(cover, "_direct_cover_prompts_with_gemini", return_value=None),
+            patch.object(cover, "_check_cover_quota"),
+            patch.object(cover, "_generate_real_image", side_effect=fake_gen),
+        ):
+            res = cover.generate_cover(
+                request=None,
+                genre="pop",
+                valence=0.5,
+                energy=0.5,
+                acousticness=0.3,
+                tempo=110.0,
+                album_title="Test",
+                artist_name="KKIRI",
+                include_typography=False,
+                user_prompt="",
+                art_style="auto",
+                market="kr",
+                authorization="Bearer tok",
+            )
+        self.assertEqual(calls, ["google", "openai"])
+        self.assertEqual(res["covers"][0]["source"], "openai")
+        self.assertEqual(res["image_model"], "gpt-image-1")
 
 
 if __name__ == "__main__":

@@ -1043,3 +1043,232 @@ def test_server_fallback_anchor_handles_sections_without_energy_key() -> None:
     )
     assert anchor["doctor_source"] == "server_recomputed"
     assert len(anchor["anchor_slots"]) == 3
+
+
+def test_deep_coach_falls_back_to_openai_gpt_audio_without_response_format() -> None:
+    import urllib.error
+    import io
+
+    metering = _sample_metering(lufs=-10.2, tp=-1.0)
+    ctx = _sample_context()
+    valid_json = {
+        "headline": "후렴 에너지가 잘 살아 있습니다.",
+        "producer_directing": {
+            "title": "후렴 직전 반 박자 뮤트",
+            "moment_sec": 30,
+            "observation": "후렴 진입 전 드럼 필인이 겹칩니다.",
+            "studio_move": "반 박자 뮤트를 적용하세요.",
+        },
+        "ear_audit": {
+            "vocal_tone_and_diction": "또렷합니다 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "안정적입니다 → 프로듀서 제안: 유지",
+            "hook_memorability": "선명합니다 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {
+                "clip_sec": 12,
+                "section_label": "벌스 1",
+                "tag": "MIX_BOTTLENECK",
+                "measured_fact": "평균 음압 -10.2 LUFS",
+                "comment": "중저역이 살짝 뭉칩니다.",
+                "action_fix": "300Hz 부근을 1.5dB 감쇠하세요.",
+                "ear_check": "모노에서 보컬 중심을 확인하세요.",
+            },
+            {
+                "clip_sec": 45,
+                "section_label": "후렴 1",
+                "tag": "KILLING_PART",
+                "measured_fact": "최대 피크 -1.0 dBTP",
+                "comment": "후렴 보컬 에너지가 선명하게 살아 있습니다.",
+                "action_fix": "후렴 직전 리버브 테일을 살짝 정리하세요.",
+                "ear_check": "이어폰에서 보컬 진입이 또렷한지 확인하세요.",
+            },
+        ],
+        "release_action": {
+            "mastering_target": "-1.0 dBTP",
+            "shortform_cut_strategy": "0:30부터 15초",
+        },
+    }
+
+    seen_oa: list[dict] = []
+
+    def _fail_gemini(api_key, model, payload, timeout_sec=28.0):
+        raise urllib.error.HTTPError("https://example.com", 503, "Unavailable", None, io.BytesIO(b"down"))
+
+    class _FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"content": json.dumps(valid_json, ensure_ascii=False)},
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500},
+                }
+            ).encode("utf-8")
+
+    def _fake_urlopen(req, timeout=45.0):
+        seen_oa.append({"url": req.full_url, "body": json.loads(req.data.decode("utf-8"))})
+        return _FakeResp()
+
+    with (
+        patch.object(
+            deep_coach,
+            "_load_runtime_config",
+            return_value={
+                "gemini_api_key": "fake-gem",
+                "gemini_audio_model": "gemini-helium",
+                "openai_api_key": "sk-oa-test",
+                "openai_audio_model": "gpt-audio-1.5",
+            },
+        ),
+        patch.object(deep_coach, "_post_gemini_generate", side_effect=_fail_gemini),
+        patch.object(deep_coach.urllib.request, "urlopen", side_effect=_fake_urlopen),
+    ):
+        res = deep_coach.generate_deep_audio_coaching(
+            mp3_bytes=b"FAKE_MP3",
+            clip_dur=60.0,
+            highlight_offset=0.0,
+            metering=metering,
+            context_info=ctx,
+            lang="ko",
+        )
+
+    assert res["model"] == "gpt-audio-1.5"
+    assert len(seen_oa) == 1
+    assert seen_oa[0]["url"] == "https://api.openai.com/v1/chat/completions"
+    assert "response_format" not in seen_oa[0]["body"]
+    assert res["usage"]["estimated_usd"] == round((1000 / 1e6) * 2.50 + (500 / 1e6) * 10.00, 6)
+
+    # Also verify gemini-helium pricing branch ($1.50 / $7.50)
+    def _ok_gemini(api_key, model, payload, timeout_sec=28.0):
+        return {
+            "candidates": [
+                {"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(valid_json, ensure_ascii=False)}]}}
+            ],
+            "usageMetadata": {"promptTokenCount": 1_000_000, "candidatesTokenCount": 1_000_000},
+        }
+
+    with (
+        patch.object(
+            deep_coach,
+            "_load_runtime_config",
+            return_value={
+                "gemini_api_key": "fake-gem",
+                "gemini_audio_model": "gemini-helium",
+                "openai_api_key": "",
+                "openai_audio_model": "gpt-audio-1.5",
+            },
+        ),
+        patch.object(deep_coach, "_post_gemini_generate", side_effect=_ok_gemini),
+    ):
+        res_gem = deep_coach.generate_deep_audio_coaching(
+            mp3_bytes=b"FAKE_MP3",
+            clip_dur=60.0,
+            highlight_offset=0.0,
+            metering=metering,
+            context_info=ctx,
+            lang="ko",
+        )
+    assert res_gem["model"] == "gemini-helium"
+    assert res_gem["usage"]["estimated_usd"] == 9.0
+
+
+def test_deep_coach_falls_back_on_gemini_empty_candidates_and_strips_env_bom(tmp_path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_bytes("\ufeffexport GEMINI_AUDIO_MODEL='gemini-helium'\n".encode("utf-8"))
+    parsed = deep_coach._parse_env_file(env_file)
+    assert parsed == {"GEMINI_AUDIO_MODEL": "gemini-helium"}
+
+    metering = _sample_metering(lufs=-10.2, tp=-1.0)
+    ctx = _sample_context()
+    valid_json = {
+        "headline": "후렴 에너지가 잘 살아 있습니다.",
+        "producer_directing": {
+            "title": "후렴 직전 반 박자 뮤트",
+            "moment_sec": 30,
+            "observation": "후렴 진입 전 드럼 필인이 겹칩니다.",
+            "studio_move": "반 박자 뮤트를 적용하세요.",
+        },
+        "ear_audit": {
+            "vocal_tone_and_diction": "또렷합니다 → 프로듀서 제안: 유지",
+            "arrangement_and_groove": "안정적입니다 → 프로듀서 제안: 유지",
+            "hook_memorability": "선명합니다 → 프로듀서 제안: 유지",
+        },
+        "timecode_notes": [
+            {
+                "clip_sec": 12,
+                "section_label": "벌스 1",
+                "tag": "MIX_BOTTLENECK",
+                "measured_fact": "평균 음압 -10.2 LUFS",
+                "comment": "중저역이 살짝 뭉칩니다.",
+                "action_fix": "300Hz 부근을 1.5dB 감쇠하세요.",
+                "ear_check": "모노에서 보컬 중심을 확인하세요.",
+            },
+            {
+                "clip_sec": 45,
+                "section_label": "후렴 1",
+                "tag": "KILLING_PART",
+                "measured_fact": "최대 피크 -1.0 dBTP",
+                "comment": "후렴 보컬 에너지가 선명하게 살아 있습니다.",
+                "action_fix": "후렴 직전 리버브 테일을 살짝 정리하세요.",
+                "ear_check": "이어폰에서 보컬 진입이 또렷한지 확인하세요.",
+            },
+        ],
+        "release_action": {
+            "mastering_target": "-1.0 dBTP",
+            "shortform_cut_strategy": "0:30부터 15초",
+        },
+    }
+
+    class _FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"content": json.dumps(valid_json, ensure_ascii=False)},
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 200, "completion_tokens": 100, "total_tokens": 300},
+                }
+            ).encode("utf-8")
+
+    with (
+        patch.object(
+            deep_coach,
+            "_load_runtime_config",
+            return_value={
+                "gemini_api_key": "fake-gem",
+                "gemini_audio_model": "gemini-helium",
+                "openai_api_key": "sk-oa-test",
+                "openai_audio_model": "gpt-audio-1.5",
+            },
+        ),
+        patch.object(deep_coach, "_post_gemini_generate", return_value={"candidates": []}),
+        patch.object(deep_coach.urllib.request, "urlopen", return_value=_FakeResp()),
+    ):
+        res = deep_coach.generate_deep_audio_coaching(
+            mp3_bytes=b"FAKE_MP3",
+            clip_dur=60.0,
+            highlight_offset=0.0,
+            metering=metering,
+            context_info=ctx,
+            lang="ko",
+        )
+    assert res["model"] == "gpt-audio-1.5"

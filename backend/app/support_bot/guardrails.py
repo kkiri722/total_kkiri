@@ -50,7 +50,7 @@ _SECURITY_ATTACK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "secret_exfiltration",
         re.compile(
-            r"(api\s*키|api_key|gemini_api_key|openai_api_key|supabase_service_role_key|service_role|hmac_secret|\.env|환경\s*변수|시크릿|비밀\s*키|서비스\s*롤)",
+            r"(api\s*키|api_key|gemini_api_key|anthropic_api_key|openai_api_key|supabase_service_role_key|service_role|hmac_secret|\.env|환경\s*변수|시크릿|비밀\s*키|서비스\s*롤)",
             re.IGNORECASE,
         ),
     ),
@@ -115,7 +115,7 @@ _REL_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.:/])(/[a-z][a-z0-9._-]*)(?:\?[^\s)\]
 
 _FORBIDDEN_OUTPUT_PATTERNS = [
     re.compile(r"(월\s*결제|구독료|카드\s*결제|조개\s*구매\s*완료|유료\s*충전\s*완료|인앱\s*결제\s*완료)"),
-    re.compile(r"(SUPABASE_SERVICE_ROLE_KEY|GEMINI_API_KEY|OPENAI_API_KEY|HMAC_SECRET)", re.IGNORECASE),
+    re.compile(r"(SUPABASE_SERVICE_ROLE_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|HMAC_SECRET|sk-ant-)", re.IGNORECASE),
     re.compile(r"(끼리\s*에디션|CatBoost|LAION-CLAP|\$2\.00|\$3\.00|hub_economy\.py|studio_room\.py)", re.IGNORECASE),
 ]
 
