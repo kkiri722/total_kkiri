@@ -595,7 +595,7 @@ def test_workflow_release_plan_injects_today_kst_account_snapshot_and_syncs_cta(
                 "👉 오늘은 타이틀곡부터 정하세요. 그게 제일 오래 걸려요."
             ),
             "cited_doc_ids": ["KB-04-03", "KB-04-05"],
-            "action_routes": ["/creative?tab=title", "/studio"],
+            "action_routes": ["/creative?tab=title", "/studio", "/release"],
             "in_scope": True,
         }
     )
@@ -610,10 +610,7 @@ def test_workflow_release_plan_injects_today_kst_account_snapshot_and_syncs_cta(
         )
     assert res.status == "answered_llm"
     assert res.used_llm is True
-    assert res.deep_links, "Expected action_routes CTA links"
-    assert res.deep_links[0].href == "/creative?tab=title"
-    assert res.deep_links[1].href == "/studio"
-    assert all(dl.href != "/mypage" for dl in res.deep_links)
+    assert [dl.href for dl in res.deep_links] == ["/creative?tab=title", "/studio", "/release"]
 
     sent_user_prompt = llm_mock.call_args.args[1]
     assert "<today_kst>" in sent_user_prompt
@@ -855,3 +852,35 @@ def test_short_followup_reply_continues_conversation_while_keeping_defenses() ->
     assert res_sec.status == "security_refusal"
     assert res_sec.used_llm is False
     llm_sec.assert_not_called()
+
+
+def test_parsed_kb_branch_handles_no_curated_card_without_crash() -> None:
+    fake_sec = graph.KBSection(
+        doc_id="KB-02-02",
+        chapter="02_economy_passes_missions.md",
+        title="일일 무료 패스 기준",
+        keywords=("일일패스", "무료횟수"),
+        deep_link="/mypage",
+        source="terms",
+        body="매일 KST 00:00에 초기화됩니다.",
+        search_tokens=frozenset({"일일", "패스", "리셋"}),
+        title_tokens=frozenset({"일일", "패스"}),
+        bigrams=frozenset({"일일"}),
+    )
+    llm_mock = AsyncMock()
+    with (
+        patch.object(graph, "search_support_kb", return_value=[(fake_sec, 0.82)]),
+        patch.object(graph, "match_curated_card", return_value=None),
+    ):
+        res = _run(
+            graph.run_support_chat(
+                auth_user_id="u-kb-fast",
+                display_name="유저",
+                req=SupportChatRequest(message="일일 패스 리셋 시간", lang="ko"),
+                llm_fn=llm_mock,
+            )
+        )
+    assert res.status == "answered_parsed"
+    assert res.used_llm is False
+    assert res.suggested_questions == []
+    llm_mock.assert_not_called()

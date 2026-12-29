@@ -65,4 +65,19 @@ describe('supportBotStorage', () => {
     expect(history.some((h) => h.text === 'msg-3')).toBe(false);
     expect(history[history.length - 1].text.length).toBe(300);
   });
+
+  it('ignores and deletes legacy v1 cached daily chat messages', () => {
+    const now = new Date('2026-12-29T03:00:00Z');
+    const legacyKey = 'kkiri_support_chat_v1:user-legacy';
+    localStorage.setItem(
+      legacyKey,
+      JSON.stringify({
+        kstDate: getKstDateString(now),
+        messages: [{ id: 'old-1', role: 'assistant', text: '이전 베타 답변', createdAt: now.toISOString() }],
+      }),
+    );
+
+    expect(loadDailySupportMessages('user-legacy', now)).toHaveLength(0);
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+  });
 });

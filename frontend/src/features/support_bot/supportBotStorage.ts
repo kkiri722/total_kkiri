@@ -27,7 +27,8 @@ interface StoredThreadPayload {
   messages: SupportChatMessage[];
 }
 
-const STORAGE_PREFIX = 'kkiri_support_chat_v1:';
+const LEGACY_STORAGE_PREFIX = 'kkiri_support_chat_v1:';
+const STORAGE_PREFIX = 'kkiri_support_chat_v2:';
 const MAX_STORED_MESSAGES = 30;
 const MAX_HISTORY_TURNS = 6;
 const MAX_HISTORY_TEXT_LEN = 300;
@@ -49,6 +50,8 @@ export function loadDailySupportMessages(
   try {
     if (typeof window === 'undefined' || !window.localStorage) return [];
     const key = storageKey(userId);
+    // Discard stale pre-launch v1 daily chat logs so users never see old cached Beta replies
+    window.localStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${userId}`);
     const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as Partial<StoredThreadPayload> | null;
@@ -103,7 +106,9 @@ export function clearAllSupportMessages(): void {
     const keys: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const k = window.localStorage.key(i);
-      if (k && k.startsWith(STORAGE_PREFIX)) keys.push(k);
+      if (k && (k.startsWith(STORAGE_PREFIX) || k.startsWith(LEGACY_STORAGE_PREFIX))) {
+        keys.push(k);
+      }
     }
     for (const k of keys) {
       window.localStorage.removeItem(k);

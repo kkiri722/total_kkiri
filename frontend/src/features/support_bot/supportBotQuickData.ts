@@ -40,10 +40,12 @@ export const SUPPORT_QUICK_CHIPS: SupportQuickChip[] = [
     deepLinksKo: [
       { label: '타이틀 선정 열기', href: '/creative?tab=title' },
       { label: '스튜디오 열기', href: '/studio' },
+      { label: '릴리즈 · 발매 열기', href: '/release' },
     ],
     deepLinksEn: [
       { label: 'Open Title Picker', href: '/creative?tab=title' },
       { label: 'Open Studio', href: '/studio' },
+      { label: 'Open Release', href: '/release' },
     ],
   },
   {
