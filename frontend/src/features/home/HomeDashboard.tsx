@@ -343,8 +343,8 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                     <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
                     <span>
                       {isEn
-                        ? '48kHz DSP SCAN · FULL-TRACK AI COACHING'
-                        : '48kHz 정밀 계측 · 전곡 AI 청취'}
+                        ? '48kHz DSP SCAN · AI SOUND COACHING'
+                        : '48kHz 정밀 계측 · AI 사운드 코칭'}
                     </span>
                   </div>
                   <h1 className="break-keep text-[clamp(20px,1.9vw,32px)] font-extrabold leading-[1.24] tracking-[-0.025em] text-zinc-50 @[1220px]/hero:text-[34px]">
@@ -352,13 +352,13 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                       <>
                         Pre-release demo check,
                         <br />
-                        <span className="text-[#1ed760]">48kHz scan &amp; full-track coaching</span>
+                        from scan to <span className="text-[#1ed760]">mix &amp; mastering</span>
                       </>
                     ) : (
                       <>
                         발매 전 내 곡,
                         <br />
-                        정밀 <span className="text-[#1ed760]">진단·전곡 AI 청취</span>까지
+                        정밀 진단부터 <span className="text-[#1ed760]">믹스·마스터링</span>까지
                       </>
                     )}
                   </h1>
