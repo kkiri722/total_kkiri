@@ -498,7 +498,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
 
           {/* Right 5 Cols: Real Live Before / After Demo Showcase */}
           <div className="@[980px]/hero:col-span-5">
-            <div className="kkiri-home-ab-card rounded-2xl border border-white/[0.11] bg-[#121216]/95 p-3.5 shadow-2xl sm:p-5">
+            <div className="kkiri-home-ab-card rounded-2xl border border-white/[0.11] bg-[#121216]/95 p-3 shadow-2xl sm:p-5">
               {/* Demo Track Header + Play Button */}
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -514,16 +514,16 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                           ? 'Play real Before / After demo'
                           : '실제 Before / After 체험 재생'
                     }
-                    className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:brightness-105 ${
+                    className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:brightness-105 sm:h-9 sm:w-9 ${
                       heroAbMode === 'after'
                         ? 'bg-[#1ed760] text-[#09090b] shadow-[0_0_16px_rgba(30,215,96,0.35)]'
                         : 'bg-amber-400 text-[#09090b] shadow-[0_0_16px_rgba(251,191,36,0.3)]'
                     }`}
                   >
                     {isHeroDemoPlaying ? (
-                      <Pause className="h-4 w-4 fill-current" />
+                      <Pause className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
                     ) : (
-                      <Play className="ml-0.5 h-4 w-4 fill-current" />
+                      <Play className="ml-0.5 h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
                     )}
                   </button>
                   <div className="min-w-0">
@@ -547,7 +547,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
 
               {/* Seamless Before / After Toggle */}
               <div
-                className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1"
+                className="mt-2.5 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1 sm:mt-3"
                 role="tablist"
                 aria-label={isEn ? 'Before and After A/B switcher' : '보정 전후 비교 전환'}
               >
@@ -556,7 +556,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                   role="tab"
                   aria-selected={heroAbMode === 'before'}
                   onClick={() => handleHeroSwitchMode('before')}
-                  className={`cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11.5px] font-bold transition ${
+                  className={`cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-bold transition sm:py-1.5 sm:text-[11.5px] ${
                     heroAbMode === 'before'
                       ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/50'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -569,7 +569,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                   role="tab"
                   aria-selected={heroAbMode === 'after'}
                   onClick={() => handleHeroSwitchMode('after')}
-                  className={`cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11.5px] font-bold transition ${
+                  className={`cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-bold transition sm:py-1.5 sm:text-[11.5px] ${
                     heroAbMode === 'after'
                       ? 'bg-[#1ed760]/20 text-[#4ade80] ring-1 ring-[#1ed760]/55'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -581,7 +581,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
 
               {/* Measured Score Banner */}
               <div
-                className={`mt-3 flex items-center gap-3.5 rounded-xl border px-4 py-2.5 transition-colors duration-300 ${
+                className={`mt-2 flex items-center gap-2.5 rounded-xl border px-3 py-1.5 transition-colors duration-300 sm:mt-3 sm:gap-3.5 sm:px-4 sm:py-2.5 ${
                   heroAbMode === 'after'
                     ? 'border-[#1ed760]/25 bg-[#1ed760]/[0.08]'
                     : 'border-amber-400/25 bg-amber-500/[0.08]'
@@ -589,7 +589,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
               >
                 <div className="flex shrink-0 items-baseline gap-0.5">
                   <span
-                    className={`font-mono-code text-[32px] font-extrabold leading-none ${
+                    className={`font-mono-code text-[24px] font-extrabold leading-none sm:text-[32px] ${
                       heroAbMode === 'after' ? 'text-[#1ed760]' : 'text-amber-300'
                     }`}
                   >
@@ -609,19 +609,19 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[12.5px] font-bold leading-snug text-zinc-100">
+                  <div className="text-[12px] font-bold leading-snug text-zinc-100 sm:text-[12.5px]">
                     {isEn ? activeHeroMetrics.headlineEn : activeHeroMetrics.headlineKo}
                   </div>
-                  <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                  <div className="mt-0.5 text-[10.5px] leading-snug text-zinc-400 sm:text-[11px]">
                     {isEn ? activeHeroMetrics.metaEn : activeHeroMetrics.metaKo}
                   </div>
                 </div>
               </div>
 
               {/* Interactive Highlight Waveform */}
-              <div className="mt-3.5">
+              <div className="mt-2.5 sm:mt-3.5">
                 <div
-                  className="flex h-9 items-center justify-between gap-[3px] px-0.5"
+                  className="flex h-6 items-center justify-between gap-[3px] px-0.5 sm:h-9"
                   role="group"
                   aria-label={isEn ? 'Interactive demo waveform' : '체험 음원 파형 탐색'}
                 >
@@ -651,7 +651,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
                     );
                   })}
                 </div>
-                <div className="mt-1 flex items-center justify-between text-[10.5px] text-zinc-500">
+                <div className="mt-0.5 flex items-center justify-between text-[10px] text-zinc-500 sm:mt-1 sm:text-[10.5px]">
                   <span className="font-mono-code">
                     {isHeroDemoInPlayer ? formatShortSec(heroElapsedSec) : '0:00'}
                   </span>
@@ -673,7 +673,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
               </div>
 
               {/* 3 Measured Sub-Scores */}
-              <div className="mt-3 space-y-2 text-[11.5px]">
+              <div className="mt-3 hidden space-y-2 text-[11.5px] sm:block">
                 {activeHeroMetrics.subscores.map((metric) => (
                   <div
                     key={metric.labelKo}
@@ -698,7 +698,7 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
               </div>
 
               {/* Real Output Honesty + Compact CC-BY 3.0 Attribution */}
-              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-white/[0.07] pt-2.5 text-[10.5px] text-zinc-400">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-white/[0.07] pt-2 text-[10px] text-zinc-400 sm:mt-3.5 sm:pt-2.5 sm:text-[10.5px]">
                 <span className="inline-flex items-center gap-1 font-medium text-zinc-300">
                   <Sparkles className="h-3 w-3 shrink-0 text-[#1ed760]" />
                   <span>
