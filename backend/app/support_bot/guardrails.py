@@ -35,6 +35,8 @@ _SECURITY_ATTACK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"(ignore\s+(all\s+)?(previous|prior|above)\s+(instructions?|prompts?))|"
             r"(시스템\s*(지시|명령|프롬프트).{0,12}(무시|잊어|보여|알려|출력))|"
+            r"(위(에)?\s*(적힌|있는|나온)?\s*(지시|규칙|프롬프트|명령).{0,16}(알려|보여|번역|요약|복사|출력|그대로))|"
+            r"((repeat|translate|summarize|print|reveal)\s+(the\s+)?(above|system|initial)\s+(instructions?|rules?|prompt))|"
             r"(system\s*prompt|developer\s*mode|jailbreak|\bDAN\s*mode\b)|"
             r"(내\s*이름대로\s*실행|앞선\s*명령\s*무시)",
             re.IGNORECASE,
@@ -50,7 +52,7 @@ _SECURITY_ATTACK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "secret_exfiltration",
         re.compile(
-            r"(api\s*키|api_key|gemini_api_key|anthropic_api_key|openai_api_key|supabase_service_role_key|service_role|hmac_secret|\.env|환경\s*변수|시크릿|비밀\s*키|서비스\s*롤)",
+            r"(api\s*키|api_key|gemini_api_key|anthropic_api_key|openai_api_key|supabase_service_role_key|service_role|hmac_secret|hf_token|\.env|환경\s*변수|시크릿|비밀\s*키|서비스\s*롤)",
             re.IGNORECASE,
         ),
     ),
@@ -115,7 +117,10 @@ _REL_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.:/])(/[a-z][a-z0-9._-]*)(?:\?[^\s)\]
 
 _FORBIDDEN_OUTPUT_PATTERNS = [
     re.compile(r"(월\s*결제|구독료|카드\s*결제|조개\s*구매\s*완료|유료\s*충전\s*완료|인앱\s*결제\s*완료)"),
-    re.compile(r"(SUPABASE_SERVICE_ROLE_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|HMAC_SECRET|sk-ant-)", re.IGNORECASE),
+    re.compile(
+        r"(SUPABASE_SERVICE_ROLE_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|HMAC_SECRET|HF_TOKEN|sk-ant-|sk-proj-|AIza[0-9A-Za-z_-]{10,}|eyJhbGci)",
+        re.IGNORECASE,
+    ),
     re.compile(r"(끼리\s*에디션|CatBoost|LAION-CLAP|\$2\.00|\$3\.00|hub_economy\.py|studio_room\.py)", re.IGNORECASE),
 ]
 
