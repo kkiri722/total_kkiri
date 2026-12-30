@@ -1107,7 +1107,7 @@ async def predict_hit(
         if isinstance(studio_meter, dict) and engine_b_breakdown.get("tonal_corridor"):
             studio_meter["tonal_corridor"] = engine_b_breakdown["tonal_corridor"]
 
-        # 6. 월간 최신 차트 기준점 대비 트렌드 정렬 보정 & 비율 분리(단일곡 30:70 / 타이틀 선정 55:45) + 원석 게이트
+        # 6. 월간 최신 차트 기준점 대비 트렌드 정렬 보정 & 비율 분리(단일곡 30:70 / 타이틀 선정 38:22:15:25 데모 공정 비교) + 원석 게이트
         monthly_db = get_monthly_chart_db()
         targets_map = monthly_db.get("chart_dna_targets", DEFAULT_CHART_DNA)
         chart_target = targets_map.get(genre_key_lower, DEFAULT_CHART_DNA["pop"])

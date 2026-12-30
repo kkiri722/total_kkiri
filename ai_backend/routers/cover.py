@@ -79,6 +79,16 @@ _STYLE_LABELS = {
     "dark_cyberpunk": "다크 사이버펑크 + 네온 글로우",
 }
 
+_COVER_PROMPT_STRENGTHS = {"artistic", "balanced", "strict"}
+
+_COVER_COMPOSITIONS = {
+    "auto": "",
+    "center_object": "Centered iconic hero centerpiece with strong symmetrical balance and clear focal silhouette at thumbnail size",
+    "wide_scene": "Expansive wide atmospheric environment shot with deep spatial perspective, mood lighting, and cinematic storytelling",
+    "macro_detail": "Intimate macro close-up focusing on tactile surface textures, light refractions, shallow depth of field, and dramatic shadows",
+    "minimal_space": "Minimalist gallery composition with a restrained small subject surrounded by generous calm negative space and crisp directional light",
+}
+
 # 안전 필터: 실존 아티스트명 / 선정적·폭력적 단어 사전 치환
 _ARTIST_BLOCKLIST = [
     "bts", "blackpink", "newjeans", "aespa", "ive", "twice", "iu", "taylor swift", "drake", "beyonce",
@@ -349,7 +359,7 @@ def _describe_audio_visual_mood(valence: float, energy: float, acousticness: flo
     return f"{mood}; {motion}; {material}"
 
 
-def _build_prompts(genre, valence, energy, acousticness, tempo, user_prompt, art_style, title, artist, typography, market="kr"):
+def _build_prompts(genre, valence, energy, acousticness, tempo, user_prompt, art_style, title, artist, typography, market="kr", prompt_strength="artistic", composition="auto"):
     pal = _palette_from_dna(genre, valence, energy, acousticness, art_style)
     trend = _get_genre_trend(genre, market)
     sig_colors = [c for c, _ in trend.get("colors", [])]
@@ -359,12 +369,33 @@ def _build_prompts(genre, valence, energy, acousticness, tempo, user_prompt, art
             pal["colors"] = sig_colors[:3]
         else:
             pal["colors"] = [sig_colors[0], pal["colors"][1], sig_colors[1] if len(sig_colors) > 1 else pal["colors"][2]]
+    norm_strength = (prompt_strength if isinstance(prompt_strength, str) else "artistic").strip().lower()
+    if norm_strength not in _COVER_PROMPT_STRENGTHS:
+        norm_strength = "artistic"
+    norm_comp = (composition if isinstance(composition, str) else "auto").strip().lower()
+    if norm_comp not in _COVER_COMPOSITIONS:
+        norm_comp = "auto"
+    comp_desc = _COVER_COMPOSITIONS[norm_comp]
+    comp_clause = f" Composition Framing ({norm_comp}): {comp_desc}." if comp_desc else ""
     base_mood = _GENRE_BASE_MOOD.get(genre, _GENRE_BASE_MOOD["pop"])
     chart_kws = _chart_mood_keywords(genre, market)
     safe_user = _sanitize_text(user_prompt)
     style_desc = _ART_STYLES.get(art_style, _ART_STYLES["auto"])
     visual_mood = _describe_audio_visual_mood(valence, energy, acousticness, tempo)
-    subject_clause = f"featuring {safe_user} as the unmistakable visual focal point" if safe_user else "featuring a singular iconic symbolic centerpiece"
+    if safe_user:
+        if norm_strength == "artistic":
+            subject_clause = (
+                f"with ARTISTIC USER MOTIF INSPIRATION ({safe_user}) reimagined poetically as atmospheric album-cover art "
+                "— NEVER a plain isolated product shot — embedded within rich genre-matched lighting, environment, and editorial sleeve mood"
+            )
+        elif norm_strength == "balanced":
+            subject_clause = (
+                f"featuring {safe_user} clearly as the main subject inside a cinematic album-cover world with moody lighting and cohesive background storytelling"
+            )
+        else:
+            subject_clause = f"featuring {safe_user} as the unmistakable visual focal point"
+    else:
+        subject_clause = "featuring a singular iconic symbolic centerpiece"
     subject_guard = (
         ""
         if _PERSON_REQUEST_RE.search(user_prompt or "")
@@ -375,7 +406,7 @@ def _build_prompts(genre, valence, energy, acousticness, tempo, user_prompt, art
         if typography
         else ""
     )
-    tail = f"{subject_guard} {typo_space} {_ART_GUARD_TAIL}".strip()
+    tail = f"{comp_clause} {subject_guard} {typo_space} {_ART_GUARD_TAIL}".strip()
 
     a = (
         f"Commercial flagship {genre} album artwork {subject_clause}, crafted in {style_desc}. "
@@ -411,6 +442,8 @@ def _direct_cover_prompts_with_gemini(
     typography: bool,
     market: str,
     pal: dict,
+    prompt_strength: str = "artistic",
+    composition: str = "auto",
 ) -> dict[str, str] | None:
     """Gemini / Claude 아트 디렉터를 1회 호출해 한글 장면·장르·무드·스타일을 영문 프롬프트로 고도화한다."""
     anthropic_key = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
@@ -429,6 +462,13 @@ def _direct_cover_prompts_with_gemini(
     safe_user_raw = _sanitize_safety_only(user_prompt)
     safe_title_raw = _sanitize_safety_only(title)[:40]
     safe_artist_raw = _sanitize_safety_only(artist)[:30]
+    norm_strength = (prompt_strength if isinstance(prompt_strength, str) else "artistic").strip().lower()
+    if norm_strength not in _COVER_PROMPT_STRENGTHS:
+        norm_strength = "artistic"
+    norm_comp = (composition if isinstance(composition, str) else "auto").strip().lower()
+    if norm_comp not in _COVER_COMPOSITIONS:
+        norm_comp = "auto"
+    comp_desc = _COVER_COMPOSITIONS[norm_comp]
     style_desc = _ART_STYLES.get(art_style, _ART_STYLES["auto"])
     visual_mood = _describe_audio_visual_mood(valence, energy, acousticness, tempo)
     sig_names = ", ".join(_color_name(c) for c in pal.get("signature_colors", [])) or pal.get("hue", "balanced studio palette")
@@ -456,13 +496,44 @@ def _direct_cover_prompts_with_gemini(
         style_req_rule = "3) Honor BOTH the User Scene Motif (highest priority) AND the chosen Art Style."
         style_brief_line = f"- Art Style ({art_style}): {style_desc}"
 
+    if norm_strength == "artistic":
+        fidelity_rule = (
+            "1) Treat User Scene Motif as an artistic inspiration/symbolic motif — NEVER render a plain isolated product photo or bare literal object alone on a flat background "
+            "(e.g., if the user writes a single noun like 'cup', weave it poetically into a rich music album cover atmosphere with lighting, environment, reflections, shadows, and genre-matched cinematic art direction)."
+        )
+        fidelity_brief_line = (
+            "- Prompt Fidelity Mode: artistic (reimagine user motif into atmospheric album jacket art, never plain isolated still-life/product shot)"
+        )
+    elif norm_strength == "balanced":
+        fidelity_rule = (
+            "1) Feature User Scene Motif clearly as the main subject, enriched with cinematic album-jacket lighting, cohesive background atmosphere, "
+            "and music-cover art direction so it feels like a real commercial album cover rather than a raw stock photo."
+        )
+        fidelity_brief_line = (
+            "- Prompt Fidelity Mode: balanced (keep user subject clear while adding cinematic album-cover atmosphere and lighting)"
+        )
+    else:
+        fidelity_rule = (
+            "1) Translate and faithfully place EVERY object, environment, and lighting detail from User Scene Motif as the #1 hero centerpiece "
+            "with minimal artistic deviation while maintaining 1:1 album cover polish."
+        )
+        fidelity_brief_line = (
+            "- Prompt Fidelity Mode: strict (follow user scene details faithfully with minimal deviation)"
+        )
+
+    comp_brief_line = (
+        f"- Composition Framing ({norm_comp}): {comp_desc}"
+        if comp_desc
+        else "- Composition Framing: auto (choose the strongest commercial 1:1 album-jacket framing)"
+    )
+
     director_instruction = (
         "You are an elite commercial music album cover art director. Return ONLY a strict JSON object with a single key \"A\".\n"
         "The value must be a single vivid, concrete English image generation prompt (65 to 100 words) specifying: "
         "exact physical subject/scene, camera lens/medium, lighting setup, color palette, surface texture, and spatial composition "
         "for a flagship hero shot with unmistakable focal readability even at tiny streaming thumbnail size.\n"
         "Requirements:\n"
-        "1) Translate and faithfully place EVERY object, environment, and lighting detail from User Scene Motif as the #1 hero centerpiece.\n"
+        f"{fidelity_rule}\n"
         "2) Use the song title/artist ONLY for subtle poetic thematic atmosphere—NEVER instruct the image generator to draw, spell, or render ANY text, letters, numbers, or logos.\n"
         f"{style_req_rule}\n"
         "4) Avoid generic music buzzwords like BPM numbers, abstract adjectives, split collages, borders, or plastic CGI clichés.\n"
@@ -473,6 +544,8 @@ def _direct_cover_prompts_with_gemini(
         f"- Market: {market_desc}\n"
         f"- Genre: {genre}\n"
         f"{style_brief_line}\n"
+        f"{comp_brief_line}\n"
+        f"{fidelity_brief_line}\n"
         f"- Sonic Visual Mood: {visual_mood}\n"
         f"- Signature Color Palette: {sig_names}\n"
         f"- User Scene Motif: {safe_user_raw or '(none provided — invent an iconic subject matching the genre and mood)'}\n"
@@ -895,6 +968,8 @@ def generate_cover(
     user_prompt: str = Form(""),
     art_style: str = Form("auto"),
     market: str = Form("kr"),
+    prompt_strength: str = Form("artistic"),
+    composition: str = Form("auto"),
     authorization: str | None = Header(default=None),
 ):
     bearer = extract_bearer_token(authorization)
@@ -932,6 +1007,8 @@ def generate_cover(
             artist_name,
             include_typography,
             market=market,
+            prompt_strength=prompt_strength,
+            composition=composition,
         )
         provider, key = _resolve_image_provider()
         if provider and not user_is_admin:
@@ -958,6 +1035,8 @@ def generate_cover(
                 typography=include_typography,
                 market=market,
                 pal=pal,
+                prompt_strength=prompt_strength,
+                composition=composition,
             )
             if directed:
                 art_directed = True

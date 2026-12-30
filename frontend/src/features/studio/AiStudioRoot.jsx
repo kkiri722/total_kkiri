@@ -50,7 +50,7 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q2',
     q: 'Q2. RELEASE SCORE(발매 완성도 점수)는 어떤 기준으로 계산되나요?',
-    a: '아티스트 인지도나 마케팅 거품을 배제하고, 스튜디오 음향 완성도(70%: 48kHz DSP + CLAP)와 곡의 작곡·편곡 구조 참고 지표(30%: Spotify 인기도 기반)에 월간 차트 실측 기준선 보정을 결합해 산출합니다. (다중 비교 타이틀곡 선정은 55:45 비중으로 동작합니다.)',
+    a: '아티스트 인지도나 마케팅 거품을 배제하고, 스튜디오 음향 완성도(70%: 48kHz DSP + CLAP)와 곡의 작곡·편곡 구조 참고 지표(30%: Spotify 인기도 기반)에 월간 차트 실측 기준선 보정을 결합해 산출합니다. (다중 비교 타이틀곡 선정은 작곡·편곡 구조 38% · 15초 훅 22% · 차트 정렬 15% · 사운드 완성도 25%의 4축 데모 공정 비교 기반으로 동작합니다.)',
   },
   {
     id: 'q3',
@@ -78,7 +78,7 @@ const FAQ_ITEMS_EN = [
   {
     id: 'q2',
     q: 'Q2. How is the RELEASE SCORE calculated?',
-    a: 'Stripping out fame or marketing bias, RELEASE SCORE combines 70% studio sound polish (48kHz DSP + LAION-CLAP) with 30% songwriting & arrangement structure reference (Spotify popularity baseline) plus monthly real-chart alignment. (Multi-track Title Picker uses 55:45 weighting on kkiriplug.com.)',
+    a: 'Stripping out fame or marketing bias, RELEASE SCORE combines 70% studio sound polish (48kHz DSP + LAION-CLAP) with 30% songwriting & arrangement structure reference (Spotify popularity baseline) plus monthly real-chart alignment. (Multi-track Title Picker on kkiriplug.com uses a demo-fair 4-axis formula: 38% structure, 22% 15s hook, 15% chart alignment, and 25% sound quality, with 3 release strategy modes.)',
   },
   {
     id: 'q3',

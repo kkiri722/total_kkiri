@@ -510,6 +510,74 @@ class CoverTests(unittest.TestCase):
         self.assertEqual(res["covers"][0]["source"], "openai")
         self.assertEqual(res["image_model"], "gpt-image-1")
 
+    def test_prompt_strength_and_composition_modes(self):
+        _, artistic_variants = cover._build_prompts(
+            "indie-pop", 0.5, 0.4, 0.6, 95, "컵", "auto", "Cup", "KKIRI", True,
+            market="kr", prompt_strength="artistic", composition="wide_scene",
+        )
+        self.assertIn("NEVER a plain isolated product shot", artistic_variants[0]["prompt"])
+        self.assertIn("Expansive wide atmospheric environment shot", artistic_variants[0]["prompt"])
+
+        _, balanced_variants = cover._build_prompts(
+            "indie-pop", 0.5, 0.4, 0.6, 95, "컵", "auto", "Cup", "KKIRI", True,
+            market="kr", prompt_strength="balanced", composition="minimal_space",
+        )
+        self.assertIn("cinematic album-cover world", balanced_variants[0]["prompt"])
+        self.assertIn("Minimalist gallery composition", balanced_variants[0]["prompt"])
+
+        _, strict_variants = cover._build_prompts(
+            "indie-pop", 0.5, 0.4, 0.6, 95, "컵", "auto", "Cup", "KKIRI", True,
+            market="kr", prompt_strength="strict", composition="auto",
+        )
+        self.assertIn("unmistakable visual focal point", strict_variants[0]["prompt"])
+        self.assertNotIn("Composition Framing", strict_variants[0]["prompt"])
+
+        seen_payloads = []
+
+        def fake_http_json(url, payload, headers, timeout=45):
+            seen_payloads.append(payload)
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {
+                                            "A": "Poetic rain-lit ceramic cup silhouette framed against deep indigo window shadows for a soulful indie album sleeve."
+                                        }
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+        with patch.object(cover, "_http_json", side_effect=fake_http_json):
+            res = cover._direct_cover_prompts_with_gemini(
+                "fake-gemini-key",
+                genre="indie-pop",
+                valence=0.5,
+                energy=0.4,
+                acousticness=0.6,
+                tempo=95.0,
+                user_prompt="컵",
+                art_style="auto",
+                title="Cup",
+                artist="KKIRI",
+                typography=True,
+                market="kr",
+                pal={"hue": "twilight"},
+                prompt_strength="artistic",
+                composition="macro_detail",
+            )
+        self.assertIsNotNone(res)
+        sent_text = seen_payloads[0]["contents"][0]["parts"][0]["text"]
+        self.assertIn("NEVER render a plain isolated product photo", sent_text)
+        self.assertIn("Prompt Fidelity Mode: artistic", sent_text)
+        self.assertIn("Composition Framing (macro_detail)", sent_text)
+
 
 if __name__ == "__main__":
     unittest.main()

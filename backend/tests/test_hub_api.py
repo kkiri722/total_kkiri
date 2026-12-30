@@ -128,7 +128,7 @@ def test_hub_cover_prompt_guards_against_unrequested_portraits() -> None:
         include_typography=False,
     )
     assert "NO people, NO human faces" not in person_prompt
-    assert "PRIMARY USER SUBJECT & SCENE" in person_prompt
+    assert "ARTISTIC USER MOTIF INSPIRATION" in person_prompt
     assert "비 오는 밤 우산 쓴 소녀" in person_prompt
 
     long_scene = "빗방울이 맺힌 어두운 차창 너머로 흐릿하게 번지는 도심 네온사인 야경과 투명 크리스탈 카세트테이프, " * 3
@@ -141,7 +141,7 @@ def test_hub_cover_prompt_guards_against_unrequested_portraits() -> None:
         market="GLOBAL",
         include_typography=True,
     )
-    assert "PRIMARY USER SUBJECT & SCENE" in long_prompt
+    assert "ARTISTIC USER MOTIF INSPIRATION" in long_prompt
     assert "투명 크리스탈 카세트테이프" in long_prompt
     assert long_prompt.count("투명 크리스탈 카세트테이프") == 3
 
@@ -475,3 +475,107 @@ def test_hub_cover_art_director_works_with_anthropic_only_and_openai_url_fallbac
     )
     assert model_used == "gpt-image-1"
     assert data_uri.startswith(("data:image/jpeg;base64,", "data:image/png;base64,"))
+
+
+def test_hub_cover_prompt_strength_and_composition(monkeypatch) -> None:
+    import httpx
+    from app.api import hub_routes
+
+    artistic_prompt = hub_routes._build_hub_cover_prompt(
+        genre="indie-pop",
+        album_title="Cup",
+        artist_name="KKIRI",
+        art_style="auto",
+        user_prompt="컵",
+        market="KR",
+        include_typography=True,
+        prompt_strength="artistic",
+        composition="wide_scene",
+    )
+    assert "NEVER a plain isolated product shot" in artistic_prompt
+    assert "Expansive wide atmospheric environment shot" in artistic_prompt
+    assert "컵" in artistic_prompt
+
+    balanced_prompt = hub_routes._build_hub_cover_prompt(
+        genre="indie-pop",
+        album_title="Cup",
+        artist_name="KKIRI",
+        art_style="auto",
+        user_prompt="컵",
+        market="KR",
+        include_typography=True,
+        prompt_strength="balanced",
+        composition="minimal_space",
+    )
+    assert "cinematic album-cover world" in balanced_prompt
+    assert "Minimalist gallery composition" in balanced_prompt
+
+    strict_prompt = hub_routes._build_hub_cover_prompt(
+        genre="indie-pop",
+        album_title="Cup",
+        artist_name="KKIRI",
+        art_style="auto",
+        user_prompt="컵",
+        market="KR",
+        include_typography=True,
+        prompt_strength="strict",
+        composition="auto",
+    )
+    assert "MUST FOLLOW FAITHFULLY" in strict_prompt
+    assert "Composition Framing" not in strict_prompt
+
+    captured_payloads: list[dict] = []
+
+    class _FakeResp:
+        def __init__(self, body: dict) -> None:
+            self._body = body
+            self.status_code = 200
+            self.request = httpx.Request("POST", "https://example.com")
+
+        def json(self) -> dict:
+            return self._body
+
+        def raise_for_status(self) -> None:
+            return None
+
+    def _fake_post(self, url: str, headers=None, json=None):
+        captured_payloads.append(json)
+        return _FakeResp(
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": '{"A": "Moody twilight café table holding a weathered ceramic cup reflected in rain-streaked glass for poetic album cover art."}'
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    directed = hub_routes._direct_hub_cover_prompt_with_gemini(
+        "fake-gemini-key",
+        genre="indie-pop",
+        valence=0.5,
+        energy=0.4,
+        acousticness=0.6,
+        tempo=92.0,
+        user_prompt="컵",
+        art_style="auto",
+        album_title="Cup",
+        artist_name="KKIRI",
+        include_typography=True,
+        market="KR",
+        prompt_strength="artistic",
+        composition="macro_detail",
+    )
+    assert directed is not None
+    sent_text = captured_payloads[0]["contents"][0]["parts"][0]["text"]
+    assert "NEVER render a plain isolated product photo" in sent_text
+    assert "Prompt Fidelity Mode: artistic" in sent_text
+    assert "Composition Framing (macro_detail)" in sent_text
+

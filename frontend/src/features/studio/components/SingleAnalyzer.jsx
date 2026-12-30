@@ -1933,63 +1933,117 @@ export default function SingleAnalyzer({
             {/* Right 5 Cols (Desktop Only): Report Preview + Real Recent Tracks */}
             <aside className="hidden flex-col gap-4 lg:col-span-5 lg:flex">
               {/* Preview Card */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13px] font-extrabold text-white">
                     {isEn ? 'Analysis Report Preview' : '분석 리포트 미리보기'}
                   </span>
+                  <span className="rounded-full border border-[#1ed760]/30 bg-[#0d2918] px-2 py-0.5 text-[10px] font-bold text-[#4ade80]">
+                    {isEn ? 'Doctor · Deep Coach' : '사운드 닥터 · 딥코치'}
+                  </span>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#0d0d11] p-4">
+                <div className="mt-3 rounded-xl border border-white/[0.07] bg-[#0d0d11] p-3.5">
                   <div className="flex items-end justify-between gap-2">
                     <div>
-                      <div className="font-mono-code text-[10.5px] font-semibold tracking-wider text-zinc-500">
+                      <div className="font-mono-code text-[10px] font-semibold tracking-wider text-zinc-500">
                         RELEASE SCORE
                       </div>
                       <div className="mt-1 flex items-baseline gap-1.5">
-                        <span className="font-mono-code text-[30px] font-extrabold leading-none text-white">
+                        <span className="font-mono-code text-[26px] font-extrabold leading-none text-white">
                           84
                         </span>
-                        <span className="text-[12.5px] font-bold text-zinc-400">
+                        <span className="text-[12px] font-bold text-zinc-400">
                           {isEn ? 'pts' : '점'}
                         </span>
-                        <span className="font-mono-code ml-1 rounded-full border border-[#1ed760]/35 bg-[#0d2918] px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
+                        <span className="font-mono-code ml-1 rounded-full border border-[#1ed760]/35 bg-[#0d2918] px-2 py-0.5 text-[10px] font-bold text-[#4ade80]">
                           +8.6
                         </span>
                       </div>
                     </div>
-                    <span className="text-[11px] font-semibold text-zinc-400">
-                      {isEn ? 'Sound 70% · Structure 30%' : '음향 70% · 구조 30%'}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <div className="rounded-lg border border-white/[0.07] bg-[#141419] px-2 py-1 text-right">
+                        <div className="font-mono-code text-[11.5px] font-extrabold leading-tight text-white">
+                          -10.1 LUFS
+                        </div>
+                        <div className="text-[9.5px] text-zinc-500">
+                          {isEn ? 'Loudness' : '음압 체급'}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#1ed760]/20 bg-[#0d1c13] px-2 py-1 text-right">
+                        <div className="font-mono-code text-[11.5px] font-extrabold leading-tight text-[#4ade80]">
+                          -1.0 dBTP
+                        </div>
+                        <div className="text-[9.5px] text-zinc-400">
+                          {isEn ? 'Clip-safe' : '피크 안전'}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                    <div className="h-full w-[70%] bg-[#1ed760]" />
-                    <div className="h-full w-[30%] bg-[#1ed760]/35" />
+                  <div className="mt-2.5 flex items-center gap-2.5">
+                    <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                      <div className="h-full w-[70%] bg-[#1ed760]" />
+                      <div className="h-full w-[30%] bg-[#1ed760]/35" />
+                    </div>
+                    <span className="shrink-0 text-[10.5px] font-semibold text-zinc-400">
+                      {isEn ? 'Sound 70 · Struct 30' : '음향 70% · 구조 30%'}
+                    </span>
                   </div>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] px-3 py-2.5">
-                    <div className="font-mono-code text-[14.5px] font-extrabold text-white">
-                      -10.1 LUFS
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-zinc-400">
-                      {isEn ? 'Commercial loudness' : '상업 음압 체급'}
-                    </div>
+                {/* Actionable Feedback Prescription Preview */}
+                <div className="mt-2.5 rounded-xl border border-white/[0.07] bg-[#0d0d11] p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono-code text-[10px] font-bold tracking-wider text-zinc-500">
+                      {isEn ? 'PRESCRIPTION SAMPLE' : '실제 리포트 피드백 예시'}
+                    </span>
+                    <span className="text-[10px] font-medium text-zinc-500">
+                      {isEn ? 'Band · Timeline' : '대역 진단 · 구간 처방'}
+                    </span>
                   </div>
-                  <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] px-3 py-2.5">
-                    <div className="font-mono-code text-[14.5px] font-extrabold text-[#4ade80]">
-                      -1.0 dBTP
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/20 bg-amber-500/[0.06] px-2.5 py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 rounded border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-300">
+                          {isEn ? 'Fix' : '보완'}
+                        </span>
+                        <span className="truncate text-[11.5px] font-semibold text-zinc-200">
+                          {isEn ? '250Hz low-mid mud · trim -2.5dB' : '250Hz 중저역 먹먹함 · -2.5dB 정리'}
+                        </span>
+                      </div>
+                      <span className="font-mono-code shrink-0 text-[10.5px] font-extrabold text-[#4ade80]">
+                        +4{isEn ? 'pt' : '점'}
+                      </span>
                     </div>
-                    <div className="mt-0.5 text-[11px] text-zinc-400">
-                      {isEn ? 'Clip-safe ceiling' : '피크 클리핑 안전'}
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[#1ed760]/20 bg-[#0d2918]/45 px-2.5 py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 rounded border border-[#1ed760]/35 bg-[#0d2918] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#4ade80]">
+                          {isEn ? 'Good' : '양호'}
+                        </span>
+                        <span className="truncate text-[11.5px] font-semibold text-zinc-200">
+                          {isEn ? 'Vocal clarity & commercial loudness met' : '보컬 선명도 · 상업 음압 체급 통과'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#141419] px-2.5 py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="font-mono-code shrink-0 rounded border border-sky-400/30 bg-sky-500/10 px-1.5 py-0.5 text-[9.5px] font-bold text-sky-300">
+                          0:48
+                        </span>
+                        <span className="truncate text-[11.5px] font-semibold text-zinc-200">
+                          {isEn ? 'Chorus drop · boost vocal 2.8kHz presence' : '후렴 진입 · 보컬 2.8kHz 존재감 보강'}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-[10px] font-semibold text-zinc-500">
+                        {isEn ? 'Coach' : '딥코치'}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Real Recent Tracks Card */}
-              <div className="flex flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+              <div className="flex flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="text-[13px] font-extrabold text-white">
@@ -2023,8 +2077,8 @@ export default function SingleAnalyzer({
                 </div>
 
                 {history.length > 0 ? (
-                  <div className="mt-3 flex flex-col gap-2">
-                    {history.slice(0, 4).map((item) => {
+                  <div className="mt-2.5 flex flex-col gap-1.5">
+                    {history.slice(0, 2).map((item) => {
                       const score = extractMetrics(item.data).overall;
                       const badgeColor =
                         item.data.prediction_tier === 2
@@ -2036,7 +2090,7 @@ export default function SingleAnalyzer({
                         <div
                           key={item.id}
                           onClick={() => openSavedReportEntry(item)}
-                          className="group flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-white/[0.07] bg-[#0e0e13] px-3 py-2.5 transition hover:border-[#1ed760]/40 hover:bg-[#131715]"
+                          className="group flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-white/[0.07] bg-[#0e0e13] px-3 py-2 transition hover:border-[#1ed760]/40 hover:bg-[#131715]"
                         >
                           <div className="min-w-0">
                             <div className="truncate text-[12.5px] font-bold text-zinc-100 group-hover:text-white">
@@ -2074,7 +2128,7 @@ export default function SingleAnalyzer({
                     })}
                   </div>
                 ) : (
-                  <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-[#0d0d11] px-4 py-5 text-center text-[12px] leading-relaxed text-zinc-400">
+                  <div className="mt-2.5 rounded-xl border border-dashed border-white/[0.1] bg-[#0d0d11] px-3.5 py-4 text-center text-[12px] leading-relaxed text-zinc-400">
                     {isEn
                       ? 'No tracks analyzed yet. Once you scan your first track, recent reports and revision comparisons will appear here.'
                       : '아직 분석한 곡이 없습니다. 첫 음원을 분석하면 최근 리포트 열람과 수정본 성장 비교가 이곳에 표시됩니다.'}
