@@ -1211,18 +1211,7 @@ export function PhotoCoverEditor({
         : 'cursor-grab active:cursor-grabbing';
 
   return (
-    <div className="app-stage-container space-y-3 lg:space-y-2.5">
-      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
-        <h2 className="shrink-0 text-[18px] font-extrabold tracking-tight text-white">
-          {isEn ? 'Cover Editor' : '커버 에디터'}
-        </h2>
-        <p className="text-[12px] text-zinc-400">
-          {isEn
-            ? 'Turn your photo into a 3000×3000 cover with film grades, typography & handwriting — free & local.'
-            : '내 사진에 필름 보정·타이포·손글씨를 더해 3000×3000 유통 규격 커버로 완성하세요.'}
-        </p>
-      </div>
-
+    <div className="app-stage-container">
       <input
         ref={fileInputRef}
         type="file"
@@ -1235,14 +1224,14 @@ export function PhotoCoverEditor({
         }}
       />
 
-      <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-12 lg:gap-4">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           {/* Left 6 Cols: Balanced 50:50 Canvas, Tool Switcher, Pen Bar & Streaming Preview */}
-          <div className="space-y-2.5 lg:sticky lg:top-4 lg:col-span-6">
-            <div className="space-y-2.5 rounded-2xl border border-white/[0.09] bg-[#131319] p-3 shadow-[0_12px_36px_rgba(0,0,0,0.38)]">
+          <div className="lg:sticky lg:top-4 lg:col-span-6">
+            <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#121216] p-4 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-5">
               {/* 3-Mode Canvas Bar */}
               <div
                 aria-disabled={!photo}
-                className={`grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1 transition ${
+                className={`grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0d0d11] p-1 transition ${
                   !photo ? 'pointer-events-none select-none opacity-45' : ''
                 }`}
               >
@@ -1292,18 +1281,26 @@ export function PhotoCoverEditor({
                     if (!requireLogin()) return;
                     void handleLoadFile(e.dataTransfer?.files?.[0], { isAiOrigin: false });
                   }}
-                  className={`flex aspect-square w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 text-center transition ${
+                  className={`relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed px-5 text-center transition ${
                     dragActive
-                      ? 'border-[#1ed760] bg-[#1ed760]/10'
-                      : 'border-white/[0.16] bg-[#0b0b0f] hover:border-[#1ed760]/55 hover:bg-[#101614]'
+                      ? 'border-[#1ed760] bg-[#0f1612]'
+                      : 'border-[#1ed760]/35 bg-[#0d0d11] hover:border-[#1ed760]/70 hover:bg-[#0f1310]'
                   }`}
                 >
+                  <div
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:20px_20px]"
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(ellipse_at_top,rgba(30,215,96,0.12),transparent_70%)]"
+                    aria-hidden="true"
+                  />
                   <img
                     src="/assets/studio/kkiri/kkiri-artist.webp"
                     alt="KKIRI 커버 아티스트"
-                    className="mb-2.5 h-20 w-20 object-contain drop-shadow-[0_8px_18px_rgba(30,215,96,0.22)]"
+                    className="relative z-10 mb-2.5 h-20 w-20 object-contain drop-shadow-[0_8px_18px_rgba(30,215,96,0.22)]"
                   />
-                  <div className="text-[14.5px] font-extrabold text-white">
+                  <div className="relative z-10 text-[14.5px] font-extrabold text-white">
                     {decoding ? (
                       isEn ? 'Loading photo...' : '사진 불러오는 중...'
                     ) : !user ? (
@@ -1687,46 +1684,41 @@ export function PhotoCoverEditor({
           </div>
 
           {/* Right 6 Cols: 1. Lookbooks -> 2. Typo / Grade / Sticker Sub-tabs -> 3. Simplified Export */}
-          <div className="space-y-2.5 lg:col-span-6">
-            {!photo && (
-              <div className="flex items-center gap-2 rounded-xl border border-[#1ed760]/30 bg-[#1ed760]/[0.07] px-3 py-2 text-[12px] font-semibold text-[#bbf7d0]">
-                <ImagePlus className="h-4 w-4 shrink-0 text-[#4ade80]" />
-                <span>
-                  {isEn
-                    ? 'Upload a photo or click "Try with Sample Photo" on the left to unlock editing tools.'
-                    : '왼쪽에서 내 사진을 올리거나 [샘플 사진으로 먼저 체험하기]를 누르면 편집 도구가 켜집니다.'}
-                </span>
-              </div>
-            )}
-            <div
-              aria-disabled={!photo}
-              className={`space-y-2.5 transition ${
-                !photo ? 'pointer-events-none select-none opacity-45' : ''
-              }`}
-            >
+          <div className="space-y-4 lg:col-span-6">
             {/* 1. One-Click Album Lookbooks */}
-            <div className="space-y-2 rounded-2xl border border-white/[0.09] bg-[#131319] p-3">
+            <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[12.5px] font-extrabold text-zinc-100">
+                <h3 className="text-[13px] font-extrabold text-zinc-100">
                   {isEn ? '1. One-Click Lookbook' : '1. 원클릭 앨범 스타일'}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAutoTone((v) => !v);
-                    setActiveLookbook('custom');
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
-                    autoTone
-                      ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#4ade80]'
-                      : 'border-white/12 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Wand2 className="h-3 w-3" />
-                  <span>{isEn ? 'Auto Tone' : '자동 보정'}</span>
-                </button>
+                {!photo ? (
+                  <span className="rounded-md border border-[#1ed760]/30 bg-[#0d2918] px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
+                    {isEn ? 'Upload photo to enable' : '사진 선택 시 활성화'}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoTone((v) => !v);
+                      setActiveLookbook('custom');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                      autoTone
+                        ? 'border-[#1ed760]/60 bg-[#1ed760]/15 text-[#4ade80]'
+                        : 'border-white/12 bg-[#0b0b0f] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Wand2 className="h-3 w-3" />
+                    <span>{isEn ? 'Auto Tone' : '자동 보정'}</span>
+                  </button>
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              <div
+                aria-disabled={!photo}
+                className={`grid grid-cols-2 gap-1.5 transition sm:grid-cols-3 ${
+                  !photo ? 'pointer-events-none select-none opacity-45' : ''
+                }`}
+              >
                 {PHOTO_LOOKBOOK_PRESETS.map((lb) => {
                   const active = activeLookbook === lb.id;
                   return (
@@ -1761,9 +1753,15 @@ export function PhotoCoverEditor({
             </div>
 
             {/* 2. Title & Detail Editor (3 Clean Sub-tabs) */}
-            <div className="space-y-2.5 rounded-2xl border border-white/[0.09] bg-[#131319] p-3">
+            <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+              <div
+                aria-disabled={!photo}
+                className={`space-y-2.5 transition ${
+                  !photo ? 'pointer-events-none select-none opacity-45' : ''
+                }`}
+              >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#0b0b0f] p-1">
+                <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#0d0d11] p-1">
                   <button
                     type="button"
                     onClick={() => setDetailTab('typo')}
@@ -2693,17 +2691,18 @@ export function PhotoCoverEditor({
                   )}
                 </div>
               )}
+              </div>
             </div>
 
             {/* 3. Simplified Export Dock */}
-            <div className="space-y-2 rounded-2xl border border-[#1ed760]/28 bg-gradient-to-b from-[#1ed760]/[0.07] to-[#131319] p-3">
+            <div className="space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-extrabold text-zinc-100">
+                <span className="text-[13px] font-extrabold text-zinc-100">
                   {isEn ? 'Export' : '내보내기'}
                 </span>
                 <button
                   type="button"
-                  disabled={Boolean(exporting)}
+                  disabled={!photo || Boolean(exporting)}
                   onClick={() => void handleExportPng()}
                   className="text-[11px] font-medium text-zinc-400 underline underline-offset-4 transition hover:text-zinc-200 disabled:opacity-40"
                 >
@@ -2716,6 +2715,12 @@ export function PhotoCoverEditor({
                       : '무손실 PNG로 저장'}
                 </button>
               </div>
+              <div
+                aria-disabled={!photo}
+                className={`space-y-2 transition ${
+                  !photo ? 'pointer-events-none select-none opacity-45' : ''
+                }`}
+              >
 
               <button
                 type="button"
@@ -2775,7 +2780,7 @@ export function PhotoCoverEditor({
                   </span>
                 </button>
               </div>
-            </div>
+              </div>
             </div>
           </div>
       </div>

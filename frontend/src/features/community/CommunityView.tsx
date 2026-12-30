@@ -25,6 +25,7 @@ import { useWorkGuard } from '../../shared/guard/WorkGuardContext';
 import { resolveApiUrl } from '../release/api/client';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
 import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
+import { WorkspaceSubNav } from '../../shared/ui/WorkspaceSubNav';
 import {
   checkContentSafety,
   checkRateLimit,
@@ -974,51 +975,37 @@ export function CommunityView() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-68px)] w-full max-w-[1360px] flex-1 flex-col px-3 pb-4 pt-4 sm:px-5">
-      {/* Folder-Tab Strip (내 작업실 · 게시판 · 퀴즈) */}
-      <nav
-        aria-label="커뮤니티 보드 탭"
-        className="relative z-10 -mb-px flex flex-wrap items-end gap-1"
-      >
-        {(
-          [
-            { id: 'room', label: '내 작업실', icon: Headphones, badge: '' },
-            { id: 'board', label: '게시판', icon: MessageSquare, badge: '' },
-            { id: 'quiz', label: '퀴즈', icon: Sparkles, badge: '' },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleSelectTab(tab.id)}
-              className={`group relative flex items-center gap-2 rounded-t-xl border border-b-0 px-3.5 py-2 text-left transition ${
-                isActive
-                  ? 'z-10 border-[#25252D] border-t-2 border-t-[#1ed760] bg-[#101014] pb-2.5 text-white'
-                  : 'cursor-pointer border-[#30303A] bg-[#15151A] text-[#D4D4D8] hover:border-[#3F3F4C] hover:bg-[#1B1B22] hover:text-white'
-              }`}
-            >
-              <span
-                className={`flex h-[18px] w-[18px] items-center justify-center rounded ${
-                  isActive ? 'bg-[#1ed760] text-[#09090b]' : 'bg-[#272730] text-[#D4D4D8]'
-                }`}
-              >
-                <Icon className="h-3 w-3" strokeWidth={2.2} />
-              </span>
-              <span className="text-[13px] font-bold tracking-tight">{tab.label}</span>
-              {tab.badge && (
-                <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-300">
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <WorkspaceSubNav
+        ariaLabel="커뮤니티 보드 탭"
+        activeId={activeTab}
+        onSelect={(id) => handleSelectTab(id as typeof activeTab)}
+        items={[
+          {
+            id: 'room',
+            label: '내 작업실',
+            icon: <Headphones className="h-3 w-3" strokeWidth={2.2} />,
+          },
+          {
+            id: 'board',
+            label: '게시판',
+            icon: <MessageSquare className="h-3 w-3" strokeWidth={2.2} />,
+          },
+          {
+            id: 'quiz',
+            label: '퀴즈',
+            icon: <Sparkles className="h-3 w-3" strokeWidth={2.2} />,
+          },
+        ]}
+      />
 
-      {/* Attached Workspace Frame */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.4)] sm:p-6">
+      {/* Detached SaaS Workspace Frame */}
+      <div
+        className={
+          activeTab === 'board'
+            ? 'mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216] p-4 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:mt-2.5 sm:p-6'
+            : 'mt-2 flex min-h-0 flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:mt-2.5 sm:p-6'
+        }
+      >
         {activeTab === 'board' ? (
           <div className="flex min-h-0 flex-1 flex-col space-y-4">
             {/* Top Header Row */}

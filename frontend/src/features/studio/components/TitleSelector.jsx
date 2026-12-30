@@ -1036,9 +1036,9 @@ export default function TitleSelector({
             style={{
               display: 'inline-block',
               fontSize: '12.5px',
-              color: '#e9d5ff',
-              background: 'rgba(139, 92, 246, 0.16)',
-              border: '1px solid rgba(139, 92, 246, 0.4)',
+              color: '#4ade80',
+              background: '#0d2918',
+              border: '1px solid rgba(30, 215, 96, 0.4)',
               padding: '5px 13px',
               borderRadius: '999px',
               fontWeight: 700,
@@ -1052,7 +1052,7 @@ export default function TitleSelector({
               className="bar-fill"
               style={{
                 width: `${pct}%`,
-                background: 'linear-gradient(90deg, #1ed760, #38bdf8, #8b5cf6)',
+                background: '#1ed760',
                 transition: 'width 0.35s ease',
               }}
             />
@@ -1439,7 +1439,7 @@ export default function TitleSelector({
             <button
               type="button"
               onClick={handleDownloadBattleCard}
-              className="rounded-xl border border-violet-400/45 bg-violet-500/15 px-3.5 py-2 text-[12px] font-bold text-violet-200 transition hover:bg-violet-500/25"
+              className="rounded-xl border border-white/[0.14] bg-[#16161d] px-3.5 py-2 text-[12px] font-bold text-zinc-100 transition hover:border-white/[0.26] hover:bg-[#1e1e27]"
             >
               {isEn ? 'Save 9:16 Card' : '9:16 결과 카드 저장'}
             </button>
@@ -1483,10 +1483,10 @@ export default function TitleSelector({
 
         {/* Phase 2: AI A&R 프로듀서 비교 브리핑 */}
         {aiBriefing && (
-          <div className="mb-3 rounded-2xl border border-violet-400/25 bg-[#14131d] p-4">
+          <div className="mb-3 rounded-2xl border border-white/[0.08] bg-[#121216] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="rounded-md bg-violet-500/20 px-2 py-0.5 text-[10px] font-extrabold text-violet-200">
+                <span className="rounded-md border border-[#1ed760]/30 bg-[#0d2918] px-2 py-0.5 text-[10px] font-extrabold text-[#4ade80]">
                   {aiBriefing.source === 'llm'
                     ? isEn ? '✨ AI A&R Briefing' : '✨ AI A&R 브리핑'
                     : isEn ? 'A&R Summary' : 'A&R 핵심 요약'}
@@ -2040,6 +2040,314 @@ export default function TitleSelector({
   // =====================================================================
   // 3. 기본 입력 화면 (다중 드래그 앤 드롭)
   // =====================================================================
+  if (hubEmbedded) {
+    return (
+      <div className="app-stage-container">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+          {/* Left 7 Cols: Title Picker Upload Workbench */}
+          <section className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6 lg:col-span-7">
+            <div className="border-b border-white/[0.07] pb-4">
+              <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
+                {isEn ? 'Title Track Picker' : '타이틀 선정'}
+              </h2>
+              <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
+                {isEn
+                  ? 'Compare 2–10 demos fairly against the latest chart baseline without penalizing rough loudness.'
+                  : '후보곡 2~10곡을 올리면 음압 불이익 없이 최신 차트 기준으로 공정 비교해 1위와 트랙순서를 잡아드려요.'}
+              </p>
+            </div>
+
+            {/* Dot-Grid Multi Dropzone */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                handleAddFiles(e.dataTransfer.files);
+              }}
+              className={`relative mt-4 cursor-pointer overflow-hidden rounded-xl border border-dashed px-5 py-9 text-center transition ${
+                dragActive
+                  ? 'border-[#1ed760] bg-[#0f1612]'
+                  : 'border-[#1ed760]/35 bg-[#0d0d11] hover:border-[#1ed760]/70 hover:bg-[#0f1310]'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".mp3,.wav,.m4a,.flac,.ogg,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/flac,audio/ogg,application/octet-stream"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  handleAddFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <div
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:20px_20px]"
+                aria-hidden="true"
+              />
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(ellipse_at_top,rgba(30,215,96,0.13),transparent_70%)]"
+                aria-hidden="true"
+              />
+              <div className="relative z-10 flex flex-col items-center">
+                <div className="bounce-pulse-ring">
+                  <div className="eq-bar" />
+                  <div className="eq-bar" />
+                  <div className="eq-bar" />
+                  <div className="eq-bar" />
+                  <div className="eq-bar" />
+                </div>
+                <div className="dropzone-main-text">
+                  <span className="sm:hidden">
+                    {isEn ? 'Tap to select 2–10 demo tracks' : '후보 음원 여러 개 파일 선택'}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isEn
+                      ? 'Select multiple demo tracks or drag & drop together'
+                      : '후보 음원 여러 개 선택 또는 한꺼번에 끌어다 놓기'}
+                  </span>
+                </div>
+                <div className="dropzone-sub-text">
+                  {isEn
+                    ? '2–10 tracks · max 6 min, 80MB each (.mp3, .wav, .m4a, .flac)'
+                    : '2~10곡 업로드 · 곡당 최대 6분, 80MB (.mp3, .wav, .m4a, .flac)'}
+                </div>
+              </div>
+            </div>
+
+            {/* Candidate Queue */}
+            {files.length > 0 && (
+              <div className="mt-4 rounded-xl border border-[#1ed760]/25 bg-[#0d0d11] p-3.5">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] font-extrabold text-[#4ade80]">
+                    {isEn ? `Queued Candidates (${files.length})` : `대기 중인 앨범 후보곡 (${files.length}곡)`}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {files.length < 10 && (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="cursor-pointer rounded-lg border border-[#1ed760]/40 bg-[#0d2918] px-2.5 py-1 text-[11px] font-bold text-[#4ade80] transition hover:border-[#1ed760]/70"
+                      >
+                        {isEn ? '+ Add Track' : '+ 곡 추가'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setFiles([])}
+                      className="cursor-pointer bg-transparent text-[11px] text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+                    >
+                      {isEn ? 'Clear All' : '전체 비우기'}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {files.map((f, idx) => {
+                    const trackId = `title:${f.name}:${f.size}`;
+                    const isPlayingThis = Boolean(gpCurrent?.id === trackId && gpIsPlaying);
+                    return (
+                      <div
+                        key={f.name}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#141419] px-3 py-2 text-[12px]"
+                      >
+                        <span className="inline-flex min-w-0 items-center gap-2 font-semibold text-zinc-100">
+                          <span className="title-queue-slot">{String(idx + 1).padStart(2, '0')}</span>
+                          <span className="truncate">{f.name}</span>
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => playTitleCandidate(f)}
+                            className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
+                              isPlayingThis
+                                ? 'border-[#1ed760]/55 bg-[#0d2918] text-[#4ade80]'
+                                : 'border-white/[0.12] bg-[#18181f] text-zinc-300 hover:text-white'
+                            }`}
+                          >
+                            {isPlayingThis ? (isEn ? 'Pause' : '정지') : (isEn ? '▶ Play' : '▶ 듣기')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeFile(f.name)}
+                            className="cursor-pointer rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
+                          >
+                            {isEn ? 'Remove' : '제외'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Action Footer */}
+            <div className="mt-5 flex flex-col gap-2.5 border-t border-white/[0.07] pt-4">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={handleRequestBatchAnalysis}
+                  className={`flex-1 cursor-pointer rounded-xl px-5 py-3 text-[13.5px] font-extrabold transition ${
+                    !user || (!isHubAdmin && Number(shellTokens) < effectiveCost)
+                      ? 'border border-white/[0.12] bg-[#1c1c24] text-zinc-200 hover:border-white/[0.24]'
+                      : 'bg-[#1ed760] text-[#04150a] shadow-[0_0_20px_rgba(30,215,96,0.2)] hover:bg-[#34e272]'
+                  }`}
+                >
+                  {!user ? (
+                    <span>{isEn ? 'Sign In & Screen Titles' : '로그인하고 타이틀곡 분석'}</span>
+                  ) : !isHubAdmin && effectiveCost > 0 && Number(shellTokens) < effectiveCost ? (
+                    <span>
+                      {isEn
+                        ? `Need ${Math.max(1, effectiveCost - Number(shellTokens))} more (${shellTokens}/${effectiveCost})`
+                        : `조개 ${Math.max(1, effectiveCost - Number(shellTokens))}개 더 필요 (필요 ${effectiveCost}개)`}
+                    </span>
+                  ) : (
+                    <span>
+                      {isEn
+                        ? `Start Title Screening${files.length > 0 ? ` (${files.length})` : ''}`
+                        : `${files.length > 0 ? `${files.length}곡 ` : ''}타이틀곡 분석 시작`}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLoadSampleAlbum}
+                  className="cursor-pointer rounded-xl border border-white/[0.14] bg-[#16161d] px-4 py-3 text-[12.5px] font-bold text-zinc-200 transition hover:border-[#1ed760]/45 hover:text-white"
+                >
+                  {isEn ? 'Try 5-Track Sample' : '5곡 샘플 체험'}
+                </button>
+              </div>
+              <div className="text-center text-[11.5px] text-zinc-400">
+                {user ? (
+                  isHubAdmin ? (
+                    <>
+                      보유 조개 <strong className="text-[#4ade80]">ADMIN 무제한</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+                    </>
+                  ) : (
+                    <>
+                      보유 조개{' '}
+                      <strong className={Number(shellTokens) >= effectiveCost ? 'text-[#4ade80]' : 'text-amber-300'}>
+                        {shellTokens} / {hubEconomy?.max_shells ?? 20}개
+                      </strong>{' '}
+                      · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+                    </>
+                  )
+                ) : (
+                  <>
+                    {isEn
+                      ? `Sign in · 2–5 tracks: ${epShellCost} Shells · 6–10 tracks: ${fullShellCost} Shells`
+                      : `로그인 후 이용 가능 · 2~5곡 조개 ${epShellCost}개 · 6~10곡 조개 ${fullShellCost}개`}
+                  </>
+                )}
+              </div>
+              {shellError && (
+                isKkiriBusyError(shellError) ? (
+                  <KkiriBusyBanner context="title" />
+                ) : (
+                  <div className="text-center text-[12px] font-semibold text-rose-400">
+                    {shellError}
+                  </div>
+                )
+              )}
+            </div>
+          </section>
+
+          {/* Right 5 Cols (Desktop Only): Strategy Modes & Fair Comparison Specs */}
+          <aside className="hidden flex-col gap-4 lg:col-span-5 lg:flex">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-extrabold text-white">
+                  {isEn ? '3 Release Strategy Modes' : '발매 목적 3모드 시뮬레이션'}
+                </span>
+              </div>
+              <div className="mt-3 space-y-2">
+                {TITLE_STRATEGY_OPTIONS.map((opt) => (
+                  <div
+                    key={opt.id}
+                    className="rounded-xl border border-white/[0.07] bg-[#0d0d11] px-3.5 py-3"
+                  >
+                    <div className="text-[12.5px] font-bold text-zinc-100">
+                      {isEn ? opt.labelEn : opt.labelKo}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-zinc-400">
+                      {isEn ? opt.subEn : opt.subKo}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+              <div className="mb-3 text-[13px] font-extrabold text-white">
+                {isEn ? 'Comparison & Pipeline' : '공정 비교 & 파이프라인 연동'}
+              </div>
+              <div className="space-y-2 text-[12px]">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                  <span className="text-zinc-400">러프 데모 보정</span>
+                  <span className="font-bold text-[#4ade80]">음압 불이익 없이 공정 비교</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                  <span className="text-zinc-400">블라인드 청음</span>
+                  <span className="font-bold text-zinc-100">-12 LUFS 랜덤 15초 A/B</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                  <span className="text-zinc-400">직결 연동</span>
+                  <span className="font-bold text-zinc-200">스튜디오 · 커버 · 릴리즈 전송</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <ShellConfirmModal
+          isOpen={showShellConfirm}
+          onClose={() => setShowShellConfirm(false)}
+          onConfirm={handleStartBatchAnalysis}
+          cost={effectiveCost}
+          currentBalance={Number(shellTokens ?? 0)}
+          lang={lang}
+          onOpenShop={onOpenShop}
+          title={
+            isHubAdmin
+              ? 'ADMIN 무제한 분석'
+              : isEn
+                ? `Use ${effectiveCost} Mission Shells`
+                : `미션 조개 ${effectiveCost}개 사용`
+          }
+          message={
+            isHubAdmin
+              ? `관리자 계정으로 조개 차감 없이 후보 ${files.length}곡 타이틀 분석을 바로 시작합니다.\n지금 바로 시작할까요?`
+              : isEn
+                ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
+                : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡을 공정 비교합니다.\n지금 바로 시작할까요?`
+          }
+          confirmLabel={
+            isHubAdmin
+              ? '바로 분석 시작'
+              : isEn
+                ? `Spend ${effectiveCost} Shells & Start`
+                : `미션 조개 ${effectiveCost}개 쓰고 시작`
+          }
+          cancelLabel={isEn ? 'Cancel' : '취소'}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="app-stage-container">
       <div className="lounge-header">

@@ -2078,15 +2078,21 @@ export function App() {
       </Suspense>
     ) : null;
 
+  const isSplitPaneStep = step === 2 || step === 3;
+
   return (
     <div
-      className={`kkiri-app-bg flex flex-col text-[#F1F2F2] md:overflow-hidden ${
-        activePlayerTrack
-          ? 'min-h-[calc(100dvh-188px)] md:h-[calc(100dvh-116px)]'
-          : 'min-h-[calc(100dvh-124px)] md:h-[calc(100dvh-52px)]'
+      className={`kkiri-app-bg flex flex-col text-[#F1F2F2] ${
+        isSplitPaneStep
+          ? activePlayerTrack
+            ? 'min-h-[calc(100dvh-188px)] md:h-[calc(100dvh-116px)] md:overflow-hidden'
+            : 'min-h-[calc(100dvh-124px)] md:h-[calc(100dvh-52px)] md:overflow-hidden'
+          : activePlayerTrack
+            ? 'min-h-[calc(100dvh-188px)] md:min-h-[calc(100dvh-116px)]'
+            : 'min-h-[calc(100dvh-124px)] md:min-h-[calc(100dvh-52px)]'
       }`}
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-[1360px] flex-1 flex-col px-3 pb-3 pt-4 sm:px-5 sm:pb-4">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1360px] flex-1 flex-col px-3 pb-6 pt-4 sm:px-5 sm:pb-8">
         <StepIndicator
           currentStep={step}
           canGoEditor={canGoEditor}
@@ -2115,9 +2121,21 @@ export function App() {
           }}
         />
 
-        <div className="flex min-h-0 flex-1 flex-col rounded-2xl rounded-tl-none border border-[#25252D] bg-[#101014] shadow-[0_12px_40px_rgba(0,0,0,0.4)] md:overflow-hidden">
+        <div
+          className={
+            isSplitPaneStep
+              ? 'mt-2 flex min-h-0 flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:mt-2.5 md:overflow-hidden'
+              : 'mt-2 flex flex-1 flex-col gap-3 sm:mt-2.5'
+          }
+        >
       {busyNotice && (
-        <div className="border-b border-white/[0.06] p-3 sm:p-4">
+        <div
+          className={
+            isSplitPaneStep
+              ? 'border-b border-white/[0.06] p-3 sm:p-4'
+              : 'rounded-2xl border border-white/[0.08] bg-[#121216] p-3 sm:p-4'
+          }
+        >
           <KkiriBusyBanner
             context="release"
             actionLabel="닫기"
@@ -2126,7 +2144,13 @@ export function App() {
         </div>
       )}
       {pendingCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-4 py-2 text-[12px]">
+        <div
+          className={
+            isSplitPaneStep
+              ? 'flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-4 py-2 text-[12px]'
+              : 'flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#1ed760]/30 bg-[#0d2918]/75 px-4 py-2.5 text-[12px]'
+          }
+        >
           <div className="flex min-w-0 items-center gap-2">
             <span className="h-2 w-2 shrink-0 rounded-full bg-[#1ed760]" />
             <span className="font-semibold text-zinc-100">

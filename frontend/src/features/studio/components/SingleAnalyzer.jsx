@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { FileAudio, Sparkles } from 'lucide-react';
 import { supabase, getFreshAccessToken } from '../supabaseClient';
 import ShellConfirmModal from './ShellConfirmModal';
 import {
@@ -348,6 +349,7 @@ export default function SingleAnalyzer({
     return () => clearInterval(timer);
   }, [deepCoachLoading]);
   const [deepCoachConfirmOpen, setDeepCoachConfirmOpen] = useState(false);
+  const [selectedCoachNoteKey, setSelectedCoachNoteKey] = useState('');
   const DEEP_COACH_SHELL_COST = 3;
 
   useEffect(() => {
@@ -355,6 +357,7 @@ export default function SingleAnalyzer({
     setDeepCoachConfirmOpen(false);
     setExpandedDoctorId(null);
     setCoachSubTab('notes');
+    setSelectedCoachNoteKey('');
   }, [result]);
 
   const [localHistory, setLocalHistory] = useState(() => {
@@ -1380,20 +1383,20 @@ export default function SingleAnalyzer({
 
     if (hubEmbedded) {
       return (
-        <div className="flex min-h-[calc(100vh-220px)] w-full items-center justify-center py-6">
-          <div className="w-full max-w-4xl rounded-2xl border border-white/[0.08] bg-[#101014] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.45)] sm:p-7">
+        <div className="w-full">
+          <div className="w-full rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-7">
             <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#1ed760]/30 bg-[#16161b]">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#1ed760]/35 bg-[#0d0d11]">
                   <img
                     src="/kkiri-loading.webp"
                     alt="KKIRI"
-                    className="h-14 w-14 object-contain"
+                    className="h-12 w-12 object-contain"
                   />
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono-code rounded border border-[#1ed760]/35 bg-[#1ed760]/12 px-2 py-0.5 text-[10.5px] font-semibold text-[#4ade80]">
+                    <span className="font-mono-code rounded-md border border-[#1ed760]/35 bg-[#0d2918] px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
                       STEP 0{loadingStep + 1} / 0{activeSteps.length}
                     </span>
                     {file?.name && (
@@ -1402,7 +1405,7 @@ export default function SingleAnalyzer({
                       </span>
                     )}
                   </div>
-                  <h3 className="mt-1.5 text-[16px] font-semibold tracking-tight text-zinc-100 sm:text-[17px]">
+                  <h3 className="mt-1.5 text-[16px] font-extrabold tracking-tight text-zinc-100 sm:text-[17px]">
                     {activeSteps[loadingStep]}
                   </h3>
                   <p className="mt-0.5 text-[12.5px] text-zinc-400">
@@ -1411,18 +1414,18 @@ export default function SingleAnalyzer({
                 </div>
               </div>
               <div className="font-mono-code shrink-0 text-right">
-                <div className="text-[14px] font-semibold text-[#1ed760]">
+                <div className="text-[18px] font-extrabold leading-none text-[#4ade80]">
                   {loadingPct}%
                 </div>
-                <div className="mt-0.5 text-[11px] text-zinc-400">
+                <div className="mt-1 text-[11px] text-zinc-400">
                   경과 {elapsedWholeSec}초
                 </div>
               </div>
             </div>
 
-            <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-zinc-800/90">
+            <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#0d0d11]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#1ed760] to-[#38bdf8] transition-[width] duration-300 ease-out"
+                className="h-full rounded-full bg-[#1ed760] shadow-[0_0_12px_rgba(30,215,96,0.35)] transition-[width] duration-300 ease-out"
                 style={{ width: `${loadingPct}%` }}
               />
             </div>
@@ -1436,19 +1439,19 @@ export default function SingleAnalyzer({
                     key={idx}
                     className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 transition ${
                       isActive
-                        ? 'border-[#1ed760]/45 bg-[#1ed760]/[0.08]'
+                        ? 'border-[#1ed760]/45 bg-[#0d2918]/75'
                         : isDone
-                          ? 'border-[#1ed760]/20 bg-[#16161b]/90'
-                          : 'border-white/[0.06] bg-[#141418]/70 opacity-60'
+                          ? 'border-[#1ed760]/20 bg-[#0d0d11]'
+                          : 'border-white/[0.06] bg-[#0d0d11]/70 opacity-60'
                     }`}
                   >
                     <span
                       className={`font-mono-code mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
                         isActive
-                          ? 'bg-[#1ed760] text-[#09090b]'
+                          ? 'bg-[#1ed760] text-[#04150a]'
                           : isDone
-                            ? 'border border-[#1ed760]/40 bg-[#1ed760]/15 text-[#4ade80]'
-                            : 'border border-white/[0.1] bg-[#18181b] text-zinc-400'
+                            ? 'border border-[#1ed760]/40 bg-[#0d2918] text-[#4ade80]'
+                            : 'border border-white/[0.1] bg-[#16161d] text-zinc-400'
                       }`}
                     >
                       0{idx + 1}
@@ -1480,19 +1483,23 @@ export default function SingleAnalyzer({
             </div>
 
             {showSlowNotice && (
-              <div className="mt-4 rounded-xl border border-sky-400/25 bg-sky-500/[0.08] px-4 py-3 text-[12.5px] leading-relaxed text-sky-200">
-                <strong className="font-semibold text-sky-100">
+              <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#0d0d11] px-4 py-3 text-[12.5px] leading-relaxed text-zinc-300">
+                <strong className="font-semibold text-zinc-100">
                   {isExtendedWait
                     ? '서버가 예열 중이거나 대용량 음원을 정밀 스캔하고 있습니다.'
                     : '48kHz 정밀 음향 계측과 딥러닝 청취 분석을 진행 중입니다.'}
                 </strong>
-                <span className="ml-1.5 text-sky-200/80">
+                <span className="ml-1.5 text-zinc-400">
                   {isExtendedWait
                     ? '최대 1분 정도 걸릴 수 있으니 창을 닫지 말고 잠시만 기다려 주세요.'
                     : '보통 15~25초 정도 소요되며, 완료되면 리포트가 자동으로 열립니다.'}
                 </span>
               </div>
             )}
+
+            <div className="mt-4 border-t border-white/[0.06] pt-3.5 text-[11.5px] text-zinc-400">
+              <span className="font-semibold text-[#4ade80]">Zero-Retention</span> · 분석 직후 음원 즉시 파기 · AI 학습 미사용
+            </div>
           </div>
         </div>
       );
@@ -1572,6 +1579,514 @@ export default function SingleAnalyzer({
   // [STEP 1] 첫 화면: 미니멀 스튜디오 업로드 라운지
   // =====================================================================
   if (viewStep === 'input') {
+    const pinnedCompareEntry = pinnedCompareEntryId
+      ? history.find((h) => String(h.id) === String(pinnedCompareEntryId))
+      : null;
+
+    if (hubEmbedded) {
+      return (
+        <div className="app-stage-container">
+          <input
+            type="file"
+            ref={fileInputRef}
+            accept="audio/*,.mp3,.wav,.m4a,.flac"
+            style={{ display: 'none' }}
+            onChange={(e) => handleFileChange(e.target.files[0])}
+          />
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+            {/* Left 7 Cols: Main Track Scan Workbench */}
+            <section className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6 lg:col-span-7">
+              {nonMusicNotice && (
+                <div className="mb-4 flex flex-col items-center gap-2.5 rounded-xl border border-violet-500/40 bg-[#171422] p-4 text-center">
+                  <div className="kkiri-holo-avatar">
+                    <img src="/icon-192.png" alt="KKIRI" />
+                    <span className="kkiri-live-dot" />
+                  </div>
+                  <div className="text-[14px] font-extrabold leading-snug text-white">
+                    {nonMusicNotice.title}
+                  </div>
+                  <div className="max-w-[440px] text-[12px] leading-relaxed text-zinc-300">
+                    {nonMusicNotice.message}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNonMusicNotice(null);
+                      fileInputRef.current?.click();
+                    }}
+                    className="mt-1 cursor-pointer rounded-full border border-[#1ed760]/55 bg-[#1ed760]/15 px-4 py-1.5 text-[12px] font-bold text-[#4ade80] transition hover:bg-[#1ed760]/25"
+                  >
+                    {isEn ? 'Select Another Audio Track' : '다른 음악 파일 선택하기'}
+                  </button>
+                </div>
+              )}
+
+              {/* Header */}
+              <div className="border-b border-white/[0.07] pb-4">
+                <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
+                  {isEn ? 'Upload a track to analyze' : '분석할 음원을 올려주세요'}
+                </h2>
+                <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
+                  {isEn
+                    ? 'Chart competitiveness and mixing prescriptions via 48kHz precision metering.'
+                    : '차트 경쟁력과 믹싱 처방을 48kHz 정밀 계측으로 바로 분석합니다.'}
+                </p>
+              </div>
+
+              {/* Revision Compare Banner */}
+              {pinnedCompareEntry?.data && (() => {
+                const prevScore = extractMetrics(pinnedCompareEntry.data).overall;
+                return (
+                  <div className="pinned-compare-banner mt-4">
+                    <div className="pinned-compare-left">
+                      <span style={{ fontSize: '11px', fontWeight: 850, color: '#1ed760' }}>
+                        {isEn ? 'REVISION COMPARE MODE' : '수정본 성장 비교 대기 중'}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          color: '#ffffff',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {isEn
+                          ? `Next upload compares vs. "${pinnedCompareEntry.data.file_name}" (${prevScore} pts)`
+                          : `다음에 올릴 곡을 "${pinnedCompareEntry.data.file_name}" (${prevScore}점)과 바로 비교합니다`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="pinned-compare-clear-btn"
+                      onClick={() => setPinnedCompareEntryId(null)}
+                    >
+                      {isEn ? 'Cancel ✕' : '해제 ✕'}
+                    </button>
+                  </div>
+                );
+              })()}
+
+              {/* Dot-Grid Dropzone / WaveSurfer Pre-Listen */}
+              <div
+                className={`relative mt-4 flex flex-1 flex-col justify-center overflow-hidden rounded-xl border border-dashed transition ${
+                  file
+                    ? 'border-[#1ed760]/45 bg-[#0e0e13] p-4'
+                    : 'cursor-pointer border-[#1ed760]/35 bg-[#0d0d11] hover:border-[#1ed760]/75 hover:bg-[#0f1310]'
+                }`}
+                onClick={() => {
+                  if (!file) fileInputRef.current?.click();
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleFileChange(e.dataTransfer.files[0]);
+                }}
+              >
+                {!file && (
+                  <>
+                    <div
+                      className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:20px_20px]"
+                      aria-hidden="true"
+                    />
+                    <div
+                      className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(30,215,96,0.14),transparent_70%)]"
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
+
+                {file ? (
+                  <div className="relative z-10" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border border-[#1ed760]/40 bg-[#0d2918] px-3 py-1 text-[12.5px] font-bold text-[#4ade80]">
+                        <FileAudio className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{file.name}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="cursor-pointer rounded-lg border border-white/12 bg-[#18181f] px-3 py-1.5 text-[11.5px] font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        {isEn ? 'Change File' : '다른 음원 변경'}
+                      </button>
+                    </div>
+
+                    {audioUrl && (
+                      <div className="mt-3 rounded-lg border border-white/[0.07] bg-[#131319] p-3">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold tracking-wide text-[#1ed760]">
+                            {isEn ? 'Synced with Bottom Player' : '하단 플레이어 파형 연동'}
+                          </span>
+                          <div className="flex items-center gap-2.5">
+                            <span className="font-mono-code text-[11px] tabular-nums text-zinc-400">
+                              {effectiveCurrentTime} / {effectiveDuration}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={togglePlay}
+                              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11.5px] font-bold transition ${
+                                effectiveIsPlaying
+                                  ? 'border-[#1ed760]/55 bg-[#1ed760]/15 text-[#4ade80]'
+                                  : 'border-white/14 bg-[#1d1d24] text-zinc-100 hover:border-white/25'
+                              }`}
+                            >
+                              {effectiveIsPlaying
+                                ? isEn ? 'Pause' : '일시정지'
+                                : isEn ? '▶ Preview' : '▶ 미리 듣기'}
+                            </button>
+                          </div>
+                        </div>
+                        <div ref={waveformRef} className="waveform-container" />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="relative z-10 flex min-h-[270px] flex-col items-center justify-center px-4 py-10 text-center sm:min-h-[300px]">
+                    <div className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl border border-[#1ed760]/35 bg-[#0d2918] shadow-[0_0_24px_rgba(30,215,96,0.18)]">
+                      <svg
+                        width="24"
+                        height="24"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#1ed760"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <line x1="4" y1="10" x2="4" y2="14" />
+                        <line x1="8" y1="6" x2="8" y2="18" />
+                        <line x1="12" y1="3" x2="12" y2="21" />
+                        <line x1="16" y1="7" x2="16" y2="17" />
+                        <line x1="20" y1="10" x2="20" y2="14" />
+                      </svg>
+                    </div>
+                    <div className="text-[15px] font-extrabold tracking-[-0.01em] text-white sm:text-[16px]">
+                      <span className="sm:hidden">
+                        {isEn ? 'Tap to select an audio track' : '탭하여 분석할 음원 선택'}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {isEn
+                          ? 'Select an audio file or drag & drop here'
+                          : '분석할 음원 선택 또는 끌어다 놓기'}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-[12px] text-zinc-400">
+                      {isEn
+                        ? 'MP3 · WAV · M4A · FLAC · Max 6 min (80MB)'
+                        : 'MP3 · WAV · M4A · FLAC · 최대 6분 (80MB)'}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* 2-Column Metadata Controls */}
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-[11.5px] font-semibold text-zinc-400">
+                    {isEn ? 'Track Title (Optional)' : '곡 제목 (선택)'}
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full rounded-lg border border-white/[0.1] bg-[#0e0e13] px-3 py-2.5 text-[13px] text-white outline-none transition placeholder:text-zinc-500 focus:border-[#1ed760]/60"
+                    maxLength={80}
+                    value={songTitle}
+                    onChange={(e) => setSongTitle(e.target.value)}
+                    placeholder={
+                      isEn ? 'Uses filename if left blank' : '미입력 시 업로드 파일명 사용'
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[11.5px] font-semibold text-zinc-400">
+                    {isEn ? 'Target Release Genre' : '타겟 발매 장르'}
+                  </label>
+                  <select
+                    className="w-full cursor-pointer rounded-lg border border-white/[0.1] bg-[#0e0e13] px-3 py-2.5 text-[13px] text-white outline-none transition focus:border-[#1ed760]/60"
+                    value={genre}
+                    onChange={(e) => setGenre(e.target.value)}
+                  >
+                    {activeGenres.map((g) => (
+                      <option key={g.value} value={g.value}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {busyError && (
+                <div className="mt-4">
+                  <KkiriBusyBanner
+                    context="single"
+                    actionLabel="다시 분석 시도"
+                    onAction={handleAnalyze}
+                  />
+                </div>
+              )}
+
+              {/* Bottom Action Bar */}
+              <div className="mt-auto flex flex-col gap-3 border-t border-white/[0.07] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <button
+                  type="button"
+                  onClick={handleAnalyze}
+                  className="order-1 inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#1ed760] px-5 py-3 text-[13.5px] font-extrabold text-[#04150a] shadow-[0_0_24px_rgba(30,215,96,0.25)] transition hover:bg-[#34e272] sm:order-2 sm:w-auto sm:py-2.5"
+                >
+                  <span>{isEn ? 'Start Track Analysis →' : '곡 정밀 분석 시작 →'}</span>
+                </button>
+                <div className="order-2 min-w-0 text-center text-[11.5px] leading-relaxed text-zinc-400 sm:order-1 sm:text-left">
+                  <div>
+                    {user ? (
+                      isHubAdmin ? (
+                        <strong className="text-[#4ade80]">ADMIN 무제한</strong>
+                      ) : (
+                        <>
+                          오늘 무료{' '}
+                          <strong className="font-mono-code text-[#4ade80]">
+                            {hubEconomy?.daily_pass?.single_remaining ?? 10}/{hubEconomy?.daily_pass?.single_limit ?? 10}회
+                          </strong>
+                        </>
+                      )
+                    ) : (
+                      '비로그인 1회 체험 · 로그인 시 일 10회'
+                    )}
+                    {' · '}
+                    <span className="font-semibold text-zinc-300">Zero-Retention</span>
+                    {' · '}
+                    {isEn ? 'Auto-deleted after scan' : '분석 직후 즉시 파기'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Mobile-Only Compact Recent Tracks (below CTA) */}
+              {history.length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-3.5 lg:hidden">
+                  <div className="flex items-center justify-between text-[11.5px] font-bold text-zinc-300">
+                    <span>{isEn ? 'Recent Analyzed Tracks' : '최근 분석 곡'}</span>
+                    {onOpenMyPageTracks && (
+                      <button
+                        type="button"
+                        onClick={onOpenMyPageTracks}
+                        className="cursor-pointer text-[#7dd3fc]"
+                      >
+                        {isEn
+                          ? `All (${history.length}/${MAX_HISTORY_ITEMS}) →`
+                          : `전체 관리 (${history.length}/${MAX_HISTORY_ITEMS}) →`}
+                      </button>
+                    )}
+                  </div>
+                  {history.slice(0, 4).map((item) => {
+                    const score = extractMetrics(item.data).overall;
+                    const badgeColor =
+                      item.data.prediction_tier === 2
+                        ? '#1ed760'
+                        : item.data.prediction_tier === 1
+                          ? '#4ade80'
+                          : '#a1a1aa';
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => openSavedReportEntry(item)}
+                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#0e0e13] px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-[12px] font-bold text-zinc-100">
+                            {item.data.file_name}
+                          </div>
+                          <div className="text-[10.5px] text-zinc-400">
+                            {(item.data.detected_genre || item.data.genre || 'POP').toUpperCase()} · {item.dateLabel || item.timestamp}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            className="cursor-pointer rounded-md border border-white/[0.12] bg-[#191920] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-300"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPinnedCompareEntryId(item.id);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                          >
+                            {isEn ? 'Compare' : '비교'}
+                          </button>
+                          <span
+                            className="font-mono-code rounded-full px-2 py-0.5 text-[11px] font-bold"
+                            style={{
+                              color: badgeColor,
+                              border: `1px solid ${badgeColor}55`,
+                              background: `${badgeColor}15`,
+                            }}
+                          >
+                            {isEn ? `${score}pt` : `${score}점`}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Right 5 Cols (Desktop Only): Report Preview + Real Recent Tracks */}
+            <aside className="hidden flex-col gap-4 lg:col-span-5 lg:flex">
+              {/* Preview Card */}
+              <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-extrabold text-white">
+                    {isEn ? 'Analysis Report Preview' : '분석 리포트 미리보기'}
+                  </span>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#0d0d11] p-4">
+                  <div className="flex items-end justify-between gap-2">
+                    <div>
+                      <div className="font-mono-code text-[10.5px] font-semibold tracking-wider text-zinc-500">
+                        RELEASE SCORE
+                      </div>
+                      <div className="mt-1 flex items-baseline gap-1.5">
+                        <span className="font-mono-code text-[30px] font-extrabold leading-none text-white">
+                          84
+                        </span>
+                        <span className="text-[12.5px] font-bold text-zinc-400">
+                          {isEn ? 'pts' : '점'}
+                        </span>
+                        <span className="font-mono-code ml-1 rounded-full border border-[#1ed760]/35 bg-[#0d2918] px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
+                          +8.6
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-semibold text-zinc-400">
+                      {isEn ? 'Sound 70% · Structure 30%' : '음향 70% · 구조 30%'}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                    <div className="h-full w-[70%] bg-[#1ed760]" />
+                    <div className="h-full w-[30%] bg-[#1ed760]/35" />
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] px-3 py-2.5">
+                    <div className="font-mono-code text-[14.5px] font-extrabold text-white">
+                      -10.1 LUFS
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-zinc-400">
+                      {isEn ? 'Commercial loudness' : '상업 음압 체급'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] px-3 py-2.5">
+                    <div className="font-mono-code text-[14.5px] font-extrabold text-[#4ade80]">
+                      -1.0 dBTP
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-zinc-400">
+                      {isEn ? 'Clip-safe ceiling' : '피크 클리핑 안전'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Real Recent Tracks Card */}
+              <div className="flex flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="text-[13px] font-extrabold text-white">
+                      {isEn ? 'Recent Tracks' : '최근 분석 곡'}
+                    </span>
+                    {!user && (
+                      <span className="text-[10.5px] font-medium text-zinc-500">
+                        {isEn ? '· Browser' : '· 브라우저 기록'}
+                      </span>
+                    )}
+                  </div>
+                  {onOpenMyPageTracks ? (
+                    <button
+                      type="button"
+                      onClick={onOpenMyPageTracks}
+                      className="shrink-0 cursor-pointer text-[11.5px] font-bold text-[#7dd3fc] hover:text-[#bae6fd]"
+                    >
+                      {isEn
+                        ? `Manage (${history.length}/${MAX_HISTORY_ITEMS}) →`
+                        : `전체 관리 (${history.length}/${MAX_HISTORY_ITEMS}) →`}
+                    </button>
+                  ) : history.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={clearHistory}
+                      className="shrink-0 cursor-pointer text-[11px] font-semibold text-zinc-500 hover:text-zinc-300"
+                    >
+                      {isEn ? 'Clear' : '비우기'}
+                    </button>
+                  ) : null}
+                </div>
+
+                {history.length > 0 ? (
+                  <div className="mt-3 flex flex-col gap-2">
+                    {history.slice(0, 4).map((item) => {
+                      const score = extractMetrics(item.data).overall;
+                      const badgeColor =
+                        item.data.prediction_tier === 2
+                          ? '#1ed760'
+                          : item.data.prediction_tier === 1
+                            ? '#4ade80'
+                            : '#a1a1aa';
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={() => openSavedReportEntry(item)}
+                          className="group flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-white/[0.07] bg-[#0e0e13] px-3 py-2.5 transition hover:border-[#1ed760]/40 hover:bg-[#131715]"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-[12.5px] font-bold text-zinc-100 group-hover:text-white">
+                              {item.data.file_name}
+                            </div>
+                            <div className="mt-0.5 text-[10.5px] text-zinc-400">
+                              {(item.data.detected_genre || item.data.genre || 'POP').toUpperCase()} · {item.dateLabel || item.timestamp}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              className="cursor-pointer rounded-md border border-white/[0.1] bg-[#18181f] px-2 py-1 text-[10.5px] font-semibold text-zinc-300 transition hover:border-[#1ed760]/40 hover:text-[#4ade80]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPinnedCompareEntryId(item.id);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                            >
+                              {isEn ? 'Compare' : '수정본 비교'}
+                            </button>
+                            <span
+                              className="font-mono-code rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold"
+                              style={{
+                                color: badgeColor,
+                                border: `1px solid ${badgeColor}55`,
+                                background: `${badgeColor}15`,
+                              }}
+                            >
+                              {isEn ? `${score}pt →` : `${score}점 →`}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-[#0d0d11] px-4 py-5 text-center text-[12px] leading-relaxed text-zinc-400">
+                    {isEn
+                      ? 'No tracks analyzed yet. Once you scan your first track, recent reports and revision comparisons will appear here.'
+                      : '아직 분석한 곡이 없습니다. 첫 음원을 분석하면 최근 리포트 열람과 수정본 성장 비교가 이곳에 표시됩니다.'}
+                  </div>
+                )}
+              </div>
+            </aside>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="app-stage-container">
         <section className="glass-panel lounge-card">
@@ -1946,7 +2461,7 @@ export default function SingleAnalyzer({
                 {history.slice(0, 5).map((item) => {
                   const score = extractMetrics(item.data).overall;
                   const badgeColor =
-                    item.data.prediction_tier === 2 ? '#1ed760' : item.data.prediction_tier === 1 ? '#a78bfa' : '#a1a1aa';
+                    item.data.prediction_tier === 2 ? '#1ed760' : item.data.prediction_tier === 1 ? '#4ade80' : '#a1a1aa';
 
                   return (
                     <div
@@ -2011,6 +2526,688 @@ export default function SingleAnalyzer({
   // =====================================================================
   // [STEP 2] 전용 결과 리포트 화면 (Wavesurfer + 원형 게이지 + 3단 탭 + PNG 포토카드)
   // =====================================================================
+  const splitPrescriptionSteps = (raw) => {
+    const text = String(raw || '').trim();
+    if (!text) return [];
+    const parts = text
+      .split(/\s*→\s*(?=\d+\)\s*)/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return parts.length > 1 ? parts : [text];
+  };
+
+  const splitAuditProducerMove = (raw) => {
+    const text = String(raw || '').trim();
+    const m = text.match(/^(.*?)\s*→\s*(프로듀서\s*제안|Producer\s*Move)\s*:\s*(.+)$/s);
+    if (!m) return { body: text, moveLabel: '', move: '' };
+    return { body: m[1].trim(), moveLabel: m[2].trim(), move: m[3].trim() };
+  };
+
+  const coachTimelineItems = [];
+  if (coaching) {
+    const rawNotes = Array.isArray(coaching.timecode_notes) ? coaching.timecode_notes : [];
+    rawNotes.forEach((note, idx) => {
+      coachTimelineItems.push({
+        key: `note:${idx}`,
+        kind: 'note',
+        time_label: note.time_label,
+        song_sec: note.song_sec,
+        tag: String(note.tag || ''),
+        tagLabel: deepCoachTagLabels[note.tag] || note.tag,
+        section_label: note.section_label || (isEn ? `Section ${idx + 1}` : `구간 ${idx + 1}`),
+        measured_fact: note.measured_fact || '',
+        comment: note.comment || '',
+        action_fix: note.action_fix || '',
+        actionLabel:
+          note.tag === 'KILLING_PART' || effectiveCoachMode === 'keep_and_shine'
+            ? (isEn ? 'Pro Tip' : '활용 팁')
+            : (isEn ? 'Prescription' : '즉시 처방'),
+        ear_check: note.ear_check || '',
+      });
+    });
+    if (coaching.producer_directing?.title) {
+      coachTimelineItems.push({
+        key: 'director',
+        kind: 'director',
+        time_label: coaching.producer_directing.time_label || '★',
+        song_sec: coaching.producer_directing.song_sec,
+        tag: 'DIRECTOR',
+        tagLabel: isEn ? 'Producer Tip' : '한 끗 디렉팅',
+        section_label: coaching.producer_directing.title,
+        measured_fact: isEn ? 'Beyond the meters · Ear directing' : '수치 너머 청음 디렉팅',
+        comment: coaching.producer_directing.observation || '',
+        action_fix: coaching.producer_directing.studio_move || '',
+        actionLabel: isEn ? 'Studio Move' : '스튜디오 적용',
+        ear_check: '',
+      });
+    }
+  }
+
+  const deepCoachHasTimecodeNotes =
+    Boolean(coaching) &&
+    Array.isArray(coaching.timecode_notes) &&
+    coaching.timecode_notes.length > 0;
+  const hasReleaseAction = Boolean(coaching?.release_action);
+  const activeCoachSubTab = (() => {
+    if (hubEmbedded) {
+      if (coachSubTab === 'release' && hasReleaseAction) return 'release';
+      if (coachSubTab === 'audit' || coachTimelineItems.length === 0) return 'audit';
+      return 'notes';
+    }
+    return coachSubTab === 'audit' || !deepCoachHasTimecodeNotes ? 'audit' : 'notes';
+  })();
+
+  const defaultCoachItem =
+    coachTimelineItems.find((it) => it.tag === 'MIX_BOTTLENECK') || coachTimelineItems[0] || null;
+  const activeCoachItemIdx = (() => {
+    if (!coachTimelineItems.length) return -1;
+    if (selectedCoachNoteKey) {
+      const found = coachTimelineItems.findIndex((it) => it.key === selectedCoachNoteKey);
+      if (found >= 0) return found;
+    }
+    return defaultCoachItem ? coachTimelineItems.findIndex((it) => it.key === defaultCoachItem.key) : 0;
+  })();
+  const activeCoachItem =
+    activeCoachItemIdx >= 0 ? coachTimelineItems[activeCoachItemIdx] : null;
+
+  const getCoachTagBadgeClass = (tag) => {
+    if (tag === 'MIX_BOTTLENECK') {
+      return 'border-amber-400/35 bg-amber-500/12 text-amber-200';
+    }
+    if (tag === 'KILLING_PART' || tag === 'DIRECTOR') {
+      return 'border-[#1ed760]/35 bg-[#1ed760]/12 text-[#4ade80]';
+    }
+    return 'border-white/[0.12] bg-white/[0.05] text-zinc-300';
+  };
+
+  const handleSelectCoachItem = (item) => {
+    if (!item) return;
+    setSelectedCoachNoteKey(item.key);
+    if (audioUrl && Number.isFinite(Number(item.song_sec))) {
+      seekToSecond(item.song_sec);
+    }
+  };
+
+  const deepCoachSubtabToggle = hubEmbedded ? (
+    <div
+      className="inline-flex shrink-0 flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-[#0d0d11] p-1"
+      role="tablist"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeCoachSubTab === 'notes'}
+        className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12px] font-bold whitespace-nowrap transition-colors ${
+          activeCoachSubTab === 'notes'
+            ? 'border-[#1ed760]/45 bg-[#0d2918] text-white'
+            : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+        }`}
+        onClick={() => setCoachSubTab('notes')}
+      >
+        {isEn
+          ? `Fixes (${coachTimelineItems.length})`
+          : `구간별 처방 (${coachTimelineItems.length})`}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeCoachSubTab === 'audit'}
+        className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12px] font-bold whitespace-nowrap transition-colors ${
+          activeCoachSubTab === 'audit'
+            ? 'border-[#1ed760]/45 bg-[#0d2918] text-white'
+            : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+        }`}
+        onClick={() => setCoachSubTab('audit')}
+      >
+        {isEn ? '3-Axis Audit' : '3축 청음'}
+      </button>
+      {hasReleaseAction && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeCoachSubTab === 'release'}
+          className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12px] font-bold whitespace-nowrap transition-colors ${
+            activeCoachSubTab === 'release'
+              ? 'border-[#1ed760]/45 bg-[#0d2918] text-white'
+              : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+          }`}
+          onClick={() => setCoachSubTab('release')}
+        >
+          {isEn ? 'Release · Shorts' : '출고 · 숏폼'}
+        </button>
+      )}
+    </div>
+  ) : (
+    <div className="deep-coach-subtabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeCoachSubTab === 'notes'}
+        className={`deep-coach-subtab-btn ${activeCoachSubTab === 'notes' ? 'active' : ''}`}
+        onClick={() => setCoachSubTab('notes')}
+      >
+        {isEn ? 'Timeline Notes' : '구간 노트'}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeCoachSubTab === 'audit'}
+        className={`deep-coach-subtab-btn ${activeCoachSubTab === 'audit' ? 'active' : ''}`}
+        onClick={() => setCoachSubTab('audit')}
+      >
+        {isEn ? '3-Axis Audit' : '3축 정밀 청음'}
+      </button>
+    </div>
+  );
+
+  const deepCoachDirectorCard = coaching?.producer_directing?.title ? (
+    <div className="deep-coach-director-card">
+      <div className="deep-coach-director-top">
+        <span className="deep-coach-director-badge">
+          {isEn
+            ? 'PRODUCER DIRECTING · BEYOND THE NUMBERS'
+            : '프로듀서 청음 디렉팅 · 수치 너머의 한 끗'}
+        </span>
+        {coaching.producer_directing.time_label && (
+          <button
+            type="button"
+            className="deep-coach-jump-btn"
+            onClick={() => audioUrl && seekToSecond(coaching.producer_directing.song_sec)}
+            disabled={!audioUrl}
+            title={audioUrl ? (isEn ? 'Jump to moment' : '해당 구간으로 이동') : ''}
+          >
+            ▶ {coaching.producer_directing.time_label}
+          </button>
+        )}
+      </div>
+      <div className="deep-coach-director-title">{coaching.producer_directing.title}</div>
+      {coaching.producer_directing.observation && (
+        <div className="deep-coach-director-obs">{coaching.producer_directing.observation}</div>
+      )}
+      {coaching.producer_directing.studio_move && (
+        <div className="deep-coach-director-move">
+          <strong>{isEn ? '→ Studio Move: ' : '→ 스튜디오 적용: '}</strong>
+          <span>{coaching.producer_directing.studio_move}</span>
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  const deepCoachReleaseCard = coaching?.release_action ? (
+    <div className="deep-coach-release-box">
+      <div>
+        <strong style={{ color: '#4ade80' }}>
+          {isEn ? 'Mastering Target:' : '마스터링 타겟:'}{' '}
+        </strong>
+        <span>{coaching.release_action.mastering_target}</span>
+      </div>
+      <div>
+        <strong style={{ color: '#38bdf8' }}>
+          {isEn ? '15s Short-Form Cut:' : '15초 숏폼 공략:'}{' '}
+        </strong>
+        <span>{coaching.release_action.shortform_cut_strategy}</span>
+      </div>
+    </div>
+  ) : null;
+
+  const deepCoachReportNode = coaching ? (
+    hubEmbedded ? (
+      <div className="deep-coach-report-card">
+        {/* Top Row: Badge + 3-Tab Switcher */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="deep-coach-badge verified">
+              {isEn ? 'DEEP COACH · FULL-TRACK' : 'DEEP COACH · 전곡 정밀 청취 완료'}
+            </span>
+            <span className="deep-coach-meta-pill">
+              {isEn ? 'UP TO 4M' : '최대 4분 전곡'}
+            </span>
+          </div>
+          {deepCoachSubtabToggle}
+        </div>
+
+        {coachLangMismatch && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            <span>
+              {isEn
+                ? 'This report was generated in Korean.'
+                : '이 정밀 청음 리포트는 영어로 생성되었습니다.'}
+            </span>
+            <button
+              type="button"
+              onClick={handleRequestDeepCoach}
+              disabled={deepCoachLoading}
+              className="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-100 transition hover:bg-amber-400/30 disabled:opacity-50"
+            >
+              {isEn ? 'Regenerate in English' : '한국어로 다시 생성'}
+            </button>
+          </div>
+        )}
+
+        {/* Quiet 1-line headline */}
+        <div className="rounded-xl border border-white/[0.07] border-l-2 border-l-[#1ed760] bg-[#0d0d11] px-4 py-2.5 text-[13px] font-semibold leading-snug text-zinc-100">
+          {coaching.headline}
+        </div>
+
+        {/* TAB 1: 4:8 Timeline Master-Detail Focus View */}
+        {activeCoachSubTab === 'notes' && activeCoachItem && (
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+            {/* Left 4 Cols: Compact Timeline Toc */}
+            <div className="flex flex-col gap-1.5 lg:col-span-4">
+              <div className="mb-0.5 px-1 text-[11px] font-semibold text-zinc-500">
+                {isEn
+                  ? 'Select a moment (click to audition)'
+                  : '확인할 구간 선택 (클릭 시 구간 재생)'}
+              </div>
+              {coachTimelineItems.map((item) => {
+                const isSelected = item.key === activeCoachItem.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleSelectCoachItem(item)}
+                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
+                      isSelected
+                        ? 'border-[#1ed760]/55 bg-[#0d2918]/80 text-white'
+                        : 'border-white/[0.07] bg-[#0d0d11] text-zinc-400 hover:border-white/[0.16] hover:bg-[#14141a] hover:text-zinc-200'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`font-mono-code shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${
+                          isSelected
+                            ? 'bg-[#1ed760] text-[#04150a]'
+                            : 'bg-[#181820] text-zinc-300'
+                        }`}
+                      >
+                        {item.time_label}
+                      </span>
+                      <span className="truncate text-[12.5px] font-bold">
+                        {item.section_label}
+                      </span>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${getCoachTagBadgeClass(item.tag)}`}
+                    >
+                      {item.tagLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right 8 Cols: Single Focused Section Card */}
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0d0d11] p-5 lg:col-span-8">
+              <div className="space-y-4">
+                {/* Detail Header */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.06] pb-3.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {Number.isFinite(Number(activeCoachItem.song_sec)) && (
+                      <button
+                        type="button"
+                        className="deep-coach-jump-btn"
+                        onClick={() => audioUrl && seekToSecond(activeCoachItem.song_sec)}
+                        disabled={!audioUrl}
+                        title={audioUrl ? (isEn ? 'Jump to timestamp' : '해당 구간으로 이동') : ''}
+                      >
+                        ▶ {activeCoachItem.time_label}
+                      </button>
+                    )}
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${getCoachTagBadgeClass(activeCoachItem.tag)}`}
+                    >
+                      {activeCoachItem.tagLabel}
+                    </span>
+                    <h4 className="text-[15px] font-extrabold text-white">
+                      {activeCoachItem.section_label}
+                    </h4>
+                  </div>
+                  {activeCoachItem.measured_fact && (
+                    <span className="font-mono-code rounded-md border border-white/[0.1] bg-[#15151c] px-2.5 py-1 text-[11px] font-semibold text-zinc-300">
+                      {activeCoachItem.measured_fact}
+                    </span>
+                  )}
+                </div>
+
+                {/* Audible observation */}
+                {activeCoachItem.comment && (
+                  <p className="text-[13.5px] leading-relaxed text-zinc-200">
+                    {activeCoachItem.comment}
+                  </p>
+                )}
+
+                {/* Single clean prescription box with line-broken steps */}
+                {activeCoachItem.action_fix && (
+                  <div className="rounded-xl border border-[#1ed760]/25 bg-[#0b1911] px-4 py-3.5">
+                    <div className="mb-1.5 text-[11.5px] font-extrabold text-[#4ade80]">
+                      {activeCoachItem.actionLabel}
+                    </div>
+                    <div className="space-y-1.5 text-[13px] leading-relaxed text-zinc-100">
+                      {splitPrescriptionSteps(activeCoachItem.action_fix).map((stepLine, sIdx) => (
+                        <div key={sIdx}>{stepLine}</div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer: Subtle Ear Check Caption + Prev/Next */}
+              <div className="flex flex-col gap-2.5 border-t border-white/[0.06] pt-3 sm:flex-row sm:items-center sm:justify-between">
+                {activeCoachItem.ear_check ? (
+                  <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-zinc-400">
+                    <span className="font-semibold text-zinc-500">
+                      {isEn ? 'Ear Check · ' : '귀로 확인 · '}
+                    </span>
+                    <span>{activeCoachItem.ear_check}</span>
+                  </p>
+                ) : (
+                  <span className="text-[11.5px] text-zinc-500">
+                    {isEn
+                      ? 'Click the timestamp to audition this moment.'
+                      : '타임코드를 누르면 해당 구간을 바로 들어볼 수 있어요.'}
+                  </span>
+                )}
+
+                {coachTimelineItems.length > 1 && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={activeCoachItemIdx <= 0}
+                      onClick={() => handleSelectCoachItem(coachTimelineItems[activeCoachItemIdx - 1])}
+                      className="cursor-pointer rounded-lg border border-white/[0.1] bg-[#15151c] px-2.5 py-1 text-[11.5px] font-semibold text-zinc-300 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {isEn ? 'Prev' : '이전'}
+                    </button>
+                    <span className="font-mono-code px-1 text-[11px] font-semibold text-zinc-400">
+                      {activeCoachItemIdx + 1} / {coachTimelineItems.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={activeCoachItemIdx >= coachTimelineItems.length - 1}
+                      onClick={() => handleSelectCoachItem(coachTimelineItems[activeCoachItemIdx + 1])}
+                      className="cursor-pointer rounded-lg border border-white/[0.1] bg-[#15151c] px-2.5 py-1 text-[11.5px] font-semibold text-zinc-300 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {isEn ? 'Next' : '다음'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: 3-Axis Ear Audit */}
+        {activeCoachSubTab === 'audit' && coaching.ear_audit && (
+          <div className="deep-coach-audit-grid">
+            {[
+              {
+                label: result?.is_instrumental
+                  ? (isEn ? 'Lead Sound & Vocal Pocket' : '리드 사운드 · 보컬 포켓 여유도')
+                  : (isEn ? 'Vocal Tone & Diction' : '보컬 톤 · 가사 전달력'),
+                raw: coaching.ear_audit.vocal_tone_and_diction,
+              },
+              {
+                label: isEn ? 'Arrangement & Groove' : '편곡 · 리듬 그루브',
+                raw: coaching.ear_audit.arrangement_and_groove,
+              },
+              {
+                label: isEn ? 'Hook Memorability' : '후렴 각인력 · 훅',
+                raw: coaching.ear_audit.hook_memorability,
+              },
+            ].map((axis) => {
+              const parsed = splitAuditProducerMove(axis.raw);
+              return (
+                <div key={axis.label} className="deep-coach-audit-item flex flex-col justify-between gap-2.5">
+                  <div>
+                    <div className="deep-coach-audit-label">{axis.label}</div>
+                    <div className="deep-coach-audit-text">{parsed.body}</div>
+                  </div>
+                  {parsed.move && (
+                    <div className="border-t border-white/[0.06] pt-2 text-[11.5px] leading-relaxed text-zinc-300">
+                      <span className="font-bold text-[#4ade80]">{parsed.moveLabel}: </span>
+                      <span>{parsed.move}</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TAB 3: Release & 15s Short-Form Strategy */}
+        {activeCoachSubTab === 'release' && coaching.release_action && (
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+            <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] p-4">
+              <div className="mb-1.5 text-[11.5px] font-extrabold text-[#4ade80]">
+                {isEn ? 'Mastering Export Target' : '마스터링 출고 타겟'}
+              </div>
+              <p className="text-[13px] leading-relaxed text-zinc-200">
+                {coaching.release_action.mastering_target}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] p-4">
+              <div className="mb-1.5 text-[11.5px] font-extrabold text-zinc-200">
+                {isEn ? '15s Short-Form Cut Strategy' : '15초 숏폼(릴스 · 쇼츠 · 틱톡) 공략'}
+              </div>
+              <p className="text-[13px] leading-relaxed text-zinc-200">
+                {coaching.release_action.shortform_cut_strategy}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {onOpenMasterWithTrack && (
+          <div className="doctor-report-master-bar">
+            <span>
+              {isEn ? 'Want KKIRI to apply mastering automatically?' : '직접 수정 대신 바로 마스터링해 볼까요?'}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
+                <button
+                  type="button"
+                  style={{ background: '#16161d', borderColor: 'rgba(255, 255, 255, 0.14)', color: '#e4e4e7' }}
+                  onClick={() =>
+                    onOpenMixingWithTrack({
+                      file,
+                      highlightOffset: result?.highlight_offset ?? null,
+                      fileName: result?.file_name || file.name,
+                      masterPreviewId: result?.master_preview_id || '',
+                      analysisResult: result,
+                      mode: 'polish',
+                    })
+                  }
+                >
+                  {isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenMasterWithTrack(
+                    file instanceof File
+                      ? {
+                          file,
+                          highlightOffset: result?.highlight_offset ?? null,
+                          fileName: result?.file_name || file.name,
+                          masterPreviewId: result?.master_preview_id || '',
+                        }
+                      : null
+                  )
+                }
+              >
+                {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    ) : (
+      <div className="deep-coach-report-card">
+        <div className="deep-coach-report-top">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="deep-coach-badge verified">
+              {isEn
+                ? 'DEEP COACH · FULL-TRACK AUDITIONED'
+                : 'DEEP COACH · 전곡 정밀 청취 완료'}
+            </span>
+            <span className="deep-coach-meta-pill">
+              {isEn ? 'FULL-TRACK (UP TO 4M)' : '최대 4분 전곡 청취'}
+            </span>
+          </div>
+        </div>
+
+        {coachLangMismatch && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            <span>
+              {isEn
+                ? 'This report was generated in Korean.'
+                : '이 정밀 청음 리포트는 영어로 생성되었습니다.'}
+            </span>
+            <button
+              type="button"
+              onClick={handleRequestDeepCoach}
+              disabled={deepCoachLoading}
+              className="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-100 transition hover:bg-amber-400/30 disabled:opacity-50"
+            >
+              {isEn ? 'Regenerate in English' : '한국어로 다시 생성'}
+            </button>
+          </div>
+        )}
+
+        <div className="deep-coach-headline">{coaching.headline}</div>
+        {deepCoachDirectorCard}
+        {deepCoachSubtabToggle}
+
+        {activeCoachSubTab === 'audit' && coaching.ear_audit && (
+          <div className="deep-coach-audit-grid">
+            <div className="deep-coach-audit-item">
+              <div className="deep-coach-audit-label">
+                {result?.is_instrumental
+                  ? (isEn ? 'Lead Sound & Vocal Pocket' : '리드 사운드 · 보컬 포켓 여유도')
+                  : (isEn ? 'Vocal Tone & Diction' : '보컬 톤 · 가사 전달력')}
+              </div>
+              <div className="deep-coach-audit-text">{coaching.ear_audit.vocal_tone_and_diction}</div>
+            </div>
+            <div className="deep-coach-audit-item">
+              <div className="deep-coach-audit-label">
+                {isEn ? 'Arrangement & Groove' : '편곡 · 리듬 그루브'}
+              </div>
+              <div className="deep-coach-audit-text">{coaching.ear_audit.arrangement_and_groove}</div>
+            </div>
+            <div className="deep-coach-audit-item">
+              <div className="deep-coach-audit-label">
+                {isEn ? 'Hook Memorability' : '후렴 각인력 · 훅'}
+              </div>
+              <div className="deep-coach-audit-text">{coaching.ear_audit.hook_memorability}</div>
+            </div>
+          </div>
+        )}
+
+        {activeCoachSubTab === 'notes' && deepCoachHasTimecodeNotes && (
+          <div className="deep-coach-section">
+            <div className="deep-coach-sec-title">
+              {isEn ? 'Timecode Ear Notes (Tap to Jump)' : '초 단위 청음 구간 노트 (터치 시 파형 이동)'}
+            </div>
+            <div className="deep-coach-timecode-list">
+              {coaching.timecode_notes.map((note, nIdx) => (
+                <div key={nIdx} className="deep-coach-timecode-row">
+                  <button
+                    type="button"
+                    className="deep-coach-jump-btn"
+                    onClick={() => audioUrl && seekToSecond(note.song_sec)}
+                    disabled={!audioUrl}
+                    title={audioUrl ? (isEn ? 'Jump to timestamp' : '해당 구간으로 이동') : ''}
+                  >
+                    ▶ {note.time_label}
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span className={`deep-coach-tag ${String(note.tag || '').toLowerCase()}`} style={{ marginBottom: 0 }}>
+                          {deepCoachTagLabels[note.tag] || note.tag}
+                        </span>
+                        {note.section_label && (
+                          <span className="deep-coach-section-pill" style={{ marginBottom: 0 }}>{note.section_label}</span>
+                        )}
+                      </div>
+                      {note.measured_fact && (
+                        <span className="deep-coach-rx-fact">{note.measured_fact}</span>
+                      )}
+                    </div>
+                    <div className="deep-coach-note-text">{note.comment}</div>
+                    {note.action_fix && (
+                      <div className="deep-coach-note-fix">
+                        <strong>
+                          {note.tag === 'KILLING_PART' || effectiveCoachMode === 'keep_and_shine'
+                            ? (isEn ? 'Pro Tip: ' : '활용 팁: ')
+                            : (isEn ? 'Prescription: ' : '즉시 처방: ')}
+                        </strong>
+                        <span>{note.action_fix}</span>
+                      </div>
+                    )}
+                    {note.ear_check && (
+                      <div className="deep-coach-rx-check" style={{ marginTop: '6px' }}>
+                        <strong>{isEn ? 'Ear Check: ' : '귀로 확인: '}</strong>
+                        <span>{note.ear_check}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {deepCoachReleaseCard}
+
+        {onOpenMasterWithTrack && (
+          <div className="doctor-report-master-bar">
+            <span>
+              {isEn ? 'Want KKIRI to apply mastering automatically?' : '직접 수정 대신 바로 마스터링해 볼까요?'}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
+                <button
+                  type="button"
+                  style={{ background: 'rgba(56, 189, 248, 0.16)', borderColor: 'rgba(56, 189, 248, 0.45)', color: '#7dd3fc' }}
+                  onClick={() =>
+                    onOpenMixingWithTrack({
+                      file,
+                      highlightOffset: result?.highlight_offset ?? null,
+                      fileName: result?.file_name || file.name,
+                      masterPreviewId: result?.master_preview_id || '',
+                      analysisResult: result,
+                      mode: 'polish',
+                    })
+                  }
+                >
+                  {isEn ? 'Sound Polish →' : '처방대로 보정 →'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenMasterWithTrack(
+                    file instanceof File
+                      ? {
+                          file,
+                          highlightOffset: result?.highlight_offset ?? null,
+                          fileName: result?.file_name || file.name,
+                          masterPreviewId: result?.master_preview_id || '',
+                        }
+                      : null
+                  )
+                }
+              >
+                {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  ) : null;
+
   return (
     <div className="app-stage-container result-dashboard">
       <input
@@ -2312,6 +3509,10 @@ export default function SingleAnalyzer({
         );
       })()}
 
+      {/* 5:7 Desktop Result Workbench (single DOM tree for ref safety) */}
+      <div className={hubEmbedded ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-12' : 'flex flex-col gap-3'}>
+        {/* Left 5 Cols (Sticky on Desktop): Score Verdict + Waveform / Viral Hook / Timeline */}
+        <div className={hubEmbedded ? 'flex flex-col gap-4 lg:sticky lg:top-4 lg:col-span-5' : 'contents'}>
       {/* 1. 컴팩트 듀얼 브레인 판정 카드 */}
       <div className="hero-verdict-card">
         <div className="verdict-header-row">
@@ -2357,7 +3558,7 @@ export default function SingleAnalyzer({
             <div className="dual-brain-breakdown-grid">
               <div className="brain-score-card blue">
                 <div className="brain-card-head">
-                  <span style={{ color: '#38bdf8', fontWeight: 800 }}>
+                  <span style={{ color: hubEmbedded ? '#d4d4d8' : '#38bdf8', fontWeight: 800 }}>
                     {isEn ? 'Composition & Trend · 30%' : '작곡·편곡 · 30%'}
                   </span>
                   <strong style={{ color: '#fff', fontSize: '13.5px' }}>
@@ -2365,7 +3566,7 @@ export default function SingleAnalyzer({
                   </strong>
                 </div>
                 <div className="bar-track" style={{ height: '4px', marginBottom: '4px' }}>
-                  <div className="bar-fill" style={{ width: `${leftScore}%`, background: '#38bdf8' }} />
+                  <div className="bar-fill" style={{ width: `${leftScore}%`, background: hubEmbedded ? '#71717a' : '#38bdf8' }} />
                 </div>
                 <div className="brain-card-sub">
                   {firstChorusSec !== undefined && firstChorusSec !== null
@@ -2380,7 +3581,7 @@ export default function SingleAnalyzer({
 
               <div className="brain-score-card purple">
                 <div className="brain-card-head">
-                  <span style={{ color: '#c084fc', fontWeight: 800 }}>
+                  <span style={{ color: hubEmbedded ? '#4ade80' : '#c084fc', fontWeight: 800 }}>
                     {isEn ? 'Sound Quality · 70%' : '사운드 완성도 · 70%'}
                   </span>
                   <strong style={{ color: '#fff', fontSize: '13.5px' }}>
@@ -2388,9 +3589,9 @@ export default function SingleAnalyzer({
                   </strong>
                 </div>
                 <div className="bar-track" style={{ height: '4px', marginBottom: '4px' }}>
-                  <div className="bar-fill" style={{ width: `${rightScore}%`, background: '#a855f7' }} />
+                  <div className="bar-fill" style={{ width: `${rightScore}%`, background: hubEmbedded ? '#1ed760' : '#a855f7' }} />
                 </div>
-                <div className="brain-card-sub" style={{ color: '#d8b4fe' }}>
+                <div className="brain-card-sub" style={{ color: hubEmbedded ? '#a1a1aa' : '#d8b4fe' }}>
                   {intLufs !== undefined && intLufs !== null && tpVal !== undefined && tpVal !== null
                     ? `${Number(intLufs).toFixed(1)} LUFS · True Peak ${Number(tpVal) > 0 ? '+' : ''}${Number(tpVal).toFixed(1)} dBTP`
                     : (isEn
@@ -2488,14 +3689,15 @@ export default function SingleAnalyzer({
             <div
               onClick={() => (audioUrl ? seekToSecond(result.viral_hook.start_sec) : (!isBuiltInSample && reattachFileInputRef.current?.click()))}
               style={{
-                padding: '7px 11px', borderRadius: '10px', marginBottom: '8px',
-                background: 'rgba(139, 92, 246, 0.14)', border: '1px solid rgba(139, 92, 246, 0.4)',
+                padding: '9px 12px', borderRadius: '10px', marginBottom: '10px',
+                background: hubEmbedded ? '#0d0d11' : 'rgba(139, 92, 246, 0.14)',
+                border: hubEmbedded ? '1px solid rgba(30, 215, 96, 0.32)' : '1px solid rgba(139, 92, 246, 0.4)',
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px',
                 cursor: audioUrl || !isBuiltInSample ? 'pointer' : 'default',
               }}
             >
               <div>
-                <div style={{ fontSize: '11px', color: '#c4b5fd', fontWeight: 800 }}>
+                <div style={{ fontSize: '11px', color: hubEmbedded ? '#4ade80' : '#c4b5fd', fontWeight: 800 }}>
                   {audioUrl
                     ? (isEn
                         ? 'AI 15s Viral Hook (Reels · TikTok · Shorts) · Click to Jump'
@@ -2555,7 +3757,7 @@ export default function SingleAnalyzer({
                         className="bar-fill"
                         style={{
                           width: `${sec.energy}%`,
-                          background: sec.energy >= 75 ? '#1ed760' : '#8b5cf6',
+                          background: sec.energy >= 75 ? '#1ed760' : hubEmbedded ? '#52525b' : '#8b5cf6',
                         }}
                       />
                     </div>
@@ -2569,7 +3771,10 @@ export default function SingleAnalyzer({
           )}
         </div>
       )}
+        </div>
 
+        {/* Right 7 Cols: AI Sound Doctor / Deep Coach / Audio DNA Inspector */}
+        <div className={hubEmbedded ? 'flex flex-col gap-4 lg:col-span-7' : 'contents'}>
       {/* 3. 결과 화면 2단 탭 스위처 (기본: AI 사운드 닥터 / 상세: 오디오 DNA) */}
       <div ref={reportTabsRef} className="report-2tab-bar">
         <button
@@ -2607,11 +3812,19 @@ export default function SingleAnalyzer({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                         <span
                           className="doctor-free-pill"
-                          style={{
-                            color: '#c4b5fd',
-                            background: 'rgba(139, 92, 246, 0.16)',
-                            border: '1px solid rgba(139, 92, 246, 0.4)',
-                          }}
+                          style={
+                            hubEmbedded
+                              ? {
+                                  color: '#d4d4d8',
+                                  background: 'rgba(255, 255, 255, 0.06)',
+                                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                                }
+                              : {
+                                  color: '#c4b5fd',
+                                  background: 'rgba(139, 92, 246, 0.16)',
+                                  border: '1px solid rgba(139, 92, 246, 0.4)',
+                                }
+                          }
                         >
                           {isEn ? 'INSTRUMENTAL · NO VOCALS' : '인스트루멘탈 감지'}
                         </span>
@@ -2729,7 +3942,10 @@ export default function SingleAnalyzer({
             </div>
 
             {/* STEP 2. 다음 단계 선택지: 직접 DAW 믹싱(Deep Coach) vs 자동 해결(AI 마스터링) */}
-            <div ref={deepCoachSectionRef} className="deep-coach-wrap">
+            <div
+              ref={hubEmbedded && coaching ? undefined : deepCoachSectionRef}
+              className="deep-coach-wrap"
+            >
               {!coaching && deepCoachLoading ? (() => {
                 const coachPct = Math.min(94, Math.round(14 + 80 * (1 - Math.exp(-deepCoachElapsedSec / 11))));
                 const coachTimeLabel = `${Math.floor(deepCoachElapsedSec / 60)}:${String(deepCoachElapsedSec % 60).padStart(2, '0')}`;
@@ -3025,277 +4241,76 @@ export default function SingleAnalyzer({
                   </div>
                 </div>
                 );
-              })() : (
-                  <div className="deep-coach-report-card">
-                    <div className="deep-coach-report-top">
+              })() : hubEmbedded ? (
+                <div className="flex flex-col gap-3 rounded-2xl border border-[#1ed760]/30 bg-[#121216] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="deep-coach-badge verified">
-                        {isEn
-                          ? 'DEEP COACH · FULL-TRACK AUDITIONED'
-                          : 'DEEP COACH · 전곡 정밀 청취 완료'}
+                        {isEn ? 'DEEP COACH READY' : 'DEEP COACH 완료'}
                       </span>
-                      <span className="deep-coach-meta-pill">
-                        {isEn ? 'FULL-TRACK (UP TO 4M)' : '최대 4분 전곡 청취'}
+                      <span className="text-[12.5px] font-bold text-zinc-100">
+                        {isEn
+                          ? 'Full-width section notes are open below.'
+                          : '아래 전체 너비 리포트에서 구간별 청음 노트가 열렸어요.'}
                       </span>
                     </div>
-
-                    {coachLangMismatch && (
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-                        <span>
-                          {isEn
-                            ? 'This report was generated in Korean.'
-                            : '이 정밀 청음 리포트는 영어로 생성되었습니다.'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleRequestDeepCoach}
-                          disabled={deepCoachLoading}
-                          className="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-100 transition hover:bg-amber-400/30 disabled:opacity-50"
-                        >
-                          {isEn ? 'Regenerate in English' : '한국어로 다시 생성'}
-                        </button>
-                      </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        deepCoachSectionRef.current?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'start',
+                        })
+                      }
+                      className="cursor-pointer rounded-lg border border-[#1ed760]/45 bg-[#0d2918] px-3 py-1.5 text-[12px] font-bold text-[#4ade80] transition hover:bg-[#123820]"
+                    >
+                      {isEn ? 'Jump to Report ↓' : '리포트로 이동 ↓'}
+                    </button>
+                    {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenMixingWithTrack({
+                            file,
+                            highlightOffset: result?.highlight_offset ?? null,
+                            fileName: result?.file_name || file.name,
+                            masterPreviewId: result?.master_preview_id || '',
+                            analysisResult: result,
+                            mode: 'polish',
+                          })
+                        }
+                        className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-white/[0.24] hover:text-white"
+                      >
+                        {isEn ? '1-Track Polish →' : '1트랙 보정 →'}
+                      </button>
                     )}
-
-                    <div className="deep-coach-headline">{coaching.headline}</div>
-
-                    {/* 수치 너머 프로듀서 청음 디렉팅 카드 */}
-                    {coaching.producer_directing?.title && (
-                      <div className="deep-coach-director-card">
-                        <div className="deep-coach-director-top">
-                          <span className="deep-coach-director-badge">
-                            {isEn
-                              ? 'PRODUCER DIRECTING · BEYOND THE NUMBERS'
-                              : '프로듀서 청음 디렉팅 · 수치 너머의 한 끗'}
-                          </span>
-                          {coaching.producer_directing.time_label && (
-                            <button
-                              type="button"
-                              className="deep-coach-jump-btn"
-                              onClick={() => audioUrl && seekToSecond(coaching.producer_directing.song_sec)}
-                              disabled={!audioUrl}
-                              title={audioUrl ? (isEn ? 'Jump to moment' : '해당 구간으로 이동') : ''}
-                            >
-                              ▶ {coaching.producer_directing.time_label}
-                            </button>
-                          )}
-                        </div>
-                        <div className="deep-coach-director-title">{coaching.producer_directing.title}</div>
-                        {coaching.producer_directing.observation && (
-                          <div className="deep-coach-director-obs">{coaching.producer_directing.observation}</div>
-                        )}
-                        {coaching.producer_directing.studio_move && (
-                          <div className="deep-coach-director-move">
-                            <strong>{isEn ? '→ Studio Move: ' : '→ 스튜디오 적용: '}</strong>
-                            <span>{coaching.producer_directing.studio_move}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 서브 탭: 구간 노트 | 3축 정밀 청음 */}
-                    {(() => {
-                      const hasTimecodeNotes =
-                        Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0;
-                      const activeCoachSubTab =
-                        coachSubTab === 'audit' || !hasTimecodeNotes ? 'audit' : 'notes';
-                      return (
-                        <>
-                          <div className="deep-coach-subtabs" role="tablist">
-                            <button
-                              type="button"
-                              role="tab"
-                              aria-selected={activeCoachSubTab === 'notes'}
-                              className={`deep-coach-subtab-btn ${activeCoachSubTab === 'notes' ? 'active' : ''}`}
-                              onClick={() => setCoachSubTab('notes')}
-                            >
-                              {isEn ? 'Timeline Notes' : '구간 노트'}
-                            </button>
-                            <button
-                              type="button"
-                              role="tab"
-                              aria-selected={activeCoachSubTab === 'audit'}
-                              className={`deep-coach-subtab-btn ${activeCoachSubTab === 'audit' ? 'active' : ''}`}
-                              onClick={() => setCoachSubTab('audit')}
-                            >
-                              {isEn ? '3-Axis Audit' : '3축 정밀 청음'}
-                            </button>
-                          </div>
-
-                          {activeCoachSubTab === 'audit' && coaching.ear_audit && (
-                      <div className="deep-coach-audit-grid">
-                        <div className="deep-coach-audit-item">
-                          <div className="deep-coach-audit-label">
-                            {result?.is_instrumental
-                              ? (isEn ? 'Lead Sound & Vocal Pocket' : '리드 사운드 · 보컬 포켓 여유도')
-                              : (isEn ? 'Vocal Tone & Diction' : '보컬 톤 · 가사 전달력')}
-                          </div>
-                          <div className="deep-coach-audit-text">{coaching.ear_audit.vocal_tone_and_diction}</div>
-                        </div>
-                        <div className="deep-coach-audit-item">
-                          <div className="deep-coach-audit-label">
-                            {isEn ? 'Arrangement & Groove' : '편곡 · 리듬 그루브'}
-                          </div>
-                          <div className="deep-coach-audit-text">{coaching.ear_audit.arrangement_and_groove}</div>
-                        </div>
-                        <div className="deep-coach-audit-item">
-                          <div className="deep-coach-audit-label">
-                            {isEn ? 'Hook Memorability' : '후렴 각인력 · 훅'}
-                          </div>
-                          <div className="deep-coach-audit-text">{coaching.ear_audit.hook_memorability}</div>
-                        </div>
-                      </div>
-                    )}
-
-                    {activeCoachSubTab === 'notes' && Array.isArray(coaching.timecode_notes) && coaching.timecode_notes.length > 0 && (
-                      <div className="deep-coach-section">
-                        <div className="deep-coach-sec-title">
-                          {isEn ? 'Timecode Ear Notes (Tap to Jump)' : '초 단위 청음 구간 노트 (터치 시 파형 이동)'}
-                        </div>
-                        <div className="deep-coach-timecode-list">
-                          {coaching.timecode_notes.map((note, nIdx) => (
-                            <div key={nIdx} className="deep-coach-timecode-row">
-                              <button
-                                type="button"
-                                className="deep-coach-jump-btn"
-                                onClick={() => audioUrl && seekToSecond(note.song_sec)}
-                                disabled={!audioUrl}
-                                title={audioUrl ? (isEn ? 'Jump to timestamp' : '해당 구간으로 이동') : ''}
-                              >
-                                ▶ {note.time_label}
-                              </button>
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                                    <span className={`deep-coach-tag ${String(note.tag || '').toLowerCase()}`} style={{ marginBottom: 0 }}>
-                                      {deepCoachTagLabels[note.tag] || note.tag}
-                                    </span>
-                                    {note.section_label && (
-                                      <span className="deep-coach-section-pill" style={{ marginBottom: 0 }}>{note.section_label}</span>
-                                    )}
-                                  </div>
-                                  {note.measured_fact && (
-                                    <span className="deep-coach-rx-fact">{note.measured_fact}</span>
-                                  )}
-                                </div>
-                                <div className="deep-coach-note-text">{note.comment}</div>
-                                {note.action_fix && (
-                                  <div className="deep-coach-note-fix">
-                                    <strong>
-                                      {note.tag === 'KILLING_PART' || effectiveCoachMode === 'keep_and_shine'
-                                        ? (isEn ? 'Pro Tip: ' : '활용 팁: ')
-                                        : (isEn ? 'Prescription: ' : '즉시 처방: ')}
-                                    </strong>
-                                    <span>{note.action_fix}</span>
-                                  </div>
-                                )}
-                                {note.ear_check && (
-                                  <div className="deep-coach-rx-check" style={{ marginTop: '6px' }}>
-                                    <strong>{isEn ? 'Ear Check: ' : '귀로 확인: '}</strong>
-                                    <span>{note.ear_check}</span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {coaching.release_action && (
-                      <div className="deep-coach-release-box">
-                        <div>
-                          <strong style={{ color: '#1ed760' }}>
-                            {isEn ? 'Mastering Target:' : '마스터링 타겟:'}{' '}
-                          </strong>
-                          <span>{coaching.release_action.mastering_target}</span>
-                        </div>
-                        <div>
-                          <strong style={{ color: '#38bdf8' }}>
-                            {isEn ? '15s Short-Form Cut:' : '15초 숏폼 공략:'}{' '}
-                          </strong>
-                          <span>{coaching.release_action.shortform_cut_strategy}</span>
-                        </div>
-                      </div>
-                    )}
-                        </>
-                      );
-                    })()}
-
                     {onOpenMasterWithTrack && (
-                      <div className="doctor-report-master-bar">
-                        <span>
-                          {isEn ? 'Want KKIRI to apply mastering automatically?' : '직접 수정 대신 바로 마스터링해 볼까요?'}
-                        </span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
-                            <button
-                              type="button"
-                              style={{ background: 'rgba(56, 189, 248, 0.16)', borderColor: 'rgba(56, 189, 248, 0.45)', color: '#7dd3fc' }}
-                              onClick={() =>
-                                onOpenMixingWithTrack({
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenMasterWithTrack(
+                            file instanceof File
+                              ? {
                                   file,
                                   highlightOffset: result?.highlight_offset ?? null,
                                   fileName: result?.file_name || file.name,
                                   masterPreviewId: result?.master_preview_id || '',
-                                  analysisResult: result,
-                                  mode: 'polish',
-                                })
-                              }
-                            >
-                              {!hubEmbedded
-                                ? (isEn ? 'Sound Polish →' : '처방대로 보정 →')
-                                : (isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →')}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenMasterWithTrack(
-                                file instanceof File
-                                  ? {
-                                      file,
-                                      highlightOffset: result?.highlight_offset ?? null,
-                                      fileName: result?.file_name || file.name,
-                                      masterPreviewId: result?.master_preview_id || '',
-                                    }
-                                  : null
-                              )
-                            }
-                          >
-                            {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
-                          </button>
-                        </div>
-                      </div>
+                                }
+                              : null
+                          )
+                        }
+                        className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-[#1ed760]/50 hover:text-[#4ade80]"
+                      >
+                        {isEn ? 'AI Mastering →' : '마스터링 →'}
+                      </button>
                     )}
                   </div>
-                )}
-
-                <ShellConfirmModal
-                  isOpen={deepCoachConfirmOpen}
-                  onClose={() => setDeepCoachConfirmOpen(false)}
-                  onConfirm={executeDeepCoach}
-                  cost={hubDeepCoachCost}
-                  currentBalance={shellTokens}
-                  lang={lang}
-                  onOpenShop={onOpenShop}
-                  title={isEn ? 'Unlock Deep Coach Full-Track Coaching?' : 'Deep Coach 전곡 정밀 청취 코칭을 열까요?'}
-                  message={
-                    isEn
-                      ? 'Combines studio audio measurements with full-track ear auditioning (intro to outro, up to 4m) to generate section diagnostics, studio fixes, ear checks, and producer directing.\n(Shells are deducted only after the report succeeds.)'
-                      : useUnifiedEconomy && hubDeepCoachCost === 0
-                        ? '오늘 무료 1회 패스를 사용해 도입부부터 아웃트로까지 전곡(최대 4분) 정밀 청취로 구간별 실측 진단·처방·귀로 확인 기준과 프로듀서 디렉팅을 생성합니다. (추가 이용 시 조개 3개 · 일 최대 3회)'
-                        : `실측 스튜디오 수치와 도입부부터 아웃트로까지 전곡(최대 4분) 정밀 청취로 구간별 실측 진단·처방·귀로 확인 기준과 프로듀서 디렉팅을 생성합니다.\n(리포트 생성이 정상 완료된 후에만 조개 ${hubDeepCoachCost}개가 차감됩니다.)`
-                  }
-                  confirmLabel={
-                    isEn
-                      ? useUnifiedEconomy && hubDeepCoachCost === 0
-                        ? 'Unlock Free (1/day)'
-                        : `Unlock Prescriptions (🐚 ${hubDeepCoachCost})`
-                      : useUnifiedEconomy && hubDeepCoachCost === 0
-                        ? '무료 1회로 처방 열기'
-                        : `정밀 처방 열기 (🐚 ${hubDeepCoachCost}개)`
-                  }
-                />
+                </div>
+              ) : (
+                deepCoachReportNode
+              )}
               </div>
             </div>
       )}
@@ -3448,6 +4463,42 @@ export default function SingleAnalyzer({
         </div>
         );
       })()}
+        </div>
+      </div>
+
+      {/* Full-Width 12-Col Deep Coach Report (Option A — Hub Desktop) */}
+      {hubEmbedded && reportTab === 'doctor' && Boolean(coaching) && (
+        <div ref={deepCoachSectionRef} className="w-full scroll-mt-4">
+          {deepCoachReportNode}
+        </div>
+      )}
+
+      <ShellConfirmModal
+        isOpen={deepCoachConfirmOpen}
+        onClose={() => setDeepCoachConfirmOpen(false)}
+        onConfirm={executeDeepCoach}
+        cost={hubDeepCoachCost}
+        currentBalance={shellTokens}
+        lang={lang}
+        onOpenShop={onOpenShop}
+        title={isEn ? 'Unlock Deep Coach Full-Track Coaching?' : 'Deep Coach 전곡 정밀 청취 코칭을 열까요?'}
+        message={
+          isEn
+            ? 'Combines studio audio measurements with full-track ear auditioning (intro to outro, up to 4m) to generate section diagnostics, studio fixes, ear checks, and producer directing.\n(Shells are deducted only after the report succeeds.)'
+            : useUnifiedEconomy && hubDeepCoachCost === 0
+              ? '오늘 무료 1회 패스를 사용해 도입부부터 아웃트로까지 전곡(최대 4분) 정밀 청취로 구간별 실측 진단·처방·귀로 확인 기준과 프로듀서 디렉팅을 생성합니다. (추가 이용 시 조개 3개 · 일 최대 3회)'
+              : `실측 스튜디오 수치와 도입부부터 아웃트로까지 전곡(최대 4분) 정밀 청취로 구간별 실측 진단·처방·귀로 확인 기준과 프로듀서 디렉팅을 생성합니다.\n(리포트 생성이 정상 완료된 후에만 조개 ${hubDeepCoachCost}개가 차감됩니다.)`
+        }
+        confirmLabel={
+          isEn
+            ? useUnifiedEconomy && hubDeepCoachCost === 0
+              ? 'Unlock Free (1/day)'
+              : `Unlock Prescriptions (🐚 ${hubDeepCoachCost})`
+            : useUnifiedEconomy && hubDeepCoachCost === 0
+              ? '무료 1회로 처방 열기'
+              : `정밀 처방 열기 (🐚 ${hubDeepCoachCost}개)`
+        }
+      />
 
     </div>
   );

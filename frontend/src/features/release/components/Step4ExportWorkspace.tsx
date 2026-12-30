@@ -115,10 +115,10 @@ export function Step4ExportWorkspace({
   const hasWarning = missingRequired.length > 0 || effectiveErrorCount > 0;
 
   return (
-    <div className="flex flex-1 flex-col items-center overflow-y-auto px-4 py-6 sm:px-6">
-      <div className="my-auto w-full max-w-3xl space-y-4">
+    <div className="flex flex-1 flex-col items-center px-2 py-4 sm:px-4 sm:py-6">
+      <div className="w-full max-w-3xl space-y-4">
         {/* Main Hero Card */}
-        <section className="rounded-xl border border-[#26262E] bg-[#131318] p-6 shadow-xl shadow-black/50 sm:p-8">
+        <section className="rounded-2xl border border-white/[0.08] bg-[#121216] p-6 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-8">
           <div className="flex flex-col items-center text-center">
             <img
               src="/kkiri-loading.webp"
@@ -355,10 +355,10 @@ export function Step4ExportWorkspace({
 
         {/* Cross-promo Card to Sister App: KKIRI AI */}
         <section
-          className={`rounded-xl border p-4 transition ${
+          className={`rounded-2xl border p-4 transition ${
             lastExportSummary
-              ? 'border-[#22C55E]/45 bg-[#101A14]'
-              : 'border-[#26262E] bg-[#131318]'
+              ? 'border-[#1ed760]/40 bg-[#0d2918]/50'
+              : 'border-white/[0.08] bg-[#121216]'
           }`}
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

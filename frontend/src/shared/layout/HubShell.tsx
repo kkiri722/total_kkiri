@@ -35,7 +35,6 @@ import { useGlobalPlayer } from '../player/GlobalPlayerContext';
 import { trackEvent, trackPageView } from '../analytics/ga4';
 import { WhatsNewHubModal } from '../updates/WhatsNewHubModal';
 import {
-  detectReturningVisitor,
   hasUnreadHubUpdate,
   shouldAutoOpenHubUpdates,
 } from '../updates/hubUpdatesData';
@@ -203,7 +202,6 @@ export function HubShell() {
   const [supportBotInitialQ, setSupportBotInitialQ] = useState<string | null>(null);
   const [supportBotInitialChipId, setSupportBotInitialChipId] = useState<string | null>(null);
   const [hasUnreadNews, setHasUnreadNews] = useState(() => hasUnreadHubUpdate());
-  const [isReturningVisitor] = useState(() => detectReturningVisitor());
   const autoOpenedNewsRef = useRef(false);
   const [mountedHeavy, setMountedHeavy] = useState<{ studio: boolean; release: boolean }>({
     studio: activeTab === 'studio' || activeTab === 'creative',
@@ -214,11 +212,10 @@ export function HubShell() {
     if (autoOpenedNewsRef.current) return;
     const createdMs = user?.created_at ? Date.parse(user.created_at) : NaN;
     const isExistingAccount =
-      Number.isFinite(createdMs) && Date.now() - createdMs > 10 * 60 * 1000;
+      Number.isFinite(createdMs) && Date.now() - createdMs > 60 * 60 * 1000;
     if (
       !shouldAutoOpenHubUpdates({
         isAuthenticated: Boolean(user),
-        isReturningVisitor,
         isExistingAccount,
       })
     ) {
@@ -229,7 +226,7 @@ export function HubShell() {
       setWhatsNewOpen(true);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [user, isReturningVisitor]);
+  }, [user]);
 
   useEffect(() => {
     const conn = (

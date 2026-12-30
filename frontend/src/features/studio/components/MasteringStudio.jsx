@@ -955,26 +955,38 @@ export default function MasteringStudio({
   const activeGenreObj = GENRE_OPTIONS.find((g) => g.id === genre) || GENRE_OPTIONS[0];
   const recommendedStyleId = activeGenreObj.recStyle || 'balanced';
 
+  const masteringChainStages = isEn
+    ? [
+        { num: '01', name: 'M/S High-Pass', desc: 'Mid 28Hz · Side 115Hz' },
+        { num: '02', name: 'Adaptive Tone EQ', desc: 'Mud cleanup · Vocal pocket' },
+        { num: '03', name: '3-Band Glue Comp', desc: '140Hz · 2.8kHz 3-band glue' },
+        { num: '04', name: 'M/S Stereo Polish', desc: '650Hz+ width · phase guard' },
+        { num: '05', name: '4x Soft Clipper', desc: 'Transparent loudness gain' },
+        { num: '06', name: 'True-Peak Limiter', desc: '-1.0 dBTP clip ceiling' },
+      ]
+    : [
+        { num: '01', name: 'M/S 하이패스', desc: 'Mid 28Hz · Side 115Hz' },
+        { num: '02', name: '적응형 톤 EQ', desc: '먹먹함 제거 · 보컬 포켓' },
+        { num: '03', name: '3밴드 글루 컴프', desc: '140Hz · 2.8kHz 3밴드 밀도' },
+        { num: '04', name: 'M/S 스테레오', desc: '650Hz+ 공간감 · 위상 보호' },
+        { num: '05', name: '4x 소프트 클리퍼', desc: '자연스러운 음압 확보' },
+        { num: '06', name: 'True-Peak 리미터', desc: '-1.0 dBTP 클리핑 차단' },
+      ];
+
   return (
     <div className="app-stage-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div className="lounge-header" style={{ marginBottom: 0 }}>
-        <h2 className="lounge-title">
-          {file
-            ? isEn
-              ? 'AI Mastering Console'
-              : 'AI 마스터링 콘솔'
-            : isEn
-              ? 'Upload a track to master'
-              : '마스터링할 음원을 올려주세요'}
-        </h2>
-        {!file && (
+      {!file && !hubEmbedded && (
+        <div className="lounge-header" style={{ marginBottom: 0 }}>
+          <h2 className="lounge-title">
+            {isEn ? 'Upload a track to master' : '마스터링할 음원을 올려주세요'}
+          </h2>
           <p className="lounge-subtitle">
             {isEn
               ? 'Final step for release loudness and tone polish.'
               : '발매 직전 최종 음압과 질감을 마감하는 마지막 단계입니다.'}
           </p>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* 업로드 / 파일 교체 바 */}
       <input
@@ -985,7 +997,296 @@ export default function MasteringStudio({
         onChange={handleFileChange}
       />
 
-      {!file ? (
+      {!file && hubEmbedded ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+          {/* Left 7 Cols: Upload + Pre-Upload Preset Rack */}
+          <section className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6 lg:col-span-7">
+            <div className="border-b border-white/[0.07] pb-4">
+              <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
+                {isEn ? 'Upload a track to master' : '마스터링할 음원을 올려주세요'}
+              </h2>
+              <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
+                {isEn
+                  ? 'Finalize release loudness and tone in 24-bit · 48kHz.'
+                  : '24-bit · 48kHz 규격으로 최종 음압과 질감을 마감합니다.'}
+              </p>
+            </div>
+
+            {latestAnalyzedTrack?.file instanceof File && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.1] bg-[#15151c] px-4 py-3">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="shrink-0 rounded-md border border-zinc-500/35 bg-zinc-500/15 px-2 py-0.5 text-[10.5px] font-bold text-zinc-200">
+                      {isEn ? 'Single Scan Original · Unpolished' : '1곡 분석 원본 · 보정 전'}
+                    </span>
+                    <span className="truncate text-[12.5px] font-bold text-zinc-100">
+                      {latestAnalyzedTrack.fileName || latestAnalyzedTrack.file.name}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    {isEn
+                      ? 'To master a 1-track polished file, send it from [Mix & Polish].'
+                      : '1트랙 보정본은 [믹스 · 보정]에서 넘겨주세요. 아래 버튼은 보정 전 원본을 바로 불러옵니다.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLoadLatestAnalyzed}
+                  className="shrink-0 cursor-pointer rounded-lg border border-[#1ed760]/45 bg-[#1ed760]/12 px-3 py-1.5 text-[11.5px] font-bold text-[#4ade80] transition hover:bg-[#1ed760]/20"
+                >
+                  {isEn ? 'Load Latest Original →' : '방금 분석한 원본 불러오기 →'}
+                </button>
+              </div>
+            )}
+
+            {/* Dot-Grid Dropzone */}
+            <div
+              className={`relative mt-4 flex flex-1 flex-col justify-center cursor-pointer overflow-hidden rounded-xl border border-dashed transition ${
+                dragActive
+                  ? 'border-[#1ed760] bg-[#0f1612]'
+                  : 'border-[#1ed760]/35 bg-[#0d0d11] hover:border-[#1ed760]/75 hover:bg-[#0f1310]'
+              }`}
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleDrop}
+            >
+              <div
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:20px_20px]"
+                aria-hidden="true"
+              />
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(ellipse_at_top,rgba(30,215,96,0.14),transparent_70%)]"
+                aria-hidden="true"
+              />
+              <div className="relative z-10 flex min-h-[184px] flex-col items-center justify-center px-4 py-7 text-center sm:min-h-[206px]">
+                <div className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl border border-[#1ed760]/35 bg-[#0d2918] shadow-[0_0_24px_rgba(30,215,96,0.18)]">
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#1ed760"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="4" y1="21" x2="4" y2="14" />
+                    <line x1="4" y1="10" x2="4" y2="3" />
+                    <line x1="12" y1="21" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12" y2="3" />
+                    <line x1="20" y1="21" x2="20" y2="16" />
+                    <line x1="20" y1="12" x2="20" y2="3" />
+                    <line x1="2" y1="14" x2="6" y2="14" />
+                    <line x1="10" y1="8" x2="14" y2="8" />
+                    <line x1="18" y1="16" x2="22" y2="16" />
+                  </svg>
+                </div>
+                <div className="text-[15px] font-extrabold tracking-[-0.01em] text-white sm:text-[16px]">
+                  <span className="sm:hidden">
+                    {isEn ? 'Tap to select a track to master' : '탭하여 마스터링할 음원 선택'}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isEn
+                      ? 'Select a track to master or drag & drop'
+                      : '마스터링할 음원 선택 또는 끌어다 놓기'}
+                  </span>
+                </div>
+                <p className="mt-2 text-[12px] text-zinc-400">
+                  {isEn
+                    ? 'MP3 · WAV · M4A · FLAC · Max 80MB'
+                    : 'MP3 · WAV · M4A · FLAC · 최대 80MB'}
+                </p>
+              </div>
+            </div>
+
+            {/* Interactive Pre-Upload Preset Rack */}
+            <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#0e0e13] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11.5px] font-bold text-zinc-300">
+                  {isEn ? 'Target Genre' : '타겟 장르'}
+                </span>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={isEn ? 'Genre preset' : '장르 선택'}>
+                  {GENRE_OPTIONS.map((gOpt) => {
+                    const active = genre === gOpt.id;
+                    return (
+                      <button
+                        key={gOpt.id}
+                        type="button"
+                        onClick={() => handleSelectGenre(gOpt.id)}
+                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                          active
+                            ? 'border-[#1ed760]/55 bg-[#0d2918] text-[#4ade80]'
+                            : 'border-white/[0.08] bg-[#15151c] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                        }`}
+                      >
+                        {isEn ? gOpt.en : gOpt.ko}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-3.5 grid grid-cols-1 gap-3 border-t border-white/[0.06] pt-3.5 sm:grid-cols-2">
+                {/* Sound Tone */}
+                <div>
+                  <div className="mb-2 text-[11.5px] font-bold text-zinc-300">
+                    {isEn ? 'Sound Tone' : '사운드 톤'}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {STYLE_OPTIONS.map((opt) => {
+                      const active = style === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectStyle(opt.id)}
+                          className={`cursor-pointer rounded-lg border px-2 py-2 text-center transition ${
+                            active
+                              ? 'border-[#1ed760]/60 bg-[#0d2918] text-white'
+                              : 'border-white/[0.08] bg-[#15151c] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-center gap-1 text-[12px] font-bold">
+                            <span>{isEn ? opt.en : opt.ko}</span>
+                          </div>
+                          {opt.id === recommendedStyleId && (
+                            <div className="mt-0.5 text-[9.5px] font-bold text-[#4ade80]">
+                              {isEn ? 'REC' : '추천'}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">
+                    {isEn ? activeStyleObj.descEn : activeStyleObj.descKo}
+                  </p>
+                </div>
+
+                {/* Loudness Intensity */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-zinc-300">
+                      {isEn ? 'Target Loudness' : '타겟 음압'}
+                    </span>
+                    <span className="font-mono-code text-[10.5px] font-semibold text-zinc-400">
+                      {isEn ? '-1.0 dBTP fixed' : '-1.0 dBTP 고정'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {INTENSITY_OPTIONS.map((opt) => {
+                      const active = intensity === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectIntensity(opt.id)}
+                          className={`cursor-pointer rounded-lg border px-1.5 py-2 text-center transition ${
+                            active
+                              ? 'border-[#1ed760]/60 bg-[#0d2918] text-white'
+                              : 'border-white/[0.08] bg-[#15151c] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                          }`}
+                        >
+                          <div className="text-[12px] font-bold">{isEn ? opt.en : opt.ko}</div>
+                          <div className="font-mono-code mt-0.5 text-[10px] opacity-80">
+                            {opt.lufs}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Action Bar */}
+            <div className="mt-auto flex flex-col gap-3 border-t border-white/[0.07] pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="order-1 inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#1ed760] px-5 py-3 text-[13.5px] font-extrabold text-[#04150a] shadow-[0_0_24px_rgba(30,215,96,0.25)] transition hover:bg-[#34e272] sm:order-2 sm:w-auto sm:py-2.5"
+              >
+                <span>{isEn ? 'Select Track to Master →' : '음원 선택 후 마스터링 →'}</span>
+              </button>
+              <div className="order-2 min-w-0 text-center text-[11.5px] text-zinc-400 sm:order-1 sm:text-left">
+                <span className="font-semibold text-[#4ade80]">Zero-Retention</span>
+                {' · '}
+                {isEn ? 'Auto-deleted after processing' : '작업 직후 음원 즉시 파기'}
+              </div>
+            </div>
+          </section>
+
+          {/* Right 5 Cols (Desktop Only): Real 6-Stage DSP Chain & Output Spec */}
+          <aside className="hidden flex-col gap-4 lg:col-span-5 lg:flex">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-extrabold text-white">
+                  {isEn ? '6-Stage 48kHz Signal Chain' : '6단계 48kHz 마스터링 시그널 체인'}
+                </span>
+                <span className="font-mono-code text-[11.5px] font-bold text-[#4ade80]">
+                  {activeIntenObj.lufs}
+                </span>
+              </div>
+
+              <div className="mt-3 divide-y divide-white/[0.05] rounded-xl border border-white/[0.07] bg-[#0d0d11]">
+                {masteringChainStages.map((stage) => (
+                  <div
+                    key={stage.num}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12px]"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="font-mono-code text-[10.5px] font-bold text-[#1ed760]">
+                        {stage.num}
+                      </span>
+                      <span className="truncate font-semibold text-zinc-100">
+                        {stage.name}
+                      </span>
+                    </div>
+                    <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
+                      {stage.desc}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+              <div className="mb-3 text-[13px] font-extrabold text-white">
+                {isEn ? 'Mastering Export Specs' : '마스터링 출력 규격'}
+              </div>
+              <div className="space-y-2.5 text-[12px]">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                  <span className="text-zinc-400">{isEn ? 'Output Format' : '출력 포맷'}</span>
+                  <span className="font-mono-code font-bold text-white">
+                    24-bit · 48kHz WAV
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                  <span className="text-zinc-400">{isEn ? 'Preview Listening' : '사전 청음'}</span>
+                  <span className="font-bold text-[#4ade80]">
+                    {isEn ? '30s A/B Unlimited Free' : '30초 실시간 A/B 무제한 무료'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                  <span className="text-zinc-400">{isEn ? 'Full-Track Export' : '풀버전 저장'}</span>
+                  <span className="font-bold text-zinc-100">
+                    {isHubAdmin
+                      ? isEn ? 'ADMIN Unlimited Free' : 'ADMIN 무제한 무료'
+                      : isEn
+                        ? `${masterFreeRemaining}/${masterFreeTotal} Free Today · 2 Shells extra`
+                        : `오늘 ${masterFreeRemaining}/${masterFreeTotal}회 무료 · 이후 2조개`}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      ) : !file ? (
         <>
           {latestAnalyzedTrack?.file instanceof File && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.1] bg-[#131319] px-4 py-3">
@@ -1052,7 +1353,19 @@ export default function MasteringStudio({
           </div>
         </>
       ) : (
-        <>
+        <div
+          className={
+            hubEmbedded
+              ? 'flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#121216] p-4 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6'
+              : 'flex flex-col gap-3'
+          }
+        >
+          <div className="lounge-header" style={{ marginBottom: 0 }}>
+            <h2 className="lounge-title">
+              {isEn ? 'AI Mastering Console' : 'AI 마스터링 콘솔'}
+            </h2>
+          </div>
+
           {/* Top File Bar + Genre Strip */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#131319] px-4 py-2.5">
@@ -1061,7 +1374,7 @@ export default function MasteringStudio({
                   {file.name}
                 </span>
                 {incomingMixHandoff?.already_mixed ? (
-                  <span className="shrink-0 rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-bold text-sky-300">
+                  <span className="shrink-0 rounded-md border border-[#1ed760]/35 bg-[#0d2918] px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
                     AI 믹스+보정 보호 모드 활성
                   </span>
                 ) : (
@@ -1218,36 +1531,36 @@ export default function MasteringStudio({
                 const steps = isEn ? PREVIEW_LOADING_STEPS_EN : PREVIEW_LOADING_STEPS_KO;
                 const previewPct = Math.min(93, Math.round(25 + 68 * (1 - Math.exp(-previewElapsedSec / 4))));
                 return (
-                  <div className="glass-panel master-loading-box" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px', background: 'rgba(19, 19, 25, 0.92)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#0e0e13] p-5">
+                    <div className="flex items-center gap-3">
                       <div className="kkiri-loading-stage sm" style={{ flexShrink: 0 }}>
                         <img src="/kkiri-loading.webp" alt="KKIRI" />
                       </div>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                          <div style={{ fontWeight: 900, color: '#4ade80', fontSize: '13.5px' }}>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-[13.5px] font-extrabold text-[#4ade80]">
                             {isEn
                               ? `KKIRI is dialing your 30s preview (${activeStyleObj.en} · ${activeIntenObj.en})`
                               : `KKIRI가 하이라이트 사운드를 다듬고 있어요! (${activeStyleObj.ko} · ${activeIntenObj.ko})`}
                           </div>
-                          <span style={{ fontSize: '11px', fontWeight: 800, color: '#a1a1aa', flexShrink: 0 }}>
+                          <span className="font-mono-code shrink-0 text-[11px] font-bold text-zinc-400">
                             {previewPct}% · {fmtTime(previewElapsedSec)}
                           </span>
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#e4e4e7', marginTop: '4px', fontWeight: 700 }}>
+                        <div className="mt-1 flex items-center gap-2 text-[12px] font-semibold text-zinc-200">
                           <span className="deep-coach-live-spinner" aria-hidden="true" />
                           <span>{steps[previewLoadStep]}</span>
                         </div>
                       </div>
                     </div>
-                    <div className="loading-step-bar" style={{ margin: 0, maxWidth: 'none' }}>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                       <div
-                        className="loading-step-fill"
-                        style={{ width: `${previewPct}%`, transition: 'width 0.6s ease' }}
+                        className="h-full rounded-full bg-[#1ed760] transition-[width] duration-500 ease-out"
+                        style={{ width: `${previewPct}%` }}
                       />
                     </div>
                     {previewElapsedSec >= 5 && (
-                      <div style={{ fontSize: '11.5px', color: '#bae6fd', lineHeight: 1.45, background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '8px', padding: '7px 10px' }}>
+                      <div className="rounded-xl border border-white/[0.07] bg-[#14141a] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-zinc-400">
                         {isEn
                           ? 'Precision mastering analysis in progress — first run may take a few extra seconds.'
                           : '정밀 마스터링 연산 중이에요 · 첫 실행 시 몇 초 더 걸릴 수 있으니 잠시만 기다려 주세요!'}
@@ -1274,7 +1587,7 @@ export default function MasteringStudio({
                   },
                 ];
                 if (incomingMixHandoff?.already_mixed) {
-                  playerBadges.push({ label: 'AI 믹스 보호 모드', tone: 'sky' });
+                  playerBadges.push({ label: 'AI 믹스 보호 모드', tone: 'emerald' });
                 }
 
                 return (
@@ -1319,7 +1632,7 @@ export default function MasteringStudio({
                     {/* Before -> After 실측 수치 비교 */}
                     {b && a && (
                       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                        <div className="rounded-xl border border-white/[0.07] bg-[#0e0e13] p-3">
                           <span className="block text-[11px] text-zinc-400">
                             {isEn ? '30s Highlight Loudness (LUFS)' : '하이라이트 30초 음압'}
                           </span>
@@ -1327,7 +1640,7 @@ export default function MasteringStudio({
                             {b.lufs} → <em className="not-italic text-[#4ade80]">{a.lufs} LUFS</em>
                           </strong>
                         </div>
-                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                        <div className="rounded-xl border border-white/[0.07] bg-[#0e0e13] p-3">
                           <span className="block text-[11px] text-zinc-400">
                             {isEn ? 'True Peak (4x ISP)' : '트루 피크 (클리핑)'}
                           </span>
@@ -1339,21 +1652,21 @@ export default function MasteringStudio({
                             <em className="not-italic text-[#4ade80]">{a.true_peak_dbtp} dBTP</em>
                           </strong>
                         </div>
-                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                        <div className="rounded-xl border border-white/[0.07] bg-[#0e0e13] p-3">
                           <span className="block text-[11px] text-zinc-400">
                             {isEn ? 'Vocal / Mud Clarity' : '보컬·머드 선명도'}
                           </span>
                           <strong className="font-mono-code mt-1 block text-[13px] font-bold text-zinc-200">
-                            {b.vocal_vs_mud_db} → <em className="not-italic text-sky-400">{a.vocal_vs_mud_db} dB</em>
+                            {b.vocal_vs_mud_db} → <em className="not-italic text-[#4ade80]">{a.vocal_vs_mud_db} dB</em>
                             {vocDelta !== null && vocDelta > 0 && ` (+${vocDelta})`}
                           </strong>
                         </div>
-                        <div className="rounded-xl border border-white/[0.07] bg-[#131319] p-3">
+                        <div className="rounded-xl border border-white/[0.07] bg-[#0e0e13] p-3">
                           <span className="block text-[11px] text-zinc-400">
                             {isEn ? 'Sub-120Hz Mono Clean' : '120Hz 저역 모노화'}
                           </span>
                           <strong className="font-mono-code mt-1 block text-[13px] font-bold text-zinc-200">
-                            {b.sub_120hz_side_pct}% → <em className="not-italic text-violet-300">{a.sub_120hz_side_pct}%</em>
+                            {b.sub_120hz_side_pct}% → <em className="not-italic text-zinc-100">{a.sub_120hz_side_pct}%</em>
                           </strong>
                         </div>
                       </div>
@@ -1442,30 +1755,33 @@ export default function MasteringStudio({
                         const fullPct = Math.min(94, Math.round(14 + 80 * (1 - Math.exp(-fullElapsedSec / 22))));
                         const activeBannerText = fullLoadStep >= fullSteps.length - 1 ? loopMsgs[loopIdx] : fullSteps[fullLoadStep];
                         return (
-                          <div style={{ padding: '18px 14px', borderRadius: '12px', background: 'rgba(12, 14, 18, 0.85)', border: '1px solid rgba(30,215,96,0.38)', textAlign: 'center' }}>
-                            <div className="kkiri-loading-stage" style={{ width: '84px', height: '84px', marginBottom: '10px' }}>
-                              <img src="/kkiri-loading.webp" alt="KKIRI" />
+                          <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0d0d11] p-4">
+                            <div className="flex items-center gap-3">
+                              <div className="kkiri-loading-stage sm" style={{ flexShrink: 0 }}>
+                                <img src="/kkiri-loading.webp" alt="KKIRI" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[13.5px] font-extrabold text-[#4ade80]">
+                                    {isEn ? 'KKIRI is precision-mastering your full track!' : 'KKIRI가 전곡을 정밀하게 마스터링하고 있어요!'}
+                                  </span>
+                                  <span className="font-mono-code shrink-0 text-[11.5px] font-bold text-zinc-300">
+                                    {fullPct}% · {fmtTime(fullElapsedSec)}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center gap-2 text-[12px] font-semibold text-zinc-200">
+                                  <span className="deep-coach-live-spinner" aria-hidden="true" />
+                                  <span>{activeBannerText}</span>
+                                </div>
+                              </div>
                             </div>
-                            <div style={{ fontSize: '14.5px', fontWeight: 900, color: '#1ed760', marginBottom: '6px' }}>
-                              {isEn ? 'KKIRI is precision-mastering your full track!' : 'KKIRI가 전곡을 정밀하게 마스터링하고 있어요!'}
-                            </div>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 800, color: '#ffffff', minHeight: '22px', marginBottom: '10px', padding: '5px 12px', borderRadius: '999px', background: 'rgba(30, 215, 96, 0.12)', border: '1px solid rgba(30, 215, 96, 0.28)' }}>
-                              <span className="deep-coach-live-spinner" aria-hidden="true" />
-                              <span>{activeBannerText}</span>
-                            </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: '380px', margin: '0 auto 5px', fontSize: '11.5px', fontWeight: 800, color: '#a1a1aa' }}>
-                              <span>{isEn ? 'Full-Track Studio DSP' : '전곡 정밀 마스터링 연산'}</span>
-                              <span style={{ color: '#4ade80' }}>
-                                {fullPct}% · {isEn ? `Elapsed ${fmtTime(fullElapsedSec)}` : `경과 ${fmtTime(fullElapsedSec)}`}
-                              </span>
-                            </div>
-                            <div className="loading-step-bar" style={{ margin: '0 auto 12px' }}>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                               <div
-                                className="loading-step-fill"
-                                style={{ width: `${fullPct}%`, transition: 'width 0.7s ease' }}
+                                className="h-full rounded-full bg-[#1ed760] transition-[width] duration-700 ease-out"
+                                style={{ width: `${fullPct}%` }}
                               />
                             </div>
-                            <div className="stepper-checklist" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '5px', margin: '0 auto 12px' }}>
+                            <div className="space-y-1.5 text-left">
                               {fullSteps.map((msg, idx) => {
                                 const isActive = fullLoadStep === idx;
                                 const isDone = fullLoadStep > idx;
@@ -1473,18 +1789,13 @@ export default function MasteringStudio({
                                 return (
                                   <div
                                     key={idx}
-                                    className={`stepper-item ${isActive ? 'active' : isDone ? 'done' : ''}`}
-                                    style={{
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '7px',
-                                      fontSize: '11.5px',
-                                      padding: '7px 10px',
-                                      borderRadius: '8px',
-                                      background: isActive ? 'rgba(30,215,96,0.14)' : 'rgba(255,255,255,0.03)',
-                                      color: isActive ? '#1ed760' : isDone ? '#d4d4d8' : '#71717a',
-                                      fontWeight: isActive ? 800 : 600,
-                                    }}
+                                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[11.5px] font-semibold ${
+                                      isActive
+                                        ? 'border-[#1ed760]/40 bg-[#0d2918] text-[#4ade80]'
+                                        : isDone
+                                          ? 'border-white/[0.06] bg-[#14141a] text-zinc-300'
+                                          : 'border-transparent bg-[#14141a]/60 text-zinc-500'
+                                    }`}
                                   >
                                     {isDone ? (
                                       <span aria-hidden="true">✓</span>
@@ -1498,19 +1809,8 @@ export default function MasteringStudio({
                                 );
                               })}
                             </div>
-                            <div
-                              style={{
-                                textAlign: 'left',
-                                padding: '10px 12px',
-                                borderRadius: '10px',
-                                background: 'rgba(56, 189, 248, 0.09)',
-                                border: '1px solid rgba(56, 189, 248, 0.28)',
-                                fontSize: '11.5px',
-                                color: '#bae6fd',
-                                lineHeight: 1.5,
-                              }}
-                            >
-                              <strong style={{ color: '#e0f2fe', display: 'block', marginBottom: '2px' }}>
+                            <div className="rounded-xl border border-white/[0.08] bg-[#14141a] px-3.5 py-2.5 text-left text-[11.5px] leading-relaxed text-zinc-400">
+                              <strong className="mb-0.5 block text-zinc-200">
                                 {isEn
                                   ? 'High-precision full-track mastering takes ~20–60s'
                                   : '정밀 마스터링을 위해 약 20~60초 정도 소요돼요'}
@@ -1611,7 +1911,7 @@ export default function MasteringStudio({
               })()}
             </div>
           </div>
-        </>
+        </div>
       )}
 
       <ShellConfirmModal

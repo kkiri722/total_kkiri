@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   ClipboardCheck,
   Download,
@@ -10,6 +9,7 @@ import {
   FolderOutput,
   Loader2,
 } from 'lucide-react';
+import { WorkspaceSubNav } from '../../../shared/ui/WorkspaceSubNav';
 
 export type WizardStep = 0 | 1 | 2 | 3 | 4;
 
@@ -34,14 +34,15 @@ interface StepIndicatorProps {
 
 const STEPS: Array<{
   id: WizardStep;
+  stepNum: string;
   label: string;
   shortLabel: string;
   icon: typeof FolderInput;
 }> = [
-  { id: 1, label: '1. 자료 · 양식 넣기', shortLabel: '1. 자료', icon: FolderInput },
-  { id: 2, label: '2. 핵심 확인', shortLabel: '2. 확인', icon: ClipboardCheck },
-  { id: 3, label: '3. 문서 확인', shortLabel: '3. 문서', icon: FolderOutput },
-  { id: 4, label: '4. 폴더 저장', shortLabel: '4. 저장', icon: FolderOutput },
+  { id: 1, stepNum: '01', label: '자료 · 양식 넣기', shortLabel: '자료', icon: FolderInput },
+  { id: 2, stepNum: '02', label: '핵심 확인', shortLabel: '확인', icon: ClipboardCheck },
+  { id: 3, stepNum: '03', label: '문서 확인', shortLabel: '문서', icon: FolderOutput },
+  { id: 4, stepNum: '04', label: '폴더 저장', shortLabel: '저장', icon: FolderOutput },
 ];
 
 export function StepIndicator({
@@ -79,133 +80,107 @@ export function StepIndicator({
     }
   };
 
+  const showActionBar = (currentStep === 2 || currentStep === 3) && hasCompiled;
+  const actionControls = showActionBar ? (
+    <>
+      {hasMissing ? (
+        <button
+          type="button"
+          onClick={onGoMaterials}
+          title={`비어 있는 필수 항목: ${missingRequired.join(', ')}`}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/12 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/20"
+        >
+          <AlertCircle className="h-3 w-3 text-rose-400" />
+          빈 필수 ({missingRequired.length})
+        </button>
+      ) : errorCount > 0 ? (
+        <button
+          type="button"
+          onClick={onJumpToFirstError}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-400/45 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
+        >
+          <AlertCircle className="h-3 w-3 text-amber-300" />
+          확인 {errorCount}건
+        </button>
+      ) : (
+        <span className="hidden items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono-code text-[11px] font-semibold text-emerald-300 xl:inline-flex">
+          <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+          READY
+        </span>
+      )}
+
+      {savedExportDirName && onChangeExportDir && (
+        <button
+          type="button"
+          disabled={isExporting}
+          onClick={onChangeExportDir}
+          title="저장 위치 변경"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2A2A32] bg-[#101014] px-2.5 py-1 text-[11px] font-medium text-[#D4D4D8] transition hover:border-[#22C55E]/55 hover:text-white disabled:opacity-40"
+        >
+          <FolderCog className="h-3.5 w-3.5 text-emerald-400" />
+          <span className="max-w-[100px] truncate font-semibold text-[#F4F4F5]">
+            {savedExportDirName}
+          </span>
+          <span className="text-[#8E8E98]">변경</span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        disabled={isExporting}
+        onClick={() => requestExport('doc')}
+        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2A2A32] bg-[#101014] px-2.5 py-1 text-[11px] font-semibold text-[#E4E4E7] transition hover:border-[#22C55E]/55 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Download className="h-3 w-3 text-[#9E9EA8]" />
+        {templateFormat === 'docx' ? '.docx만' : templateFormat === 'csv' ? '.csv만' : '.xlsx만'}
+      </button>
+
+      <button
+        type="button"
+        disabled={isExporting}
+        onClick={() => requestExport('folder')}
+        className="kkiri-gradient-btn inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-[11px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        {isExporting ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <FolderOutput className="h-3 w-3" />
+        )}
+        {isExporting
+          ? '저장 중...'
+          : detectedTemplatesCount >= 2
+            ? `폴더 저장 (${detectedTemplatesCount})`
+            : '폴더 저장'}
+      </button>
+    </>
+  ) : null;
+
   return (
     <>
-      <nav
-        aria-label="진행 단계"
-        className="relative z-10 -mb-px flex min-w-0 flex-wrap items-end justify-between gap-2"
-      >
-        <div className="grid w-full grid-cols-4 items-end gap-1 sm:flex sm:w-auto sm:max-w-full sm:flex-nowrap">
-          {STEPS.map((st) => {
-            const Icon = st.icon;
-            const isActive = currentStep === st.id;
-            const isCompleted = currentStep > st.id && st.id > 0;
-            const clickable =
-              st.id === 1 ||
-              ((st.id === 2 || st.id === 3 || st.id === 4) && canGoEditor);
-
-            return (
-              <button
-                key={st.id}
-                type="button"
-                disabled={!clickable}
-                onClick={() => clickable && onGoStep(st.id)}
-                className={`group relative flex shrink-0 items-center justify-center gap-1 rounded-t-xl border border-b-0 px-1.5 py-1.5 text-center whitespace-nowrap transition sm:justify-start sm:gap-2 sm:px-3.5 sm:py-2 sm:text-left ${
-                  isActive
-                    ? 'z-10 border-[#25252D] border-t-2 border-t-[#22C55E] bg-[#101014] pb-2.5 text-white'
-                    : isCompleted
-                      ? 'border-[#30303A] bg-[#15151A] text-[#E4E4E7] hover:bg-[#1B1B22] hover:text-white cursor-pointer'
-                      : clickable
-                        ? 'border-[#30303A] bg-[#15151A] text-[#D4D4D8] hover:border-[#3F3F4C] hover:bg-[#1B1B22] hover:text-white cursor-pointer'
-                        : 'border-[#26262E] bg-[#121216] text-[#8E8E98] cursor-not-allowed'
-                }`}
-              >
-                <span
-                  className={`hidden h-[18px] w-[18px] items-center justify-center rounded font-mono-code text-[10px] font-bold sm:flex ${
-                    isActive
-                      ? 'bg-[#22C55E] text-[#0B0B0C]'
-                      : isCompleted
-                        ? 'bg-emerald-500/20 text-emerald-400'
-                        : clickable
-                          ? 'bg-[#272730] text-[#D4D4D8]'
-                          : 'bg-[#22222A] text-[#8E8E98]'
-                  }`}
-                >
-                  {isCompleted ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
-                </span>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-[11.5px] font-bold tracking-tight sm:hidden">{st.shortLabel}</span>
-                  <span className="hidden text-[13px] font-bold tracking-tight sm:inline">{st.label}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {(currentStep === 2 || currentStep === 3) && hasCompiled && (
-          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-            {hasMissing ? (
-              <button
-                type="button"
-                onClick={onGoMaterials}
-                title={`비어 있는 필수 항목: ${missingRequired.join(', ')}`}
-                className="inline-flex items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/12 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/20 cursor-pointer"
-              >
-                <AlertCircle className="h-3 w-3 text-rose-400" />
-                빈 필수 ({missingRequired.length})
-              </button>
-            ) : errorCount > 0 ? (
-              <button
-                type="button"
-                onClick={onJumpToFirstError}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-400/45 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 cursor-pointer"
-              >
-                <AlertCircle className="h-3 w-3 text-amber-300" />
-                확인 {errorCount}건
-              </button>
-            ) : (
-              <span className="hidden xl:inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono-code text-[11px] font-semibold text-emerald-300">
-                <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-                READY
-              </span>
-            )}
-
-            {savedExportDirName && onChangeExportDir && (
-              <button
-                type="button"
-                disabled={isExporting}
-                onClick={onChangeExportDir}
-                title="저장 위치 변경"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#2A2A32] bg-[#101014] px-2.5 py-1 text-[11px] font-medium text-[#D4D4D8] transition hover:border-[#22C55E]/55 hover:text-white disabled:opacity-40 cursor-pointer"
-              >
-                <FolderCog className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="max-w-[100px] truncate font-semibold text-[#F4F4F5]">
-                  {savedExportDirName}
-                </span>
-                <span className="text-[#8E8E98]">변경</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={isExporting}
-              onClick={() => requestExport('doc')}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#2A2A32] bg-[#101014] px-2.5 py-1 text-[11px] font-semibold text-[#E4E4E7] transition hover:border-[#22C55E]/55 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-            >
-              <Download className="h-3 w-3 text-[#9E9EA8]" />
-              {templateFormat === 'docx' ? '.docx만' : templateFormat === 'csv' ? '.csv만' : '.xlsx만'}
-            </button>
-
-            <button
-              type="button"
-              disabled={isExporting}
-              onClick={() => requestExport('folder')}
-              className="kkiri-gradient-btn inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[11px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-            >
-              {isExporting ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <FolderOutput className="h-3 w-3" />
-              )}
-              {isExporting
-                ? '저장 중...'
-                : detectedTemplatesCount >= 2
-                  ? `폴더 저장 (${detectedTemplatesCount})`
-                  : '폴더 저장'}
-            </button>
-          </div>
-        )}
-      </nav>
+      <WorkspaceSubNav
+        ariaLabel="진행 단계"
+        activeId={String(currentStep)}
+        onSelect={(id) => {
+          const next = Number(id) as WizardStep;
+          const clickable =
+            next === 1 || ((next === 2 || next === 3 || next === 4) && canGoEditor);
+          if (clickable) onGoStep(next);
+        }}
+        items={STEPS.map((st) => {
+          const clickable =
+            st.id === 1 || ((st.id === 2 || st.id === 3 || st.id === 4) && canGoEditor);
+          return {
+            id: String(st.id),
+            stepNum: st.stepNum,
+            label: st.label,
+            mobileLabel: st.shortLabel,
+            completed: currentStep > st.id && st.id > 0,
+            disabled: !clickable,
+          };
+        })}
+        rightSlot={showActionBar ? actionControls : undefined}
+        mobileRightSlot={actionControls}
+      />
 
       {confirmKind && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">

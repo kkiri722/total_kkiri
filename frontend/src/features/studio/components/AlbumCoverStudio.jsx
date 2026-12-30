@@ -1438,7 +1438,14 @@ export default function AlbumCoverStudio({
       ];
 
   return (
-    <div className="app-stage-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <div
+      className={
+        hubEmbedded
+          ? 'app-stage-container rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6'
+          : 'app-stage-container'
+      }
+      style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+    >
       <div className="lounge-header" style={{ marginBottom: 0 }}>
         <h2 className="lounge-title">
           {isEn ? 'Create AI Album Artwork' : 'AI 아트워크 만들기'}
@@ -1479,13 +1486,13 @@ export default function AlbumCoverStudio({
       {/* 인공지능기본법 사전 고지 & 저작권 면책 배너 */}
       <div
         style={{
-          padding: '9px 12px',
-          borderRadius: '10px',
-          background: 'rgba(56, 189, 248, 0.08)',
-          border: '1px solid rgba(56, 189, 248, 0.28)',
+          padding: '10px 13px',
+          borderRadius: '11px',
+          background: '#0d0d11',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
           fontSize: '11.5px',
           lineHeight: 1.55,
-          color: '#bae6fd',
+          color: '#a1a1aa',
         }}
       >
         {isEn
@@ -1756,7 +1763,7 @@ export default function AlbumCoverStudio({
           </div>
 
           <div>
-            <div style={{ fontSize: '10.5px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '3px' }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 900, color: '#4ade80', letterSpacing: '0.5px', marginBottom: '3px' }}>
               STEP 1 / 3
             </div>
             <div style={{ fontSize: '15px', fontWeight: 900, color: '#ffffff' }}>
@@ -1789,7 +1796,7 @@ export default function AlbumCoverStudio({
                     sub: 'Billboard · Apple Music · Spotify Global',
                     desc: 'Bold high-contrast lighting and cinematic global streaming artwork grammar.',
                     accent: '#38bdf8',
-                    bgActive: 'linear-gradient(135deg, rgba(56,189,248,0.22) 0%, rgba(139,92,246,0.08) 100%)',
+                    bgActive: 'rgba(13, 41, 24, 0.85)',
                     colors: (DEFAULT_GENRE_SIGNATURE[dna.genre] || DEFAULT_GENRE_SIGNATURE.pop).global,
                   },
                 ]
@@ -1811,7 +1818,7 @@ export default function AlbumCoverStudio({
                     sub: '빌보드 · 애플뮤직 · 스포티파이 글로벌',
                     desc: '과감한 명암 대비와 시네마틱 무드 중심의 글로벌 21개국 아트워크 문법',
                     accent: '#38bdf8',
-                    bgActive: 'linear-gradient(135deg, rgba(56,189,248,0.22) 0%, rgba(139,92,246,0.08) 100%)',
+                    bgActive: 'rgba(13, 41, 24, 0.85)',
                     colors: (DEFAULT_GENRE_SIGNATURE[dna.genre] || DEFAULT_GENRE_SIGNATURE.pop).global,
                   },
                 ]
@@ -1900,7 +1907,7 @@ export default function AlbumCoverStudio({
       {!loading && !result && user && hasAnalyzedTrack && wizardStep === 2 && (
         <div className="glass-panel cover-step-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '4px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 900, color: '#4ade80', letterSpacing: '0.5px', marginBottom: '4px' }}>
               STEP 2 / 3
             </div>
             <div style={{ fontSize: '16px', fontWeight: 900, color: '#ffffff' }}>
@@ -2124,7 +2131,7 @@ export default function AlbumCoverStudio({
       {!loading && !result && user && hasAnalyzedTrack && wizardStep === 3 && (
         <div className="glass-panel cover-step-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 900, color: '#f472b6', letterSpacing: '0.5px', marginBottom: '4px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 900, color: '#4ade80', letterSpacing: '0.5px', marginBottom: '4px' }}>
               STEP 3 / 3
             </div>
             <div style={{ fontSize: '16px', fontWeight: 900, color: '#ffffff' }}>
@@ -2184,7 +2191,7 @@ export default function AlbumCoverStudio({
                 <span style={{ color: '#e4e4e7' }}>
                   {isEn ? (
                     <>
-                      🐚 Balance: <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{useUnifiedEconomy ? `${shellTokens}/${hubEconomy?.max_shells ?? 20}` : shellTokens}</strong> / Cost: <strong style={{ color: '#f9a8d4' }}>{isHubAdmin ? '0 (ADMIN)' : effectiveCost}</strong>
+                      🐚 Balance: <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{useUnifiedEconomy ? `${shellTokens}/${hubEconomy?.max_shells ?? 20}` : shellTokens}</strong> / Cost: <strong style={{ color: '#e4e4e7' }}>{isHubAdmin ? '0 (ADMIN)' : effectiveCost}</strong>
                     </>
                   ) : useUnifiedEconomy ? (
                     hasFreeCoverVoucher ? (
@@ -2193,12 +2200,12 @@ export default function AlbumCoverStudio({
                       </>
                     ) : (
                       <>
-                        미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1장 생성 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> (일 1회 제한)</>}
+                        미션 조개 <strong style={{ color: isHubAdmin || Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens} / {hubEconomy?.max_shells ?? 20}개</strong> · {isHubAdmin ? 'ADMIN 무제한 (차감 없음)' : <>1장 생성 <strong style={{ color: '#e4e4e7' }}>{effectiveCost}개</strong> (일 1회 제한)</>}
                       </>
                     )
                   ) : (
                     <>
-                      🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens}개</strong> / 1회 <strong style={{ color: '#f9a8d4' }}>{effectiveCost}개</strong> 사용
+                      🐚 보유 조개 <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#1ed760' : '#fbbf24' }}>{shellTokens}개</strong> / 1회 <strong style={{ color: '#e4e4e7' }}>{effectiveCost}개</strong> 사용
                     </>
                   )}
                 </span>
@@ -2568,7 +2575,7 @@ export default function AlbumCoverStudio({
                       ? (isEn ? 'Exporting...' : '저장 중...')
                       : (isEn ? '↓ Export 3000px Master Artwork (1:1 PNG)' : '↓ 유통사 등록용 고해상도 자켓 다운로드 (1:1 정사각형 PNG)')}
                   </button>
-                  <button type="button" onClick={() => handleRequestExport('vertical')} disabled={!!exporting} style={{ padding: '12px', borderRadius: '10px', cursor: 'pointer', background: 'rgba(139,92,246,0.18)', border: '1px solid rgba(139,92,246,0.55)', color: '#e9d5ff', fontWeight: 900, fontSize: '12.5px' }}>
+                  <button type="button" onClick={() => handleRequestExport('vertical')} disabled={!!exporting} style={{ padding: '12px', borderRadius: '10px', cursor: 'pointer', background: '#16161d', border: '1px solid rgba(255,255,255,0.14)', color: '#f4f4f5', fontWeight: 800, fontSize: '12.5px' }}>
                     {exporting === 'vertical'
                       ? (isEn ? 'Exporting...' : '저장 중...')
                       : (isEn ? '↓ Export Vertical Promo Canvas (9:16 PNG)' : '↓ 릴스·쇼츠·틱톡 배경용 세로 버전 저장 (9:16 세로형 PNG)')}

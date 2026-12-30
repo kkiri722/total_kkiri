@@ -175,8 +175,8 @@ export function Step1DropAll({
   }, [rawMemo, onChangeMemo]);
 
   return (
-    <div className="flex flex-1 flex-col items-center overflow-y-auto px-3 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-5">
-      <div className="mx-auto w-full max-w-[1280px] space-y-3">
+    <div className="flex w-full flex-1 flex-col">
+      <div className="w-full space-y-3">
         {/* Hidden file/folder inputs stay mounted in both empty and active modes */}
         <input
           ref={folderInputRef}
@@ -224,8 +224,8 @@ export function Step1DropAll({
           }}
         />
 
-        {/* Unified Main Studio Card matching Step0Home geometry */}
-        <section className="kkiri-hero-bg flex flex-col rounded-2xl border border-white/12 px-4 py-4 shadow-2xl shadow-black/40 sm:px-6 sm:py-5">
+        {/* Unified Main Studio Card (single clean surface, no double-box) */}
+        <section className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6">
           {/* Top Workspace Header Row (consistent across empty and populated states) */}
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div className="min-w-0">
@@ -376,10 +376,10 @@ export function Step1DropAll({
                   onDropDataTransfer(e.dataTransfer);
                 }
               }}
-              className={`flex min-h-[280px] flex-col rounded-xl border p-4 transition sm:min-h-[320px] lg:col-span-7 lg:min-h-[380px] xl:min-h-[420px] ${
+              className={`flex min-h-[280px] flex-col rounded-xl border p-4 transition sm:min-h-[320px] lg:col-span-7 lg:min-h-[360px] ${
                 isDragging
-                  ? 'border-[#22C55E] bg-[#22C55E]/[0.08] kkiri-brand-ring'
-                  : 'border-[#25252D] bg-[#131318]'
+                  ? 'border-[#22C55E] bg-[#0f1612] kkiri-brand-ring'
+                  : 'border-white/[0.08] bg-[#0d0d11]'
               }`}
             >
             {/* Left Header */}
@@ -853,10 +853,10 @@ export function Step1DropAll({
                 onAddTemplates(e.dataTransfer.files);
               }
             }}
-            className={`flex min-h-[260px] flex-col rounded-xl border p-4 transition sm:min-h-[320px] lg:col-span-5 lg:min-h-[380px] xl:min-h-[420px] ${
+            className={`flex min-h-[260px] flex-col rounded-xl border p-4 transition sm:min-h-[320px] lg:col-span-5 lg:min-h-[360px] ${
               isDraggingTmpl
-                ? 'border-[#22C55E] bg-[#22C55E]/[0.08] kkiri-brand-ring'
-                : 'border-[#25252D] bg-[#131318]'
+                ? 'border-[#22C55E] bg-[#0f1612] kkiri-brand-ring'
+                : 'border-white/[0.08] bg-[#0d0d11]'
             }`}
           >
             {/* Right Header */}
@@ -1038,11 +1038,10 @@ export function Step1DropAll({
             </div>
           </section>
         </div>
-        </section>
 
-        {/* Bottom Sticky Action Bar spanning full max-w-6xl width (sticky on md+ desktop, static on mobile) */}
+        {/* Bottom Action Bar inside main card (never clips dropzones) */}
         <div
-          className={`z-10 flex flex-wrap items-center gap-2.5 rounded-xl border border-[#2A2A32] bg-[#131318]/95 px-4 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] backdrop-blur sm:px-5 sm:py-3.5 md:sticky md:bottom-0 ${
+          className={`mt-5 flex flex-wrap items-center gap-2.5 border-t border-white/[0.07] pt-4 ${
             hasMaterials && templateCount === 0 && sourceSheets.length > 0
               ? 'justify-between'
               : 'justify-end'
@@ -1084,6 +1083,7 @@ export function Step1DropAll({
             </button>
           )}
         </div>
+        </section>
       </div>
     </div>
   );

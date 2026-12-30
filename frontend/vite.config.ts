@@ -25,7 +25,11 @@ export default defineConfig({
           if (
             p.includes('/node_modules/lucide-react/') ||
             p.includes('/node_modules/sonner/') ||
-            p.includes('/node_modules/cmdk/')
+            p.includes('/node_modules/cmdk/') ||
+            p.includes('/node_modules/@radix-ui/') ||
+            p.includes('/node_modules/clsx/') ||
+            p.includes('/node_modules/tailwind-merge/') ||
+            p.includes('/node_modules/class-variance-authority/')
           ) {
             return 'vendor-ui';
           }

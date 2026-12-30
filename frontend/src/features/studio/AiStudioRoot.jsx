@@ -28,6 +28,7 @@ import {
   STANDALONE_CHANGELOG_STORAGE_KEY,
   hasUnreadStandaloneChangelog,
 } from './changelogConfig';
+import { WorkspaceSubNav } from '../../shared/ui/WorkspaceSubNav';
 import '../../styles/ai-legacy.css';
 
 const MASCOT_URL = "/icon-192.png";
@@ -1475,128 +1476,79 @@ export default function AiStudioRoot({
         </div>
       )}
 
-      {/* 허브 임베드 시 워크스페이스별 3탭 (스튜디오 vs 크리에이티브) / 단독 앱은 4탭 (1곡 분석 · 보정 · AI 마스터링 · 라임 체커) */}
-      {hubEmbedded ? (
-        <nav
-          className="studio-folder-tabs"
-          role="tablist"
-          aria-label={
-            hubWorkspace === 'creative'
-              ? isEn ? 'Creative Tools' : '크리에이티브 기능'
-              : isEn ? 'Studio Tools' : '스튜디오 기능'
-          }
-        >
-          {(hubWorkspace === 'creative'
-            ? [
-                {
-                  id: 'photo-cover',
-                  label: isEn ? 'Cover Editor' : '커버 에디터',
-                  icon: (
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="3" y="3" width="18" height="18" rx="3" />
-                      <circle cx="8.5" cy="8.5" r="1.5" />
-                      <path d="m21 15-5-5L5 21" />
-                    </svg>
-                  ),
-                },
-                {
-                  id: 'cover',
-                  label: isEn ? 'AI Artwork' : 'AI 아트워크',
-                  icon: (
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="12" cy="12" r="9" />
-                      <circle cx="12" cy="12" r="2.5" />
-                      <path d="M12 7a5 5 0 0 1 5 5" />
-                    </svg>
-                  ),
-                },
-                {
-                  id: 'title',
-                  label: isEn ? 'Title Picker' : '타이틀 선정',
-                  icon: (
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-                      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-                      <path d="M4 22h16" />
-                      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-                      <path d="M14 14.66V17c0 .55.47.98-.97 1.21C16.15 18.75 17 20.24 17 22" />
-                      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-                    </svg>
-                  ),
-                },
-                {
-                  id: 'rhyme',
-                  label: isEn ? 'Lyrics & Rhyme' : '작사 · 라임',
-                  icon: (
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M4 7h12" />
-                      <path d="M4 12h16" />
-                      <path d="M4 17h9" />
-                      <circle cx="18.5" cy="17" r="2.5" />
-                    </svg>
-                  ),
-                },
-              ]
-            : (() => {
-                const isSingleDone = singleStepDone || singleViewStep === 'result';
-                return [
-                  {
-                    id: 'single',
-                    label: isEn ? 'Track Scan' : '곡 분석',
-                    icon: (
-                      <span style={{ fontSize: '11px', fontWeight: 800, lineHeight: 1 }}>
-                        {isSingleDone && activeStudioTab !== 'single' ? '✓' : '1'}
-                      </span>
-                    ),
-                  },
-                  {
-                    id: 'mixing',
-                    label: isEn ? 'Mix & Polish' : '믹스 · 보정',
-                    icon: (
-                      <span style={{ fontSize: '11px', fontWeight: 800, lineHeight: 1 }}>2</span>
-                    ),
-                  },
-                  {
-                    id: 'master',
-                    label: isEn ? 'AI Mastering' : 'AI 마스터링',
-                    icon: (
-                      <span style={{ fontSize: '11px', fontWeight: 800, lineHeight: 1 }}>
-                        {masterStepDone && activeStudioTab !== 'master' ? '✓' : '3'}
-                      </span>
-                    ),
-                  },
-                ];
-              })()
-          ).map((item) => {
-            const active = activeStudioTab === item.id;
-            const handleTabClick = () => {
-              if (hubWorkspace === 'studio') {
-                if (item.id === 'mixing' && activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
-                  handleOpenMixingWithTrack(latestAnalyzedTrack);
-                  return;
-                }
+      {/* 허브 임베드 시 워크스페이스별 언더라인/세그먼트 서브 내비게이션 / 단독 앱은 기존 4탭 유지 */}
+      {hubEmbedded ? (() => {
+        const isCreative = hubWorkspace === 'creative';
+        const isSingleDone = singleStepDone || singleViewStep === 'result';
+        const navItems = isCreative
+          ? [
+              {
+                id: 'photo-cover',
+                stepNum: '01',
+                label: isEn ? 'Cover Editor' : '커버 에디터',
+                mobileLabel: isEn ? 'Cover' : '커버',
+              },
+              {
+                id: 'cover',
+                stepNum: '02',
+                label: isEn ? 'AI Artwork' : 'AI 아트워크',
+                mobileLabel: isEn ? 'Artwork' : '아트워크',
+              },
+              {
+                id: 'title',
+                stepNum: '03',
+                label: isEn ? 'Title Picker' : '타이틀 선정',
+                mobileLabel: isEn ? 'Title' : '타이틀',
+              },
+              {
+                id: 'rhyme',
+                stepNum: '04',
+                label: isEn ? 'Lyrics & Rhyme' : '작사 · 라임',
+                mobileLabel: isEn ? 'Rhyme' : '라임',
+              },
+            ]
+          : [
+              {
+                id: 'single',
+                stepNum: '01',
+                completed: isSingleDone,
+                label: isEn ? 'Track Scan' : '곡 분석',
+                mobileLabel: isEn ? 'Scan' : '곡 분석',
+              },
+              {
+                id: 'mixing',
+                stepNum: '02',
+                label: isEn ? 'Mix & Polish' : '믹스 · 보정',
+                mobileLabel: isEn ? 'Mix' : '믹스·보정',
+              },
+              {
+                id: 'master',
+                stepNum: '03',
+                completed: masterStepDone,
+                label: isEn ? 'AI Mastering' : 'AI 마스터링',
+                mobileLabel: isEn ? 'Master' : '마스터링',
+              },
+            ];
+
+        return (
+          <WorkspaceSubNav
+            ariaLabel={
+              isCreative
+                ? isEn ? 'Creative Tools' : '크리에이티브 기능'
+                : isEn ? 'Studio Tools' : '스튜디오 기능'
+            }
+            items={navItems}
+            activeId={activeStudioTab}
+            onSelect={(id) => {
+              if (!isCreative && id === 'mixing' && activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
+                handleOpenMixingWithTrack(latestAnalyzedTrack);
+                return;
               }
-              setActiveStudioTab(item.id);
-            };
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={handleTabClick}
-                className={`studio-folder-tab${active ? ' is-active' : ''}`}
-              >
-                <span className="studio-folder-tab-icon">{item.icon}</span>
-                <span>{item.label}</span>
-                {item.badge && (
-                  <span className="studio-folder-tab-soon">{item.badge}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      ) : (
+              setActiveStudioTab(id);
+            }}
+          />
+        );
+      })() : (
       <div className="desktop-top-tabs">
         <button
           type="button"
@@ -1669,7 +1621,13 @@ export default function AiStudioRoot({
       </div>
       )}
 
-      <div className={hubEmbedded ? 'studio-folder-frame' : undefined}>
+      <div
+        className={
+          hubEmbedded
+            ? 'studio-folder-frame studio-folder-frame--frameless'
+            : undefined
+        }
+      >
       <div className={hubEmbedded ? 'studio-folder-inner' : undefined}>
       {/* 단독 앱 3단계 핵심 워크플로우 스트립 (허브 스튜디오는 상단 번호 통합 폴더 탭 사용) */}
       {!hubEmbedded && ['single', 'mixing', 'master'].includes(activeStudioTab) && (() => {

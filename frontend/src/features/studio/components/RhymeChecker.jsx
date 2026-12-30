@@ -589,13 +589,13 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
   // [입력 화면] 데모 가사 라임 업그레이드 스튜디오 입력 뷰
   // =====================================================================
   if (viewStep === 'input' || !result) {
-    return (
-      <div className="app-stage-container">
-        <section className="glass-panel lounge-card">
+    const isHubWorkbench = Boolean(hubEmbedded);
+    const inputPanel = (
+        <section className={isHubWorkbench ? 'flex flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6 lg:col-span-7' : 'glass-panel lounge-card'}>
           <div className="lounge-header" style={{ textAlign: 'left', marginBottom: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <h2 className="lounge-title" style={{ margin: 0 }}>
-                {isEn ? 'Enter your demo lyrics' : '데모 가사를 입력해 주세요'}
+                {isEn ? 'Enter your demo lyrics' : '작사 · 라임 스튜디오'}
               </h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 {result && (
@@ -607,12 +607,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                     }}
                     style={{
                       fontSize: '11px',
-                      fontWeight: 850,
+                      fontWeight: 700,
                       padding: '4px 10px',
-                      borderRadius: '999px',
-                      border: '1px solid rgba(56,189,248,0.45)',
-                      background: 'rgba(56,189,248,0.12)',
-                      color: '#7dd3fc',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(255,255,255,0.14)',
+                      background: '#16161d',
+                      color: '#e4e4e7',
                       cursor: 'pointer',
                     }}
                   >
@@ -621,13 +621,13 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 )}
                 <span
                   style={{
-                    fontSize: '11.5px',
-                    fontWeight: 900,
+                    fontSize: '11px',
+                    fontWeight: 800,
                     padding: '4px 10px',
-                    borderRadius: '999px',
-                    color: isOverMax ? '#f472b6' : lineCount >= 4 ? '#1ed760' : '#d4d4d8',
-                    background: isOverMax ? 'rgba(244,114,182,0.16)' : lineCount >= 4 ? 'rgba(30,215,96,0.14)' : 'rgba(255,255,255,0.06)',
-                    border: isOverMax ? '1px solid rgba(244,114,182,0.5)' : '1px solid rgba(255,255,255,0.12)',
+                    borderRadius: '8px',
+                    color: isOverMax ? '#fbbf24' : lineCount >= 4 ? '#4ade80' : '#d4d4d8',
+                    background: isOverMax ? 'rgba(245,158,11,0.14)' : lineCount >= 4 ? '#0d2918' : '#16161d',
+                    border: isOverMax ? '1px solid rgba(245,158,11,0.4)' : lineCount >= 4 ? '1px solid rgba(30,215,96,0.35)' : '1px solid rgba(255,255,255,0.1)',
                   }}
                 >
                   {Math.min(lineCount, MAX_BARS)} / {isEn ? '16 Bars' : '16마디'}
@@ -637,18 +637,19 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
             </div>
             <p className="lounge-subtitle" style={{ marginTop: '4px', marginBottom: 0 }}>
               {isEn
-                ? 'Unlimited free · Maps your flow and suggests tighter rhyme words instantly.'
-                : '무제한 무료 · 가사 운율 흐름을 읽고 더 찰진 라임 단어를 바로 제안해 드려요.'}
+                ? 'Maps your flow and suggests tighter rhyme words instantly.'
+                : '가사 운율 흐름을 읽고 더 찰진 라임 단어를 바로 제안해 드려요.'}
             </p>
           </div>
 
-          {/* 처음 쓰는 사용자도 1초 만에 이해하는 ? 단어 추천 가이드 카드 */}
+          {/* ? 단어 추천 가이드 카드 (모바일/단독앱용 인라인 표시 · 허브 데스크톱은 우측 패널) */}
           <div
+            className={isHubWorkbench ? 'lg:hidden' : undefined}
             style={{
               padding: '10px 12px',
               borderRadius: '11px',
-              background: 'rgba(30, 215, 96, 0.05)',
-              border: '1px solid rgba(30, 215, 96, 0.24)',
+              background: '#0d0d11',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
               marginBottom: '12px',
               display: 'flex',
               flexDirection: 'column',
@@ -666,12 +667,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 onClick={handleInsertWildcard}
                 style={{
                   fontSize: '11px',
-                  fontWeight: 850,
+                  fontWeight: 800,
                   padding: '4px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(244, 114, 182, 0.45)',
-                  background: 'rgba(244, 114, 182, 0.12)',
-                  color: '#f9a8d4',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(30, 215, 96, 0.4)',
+                  background: '#0d2918',
+                  color: '#4ade80',
                   cursor: 'pointer',
                   flexShrink: 0,
                 }}
@@ -684,7 +685,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
               style={{
                 fontSize: '11.5px',
                 color: '#a1a1aa',
-                background: 'rgba(0, 0, 0, 0.34)',
+                background: '#141419',
                 padding: '6px 10px',
                 borderRadius: '8px',
                 display: 'flex',
@@ -698,10 +699,10 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
               </span>
               <span style={{ color: '#e4e4e7' }}>
                 {isEn ? 'Every bar is climbing ' : '세상이 매긴 가격을 '}
-                <strong style={{ color: '#f9a8d4', fontSize: '12.5px' }}>?</strong>
+                <strong style={{ color: '#4ade80', fontSize: '12.5px' }}>?</strong>
               </span>
               <span style={{ color: '#71717a' }}>→</span>
-              <span style={{ color: '#1ed760', fontWeight: 800 }}>
+              <span style={{ color: '#4ade80', fontWeight: 700 }}>
                 {isEn ? 'higher · wire · fire (1-click try)' : '달려 · 상처 · 가져 (눌러서 바로 대입)'}
               </span>
             </div>
@@ -728,11 +729,11 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                   }}
                   style={{
                     fontSize: '11px',
-                    fontWeight: 800,
+                    fontWeight: 700,
                     padding: '4px 9px',
-                    borderRadius: '999px',
-                    border: '1px solid rgba(255,255,255,0.14)',
-                    background: 'rgba(255,255,255,0.06)',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255,255,255,0.12)',
+                    background: '#16161d',
                     color: '#a1a1aa',
                     cursor: 'pointer',
                   }}
@@ -748,12 +749,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 }}
                 style={{
                   fontSize: '11px',
-                  fontWeight: 800,
+                  fontWeight: 700,
                   padding: '4px 9px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(244,114,182,0.38)',
-                  background: 'rgba(244,114,182,0.1)',
-                  color: '#f9a8d4',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(30,215,96,0.35)',
+                  background: '#0d2918',
+                  color: '#4ade80',
                   cursor: 'pointer',
                 }}
               >
@@ -767,12 +768,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 }}
                 style={{
                   fontSize: '11px',
-                  fontWeight: 800,
+                  fontWeight: 700,
                   padding: '4px 9px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(30,215,96,0.35)',
-                  background: 'rgba(30,215,96,0.1)',
-                  color: '#1ed760',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  background: '#16161d',
+                  color: '#d4d4d8',
                   cursor: 'pointer',
                 }}
               >
@@ -786,12 +787,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 }}
                 style={{
                   fontSize: '11px',
-                  fontWeight: 800,
+                  fontWeight: 700,
                   padding: '4px 9px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(56,189,248,0.4)',
-                  background: 'rgba(56,189,248,0.1)',
-                  color: '#7dd3fc',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  background: '#16161d',
+                  color: '#d4d4d8',
                   cursor: 'pointer',
                 }}
               >
@@ -812,17 +813,18 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
             }
             style={{
               ...textareaBaseStyle,
-              minHeight: '236px',
+              background: '#0d0d11',
+              minHeight: isHubWorkbench ? '280px' : '236px',
               border: isOverMax
-                ? '1px solid rgba(244,114,182,0.55)'
+                ? '1px solid rgba(245,158,11,0.5)'
                 : hasWildcard
                   ? '1px solid rgba(30,215,96,0.45)'
-                  : '1px solid rgba(255,255,255,0.1)',
+                  : '1px solid rgba(255,255,255,0.09)',
             }}
           />
 
           {hasWildcard && (
-            <div style={{ marginTop: '7px', fontSize: '11.5px', fontWeight: 750, color: '#1ed760' }}>
+            <div style={{ marginTop: '7px', fontSize: '11.5px', fontWeight: 700, color: '#4ade80' }}>
               {isEn
                 ? '● "?" bar detected — matching rhyme word chips will open immediately so you can swap & test.'
                 : '● 물음표(?) 마디 감지됨 — 결과 화면에서 해당 마디 추천 단어 5개가 바로 열립니다.'}
@@ -836,15 +838,15 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 marginTop: '9px',
                 padding: '9px 12px',
                 borderRadius: '10px',
-                background: 'rgba(244,114,182,0.12)',
-                border: '1px solid rgba(244,114,182,0.42)',
+                background: 'rgba(245,158,11,0.1)',
+                border: '1px solid rgba(245,158,11,0.35)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 gap: '8px',
                 flexWrap: 'wrap',
                 fontSize: '12px',
-                color: '#fbcfe8',
+                color: '#fde68a',
               }}
             >
               <span>
@@ -857,12 +859,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 onClick={handleTrimToMax}
                 style={{
                   padding: '4px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(244,114,182,0.55)',
-                  background: 'rgba(0,0,0,0.35)',
-                  color: '#f9a8d4',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(245,158,11,0.45)',
+                  background: '#16161d',
+                  color: '#fbbf24',
                   fontSize: '11px',
-                  fontWeight: 800,
+                  fontWeight: 700,
                   cursor: 'pointer',
                 }}
               >
@@ -889,12 +891,88 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 <KkiriBusyBanner context="rhyme" />
               </div>
             ) : (
-              <div style={{ marginTop: '10px', fontSize: '12px', color: '#f9a8d4', fontWeight: 700 }}>
+              <div style={{ marginTop: '10px', fontSize: '12px', color: '#fbbf24', fontWeight: 700 }}>
                 {error}
               </div>
             )
           )}
         </section>
+    );
+
+    if (isHubWorkbench) {
+      return (
+        <div className="app-stage-container">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+            {inputPanel}
+            <aside className="hidden flex-col gap-4 lg:col-span-5 lg:flex">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-extrabold text-white">
+                    {isEn ? '? Blank Rhyme Guide' : '? 빈칸 라임 추천 가이드'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleInsertWildcard}
+                    className="cursor-pointer rounded-lg border border-[#1ed760]/40 bg-[#0d2918] px-2.5 py-1 text-[11px] font-bold text-[#4ade80] transition hover:border-[#1ed760]/70"
+                  >
+                    {isEn ? '+ Add ? to Bar' : '+ 끝마디에 ? 넣기'}
+                  </button>
+                </div>
+                <p className="mt-2.5 text-[12px] leading-relaxed text-zinc-400">
+                  {isEn
+                    ? 'Leave "?" at the end of an unfinished line to get 5 rhyme words locked into surrounding vowel patterns.'
+                    : '단어가 막히는 마디 끝에 물음표(?)를 비워두면 앞뒤 모음 흐름에 딱 붙는 라임 단어 5개를 골라드려요.'}
+                </p>
+                <div className="mt-3 rounded-xl border border-white/[0.07] bg-[#0d0d11] p-3.5 text-[12px]">
+                  <div className="text-[10.5px] font-bold text-zinc-500">
+                    {isEn ? 'EXAMPLE' : '입력 예시'}
+                  </div>
+                  <div className="mt-1.5 text-zinc-200">
+                    {isEn ? 'Every bar is climbing ' : '세상이 매긴 가격을 '}
+                    <strong className="text-[#4ade80]">?</strong>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                    <span className="text-zinc-500">→</span>
+                    {(isEn ? ['higher', 'wire', 'fire'] : ['달려', '상처', '가져']).map((w) => (
+                      <span
+                        key={w}
+                        className="rounded-md border border-[#1ed760]/30 bg-[#0d2918] px-2 py-0.5 font-semibold text-[#4ade80]"
+                      >
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                <div className="mb-3 text-[13px] font-extrabold text-white">
+                  {isEn ? 'Workflow & Release Sync' : '운율 분석 · 릴리즈 연동'}
+                </div>
+                <div className="space-y-2 text-[12px]">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                    <span className="text-zinc-400">지원 분량</span>
+                    <span className="font-bold text-zinc-100">최대 16마디 (1벌스 기준)</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                    <span className="text-zinc-400">편집 기능</span>
+                    <span className="font-bold text-[#4ade80]">원탭 대입 · 어미 직접 다듬기</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
+                    <span className="text-zinc-400">파이프라인 연동</span>
+                    <span className="font-bold text-zinc-200">완성 가사 릴리즈 즉시 전송</span>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="app-stage-container">
+        {inputPanel}
       </div>
     );
   }
@@ -1072,12 +1150,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                   onClick={() => setBarRangeFilter(tab.id)}
                   style={{
                     fontSize: '11px',
-                    fontWeight: 850,
+                    fontWeight: 700,
                     padding: '4px 10px',
-                    borderRadius: '999px',
-                    border: active ? '1px solid rgba(56,189,248,0.5)' : '1px solid rgba(255,255,255,0.1)',
-                    background: active ? 'rgba(56,189,248,0.14)' : 'rgba(255,255,255,0.03)',
-                    color: active ? '#7dd3fc' : '#a1a1aa',
+                    borderRadius: '8px',
+                    border: active ? '1px solid rgba(30,215,96,0.45)' : '1px solid rgba(255,255,255,0.1)',
+                    background: active ? '#0d2918' : '#16161d',
+                    color: active ? '#4ade80' : '#a1a1aa',
                     cursor: 'pointer',
                   }}
                 >
@@ -1192,7 +1270,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                     border: isSelected
                       ? '1px solid rgba(30,215,96,0.55)'
                       : bar.has_wildcard
-                        ? '1px dashed rgba(244,114,182,0.5)'
+                        ? '1px dashed rgba(245,158,11,0.5)'
                         : '1px solid rgba(255,255,255,0.06)',
                     color: '#f4f4f5',
                     transition: 'all 0.14s ease',
@@ -1296,7 +1374,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                     ) : (
                       <>
                         {bar.has_wildcard && (
-                          <span style={{ fontSize: '9.5px', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: 'rgba(244,114,182,0.16)', color: '#f9a8d4' }}>
+                          <span style={{ fontSize: '9.5px', fontWeight: 800, padding: '1px 6px', borderRadius: '6px', background: 'rgba(245,158,11,0.14)', border: '1px solid rgba(245,158,11,0.35)', color: '#fbbf24' }}>
                             {isEn ? '? Pick' : '? 단어추천'}
                           </span>
                         )}
@@ -1352,9 +1430,9 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                   fontWeight: 800,
                   padding: '6px 12px',
                   borderRadius: '999px',
-                  border: '1px solid rgba(56,189,248,0.28)',
-                  background: 'rgba(56,189,248,0.08)',
-                  color: '#7dd3fc',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  background: '#16161d',
+                  color: '#d4d4d8',
                   cursor: 'pointer',
                 }}
               >
@@ -1369,15 +1447,15 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                 marginTop: '10px',
                 padding: '10px 12px',
                 borderRadius: '10px',
-                background: 'rgba(255,255,255,0.025)',
-                border: '1px solid rgba(56,189,248,0.2)',
+                background: '#0d0d11',
+                border: '1px solid rgba(255,255,255,0.08)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '7px',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <div style={{ fontSize: '12px', fontWeight: 900, color: '#7dd3fc' }}>
+                <div style={{ fontSize: '12px', fontWeight: 800, color: '#4ade80' }}>
                   {isEn ? 'Spots Where You Can Push the Rhyme Tighter' : '여기서 라임을 한층 더 살려볼 수 있어요'}
                 </div>
                 {!hasWildcard && (
@@ -1419,18 +1497,18 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                       <span
                         style={{
                           fontSize: '10px',
-                          fontWeight: 900,
+                          fontWeight: 800,
                           padding: '2px 7px',
-                          borderRadius: '999px',
-                          background: 'rgba(56,189,248,0.12)',
-                          color: '#7dd3fc',
-                          border: '1px solid rgba(56,189,248,0.32)',
+                          borderRadius: '6px',
+                          background: '#0d2918',
+                          color: '#4ade80',
+                          border: '1px solid rgba(30,215,96,0.32)',
                         }}
                       >
                         {String(spot.bar_index + 1).padStart(2, '0')} · {spot.tag}
                       </span>
                       {spot.target_vowel && (
-                        <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#38bdf8' }}>
+                        <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#a1a1aa' }}>
                           [{spot.target_vowel}]
                         </span>
                       )}
@@ -1444,12 +1522,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                     onClick={() => handleJumpToSuggestions(spot.bar_index)}
                     style={{
                       fontSize: '11px',
-                      fontWeight: 900,
+                      fontWeight: 800,
                       padding: '6px 11px',
-                      borderRadius: '999px',
-                      border: '1px solid rgba(56,189,248,0.48)',
-                      background: 'rgba(56,189,248,0.15)',
-                      color: '#7dd3fc',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(30,215,96,0.4)',
+                      background: '#0d2918',
+                      color: '#4ade80',
                       cursor: 'pointer',
                       flexShrink: 0,
                     }}
@@ -1471,8 +1549,8 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
           style={{
             padding: '15px 17px',
             borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(244,114,182,0.10) 0%, rgba(30,215,96,0.08) 100%)',
-            border: '1px solid rgba(244,114,182,0.4)',
+            background: '#121216',
+            border: '1px solid rgba(30,215,96,0.28)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
@@ -1482,7 +1560,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                   ? `Bar ${selectedBar.line_index + 1} · Rhyme Upgrade Word Ideas`
                   : `${selectedBar.line_index + 1}번 마디 · 더 찰진 라임 추천 단어`}
               </div>
-              <div style={{ fontSize: '11.5px', color: '#f9a8d4', marginTop: '3px' }}>
+              <div style={{ fontSize: '11.5px', color: '#4ade80', marginTop: '3px' }}>
                 {isEn
                   ? `Matched Groove: ${localizeAnchorLabel(selectedBar.anchor_label, true)} · Tap a word to swap or refine the ending`
                   : `맞춤 운율: ${localizeAnchorLabel(selectedBar.anchor_label, false)} · 단어를 눌러 대입해 보거나 어미를 편하게 다듬어 보세요`}
@@ -1566,13 +1644,13 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                     background: active
                       ? '#1ed760'
                       : needsAttention
-                        ? 'rgba(244,114,182,0.14)'
-                        : 'rgba(255,255,255,0.05)',
-                    color: active ? '#04130a' : needsAttention ? '#f9a8d4' : '#a1a1aa',
+                        ? 'rgba(245,158,11,0.14)'
+                        : '#16161d',
+                    color: active ? '#04130a' : needsAttention ? '#fbbf24' : '#a1a1aa',
                     border: active
                       ? '1px solid #1ed760'
                       : needsAttention
-                        ? '1px solid rgba(244,114,182,0.42)'
+                        ? '1px solid rgba(245,158,11,0.4)'
                         : '1px solid rgba(255,255,255,0.1)',
                   }}
                 >

@@ -6356,16 +6356,32 @@
       flex: 1;
       display: flex;
       flex-direction: column;
-      border-radius: 0 16px 16px 16px;
-      border: 1px solid #25252D;
-      background: #101014;
-      padding: 20px 24px 28px;
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+      margin-top: 10px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #121216;
+      padding: 20px 24px 26px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.32);
+    }
+
+    .studio-folder-frame.studio-folder-frame--frameless {
+      border: 0;
+      background: transparent;
+      margin-top: 10px;
+      padding: 0;
+      box-shadow: none;
+      border-radius: 0;
     }
 
     @media (max-width: 639px) {
       .studio-folder-frame {
+        margin-top: 8px;
         padding: 16px;
+      }
+
+      .studio-folder-frame.studio-folder-frame--frameless {
+        margin-top: 8px;
+        padding: 0;
       }
     }
 
@@ -6484,6 +6500,653 @@
 
     .analyze-btn {
       border-radius: 10px;
+    }
+
+    /* =====================================================================
+       Pro Audio SaaS Overrides (Loading / Result / Sound Doctor / Deep Coach / Mastering)
+       ===================================================================== */
+    .loading-step-fill {
+      background: #1ed760;
+      animation: none;
+    }
+
+    .studio-hub-bridge {
+      background: #121216;
+      border-radius: 16px;
+      padding: 14px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .result-dashboard {
+      gap: 16px;
+    }
+
+    .report-nav-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .back-to-lounge-btn {
+      background: #121217;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e4e4e7;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 9px 14px;
+      border-radius: 10px;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+
+    .back-to-lounge-btn:hover {
+      border-color: rgba(255, 255, 255, 0.22);
+      background: #191920;
+      color: #ffffff;
+    }
+
+    .pdf-export-btn {
+      background: #0d2918;
+      border: 1px solid rgba(30, 215, 96, 0.45);
+      color: #4ade80;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .pdf-export-btn:hover:not(:disabled) {
+      background: #123820;
+      border-color: rgba(30, 215, 96, 0.7);
+    }
+
+    .growth-compare-card {
+      background: #121216;
+      border: 1px solid rgba(30, 215, 96, 0.35);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: none;
+    }
+
+    .growth-manual-bar {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .growth-kkiri-note {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .growth-revision-cta {
+      background: #0d2918;
+      border: 1px solid rgba(30, 215, 96, 0.5);
+      color: #4ade80;
+    }
+
+    .hero-verdict-card {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 20px;
+      gap: 14px;
+    }
+
+    .verdict-headline {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .mini-tier-prob-chips {
+      background: #0d2918;
+      border: 1px solid rgba(30, 215, 96, 0.32);
+      color: #4ade80;
+      border-radius: 6px;
+    }
+
+    .dual-brain-breakdown-grid {
+      grid-template-columns: 1fr;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .brain-score-card.blue,
+    .brain-score-card.purple {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      padding: 11px 13px;
+    }
+
+    .waveform-player-card {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .timeline-4col-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (min-width: 1280px) {
+      .timeline-4col-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .timeline-mini-item {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 8px 6px;
+    }
+
+    .report-2tab-bar {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 5px;
+      gap: 6px;
+    }
+
+    .report-tab-btn {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 12px;
+      border-radius: 10px;
+      color: #a1a1aa;
+      transition: all 0.14s ease;
+    }
+
+    .report-tab-btn:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .report-tab-btn.active {
+      background: #0d2918;
+      border-color: rgba(30, 215, 96, 0.55);
+      color: #ffffff;
+    }
+
+    .kkiri-holo-avatar {
+      width: 40px;
+      height: 40px;
+      border: 1px solid rgba(30, 215, 96, 0.35);
+      box-shadow: none;
+    }
+
+    .kkiri-holo-avatar::after {
+      box-shadow: none;
+    }
+
+    .doctor-lite-card {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 20px;
+      gap: 12px;
+    }
+
+    .doctor-detail-card {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .doctor-detail-card.is-open {
+      background: #101311;
+      border-color: rgba(30, 215, 96, 0.32);
+    }
+
+    .doctor-detail-action {
+      background: #0d2918;
+      border-left: 2.5px solid #1ed760;
+    }
+
+    .doctor-next-section {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 18px;
+      gap: 12px;
+    }
+
+    .doctor-next-label {
+      font-size: 12px;
+      color: #d4d4d8;
+      padding-left: 0;
+    }
+
+    .doctor-next-grid.three-col {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .doctor-next-grid.three-col .doctor-next-card.coach {
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 639px) {
+      .doctor-next-grid.three-col {
+        grid-template-columns: 1fr;
+      }
+      .doctor-next-grid.three-col .doctor-next-card.coach {
+        grid-column: auto;
+      }
+    }
+
+    .doctor-next-card,
+    .doctor-next-card.mix,
+    .doctor-next-card.master {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .doctor-next-card.coach {
+      background: #0d0d11;
+      border: 1px solid rgba(30, 215, 96, 0.32);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .doctor-next-eyebrow.coach {
+      color: #4ade80;
+    }
+
+    .doctor-next-eyebrow.mix,
+    .doctor-next-eyebrow.master {
+      color: #a1a1aa;
+    }
+
+    .deep-coach-cta-btn {
+      background: #1ed760;
+      border-color: #1ed760;
+      color: #04150a;
+      font-weight: 800;
+      padding: 11px 14px;
+      border-radius: 10px;
+    }
+
+    .deep-coach-cta-btn:hover:not(:disabled) {
+      background: #34e272;
+      border-color: #34e272;
+      transform: none;
+    }
+
+    .deep-coach-cta-btn .btn-shell-badge {
+      background: rgba(4, 21, 10, 0.14);
+      border: 1px solid rgba(4, 21, 10, 0.18);
+      color: #04150a;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .doctor-next-mix-btn,
+    .doctor-next-master-btn {
+      background: #16161d;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f4f4f5;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-weight: 700;
+      box-shadow: none;
+    }
+
+    .doctor-next-mix-btn:hover,
+    .doctor-next-master-btn:hover {
+      background: #0d2918;
+      border-color: rgba(30, 215, 96, 0.5);
+      color: #4ade80;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .deep-coach-loading-card,
+    .deep-coach-report-card {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: none;
+      animation: none;
+    }
+
+    .deep-coach-loading-pill {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .deep-coach-loading-pill.active {
+      background: #0d2918;
+      border-color: rgba(30, 215, 96, 0.5);
+      color: #ffffff;
+    }
+
+    .deep-coach-loading-pill.done {
+      background: rgba(13, 41, 24, 0.55);
+      border-color: rgba(30, 215, 96, 0.28);
+      color: #4ade80;
+    }
+
+    .deep-coach-director-card {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .deep-coach-director-badge {
+      color: #4ade80;
+    }
+
+    .deep-coach-subtabs {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 4px;
+    }
+
+    .deep-coach-subtab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #a1a1aa;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 9px 10px;
+    }
+
+    .deep-coach-subtab-btn.active {
+      background: #0d2918;
+      border-color: rgba(30, 215, 96, 0.55);
+      color: #ffffff;
+      box-shadow: none;
+    }
+
+    .deep-coach-sec-title {
+      color: #e4e4e7;
+    }
+
+    .deep-coach-timecode-row,
+    .deep-coach-audit-item,
+    .deep-coach-release-box {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .deep-coach-timecode-row {
+      height: 100%;
+    }
+
+    .deep-coach-release-box {
+      justify-content: center;
+    }
+
+    @media (min-width: 1024px) {
+      .deep-coach-timecode-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .deep-coach-audit-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+
+    .deep-coach-section-pill {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #d4d4d8;
+    }
+
+    .deep-coach-rx-prio {
+      background: #0d2918;
+      border: 1px solid rgba(30, 215, 96, 0.4);
+      color: #4ade80;
+    }
+
+    .deep-coach-rx-fact {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #d4d4d8;
+    }
+
+    .deep-coach-rx-check {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: #a1a1aa;
+      font-size: 12px;
+    }
+
+    .deep-coach-rx-check strong {
+      color: #71717a;
+      font-weight: 700;
+    }
+
+    .studio-meter-board,
+    .dna-profile-box,
+    .dna-doctor-invite-card {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: none;
+    }
+
+    .studio-meter-board-title {
+      color: #e4e4e7;
+    }
+
+    .studio-meter-card {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .dna-doctor-invite-btn {
+      background: #1ed760;
+      border-color: #1ed760;
+      color: #04150a;
+      box-shadow: none;
+    }
+
+    .master-download-box {
+      background: #0e0e13;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .master-full-cta-btn {
+      background: #1ed760;
+      color: #04150a;
+      box-shadow: none;
+    }
+
+    .master-done-banner {
+      background: #0d2918;
+      border: 1px solid rgba(30, 215, 96, 0.4);
+    }
+
+    .master-cover-bridge button {
+      background: #17171e;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f4f4f5;
+      border-radius: 10px;
+    }
+
+    .master-cover-bridge button:hover {
+      border-color: rgba(30, 215, 96, 0.55);
+      color: #4ade80;
+      box-shadow: none;
+      transform: none;
+    }
+
+    /* Creative Workspace (Cover / Artwork / Title Picker / Rhyme) Pro SaaS Unification */
+    .cover-wizard-bar {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 8px 10px;
+      box-shadow: none;
+    }
+
+    .cover-wizard-pill {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #a1a1aa;
+      border-radius: 9px;
+    }
+
+    .cover-wizard-pill.current {
+      background: #0d2918;
+      border-color: rgba(30, 215, 96, 0.5);
+      color: #ffffff;
+    }
+
+    .cover-wizard-pill.done {
+      background: rgba(13, 41, 24, 0.45);
+      border-color: rgba(30, 215, 96, 0.24);
+      color: #4ade80;
+    }
+
+    .cover-wizard-num {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e4e4e7;
+    }
+
+    .cover-wizard-pill.current .cover-wizard-num,
+    .cover-wizard-pill.done .cover-wizard-num {
+      background: #1ed760;
+      color: #04150a;
+    }
+
+    .cover-step-card,
+    .cover-finish-panel {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      box-shadow: none;
+    }
+
+    .cover-style-auto-card,
+    .cover-style-chip-card,
+    .cover-summary-item {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      box-shadow: none;
+    }
+
+    .cover-style-auto-card.active,
+    .cover-style-chip-card.active {
+      background: #0d2918;
+      border-color: rgba(30, 215, 96, 0.5);
+    }
+
+    .cover-style-db-pill,
+    .cover-style-auto-badge {
+      background: #0d2918;
+      border: 1px solid rgba(30, 215, 96, 0.35);
+      color: #4ade80;
+    }
+
+    .cover-wizard-next-btn {
+      background: #1ed760;
+      color: #04150a;
+      border: none;
+      border-radius: 10px;
+      box-shadow: none;
+    }
+
+    .cover-wizard-sec-btn,
+    .cover-wizard-back-btn {
+      background: #16161d;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e4e4e7;
+      border-radius: 10px;
+    }
+
+    .title-winner-hero {
+      background: #121216;
+      border: 1px solid rgba(30, 215, 96, 0.32);
+      border-radius: 16px;
+      box-shadow: none;
+    }
+
+    .title-winner-badge {
+      background: #0d2918;
+      border: 1px solid rgba(30, 215, 96, 0.45);
+      color: #4ade80;
+    }
+
+    .title-single-score-banner {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+    }
+
+    .title-subtabs {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 4px;
+    }
+
+    .title-subtab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      color: #a1a1aa;
+    }
+
+    .title-subtab-btn.active {
+      background: #0d2918;
+      border-color: rgba(30, 215, 96, 0.5);
+      color: #ffffff;
+      box-shadow: none;
+    }
+
+    .title-section-card {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      box-shadow: none;
+    }
+
+    .title-story-arc-box,
+    .title-flow-row,
+    .title-reason-card {
+      background: #0d0d11;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+    }
+
+    .title-flow-row.is-main {
+      border-color: rgba(30, 215, 96, 0.42);
+      background: rgba(13, 41, 24, 0.35);
+    }
+
+    .title-reset-btn {
+      background: #16161d;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e4e4e7;
+      border-radius: 10px;
+    }
+
+    .title-reset-btn:hover {
+      border-color: rgba(30, 215, 96, 0.45);
+      color: #4ade80;
     }
   }
 }

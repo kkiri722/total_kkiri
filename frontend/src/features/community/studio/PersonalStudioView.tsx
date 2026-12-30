@@ -707,12 +707,17 @@ export function PersonalStudioView() {
 
   if (!user) {
     return (
-      <div className="mx-auto flex min-h-0 w-full flex-1 flex-col space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[16px] font-bold text-zinc-100">내 작업실</h2>
+      <div className="flex min-h-0 w-full flex-1 flex-col">
+        <div className="mb-4 border-b border-white/[0.07] pb-4">
+          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
+            내 작업실
+          </h2>
+          <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
+            나만의 스튜디오 공간을 꾸미고 다른 아티스트의 공개 작업실도 구경해 보세요.
+          </p>
         </div>
 
-        <div className="relative flex min-h-[460px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101214] p-6">
+        <div className="relative flex min-h-[440px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-white/[0.07] bg-[#0d0d11] p-6">
           <img
             src="/assets/studio/rooms/room-neon.webp"
             alt=""
@@ -763,18 +768,19 @@ export function PersonalStudioView() {
   }
 
   return (
-    <div
-      className={
-        editMode
-          ? 'mx-auto flex min-h-0 w-full flex-1 flex-col space-y-2.5'
-          : 'mx-auto flex min-h-0 w-full flex-1 flex-col space-y-2.5 lg:max-w-[min(100%,max(960px,calc((100vh-235px)*16/9)))]'
-      }
-    >
-      {/* Clean Studio Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[16px] font-bold text-zinc-100">내 작업실</h2>
+    <div className="flex min-h-0 w-full flex-1 flex-col">
+      {/* Unified SaaS Header Bar */}
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-4">
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
+            내 작업실
+          </h2>
+          <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
+            나만의 스튜디오 공간을 꾸미고 공개해 다른 뮤지션과 영감을 나눠보세요.
+          </p>
+        </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {!isAdmin && pendingShellTotal > 0 && (
             <button
               type="button"
@@ -876,7 +882,7 @@ export function PersonalStudioView() {
 
       {/* Compact Launch Event Ribbon (hidden for admin or after voucher is redeemed) */}
       {!isAdmin && (!studioEventClaimed || coverFreeVouchers > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1ed760]/30 bg-gradient-to-r from-[#1ed760]/12 via-[#121a16] to-[#121417] px-3 py-2 text-[11.5px]">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1ed760]/30 bg-gradient-to-r from-[#1ed760]/12 via-[#121a16] to-[#121417] px-3 py-2 text-[11.5px]">
           <div className="flex min-w-0 items-center gap-2">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#4ade80]" />
             {coverFreeVouchers > 0 ? (
@@ -904,16 +910,18 @@ export function PersonalStudioView() {
         </div>
       )}
 
-      {/* View Mode: Full 16:9 Stage | Edit Mode: Unobstructed Side-by-Side Split Layout */}
+      {/* Balanced 2-Column Stage + Inspector Layout */}
       <div
         className={
           editMode && drawerOpen
-            ? 'grid w-full grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_316px] lg:items-start'
-            : 'w-full space-y-2.5'
+            ? 'grid w-full grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start'
+            : !editMode
+              ? 'grid w-full grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start'
+              : 'w-full space-y-2.5'
         }
       >
-        {/* Left Column: Full Unobstructed Room Canvas + Below-Canvas Toolbar / Caption */}
-        <div className="min-w-0 space-y-2.5">
+        {/* Left Column: Full Unobstructed Room Canvas */}
+        <div className={!editMode ? 'min-w-0 space-y-2.5 lg:col-span-8' : 'min-w-0 space-y-2.5'}>
           <div className="relative w-full">
             {loading ? (
               <div className="flex aspect-[16/9] w-full items-center justify-center rounded-2xl border border-white/[0.08] bg-[#141418] text-[12.5px] text-zinc-400">
@@ -1058,68 +1066,106 @@ export function PersonalStudioView() {
             </div>
           )}
 
-          {/* Quiet Caption Bar (View Mode only) */}
-          {!editMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#131417] px-3.5 py-2.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-[13.5px] font-extrabold text-zinc-100">
-                  {room.room_name}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-zinc-300">
+        </div>
+
+        {/* Right 4 Cols (View Mode): Room Profile, Activity Metrics & Wall Showcase */}
+        {!editMode && (
+          <aside className="flex flex-col gap-3 lg:col-span-4">
+            <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate text-[14px] font-extrabold text-white">
+                    {room.room_name}
+                  </div>
+                  <div className="mt-1 text-[11.5px] text-zinc-400">
+                    WASD · 바닥 클릭으로 끼리 이동
+                  </div>
+                </div>
+                <span className="font-mono-code inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.09] bg-[#16161d] px-2 py-1 text-[11.5px] font-bold text-zinc-200">
                   <Heart className="h-3.5 w-3.5 text-rose-400" />
                   {room.heart_count || 0}
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={handleOpenGallery}
+                className="mt-3.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#16161d] px-3 py-2 text-[12px] font-bold text-zinc-100 transition hover:border-[#1ed760]/45 hover:text-[#4ade80]"
+              >
+                <Users className="h-3.5 w-3.5 text-[#4ade80]" />
+                <span>다른 아티스트 작업실 구경하기</span>
+              </button>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
-                <span>WASD · 바닥 클릭으로 끼리 이동</span>
-                <span>분석 {stats.total_analyses}</span>
-                <span>믹스·마스터 {stats.total_mix_masters}</span>
-                <span>최장 출석 {stats.longest_streak}일</span>
-                <button
-                  type="button"
-                  onClick={handleOpenGallery}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#16161c] px-2.5 py-1 text-[11.5px] font-bold text-zinc-100 transition hover:border-[#1ed760]/45 hover:text-[#4ade80]"
-                >
-                  <Users className="h-3.5 w-3.5 text-[#4ade80]" />
-                  <span>구경하기</span>
-                </button>
+            <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] p-4">
+              <div className="mb-3">
+                <span className="text-[12.5px] font-extrabold text-zinc-100">작업실 활동 기록</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-white/[0.06] bg-[#141419] p-2.5 text-center">
+                  <div className="font-mono-code text-[16px] font-extrabold text-white">
+                    {stats.total_analyses}
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-zinc-400">곡 분석</div>
+                </div>
+                <div className="rounded-lg border border-white/[0.06] bg-[#141419] p-2.5 text-center">
+                  <div className="font-mono-code text-[16px] font-extrabold text-white">
+                    {stats.total_mix_masters}
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-zinc-400">믹스·마스터</div>
+                </div>
+                <div className="rounded-lg border border-white/[0.06] bg-[#141419] p-2.5 text-center">
+                  <div className="font-mono-code text-[16px] font-extrabold text-[#4ade80]">
+                    {stats.longest_streak}일
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-zinc-400">최장 출석</div>
+                </div>
               </div>
             </div>
-          )}
 
-          {/* Wall Album Showcase Strip (View Mode only if hung) */}
-          {!editMode && room.wall_frames.length > 0 && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {room.wall_frames.map((frame) => (
-                <div
-                  key={frame.slot}
-                  className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-[#131417] p-2.5"
-                >
-                  {frame.coverDataUrl && (
-                    <img
-                      src={frame.coverDataUrl}
-                      alt={frame.title}
-                      className="h-11 w-11 shrink-0 rounded-lg border border-white/10 object-cover"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="truncate text-[12px] font-bold text-zinc-100">
-                      {frame.title || `액자 #${frame.slot + 1}`}
+            <div className="rounded-xl border border-white/[0.07] bg-[#0d0d11] p-4">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-extrabold text-zinc-100">벽면 앨범 액자</span>
+                <span className="font-mono-code text-[10.5px] font-bold text-zinc-400">
+                  {room.wall_frames.length} / 3
+                </span>
+              </div>
+              {room.wall_frames.length > 0 ? (
+                <div className="space-y-2">
+                  {room.wall_frames.map((frame) => (
+                    <div
+                      key={frame.slot}
+                      className="flex items-center gap-2.5 rounded-lg border border-white/[0.06] bg-[#141419] p-2"
+                    >
+                      {frame.coverDataUrl && (
+                        <img
+                          src={frame.coverDataUrl}
+                          alt={frame.title}
+                          className="h-10 w-10 shrink-0 rounded-md border border-white/10 object-cover"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="truncate text-[12px] font-bold text-zinc-100">
+                          {frame.title || `액자 #${frame.slot + 1}`}
+                        </div>
+                        {frame.memo && (
+                          <div className="truncate text-[10.5px] text-zinc-400">{frame.memo}</div>
+                        )}
+                      </div>
                     </div>
-                    {frame.memo && (
-                      <div className="truncate text-[10.5px] text-zinc-400">{frame.memo}</div>
-                    )}
-                  </div>
+                  ))}
                 </div>
-              ))}
+              ) : (
+                <div className="rounded-lg border border-dashed border-white/[0.1] bg-[#141419] px-3 py-4 text-center text-[11.5px] leading-relaxed text-zinc-400">
+                  [작업실 꾸미기]에서 벽면 액자에 내 앨범 커버를 걸어보세요.
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </aside>
+        )}
 
         {/* Right Column: Side-Docked Decorate Drawer (never covers any part of the room!) */}
         {editMode && drawerOpen && (
-          <aside className="flex max-h-[540px] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0e1013] shadow-xl lg:h-[min(620px,calc(100vh-195px))] lg:max-h-none">
+          <aside className="flex max-h-[540px] flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d0d11] shadow-xl lg:h-[min(620px,calc(100vh-195px))] lg:max-h-none">
             {/* Dock Header Tabs + Collapse Button */}
             <div className="flex items-center gap-1 border-b border-white/[0.08] bg-[#0a0c0e]/90 p-1">
               <div className="grid flex-1 grid-cols-3 gap-0.5">
