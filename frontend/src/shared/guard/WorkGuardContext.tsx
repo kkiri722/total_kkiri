@@ -14,6 +14,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 
 const WORK_GUARD_FUNNEL_MAP: Record<string, FunnelFeature> = {
   'studio-single': 'single',
+  'studio-deep-coach': 'deep_coach',
   'studio-mixing': 'mix',
   'studio-mastering': 'master',
   'creative-ai-cover': 'artwork',

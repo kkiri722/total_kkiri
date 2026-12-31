@@ -25,6 +25,18 @@
 /data/live-charts.json
   Cache-Control: public, max-age=300
 
+/chunks/404.html
+  Cache-Control: no-store
+
+/assets/404.html
+  Cache-Control: no-store
+
+/audio/404.html
+  Cache-Control: no-store
+
+/data/404.html
+  Cache-Control: no-store
+
 /robots.txt
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600

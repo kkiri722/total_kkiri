@@ -324,12 +324,19 @@ export default function SingleAnalyzer({
   const [deepCoachLoadStep, setDeepCoachLoadStep] = useState(0);
   const [deepCoachElapsedSec, setDeepCoachElapsedSec] = useState(0);
   const [deepCoachError, setDeepCoachError] = useState('');
+  const [isSampleFile, setIsSampleFile] = useState(false);
 
   useRegisterWorkGuard('studio-single', {
-    active: Boolean(file instanceof File || loading || deepCoachLoading),
-    processing: Boolean(loading || deepCoachLoading),
-    labelKo: deepCoachLoading ? 'Deep Coach 정밀 코칭' : '1곡 정밀 분석',
-    labelEn: deepCoachLoading ? 'Deep Coach Session' : 'Track Analysis',
+    active: Boolean((file instanceof File && !isSampleFile) || (loading && !isSampleFile)),
+    processing: Boolean(loading && !isSampleFile),
+    labelKo: '1곡 정밀 분석',
+    labelEn: 'Track Analysis',
+  });
+  useRegisterWorkGuard('studio-deep-coach', {
+    active: Boolean(deepCoachLoading),
+    processing: Boolean(deepCoachLoading),
+    labelKo: 'Deep Coach 정밀 코칭',
+    labelEn: 'Deep Coach Session',
   });
 
   useEffect(() => {
@@ -603,6 +610,7 @@ export default function SingleAnalyzer({
     setNonMusicNotice(null);
     setBusyError(false);
     latestFileRef.current = selectedFile;
+    setIsSampleFile(false);
     setFile(selectedFile);
     rememberSessionAudioFile(null, selectedFile.name, selectedFile);
     replaceAudioUrl(URL.createObjectURL(selectedFile));
@@ -633,6 +641,7 @@ export default function SingleAnalyzer({
     setDeepCoachError('');
     setIsPlaying(false);
     latestFileRef.current = selectedFile;
+    setIsSampleFile(false);
     setFile(selectedFile);
     rememberSessionAudioFile(currentEntryId, targetName || selectedFile.name, selectedFile);
     replaceAudioUrl(URL.createObjectURL(selectedFile));
@@ -762,6 +771,14 @@ export default function SingleAnalyzer({
 
   const handleRequestDeepCoach = () => {
     setDeepCoachError('');
+    if (result?.sample_deep_coach || result?.sample_deep_coach_en) {
+      handleRevealSampleDeepCoach();
+      return;
+    }
+    if (result?.is_sample) {
+      setViewStep('input');
+      return;
+    }
     if (!user) {
       if (onOpenAuth) onOpenAuth();
       else {
@@ -994,17 +1011,21 @@ export default function SingleAnalyzer({
   };
 
   const handleRevealSampleDeepCoach = () => {
-    const sampleCoach = result?.sample_deep_coach;
-    if (!sampleCoach) return;
-    const stamped = { ...sampleCoach, lang: sampleCoach.lang || 'ko' };
+    const koCoach = result?.sample_deep_coach;
+    const enCoach = result?.sample_deep_coach_en;
+    if (!koCoach && !enCoach) return;
+    const stampedKo = koCoach ? { ...koCoach, lang: 'ko' } : null;
+    const stampedEn = enCoach ? { ...enCoach, lang: 'en' } : null;
+    const preferred = lang === 'en' ? (stampedEn || stampedKo) : (stampedKo || stampedEn);
     setResult((prev) =>
       prev
         ? {
             ...prev,
-            deep_coach: stamped,
+            deep_coach: preferred,
             deep_coach_by_lang: {
               ...(prev.deep_coach_by_lang || {}),
-              [stamped.lang]: stamped,
+              ...(stampedKo ? { ko: stampedKo } : {}),
+              ...(stampedEn ? { en: stampedEn } : {}),
             },
           }
         : prev
@@ -1080,7 +1101,7 @@ export default function SingleAnalyzer({
             : localSaveToHistory(normalizedData);
         setCurrentEntryId(savedId);
         const activeFile = file instanceof File ? file : latestFileRef.current;
-        if (activeFile instanceof File) {
+        if (activeFile instanceof File && !normalizedData.is_sample && !isSample) {
           rememberSessionAudioFile(savedId, normalizedData.file_name || activeFile.name, activeFile);
           onTrackAnalyzed?.({
             file: activeFile,
@@ -1149,7 +1170,9 @@ export default function SingleAnalyzer({
         fetch('/data/sample-theme-report.json'),
         fetch('/audio/kkiri-theme-song.mp3'),
       ]);
-      if (!reportRes.ok || !audioRes.ok) {
+      const reportCt = String(reportRes.headers.get('content-type') || '').toLowerCase();
+      const audioCt = String(audioRes.headers.get('content-type') || '').toLowerCase();
+      if (!reportRes.ok || !audioRes.ok || reportCt.includes('text/html') || audioCt.includes('text/html')) {
         throw new Error('Sample asset fetch failed');
       }
       const [sampleJson, audioBlob] = await Promise.all([
@@ -1160,6 +1183,7 @@ export default function SingleAnalyzer({
         type: audioBlob.type || 'audio/mpeg',
       });
       latestFileRef.current = sampleFile;
+      setIsSampleFile(true);
       setFile(sampleFile);
       replaceAudioUrl(URL.createObjectURL(sampleFile));
       setSongTitle('');
@@ -1421,7 +1445,7 @@ export default function SingleAnalyzer({
     activeDeepCoach?.lang ||
     (/[가-힣]/.test(String(coaching?.headline || '')) ? 'ko' : 'en');
   const coachLangMismatch = Boolean(
-    coaching && !exactLangDeepCoach && detectedCoachLang !== lang,
+    coaching && !result?.is_sample && !exactLangDeepCoach && detectedCoachLang !== lang,
   );
   const isChartReadyTrack = Boolean(doctorGoodSummary && doctorImprovements.length === 0);
   const rawFeedbackList = Array.isArray(result?.feedback) ? result.feedback : [];
@@ -3420,6 +3444,13 @@ export default function SingleAnalyzer({
             setIsPlaying(false);
             setCurrentTime('0:00');
             setDuration('0:00');
+            if (isSampleFile || isBuiltInSample) {
+              latestFileRef.current = null;
+              setFile(null);
+              setIsSampleFile(false);
+              replaceAudioUrl(null);
+              if (fileInputRef.current) fileInputRef.current.value = '';
+            }
             setViewStep('input');
           }}
         >
@@ -4507,7 +4538,7 @@ export default function SingleAnalyzer({
                         {deepCoachError && (
                           <div className="deep-coach-error-box mt-2">{deepCoachError}</div>
                         )}
-                        {!result?.sample_deep_coach && !isBuiltInSample && !(file instanceof File) && user && (
+                        {!result?.sample_deep_coach && !result?.sample_deep_coach_en && !isBuiltInSample && !(file instanceof File) && user && (
                           <div className="deep-coach-relink-hint mt-1.5">
                             {isEn
                               ? 'Saved report — click below to re-select your audio file.'
@@ -4518,7 +4549,7 @@ export default function SingleAnalyzer({
 
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          {result?.sample_deep_coach ? (
+                          {result?.sample_deep_coach || result?.sample_deep_coach_en ? (
                             <button
                               type="button"
                               onClick={handleRevealSampleDeepCoach}
@@ -4682,7 +4713,16 @@ export default function SingleAnalyzer({
                       )}
 
                       <div className="doctor-next-footer">
-                        {isBuiltInSample ? (
+                        {result?.sample_deep_coach || result?.sample_deep_coach_en ? (
+                          <button
+                            type="button"
+                            className="deep-coach-cta-btn"
+                            onClick={handleRevealSampleDeepCoach}
+                          >
+                            <span>{isEn ? 'Open Deep Coach Report' : 'Deep Coach 처방 열기'}</span>
+                            <span className="btn-shell-badge">{isEn ? 'Free Sample' : '샘플 무료'}</span>
+                          </button>
+                        ) : isBuiltInSample ? (
                           <button
                             type="button"
                             className="deep-coach-cta-btn"
