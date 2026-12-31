@@ -43,7 +43,6 @@
     "attendance_streak_7d_bonus": 4,
     "mastering_bonus_missions": ["single_analysis", "community_activity"],
     "quiz_pass_threshold": 2,
-    "chart_quiz_daily_pass_threshold": 3,
     "quiz_daily_questions": 3,
     "quiz_bank_total": 120
   },

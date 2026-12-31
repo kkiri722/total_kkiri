@@ -72,7 +72,7 @@ describe('trackBattleUtils', () => {
     expect(rows[0].deltaLabel).toBe('+6.3점');
     expect(rows[1].label).toBe('사운드 완성도');
     expect(rows[1].winnerAhead).toBe(true);
-    expect(rows[2].label).toBe('최신 차트 정렬');
+    expect(rows[2].label).toBe('장르 트렌드');
     expect(rows[4].winnerAhead).toBe(true);
   });
 

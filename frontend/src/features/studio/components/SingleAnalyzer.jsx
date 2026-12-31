@@ -60,7 +60,7 @@ const STEPPER_STEPS = [
   '곡의 45초 하이라이트 · 15초 바이럴 구간 정밀 추출 중',
   '대규모 차트 데이터 기반 흥행 구조 분석 중',
   '청각 딥러닝 AI 보컬 · 사운드 질감 모니터링 중',
-  '최신 차트 실측 기준선 · 장르 레퍼런스 1:1 대조 중',
+  '장르별 상업 사운드 기준선 · 레퍼런스 1:1 대조 중',
 ];
 
 const STEPPER_STEPS_EN = [
@@ -1970,16 +1970,12 @@ export default function SingleAnalyzer({
                 <div className="order-2 min-w-0 text-center text-[11.5px] leading-relaxed text-zinc-400 sm:order-1 sm:text-left">
                   <div>
                     {user ? (
-                      isHubAdmin ? (
-                        <strong className="text-[#4ade80]">ADMIN 무제한</strong>
-                      ) : (
-                        <>
-                          오늘 무료{' '}
-                          <strong className="font-mono-code text-[#4ade80]">
-                            {hubEconomy?.daily_pass?.single_remaining ?? 10}/{hubEconomy?.daily_pass?.single_limit ?? 10}회
-                          </strong>
-                        </>
-                      )
+                      <>
+                        오늘 무료{' '}
+                        <strong className="font-mono-code text-[#4ade80]">
+                          {hubEconomy?.daily_pass?.single_remaining ?? 10}/{hubEconomy?.daily_pass?.single_limit ?? 10}회
+                        </strong>
+                      </>
                     ) : (
                       '비로그인 1회 체험 · 로그인 시 일 10회'
                     )}
@@ -2570,21 +2566,15 @@ export default function SingleAnalyzer({
           {hubEmbedded && (
             <div style={{ marginTop: '6px', fontSize: '11.5px', color: '#a1a1aa', textAlign: 'center' }}>
               {user ? (
-                isHubAdmin ? (
+                <>
+                  오늘 무료 1곡 분석 잔여{' '}
                   <strong style={{ color: '#1ed760' }}>
-                    ADMIN 관리자 계정 · 일일 한도 및 조개 차감 없이 무제한 분석
+                    {hubEconomy?.daily_pass?.single_remaining ?? 10} / {hubEconomy?.daily_pass?.single_limit ?? 10}회
                   </strong>
-                ) : (
-                  <>
-                    오늘 무료 1곡 분석 잔여{' '}
-                    <strong style={{ color: '#1ed760' }}>
-                      {hubEconomy?.daily_pass?.single_remaining ?? 10} / {hubEconomy?.daily_pass?.single_limit ?? 10}회
-                    </strong>
-                    {singleMissionCompleted
-                      ? ' · 오늘 분석 조개 +1 적립 완료 (내일 0시 리셋)'
-                      : ' · 완료 시 AI 마스터링 +1회 & 조개 +1 적립'}
-                  </>
-                )
+                  {singleMissionCompleted
+                    ? ' · 오늘 분석 조개 +1 적립 완료 (내일 0시 리셋)'
+                    : ' · 완료 시 AI 마스터링 +1회 & 조개 +1 적립'}
+                </>
               ) : (
                 '비로그인 무료 체험 1회 제공 · 로그인 시 매일 10회 + 마스터링·Deep Coach 무료'
               )}
@@ -4605,11 +4595,9 @@ export default function SingleAnalyzer({
                                   <span>{isEn ? 'Open Deep Coach' : 'Deep Coach 처방 열기'}</span>
                                   <span className="rounded-full bg-[#04150a]/15 px-2 py-0.5 text-[10.5px] font-extrabold">
                                     {useUnifiedEconomy
-                                      ? isHubAdmin
-                                        ? isEn ? 'ADMIN Unlimited' : 'ADMIN 무제한'
-                                        : deepCoachFreeRemaining > 0
-                                          ? isEn ? '1 Free Today' : '오늘 무료 1회'
-                                          : isEn ? `🐚 ${hubDeepCoachCost}` : `🐚 ${hubDeepCoachCost}개 사용`
+                                      ? deepCoachFreeRemaining > 0
+                                        ? isEn ? '1 Free Today' : '오늘 무료 1회'
+                                        : isEn ? `🐚 ${hubDeepCoachCost}` : `🐚 ${hubDeepCoachCost}개 사용`
                                       : `🐚 ${DEEP_COACH_SHELL_COST}`}
                                   </span>
                                 </>
@@ -4762,11 +4750,9 @@ export default function SingleAnalyzer({
                                   <span>{isEn ? 'Open Deep Coach' : 'Deep Coach 열기'}</span>
                                   <span className="btn-shell-badge">
                                     {useUnifiedEconomy
-                                      ? isHubAdmin
-                                        ? isEn ? 'ADMIN Unlimited' : 'ADMIN 무제한'
-                                        : deepCoachFreeRemaining > 0
-                                          ? isEn ? '1 Free Today' : '오늘 무료 1회'
-                                          : isEn ? `🐚 ${hubDeepCoachCost}` : `🐚 ${hubDeepCoachCost}개 사용`
+                                      ? deepCoachFreeRemaining > 0
+                                        ? isEn ? '1 Free Today' : '오늘 무료 1회'
+                                        : isEn ? `🐚 ${hubDeepCoachCost}` : `🐚 ${hubDeepCoachCost}개 사용`
                                       : `🐚 ${DEEP_COACH_SHELL_COST}`}
                                   </span>
                                 </>

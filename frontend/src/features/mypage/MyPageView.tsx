@@ -110,7 +110,7 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q2',
     q: 'Q2. RELEASE SCORE(발매 완성도 점수)는 어떤 기준으로 계산되나요?',
-    a: "아티스트 인지도나 마케팅 거품을 배제하고, 스튜디오 음향 완성도(70%: 48kHz DSP + CLAP)와 곡의 작곡·편곡 구조 참고 지표(30%: Spotify 인기도 기반)에 월간 차트 실측 기준선 보정을 결합해 산출합니다. 다중 비교 '타이틀 선정'은 러프 데모 음압 불이익을 완화한 4축 공정 비교(작곡·편곡 구조 38% · 15초 훅 22% · 차트 정렬 15% · 사운드 완성도 25%)를 기반으로 발매 목적 3모드(밸런스·숏폼·사운드)에 따라 가중치를 전환하며, 작곡 잠재력이 뛰어나지만 믹싱만 아쉬운 곡은 '다이아몬드 원석' 배지로 표시해 드립니다.",
+    a: "아티스트 인지도나 마케팅 거품을 배제하고, 스튜디오 음향 완성도(70%: 48kHz DSP + CLAP)와 곡의 작곡·편곡 구조 참고 지표(30%: Spotify 인기도 기반)에 장르별 상업 사운드 기준선 보정을 결합해 산출합니다. 다중 비교 '타이틀 선정'은 러프 데모 음압 불이익을 완화한 4축 공정 비교(작곡·편곡 구조 38% · 15초 훅 22% · 장르 트렌드 15% · 사운드 완성도 25%)를 기반으로 발매 목적 3모드(밸런스·숏폼·사운드)에 따라 가중치를 전환하며, 작곡 잠재력이 뛰어나지만 믹싱만 아쉬운 곡은 '다이아몬드 원석' 배지로 표시해 드립니다.",
   },
   {
     id: 'q3',
@@ -198,13 +198,6 @@ const GUIDE_STEPS: Array<{
     desc: '가사를 붙여넣으면 실시간 음운 라임 맵과 자연스러운 라임 단어 추천을 무제한 무료로 확인합니다.',
   },
   {
-    id: 'charts',
-    badge: '홈 허브',
-    target: '/',
-    title: '실시간 음원 차트 TOP 10 & 글로벌 플레이어',
-    desc: '한국·글로벌 Apple Music TOP 10을 하단 통합 플레이어로 바로 미리듣기하며 최신 사운드 트렌드를 확인하세요.',
-  },
-  {
     id: 'studio-room',
     badge: '커뮤니티',
     target: '/community',
@@ -216,7 +209,7 @@ const GUIDE_STEPS: Array<{
     badge: '커뮤니티',
     target: '/community?tab=board',
     title: '피드백·협업 게시판 & 퀴즈',
-    desc: '피드백·협업 게시판과 매일 열리는 3분 퀴즈(2문항+ 정답) · 실시간 차트 6초 퀴즈(3곡+ 정답)로 오늘의 미션 조개(+1)를 모아보세요.',
+    desc: '피드백·협업 게시판과 매일 열리는 3분 퀴즈(2문항+ 정답)로 오늘의 미션 조개(+1)를 모아보세요.',
   },
 ];
 
@@ -941,11 +934,6 @@ export function MyPageView({
                       <h2 className="text-[15.5px] font-bold text-zinc-100">
                         {user ? currentNickname : 'KKIRI 통합 계정'}
                       </h2>
-                      {user && economy?.is_admin && (
-                        <span className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
-                          ADMIN
-                        </span>
-                      )}
                       {user && isGoogleProvider && (
                         <span className="rounded border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-medium text-sky-300">
                           Google 연동
@@ -972,13 +960,11 @@ export function MyPageView({
                           </span>
                         </button>
                         <span className="text-[11.5px] text-zinc-500">
-                          {economy?.is_admin
-                            ? '관리자 계정 · 일일 한도 및 조개 차감 무제한'
-                            : economy
-                              ? economy.next_expiry_date
-                                ? `다음 소멸 ${economy.next_expiry_date} (${economy.next_expiry_amount ?? 0}개)`
-                                : '획득일 기준 30일 순차 소멸 · 현금 환불 불가'
-                              : '매일 00:00(KST) 무료 패스 리셋'}
+                          {economy
+                            ? economy.next_expiry_date
+                              ? `다음 소멸 ${economy.next_expiry_date} (${economy.next_expiry_amount ?? 0}개)`
+                              : '획득일 기준 30일 순차 소멸 · 현금 환불 불가'
+                            : '매일 00:00(KST) 무료 패스 리셋'}
                         </span>
                       </div>
                     )}
@@ -1006,33 +992,25 @@ export function MyPageView({
                       label: '곡 분석',
                       val: !economy
                         ? '--'
-                        : economy.is_admin
-                          ? '무제한'
-                          : `${economy.daily_pass.single_remaining} / ${economy.daily_pass.single_limit}`,
+                        : `${economy.daily_pass.single_remaining} / ${economy.daily_pass.single_limit}`,
                     },
                     {
                       label: 'AI 마스터링',
                       val: !economy
                         ? '--'
-                        : economy.is_admin
-                          ? '무제한'
-                          : `${economy.daily_pass.master_free_remaining} / ${economy.daily_pass.master_free_total}`,
+                        : `${economy.daily_pass.master_free_remaining} / ${economy.daily_pass.master_free_total}`,
                     },
                     {
                       label: 'Deep Coach',
                       val: !economy
                         ? '--'
-                        : economy.is_admin
-                          ? '무제한'
-                          : `${economy.daily_pass.deep_coach_free_remaining} / ${economy.daily_pass.deep_coach_free_limit}`,
+                        : `${economy.daily_pass.deep_coach_free_remaining} / ${economy.daily_pass.deep_coach_free_limit}`,
                     },
                     {
                       label: '1트랙 비교',
                       val: !economy
                         ? '--'
-                        : economy.is_admin
-                          ? '무제한'
-                          : `${economy.daily_pass.mix_free_remaining ?? 6} / ${economy.daily_pass.mix_free_limit ?? 6}`,
+                        : `${economy.daily_pass.mix_free_remaining ?? 6} / ${economy.daily_pass.mix_free_limit ?? 6}`,
                     },
                   ].map((item) => (
                     <div

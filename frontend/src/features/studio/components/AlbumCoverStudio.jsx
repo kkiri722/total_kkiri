@@ -1637,15 +1637,13 @@ export default function AlbumCoverStudio({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
-              {isEn ? 'Create AI Album Artwork' : 'AI 아트워크 만들기'}
+              {isEn ? 'Generate AI Album Cover Art' : '곡 분위기에 맞춘 앨범커버 생성'}
             </h2>
             {useUnifiedEconomy && (
               <span className="rounded-full border border-[#1ed760]/35 bg-[#0d2918] px-2 py-0.5 text-[10.5px] font-bold text-[#4ade80]">
-                {isHubAdmin
-                  ? 'ADMIN 무제한'
-                  : hasFreeCoverVoucher
-                    ? isEn ? 'Free Voucher' : '무료 이용권'
-                    : isEn ? `${effectiveCost} Shells · 1/day` : `조개 ${effectiveCost}개 · 일 1회`}
+                {hasFreeCoverVoucher
+                  ? isEn ? 'Free Voucher' : '무료 이용권'
+                  : isEn ? `${effectiveCost} Shells · 1/day` : `조개 ${effectiveCost}개 · 일 1회`}
               </span>
             )}
           </div>
@@ -2366,8 +2364,6 @@ export default function AlbumCoverStudio({
                       <strong className="text-[#4ade80]">
                         {isEn ? 'Free Event Voucher Applied' : '오픈 이벤트 무료 이용권 적용'}
                       </strong>
-                    ) : isHubAdmin ? (
-                      <strong className="text-[#4ade80]">ADMIN 무제한 (차감 없음)</strong>
                     ) : (
                       <>
                         {isEn ? 'Shells ' : '미션 조개 '}
@@ -2877,45 +2873,39 @@ export default function AlbumCoverStudio({
         onOpenShop={onOpenShop}
         title={
           useUnifiedEconomy
-            ? isHubAdmin
-              ? 'ADMIN 무제한 생성'
-              : hasFreeCoverVoucher
-                ? isEn
-                  ? 'Use Free Event Voucher (0 Shells)'
-                  : '🎁 오픈 이벤트 무료 이용권 사용'
-                : isEn
-                  ? `Use ${effectiveCost} Mission Shells`
-                  : `미션 조개 ${effectiveCost}개 사용`
+            ? hasFreeCoverVoucher
+              ? isEn
+                ? 'Use Free Event Voucher (0 Shells)'
+                : '🎁 오픈 이벤트 무료 이용권 사용'
+              : isEn
+                ? `Use ${effectiveCost} Mission Shells`
+                : `미션 조개 ${effectiveCost}개 사용`
             : isEn
               ? `🐚 ${effectiveCost} Shells required`
               : `🐚 조개 ${effectiveCost}개가 필요해요!`
         }
         message={
           useUnifiedEconomy
-            ? isHubAdmin
-              ? '관리자 계정으로 조개 차감 없이 앨범 커버 1장을 바로 생성합니다.\n지금 바로 시작할까요?'
-              : hasFreeCoverVoucher
-                ? isEn
-                  ? 'Use your 1-time My Studio launch event voucher to generate 1 custom album cover with 0 Shells. (1/day limit)\nReady to start?'
-                  : '내 작업실 공개 이벤트 무료 이용권으로 조개 소모 없이 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?'
-                : isEn
-                  ? `Create 1 custom album cover artwork using ${effectiveCost} Mission Shells. (1/day limit)\nReady to start?`
-                  : `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
+            ? hasFreeCoverVoucher
+              ? isEn
+                ? 'Use your 1-time My Studio launch event voucher to generate 1 custom album cover with 0 Shells. (1/day limit)\nReady to start?'
+                : '내 작업실 공개 이벤트 무료 이용권으로 조개 소모 없이 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?'
+              : isEn
+                ? `Create 1 custom album cover artwork using ${effectiveCost} Mission Shells. (1/day limit)\nReady to start?`
+                : `미션 조개 ${effectiveCost}개로 앨범 커버 1장을 정밀 생성합니다. (하루 최대 1회 제한)\n지금 바로 시작할까요?`
             : isEn
               ? 'KKIRI will paint 1 custom cover artwork.\nReady to start?'
               : 'KKIRI가 물감 풀어서 앨범 커버 1장을 그려드릴게요.\n지금 바로 시작할까요?'
         }
         confirmLabel={
           useUnifiedEconomy
-            ? isHubAdmin
-              ? '바로 생성 시작'
-              : hasFreeCoverVoucher
-                ? isEn
-                  ? 'Generate Free (0 Shells)'
-                  : '무료 이용권으로 생성 시작'
-                : isEn
-                  ? `Spend ${effectiveCost} Shells & Start`
-                  : `미션 조개 ${effectiveCost}개 쓰고 시작`
+            ? hasFreeCoverVoucher
+              ? isEn
+                ? 'Generate Free (0 Shells)'
+                : '무료 이용권으로 생성 시작'
+              : isEn
+                ? `Spend ${effectiveCost} Shells & Start`
+                : `미션 조개 ${effectiveCost}개 쓰고 시작`
             : isEn
               ? `🐚 Spend ${effectiveCost} & Start`
               : `🐚 ${effectiveCost}개 쓰고 시작`

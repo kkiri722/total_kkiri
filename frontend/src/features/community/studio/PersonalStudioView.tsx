@@ -708,11 +708,8 @@ export function PersonalStudioView() {
   if (!user) {
     return (
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        <div className="mb-4 border-b border-white/[0.07] pb-4">
-          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
-            내 작업실
-          </h2>
-          <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
+        <div className="mb-4 border-b border-white/[0.07] pb-3.5">
+          <p className="text-[13px] font-medium leading-snug text-zinc-300">
             나만의 스튜디오 공간을 꾸미고 다른 아티스트의 공개 작업실도 구경해 보세요.
           </p>
         </div>
@@ -770,15 +767,10 @@ export function PersonalStudioView() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       {/* Unified SaaS Header Bar */}
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-4">
-        <div className="min-w-0">
-          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
-            내 작업실
-          </h2>
-          <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
-            나만의 스튜디오 공간을 꾸미고 공개해 다른 뮤지션과 영감을 나눠보세요.
-          </p>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-3.5">
+        <p className="min-w-0 text-[13px] font-medium leading-snug text-zinc-300">
+          나만의 스튜디오 공간을 꾸미고 공개해 다른 뮤지션과 영감을 나눠보세요.
+        </p>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {!isAdmin && pendingShellTotal > 0 && (
@@ -1205,7 +1197,7 @@ export function PersonalStudioView() {
                 <span className="text-zinc-400">
                   보유 조개:{' '}
                   <strong className="text-[#4ade80]">
-                    {isAdmin ? '∞ (관리자)' : `${economy?.mission_shells ?? 0}개`}
+                    {`${economy?.mission_shells ?? 0}개`}
                   </strong>
                 </span>
                 <button

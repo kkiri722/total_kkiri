@@ -97,8 +97,8 @@ const NAV_ITEMS: NavItem[] = [
     labelEn: 'Home',
     shortKo: '홈',
     shortEn: 'Home',
-    subtitleKo: '차트 브리핑 · 파이프라인 요약',
-    subtitleEn: 'Live Charts · Quick Studio',
+    subtitleKo: '발매 워크스페이스 · 빠른 시작',
+    subtitleEn: 'Release Workspace · Quick Start',
     icon: Home,
   },
   {
@@ -665,14 +665,6 @@ export function HubShell() {
                 </button>
 
                 <div className="hidden items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] py-1 pl-2.5 pr-1.5 text-[12px] md:flex">
-                  {economy?.is_admin && (
-                    <span
-                      title={isEn ? 'Admin Account (Unlimited)' : '관리자 계정 (전체 기능 무제한 · 조개 미차감)'}
-                      className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#4ade80]"
-                    >
-                      ADMIN
-                    </span>
-                  )}
                   <button
                     type="button"
                     onClick={() => go('/mypage')}

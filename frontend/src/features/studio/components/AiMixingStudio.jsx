@@ -2315,11 +2315,7 @@ export default function AiMixingStudio({
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                               <div className="text-zinc-300">
                                 {useUnifiedEconomy ? (
-                                  isHubAdmin ? (
-                                    <span>
-                                      <strong className="text-[#4ade80]">ADMIN 무제한</strong> · 조개 차감 없이 풀버전 저장 및 AI 마스터링 전달
-                                    </span>
-                                  ) : mixFreeRemaining > 0 ? (
+                                  mixFreeRemaining > 0 ? (
                                     <span>
                                       오늘 1트랙 무료 보정{' '}
                                       <strong className="text-[#4ade80]">

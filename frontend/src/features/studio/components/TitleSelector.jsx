@@ -38,7 +38,7 @@ const FUN_LOADING_MESSAGES = [
   'KKIRI가 앨범 타이틀을 신중하게 비교하고 있어요...',
   '러프 데모도 억울하지 않게 공정 기준으로 보는 중...',
   'KKIRI가 헤드폰 쓰고 15초 킬링파트 낙차를 찾는 중...',
-  '최신 월간 차트 실측 기준선과 대조하고 있어요...',
+  '장르별 상업 사운드 기준선과 대조하고 있어요...',
   '릴스·쇼츠에서 바로 꽂힐 초반 훅을 탐색하는 중...',
   '보컬 선명도와 트랙별 에너지 흐름을 정리하고 있어요...',
   '발매 목적별 최적 1위 타이틀과 트랙순서가 곧 완성돼요!',
@@ -48,7 +48,7 @@ const FUN_LOADING_MESSAGES_EN = [
   'KKIRI is comparing every candidate fairly...',
   'Leveling rough demos so songwriting shines through...',
   'Scanning 15-second chorus lift and hook arrival...',
-  'Benchmarking against the latest monthly chart references...',
+  'Benchmarking against genre commercial sound baselines...',
   'Checking short-form replay magnetism...',
   'Mapping vocal presence and album energy flow...',
   'Preparing your #1 title pick and smart track order...',
@@ -289,16 +289,16 @@ function buildRelativeAdvantages(winner, allEvaluated, isEn = false) {
       key: 'trend',
       delta: winner.chartTrendFit - avgTrend,
       isTop: allEvaluated.every((t) => winner.chartTrendFit >= t.chartTrendFit - 0.2),
-      tag: isEn ? 'Latest Chart Fit' : '최신 차트 정렬',
+      tag: isEn ? 'Genre Trend Fit' : '장르 트렌드',
       heroText: isEn
-        ? `Latest chart sound alignment beats the batch avg by ${fmtDelta((winner.chartTrendFit - avgTrend).toFixed(1), ' pts')}.`
-        : `월간 최신 차트 실측 기준선과의 정렬도가 평균보다 ${fmtDelta((winner.chartTrendFit - avgTrend).toFixed(1), '점')} 높습니다.`,
+        ? `Genre sound alignment beats the batch avg by ${fmtDelta((winner.chartTrendFit - avgTrend).toFixed(1), ' pts')}.`
+        : `장르별 상업 사운드 기준선과의 정렬도가 평균보다 ${fmtDelta((winner.chartTrendFit - avgTrend).toFixed(1), '점')} 높습니다.`,
       reasonTitle: isEn
-        ? `Closest to Latest Chart Sound (${winner.chartTrendFit.toFixed(1)})`
-        : `최신 차트 실측 사운드 정렬도 우위 (${winner.chartTrendFit.toFixed(1)}점)`,
+        ? `Closest to Genre Trend Sound (${winner.chartTrendFit.toFixed(1)})`
+        : `장르 트렌드 사운드 정렬도 우위 (${winner.chartTrendFit.toFixed(1)}점)`,
       reasonDesc: isEn
         ? `Closer tonal and sonic balance to current commercial releases than the batch avg (${avgTrend.toFixed(1)}).`
-        : `다른 후보곡 평균(${avgTrend.toFixed(1)}점)보다 현재 장르별 차트 실측 흐름에 더 잘 맞습니다.`,
+        : `다른 후보곡 평균(${avgTrend.toFixed(1)}점)보다 현재 장르 트렌드 흐름에 더 잘 맞습니다.`,
     },
     {
       key: 'hook',
@@ -1394,7 +1394,7 @@ export default function TitleSelector({
                   RELEASE SCORE {winner.releaseScore.toFixed(1)}
                 </span>
                 <span className="rounded-lg border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 font-mono-code text-[11px] font-bold text-sky-200">
-                  {isEn ? 'Chart Fit' : '최신 차트'} {winner.chartTrendFit.toFixed(1)}
+                  {isEn ? 'Genre Trend' : '장르 트렌드'} {winner.chartTrendFit.toFixed(1)}
                 </span>
               </div>
               <div className="title-single-score-rankline mt-1.5">
@@ -1409,7 +1409,7 @@ export default function TitleSelector({
               <div className="title-single-score-formula">
                 {isEn
                   ? 'Demos are compared fairly without penalizing unmastered loudness.'
-                  : '러프 데모도 음압 불이익 없이 곡 잠재력·훅·최신 차트 정렬로 공정 비교해요.'}
+                  : '러프 데모도 음압 불이익 없이 곡 구조·15초 훅·장르 트렌드·사운드 균형으로 공정 비교해요.'}
               </div>
             </div>
           </div>
@@ -2052,12 +2052,12 @@ export default function TitleSelector({
           <section className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] sm:p-6 lg:col-span-7">
             <div className="border-b border-white/[0.07] pb-4">
               <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-white sm:text-[18px]">
-                {isEn ? 'Title Track Picker' : '타이틀 선정'}
+                {isEn ? 'Upload 2–10 candidate tracks to compare' : '비교할 후보곡 2~10곡을 올려주세요'}
               </h2>
               <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">
                 {isEn
-                  ? 'Compare 2–10 demos fairly against the latest chart baseline without penalizing rough loudness.'
-                  : '후보곡 2~10곡을 올리면 음압 불이익 없이 최신 차트 기준으로 공정 비교해 1위와 트랙순서를 잡아드려요.'}
+                  ? 'Compare 2–10 demos fairly on structure, 15s hook, and sonic balance without penalizing rough loudness.'
+                  : '후보곡 2~10곡을 올리면 음압 불이익 없이 곡 구조·15초 훅·사운드 균형으로 공정 비교해 1위와 트랙순서를 잡아드려요.'}
               </p>
             </div>
 
@@ -2237,19 +2237,13 @@ export default function TitleSelector({
               </div>
               <div className="text-center text-[11.5px] text-zinc-400">
                 {user ? (
-                  isHubAdmin ? (
-                    <>
-                      보유 조개 <strong className="text-[#4ade80]">ADMIN 무제한</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
-                    </>
-                  ) : (
-                    <>
-                      보유 조개{' '}
-                      <strong className={Number(shellTokens) >= effectiveCost ? 'text-[#4ade80]' : 'text-amber-300'}>
-                        {shellTokens} / {hubEconomy?.max_shells ?? 20}개
-                      </strong>{' '}
-                      · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
-                    </>
-                  )
+                  <>
+                    보유 조개{' '}
+                    <strong className={Number(shellTokens) >= effectiveCost ? 'text-[#4ade80]' : 'text-amber-300'}>
+                      {shellTokens} / {hubEconomy?.max_shells ?? 20}개
+                    </strong>{' '}
+                    · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+                  </>
                 ) : (
                   <>
                     {isEn
@@ -2326,25 +2320,19 @@ export default function TitleSelector({
           lang={lang}
           onOpenShop={onOpenShop}
           title={
-            isHubAdmin
-              ? 'ADMIN 무제한 분석'
-              : isEn
-                ? `Use ${effectiveCost} Mission Shells`
-                : `미션 조개 ${effectiveCost}개 사용`
+            isEn
+              ? `Use ${effectiveCost} Mission Shells`
+              : `미션 조개 ${effectiveCost}개 사용`
           }
           message={
-            isHubAdmin
-              ? `관리자 계정으로 조개 차감 없이 후보 ${files.length}곡 타이틀 분석을 바로 시작합니다.\n지금 바로 시작할까요?`
-              : isEn
-                ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
-                : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡을 공정 비교합니다.\n지금 바로 시작할까요?`
+            isEn
+              ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
+              : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡을 공정 비교합니다.\n지금 바로 시작할까요?`
           }
           confirmLabel={
-            isHubAdmin
-              ? '바로 분석 시작'
-              : isEn
-                ? `Spend ${effectiveCost} Shells & Start`
-                : `미션 조개 ${effectiveCost}개 쓰고 시작`
+            isEn
+              ? `Spend ${effectiveCost} Shells & Start`
+              : `미션 조개 ${effectiveCost}개 쓰고 시작`
           }
           cancelLabel={isEn ? 'Cancel' : '취소'}
         />
@@ -2362,8 +2350,8 @@ export default function TitleSelector({
         </h2>
         <p className="lounge-subtitle">
           {isEn
-            ? 'Upload 2–10 demos to compare them fairly against the latest chart references, switch release strategies, and test blind 15s A/B hooks.'
-            : '후보곡 2~10곡을 올리면 데모 음압 불이익 없이 최신 차트 기준으로 공정 비교하고, 발매 목적별 1위와 추천 트랙순서까지 한 번에 잡아드려요.'}
+            ? 'Upload 2–10 demos to compare structure, 15s hook impact, and sonic balance fairly without penalizing rough loudness — plus release strategies and blind 15s A/B hooks.'
+            : '후보곡 2~10곡을 올리면 데모 음압 불이익 없이 곡 구조·15초 훅·사운드 균형으로 공정 비교하고, 발매 목적별 1위와 추천 트랙순서까지 한 번에 잡아드려요.'}
         </p>
       </div>
 
@@ -2614,18 +2602,8 @@ export default function TitleSelector({
       <div style={{ fontSize: '11.5px', color: '#71717a', textAlign: 'center', marginBottom: shellError ? '8px' : '12px', lineHeight: 1.45 }}>
         {user ? (
           isEn ? (
-            isHubAdmin ? (
-              <>
-                Balance: <strong style={{ color: '#4ade80' }}>ADMIN Unlimited</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
-              </>
-            ) : (
-              <>
-                Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}/{hubEconomy?.max_shells ?? 20}</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
-              </>
-            )
-          ) : isHubAdmin ? (
             <>
-              보유 조개 <strong style={{ color: '#4ade80' }}>ADMIN 무제한</strong> · 2~5곡 조개 {epShellCost}개 · 6~10곡 조개 {fullShellCost}개
+              Balance: <strong style={{ color: Number(shellTokens) >= effectiveCost ? '#4ade80' : '#fbbf24' }}>{shellTokens}/{hubEconomy?.max_shells ?? 20}</strong> · 2–5 tracks: {epShellCost} Shells · 6–10 tracks: {fullShellCost} Shells
             </>
           ) : (
             <>
@@ -2687,25 +2665,19 @@ export default function TitleSelector({
         lang={lang}
         onOpenShop={onOpenShop}
         title={
-          isHubAdmin
-            ? 'ADMIN 무제한 분석'
-            : isEn
-              ? `Use ${effectiveCost} Mission Shells`
-              : `미션 조개 ${effectiveCost}개 사용`
+          isEn
+            ? `Use ${effectiveCost} Mission Shells`
+            : `미션 조개 ${effectiveCost}개 사용`
         }
         message={
-          isHubAdmin
-            ? `관리자 계정으로 조개 차감 없이 후보 ${files.length}곡 타이틀 분석을 바로 시작합니다.\n지금 바로 시작할까요?`
-            : isEn
-              ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
-              : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡을 공정 비교합니다.\n지금 바로 시작할까요?`
+          isEn
+            ? `Screen ${files.length} tracks using ${effectiveCost} Mission Shells.\nReady to start?`
+            : `미션 조개 ${effectiveCost}개로 후보 ${files.length}곡을 공정 비교합니다.\n지금 바로 시작할까요?`
         }
         confirmLabel={
-          isHubAdmin
-            ? '바로 분석 시작'
-            : isEn
-              ? `Spend ${effectiveCost} Shells & Start`
-              : `미션 조개 ${effectiveCost}개 쓰고 시작`
+          isEn
+            ? `Spend ${effectiveCost} Shells & Start`
+            : `미션 조개 ${effectiveCost}개 쓰고 시작`
         }
         cancelLabel={isEn ? 'Cancel' : '취소'}
       />

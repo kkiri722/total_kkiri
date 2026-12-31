@@ -47,7 +47,7 @@ const MISSION_EN_COPY: Record<
   },
   daily_quiz: {
     title: "Today's Quiz",
-    description: 'Pass 3-Min Quiz (2/3) or get 3 right in Live Chart 6s Quiz',
+    description: 'Pass the Daily 3-Min Quiz (2/3+ correct)',
     ctaLabel: 'Take Quiz',
   },
 };
@@ -183,18 +183,6 @@ export function DailyMissionsModal() {
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            {isAdmin && (
-              <div className="rounded-xl border border-[#1ed760]/25 bg-[#1ed760]/[0.07] px-3.5 py-2.5 text-[12px] text-zinc-200">
-                <span>
-                  <strong className="text-[#4ade80]">
-                    {isEn ? 'ADMIN Account' : 'ADMIN 관리자 계정'}
-                  </strong>
-                  {isEn
-                    ? ' — Unlimited access to all Studio, Creative, and Release features without pass or Shell deductions.'
-                    : '으로 로그인되어 일일 패스·미션 조개 차감 없이 스튜디오 전체 기능을 무제한으로 사용할 수 있습니다.'}
-                </span>
-              </div>
-            )}
             {/* Wallet & Expiry Card */}
             <div className="rounded-xl border border-white/[0.08] bg-[#16161b] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -206,11 +194,6 @@ export function DailyMissionsModal() {
                   <span className="font-mono-code rounded border border-[#1ed760]/30 bg-[#1ed760]/10 px-2 py-0.5 text-[12px] font-bold text-[#1ed760]">
                     {isEconomyLoading ? `-- / ${maxShells}` : `${shells} / ${maxShells}`}
                   </span>
-                  {isAdmin && (
-                    <span className="rounded border border-[#1ed760]/45 bg-[#1ed760]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#4ade80]">
-                      {isEn ? 'ADMIN Unlimited' : 'ADMIN 무제한'}
-                    </span>
-                  )}
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
                   <Clock className="h-3 w-3 text-zinc-500" />

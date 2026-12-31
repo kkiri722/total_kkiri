@@ -1281,11 +1281,9 @@ export default function MasteringStudio({
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
                   <span className="text-zinc-400">{isEn ? 'Full-Track Export' : '풀버전 저장'}</span>
                   <span className="font-bold text-zinc-100">
-                    {isHubAdmin
-                      ? isEn ? 'ADMIN Unlimited Free' : 'ADMIN 무제한 무료'
-                      : isEn
-                        ? `${masterFreeRemaining}/${masterFreeTotal} Free Today · 2 Shells extra`
-                        : `오늘 ${masterFreeRemaining}/${masterFreeTotal}회 무료 · 이후 2조개`}
+                    {isEn
+                      ? `${masterFreeRemaining}/${masterFreeTotal} Free Today · 2 Shells extra`
+                      : `오늘 ${masterFreeRemaining}/${masterFreeTotal}회 무료 · 이후 2조개`}
                   </span>
                 </div>
               </div>
@@ -1687,11 +1685,9 @@ export default function MasteringStudio({
                           </div>
                           <div className="master-download-sub">
                             {useUnifiedEconomy
-                              ? isHubAdmin
-                                ? 'ADMIN 무제한 · 렌더링 약 30~60초'
-                                : isEn
-                                  ? `Free today ${masterFreeRemaining}/${masterFreeTotal} · 2 Shells extra · ~30–60s`
-                                  : `오늘 무료 ${masterFreeRemaining}/${masterFreeTotal}회 · 추가 조개 2개 · 약 30~60초`
+                              ? isEn
+                                ? `Free today ${masterFreeRemaining}/${masterFreeTotal} · 2 Shells extra · ~30–60s`
+                                : `오늘 무료 ${masterFreeRemaining}/${masterFreeTotal}회 · 추가 조개 2개 · 약 30~60초`
                               : isEn
                                 ? `Release-safe (-1.0 dBTP) finishing · Deducted only after export succeeds (MP3 🐚 ${MASTER_MP3_SHELL_COST} / WAV 🐚 ${MASTER_WAV_SHELL_COST})`
                                 : `유통사 기준(-1.0 dBTP)으로 안전하게 마무리합니다 · 완성 후 MP3 ${MASTER_MP3_SHELL_COST}개 / WAV ${MASTER_WAV_SHELL_COST}개 차감`}
@@ -1847,15 +1843,13 @@ export default function MasteringStudio({
                               </span>
                               <span className="btn-shell-badge">
                                 {useUnifiedEconomy
-                                  ? isHubAdmin
-                                    ? 'ADMIN 무제한'
-                                    : activeMasterCost === 0
-                                      ? isEn
-                                        ? `Free Today (${masterFreeRemaining}/${masterFreeTotal})`
-                                        : `오늘 무료 (${masterFreeRemaining}/${masterFreeTotal})`
-                                      : isEn
-                                        ? `${activeMasterCost} Mission Shells`
-                                        : `미션 조개 ${activeMasterCost}개`
+                                  ? activeMasterCost === 0
+                                    ? isEn
+                                      ? `Free Today (${masterFreeRemaining}/${masterFreeTotal})`
+                                      : `오늘 무료 (${masterFreeRemaining}/${masterFreeTotal})`
+                                    : isEn
+                                      ? `${activeMasterCost} Mission Shells`
+                                      : `미션 조개 ${activeMasterCost}개`
                                   : `🐚 ${activeMasterCost}`}
                               </span>
                             </>

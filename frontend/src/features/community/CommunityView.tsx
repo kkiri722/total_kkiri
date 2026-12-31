@@ -1010,18 +1010,15 @@ export function CommunityView() {
           <div className="flex min-h-0 flex-1 flex-col space-y-4">
             {/* Top Header Row */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-[16px] font-semibold text-zinc-100">뮤지션 커뮤니티</h2>
-                  {schemaPending && (
-                    <span className="font-mono-code rounded border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] text-amber-300">
-                      SQL 적용 대기
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-[12.5px] text-zinc-400">
-                  피드백, AI 작업 이야기, 협업 파트너 찾기를 한 게시판에서 자유롭게 나눠보세요.
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[13px] font-medium text-zinc-300">
+                  피드백, AI 작업 이야기, 협업 파트너 찾기를 자유롭게 나눠보세요.
                 </p>
+                {schemaPending && (
+                  <span className="font-mono-code rounded border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10.5px] text-amber-300">
+                    SQL 적용 대기
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2">

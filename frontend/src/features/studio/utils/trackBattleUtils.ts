@@ -24,8 +24,8 @@ export const TITLE_STRATEGY_OPTIONS: TitleStrategyOption[] = [
     id: 'balanced',
     labelKo: '밸런스 추천',
     labelEn: 'Balanced A&R',
-    subKo: '최신 차트 · 훅 · 곡 구조 균형',
-    subEn: 'Chart trend · hook · structure',
+    subKo: '곡 구조 · 15초 훅 · 장르 트렌드 균형',
+    subEn: 'Structure · hook · genre trend',
   },
   {
     id: 'viral',
@@ -112,9 +112,9 @@ export function formatChartMonthBadge(rawDate: unknown, isEn = false): string {
   const m = s.match(/(\d{4})[-./](\d{1,2})/);
   if (m) {
     const mm = m[2].padStart(2, '0');
-    return isEn ? `${m[1]}.${mm} Chart` : `${m[1]}.${mm} 차트 실측`;
+    return isEn ? `${m[1]}.${mm} Trend` : `${m[1]}.${mm} 트렌드 기준`;
   }
-  return isEn ? 'Latest Chart' : '최신 차트 실측';
+  return isEn ? 'Trend Ref' : '트렌드 기준';
 }
 
 export function computeTitlePickerCost(
@@ -131,11 +131,17 @@ export function computeTitlePickerCost(
   const count = Math.max(2, Math.round(Number(trackCount) || 2));
 
   if (opts.isHubAdmin) {
-    return {
-      cost: 0,
-      tierLabelKo: 'ADMIN 무제한',
-      tierLabelEn: 'ADMIN Unlimited',
-    };
+    return count <= 5
+      ? {
+          cost: 0,
+          tierLabelKo: `2~5곡 · 조개 ${epCost}개`,
+          tierLabelEn: `2–5 Tracks · ${epCost} Shells`,
+        }
+      : {
+          cost: 0,
+          tierLabelKo: `6~10곡 · 조개 ${fullCost}개`,
+          tierLabelEn: `6–10 Tracks · ${fullCost} Shells`,
+        };
   }
   if (!opts.useUnifiedEconomy) {
     return {
@@ -518,7 +524,7 @@ export function buildVersionDeltaRows(
     makeRow(isEn ? 'Title Fit Score' : '타이틀 적합도', winner.titleScore, runnerUp.titleScore, isEn ? '' : '점', 1),
     makeRow(isEn ? 'Sound Polish' : '사운드 완성도', winner.mixReadyScore, runnerUp.mixReadyScore, isEn ? '' : '점', 1),
     makeRow(
-      isEn ? 'Latest Chart Fit' : '최신 차트 정렬',
+      isEn ? 'Genre Trend Fit' : '장르 트렌드',
       winner.chartTrendFit ?? winner.appealScore,
       runnerUp.chartTrendFit ?? runnerUp.appealScore,
       isEn ? '' : '점',

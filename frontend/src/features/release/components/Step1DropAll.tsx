@@ -230,10 +230,10 @@ export function Step1DropAll({
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div className="min-w-0">
               <h1 className="text-lg font-extrabold tracking-tight text-[#F2F6FC] sm:text-xl">
-                자료 · 유통 양식 정리
+                유통서류 자동작성 검수도구
               </h1>
               <p className="mt-1 text-xs text-[#A1A1AA]">
-                유통 대행이 아닌, 유통사 제출용 엑셀·워드 서류와 납품 폴더를 자동 작성·검수하는 무료 도구입니다.
+                유통 대행이 아니라, 음원·커버·양식을 넣으면 제출용 엑셀·워드·DDEX를 로컬에서 완성합니다.
               </p>
             </div>
 

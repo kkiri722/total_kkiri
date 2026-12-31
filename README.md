@@ -32,7 +32,7 @@
 | 비교 항목 | 범용 웹 AI 채팅 (MP3 업로드) | KKIRI the plug |
 |---|---|---|
 | **물리적 계측 정확도** | 저샘플레이트 모노 토큰으로 압축 청음 → `LUFS`, `4x True Peak`, `M/S 위상`, `16kHz+ Air` **정확 계측 불가 (수치 추측)** | **`48kHz` 스테레오 ITU-R/AES 실측 DSP (`pro_dsp.py`)** + LLM 출력 수치 강제 스냅 검증(`deep_coach_verifier.py`) |
-| **평가 일관성 & 기준선** | 모델·프롬프트·시점마다 점수·피드백이 달라지고 아첨 편향 존재 | 동일 음원에 **100% 동일한 계측 점수** + **9개 장르 최근 24개월 상업곡 월간 실측 표본(2026-12 초기 적재 기준 243곡)** 기준선 |
+| **평가 일관성 & 기준선** | 모델·프롬프트·시점마다 점수·피드백이 달라지고 아첨 편향 존재 | 동일 음원에 **100% 동일한 계측 점수** + **9개 장르 상업 사운드 기준선** |
 | **조언 → 실행 완결성** | 텍스트 조언으로 종료 (DAW·플러그인 없으면 실행 불가) | 진단 직후 **1트랙 보정 · 2트랙 로컬 믹스 → 6단계 `24-bit WAV` 마스터링 + 동일 음량 A/B 청음** 즉시 완료 |
 | **미발매 음원 보안** | 무료 소비자 채팅 보관·외부 유출·모델 학습 우려 | 서버 음원 **`finally` 즉시 파기(Zero-Retention)** · 2트랙 믹스·커버 에디터·릴리즈 검수 **무업로드 로컬 처리** |
 | **유통사 납품 직결** | 유통 양식·DDEX·커버 규격 작업 불가 | **OOXML 서식 보존 엑셀/워드 패치**, `3000×3000` XMP 커버, **DDEX ERN 4.3 ZIP** 원스톱 패키징 |
@@ -44,11 +44,11 @@
 
 | 영역 | 하는 일 |
 |---|---|
-| 홈 | 3D 끼리 매니저 히어로 (3포즈 14초 전환 · 클릭 즉시 챗봇 열기) · 2트랙 보정 전후 실제 A/B 청음 · 스튜디오 4종 퀵패널 · 릴리즈 4단계 · 차트 TOP 10 · `[새소식]` · `KR \| EN` 글로벌 토글 |
+| 홈 | 3D 끼리 매니저 히어로 (3포즈 14초 전환 · 클릭 즉시 챗봇 열기) · 2트랙 보정 전후 실제 A/B 청음 · 크리에이티브 4종 · AI 아트워크 부채꼴 쇼케이스 · 릴리즈 4단계 · `[새소식]` · `KR \| EN` 글로벌 토글 |
 | 스튜디오 | `1곡 분석`(발매 완성도 **`RELEASE SCORE`** · 비로그인 3초 샘플 리포트 체험 `KR/EN` · DAW 트랜스포트 파형·5대역 스펙트럼 미터 · 48kHz 음향 계측 · Sound Doctor · Deep Coach `전곡 정밀 청취 최대 4분`) · `AI 믹스+보정`(1트랙 보정 · 보컬+비트 2트랙 로컬 믹스 `5종 사운드 프리셋 · 7단계 48kHz DSP`) · `AI 마스터링`(24-bit 48kHz WAV 단독) |
-| 크리에이티브 | `커버 에디터`(로컬 `3000×3000` · 비로그인 샘플 체험 / 업로드·저장 무료 로그인, 조개 0개) · `AI 아트워크`(2단계 쇼케이스 + 구도·프롬프트 강도 조절 워크벤치 · 곡 DNA 연동 1장 → 에디터 직결) · `타이틀 선정`(장르 적응형 훅 · 4축 공정 비교 `구조 38% · 훅 22% · 차트 15% · 사운드 25%` · 발매 목적 3모드 · 랜덤 블라인드 15초 A/B · AI A&R 브리핑 · 2~5곡 3조개 · 6~10곡 5조개) · `작사 · 라임`(한·영 라임 보조) |
+| 크리에이티브 | `커버 에디터`(로컬 `3000×3000` · 비로그인 샘플 체험 / 업로드·저장 무료 로그인, 조개 0개) · `AI 아트워크`(2단계 쇼케이스 + 구도·프롬프트 강도 조절 워크벤치 · 곡 DNA 연동 1장 → 에디터 직결) · `타이틀 선정`(장르 적응형 훅 · 4축 공정 비교 `구조 38% · 훅 22% · 트렌드 15% · 사운드 25%` · 발매 목적 3모드 · 랜덤 블라인드 15초 A/B · AI A&R 브리핑 · 2~5곡 3조개 · 6~10곡 5조개) · `작사 · 라임`(한·영 라임 보조) |
 | 릴리즈·발매 | 유통사 제출 서류(XLSX·DOCX)·DDEX ZIP·납품 폴더 자동 생성 4단계 도구 (샘플 폴더 1클릭 체험 · 자료 투입 → 확인 → 검수 → 저장) |
-| 커뮤니티 | `내 작업실`(맵 7종 · 소품·트로피 36종 · 간판 링크 · 공개 갤러리 & 하트) · 게시판(`피드백` · `AI` · `협업`) · 퀴즈(`120문항 3분 퀴즈` · `실시간 차트 6초 퀴즈`) |
+| 커뮤니티 | `내 작업실`(맵 7종 · 소품·트로피 36종 · 간판 링크 · 공개 갤러리 & 하트) · 게시판(`피드백` · `AI` · `협업`) · 퀴즈(`120문항 3분 퀴즈`) |
 | 마이 · 고객지원 | 내 계정 · 작업 기록 · 조개/패스 현황 · **`끼리 매니저`**(정식 출시 · 하이브리드 RAG + D-Day 역산/플레이북 안내 챗봇 · 중앙 모달) |
 
 ## 기술 스택 & 구조
@@ -63,7 +63,7 @@
 
 - **Frontend:** React 19, Vite 6, TypeScript 5.8 (`strict`), Tailwind CSS 4(`@container`), `wavesurfer.js`, Web Worker 48kHz 5초 청크 DSP 엔진, `docx-preview`, `jspdf`, `jszip`, GTM/GA4
 - **Backend / ML · DSP:** FastAPI, Uvicorn (`2 vCPU / 16GB`), `librosa` 48kHz, `scipy`, `soundfile`, `LAION-CLAP`, `CatBoostRegressor`, `torch`, `cmudict`, `RapidFuzz`
-- **AI / Data / 배포:** Gemini API(선택 기능 전용: Deep Coach·커버 디렉팅·비정형 메모 보조·타이틀 AI A&R 브리핑·끼리 매니저) / OpenAI 폴백, Supabase, Apple Music RSS + iTunes Genre Top Songs RSS(월간 실측 배치), Cloudflare Pages, Netlify, Hugging Face Spaces, GitHub Actions
+- **AI / Data / 배포:** Gemini API(선택 기능 전용: Deep Coach·커버 디렉팅·비정형 메모 보조·타이틀 AI A&R 브리핑·끼리 매니저) / OpenAI 폴백, Supabase, Cloudflare Pages, Netlify, Hugging Face Spaces, GitHub Actions
 
 ---
 
@@ -73,20 +73,20 @@
 
 > **외부 LLM 경계:** 기본 `1곡 분석 · 1/2트랙 믹스 · 6단계 마스터링 · 작사·라임 · 릴리즈 규칙 파서`는 **외부 LLM 호출 `0% ($0)`** 자체 DSP/규칙 엔진으로 동작한다. Gemini API는 `Deep Coach` · `AI 아트워크 디렉팅` · `비정형 메모 보조` · `타이틀 AI A&R 브리핑` · `끼리 매니저`에만 선택 연동한다.
 
-단일곡 **`RELEASE SCORE` (발매 완성도 점수)** 는 **우뇌 70% + 좌뇌 30% + 월간 차트 실측 v2 보정(`-2.5~+3.5점`)** 으로 산출한다. *(타이틀 선정은 4축 공정 비교 `구조 38% · 훅 22% · 차트 15% · 사운드 25%` 및 장르 적응형 훅 점수 기반으로 발매 목적 3모드 지원)*
+단일곡 **`RELEASE SCORE` (발매 완성도 점수)** 는 **우뇌 70% + 좌뇌 30% + 장르별 상업 사운드 기준선 보정(`-2.5~+3.5점`)** 으로 산출한다. *(타이틀 선정은 4축 공정 비교 `구조 38% · 훅 22% · 트렌드 15% · 사운드 25%` 및 장르 적응형 훅 점수 기반으로 발매 목적 3모드 지원)*
 
 | 진화 단계 | 비중 (좌:우) | 핵심 변경 | 전환 계기 (검증으로 발견한 문제) |
 |---|---|---|---|
 | **Stage 0** | `100 : 0` | Spotify 인기도 `CatBoostRegressor` 단독 | 0등급 68% 분류 착시 · 13만 합성 데이터 편향 폐기 · 잔잔한 곡 저평가(장르 편향) |
 | **Stage 1** | `75 : 25` | `LAION-CLAP` 멀티모달 최초 결합 | 분위기·질감 보조는 됐으나 몇 dB를 줄일지 정량 처방 근거 부재 |
 | **Stage 2** | `55 : 45` | `48kHz Pro DSP` + Sound Doctor 추가 | 31곡 6kHz 테스트로 뼈대 vs 음질 분리 검증, 그러나 `GroupKFold` 재감사에서 좌뇌 누수·MIR 인기도 천장(`R² 0.45~0.55`) 확인 |
-| **Stage 3 (현재)** | **`30 : 70`** | **`RELEASE SCORE` + 월간 실측 v2 + 하드 클리핑 3중 계측** | 히트 확률 착시 폐기, 직접 계측하는 사운드 완성도 중심으로 전환 (`최대 1.56×` 훼손 변별) |
+| **Stage 3 (현재)** | **`30 : 70`** | **`RELEASE SCORE` + 장르별 상업 기준선 + 하드 클리핑 3중 계측** | 히트 확률 착시 폐기, 직접 계측하는 사운드 완성도 중심으로 전환 (`최대 1.56×` 훼손 변별) |
 
 - **우뇌 70% (`scoring_engine.py` · `pro_dsp.py`):**
   - `48kHz` ITU-R/AES 물리 DSP 계측 **78% (총점 기여 `54.6%`)** — 통합 LUFS, LRA, 4x True Peak, **포맷 무관 하드 클리핑 샘플 비율(`0.1%` 초과 비례 감점 · 상한 `14.5점`)**, M/S 스테레오 폭·120Hz 위상, 보컬-머드 분리도, 핑크노이즈 틸트
   - `LAION-CLAP` 멀티모달 모델 **22% (총점 기여 `15.4%`)** — **오디오와 텍스트 설명의 짝(Audio-Text Contrastive)을 학습한 모델**로, 프롬프트 유사도를 통해 장르·6대 믹싱 결함을 제로샷 진단
 - **좌뇌 30% (`CatBoostRegressor`):** 정제된 **Spotify 음원 인기도 데이터** 기반 곡 구조·장르 경향성 참고 지표. *(실서비스 배포본 `best_catboost_regressor.cbm`은 초기 정제본 `73,975곡` 학습본이며, 사후 독립 재검증은 `(track_name, artists)` 중복 등을 재정제한 `N=75,026곡` 기준 별도 수행)* 동일 **`CatBoostRegressor` 5-Fold `GroupKFold`** 재검증 기준 장르 평균 `R² 0.4574 → 0.4783`(**`ΔR² +0.0208`**), Top15% `PR-AUC 0.198`(랜덤 `0.165`), `Spearman ρ 0.124`. *(상세 검증 수치·한계 및 LightGBM 교차 비교·발표 Q&A: [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md))*
-- **월간 최신 차트 실측 레퍼런스 v2 (`sync_chart_references.py` · `sync-chart-references.yml`):** 매월 Apple Music RSS + 클래식 iTunes 장르별 Top Songs RSS(17개 피드)에서 **최근 24개월 상업곡 월간 실측 표본(2026-12 초기 적재 기준 9개 장르 243곡, 장르당 18~30곡 · 512차원 CLAP 임베딩 100% 포함)** 의 30초 프리뷰를 수집·분석한다. 전곡 마스터링 기준(`LUFS` · True Peak `-1.0 dBTP` · `16kHz+`)은 절대 덮어쓰지 않고 **상대 톤 밸런스(250Hz~14kHz)·보컬-머드 분리도·BPM/에너지 중앙값(70:30 EMA)·512차원 CLAP 센트로이드**만 Supabase(`chart_reference_tracks`, RLS `service_role` 격리)에 적재해 `trend_bonus`와 Deep Coach 시장 맥락에 내부 반영한다(FAQ 안내).
+- **장르별 상업 음향 기준선:** 9개 장르의 상업 음원 기준선(상대 톤 밸런스 `250Hz~14kHz` · 보컬-머드 분리도 · BPM/에너지 중앙값 · CLAP 임베딩)을 내부 DB에 주기적으로 반영해 `trend_bonus`와 Deep Coach 시장 맥락 판단에 활용한다. 전곡 마스터링 기준(`LUFS` · True Peak `-1.0 dBTP` · `16kHz+`)은 고정 유지한다.
 - **Sound Doctor (`sound_doctor.py`):** 동적 18종(`M01~M18`) · 지식 뱅크 24종(`doctor_qa_kb.json`)으로 실측 기반 1차 처방 제시 (보컬/인스트루멘탈 자동 분기)
 - **Deep Coach (`deep_coach.py` · `deep_coach_verifier.py`):** **`22.05kHz 56kbps` 경량 전곡 오디오(최대 4분)** 정밀 청취와 Sound Doctor 상위 3개 모듈 앵커를 결합해 `Fix` · `Polish` · `Keep & Shine` 3모드로 자동 전환한다. UI를 **2탭(`구간 노트` | `3축 정밀 청음`)**으로 단순화해 각 구간 노트 카드에 **섹션 라벨 · 실측 배지 · 범용 1~2단계 처방 · 귀로 확인 기준**을 통합하고, `<8초` 타임스탬프 중복 제거 가드와 `<1ms` Stage 1 실측 수치 스냅/클램핑 검증을 적용한다 (로그인 시 일 1회 무료).
 - **캐시 기반 3초 샘플 리포트 체험 (`sample-theme-report.json`):** 비로그인 방문자도 서버 호출·비용 `0원`으로 `1차 음향 수치 계측`(AI 사운드 닥터)과 `2차 AI 전곡 직접 청취`(Deep Coach 한·영 리포트 포함)를 3초 만에 즉시 체험할 수 있으며, `WorkGuard`·퍼널·자동 믹스 연동에서 실제 사용자 음원과 완전히 격리된다.
@@ -100,14 +100,14 @@
 ### 3. 크리에이티브 · 릴리즈 컴파일러 · 끼리 매니저 · 무료 순환 경제
 
 - **커버 에디터 (로컬 무업로드 · 조개 0개 무제한):** 비로그인 1클릭 끼리 루프탑 샘플 커버 체험 지원, 내 사진 업로드 및 `3000×3000` JPG/PNG · `9:16` 스토리 커버 저장은 무료 로그인 후 무제한 이용. 룩북 6종 · 프레임 6종 · 고급 설정 아코디언 · IPTC/XMP 자동 분기.
-- **AI 아트워크 · 타이틀 선정 · 작사·라임:** **`15,824곡+` 실제 앨범 색채 TF-IDF 시그니처 팔레트** → Gemini 색채·무드 디렉팅 → `gemini-nano-banana-3` 생성(2단계 쇼케이스 · 구도 5종 · 프롬프트 반영 강도 3단 · 다단계 자동 폴백) · 2~10곡 타이틀 선정(4축 공정 비교 `구조 38% · 훅 22% · 차트 15% · 사운드 25%` · 장르 적응형 훅 점수 · 발매 목적 3모드 · 랜덤 블라인드 15초 A/B & 내 귀 투표 · 트랙순서 조정 · Zero-Retention AI A&R 브리핑) · **자체 ML 라임 스코어링(`rhyme_tightness_catboost.cbm`, 한국어 7대 음운 변동 + CMU ARPAbet, 과적합 감사로 `Spearman ρ 0.7143 → 0.8407` 개선 · 외부 LLM `0%` 무제한 무료)**.
+- **AI 아트워크 · 타이틀 선정 · 작사·라임:** **`15,824곡+` 실제 앨범 색채 TF-IDF 시그니처 팔레트** → Gemini 색채·무드 디렉팅 → `gemini-nano-banana-3` 생성(2단계 쇼케이스 · 구도 5종 · 프롬프트 반영 강도 3단 · 다단계 자동 폴백) · 2~10곡 타이틀 선정(4축 공정 비교 `구조 38% · 훅 22% · 트렌드 15% · 사운드 25%` · 장르 적응형 훅 점수 · 발매 목적 3모드 · 랜덤 블라인드 15초 A/B & 내 귀 투표 · 트랙순서 조정 · Zero-Retention AI A&R 브리핑) · **자체 ML 라임 스코어링(`rhyme_tightness_catboost.cbm`, 한국어 7대 음운 변동 + CMU ARPAbet, 과적합 감사로 `Spearman ρ 0.7143 → 0.8407` 개선 · 외부 LLM `0%` 무제한 무료)**.
 - **끼리 매니저 (정식 출시 · 하이브리드 RAG 챗봇):** 홈 히어로 3D 마스코트(3포즈 14초 크로스페이드) 및 좌측 하단 메뉴에서 중앙 모달로 진입. 기본 가이드·실시간 패스/조개 조회는 횟수 미차감, D-Day 발매 역산·6대 상황별 플레이북·후속 대화 연결은 Gemini LLM(`일 10회 무료`)으로 처리하며 읽기 전용·대화 원문 서버 미보관(자정 자동 정리)·프롬프트 인젝션/범위 밖 차단 적용.
 - **릴리즈·발매 컴파일러:** `sanitizer` → 규칙 파서 → 39규칙 QA → `precision gate` 다중 방어선, `ooxml_patcher.py` · `docx_compiler.py` XML 직접 패치로 유통사 원본 서식·수식 보존, DDEX ERN 4.3 ZIP · 로컬 음원/커버 규격 검수.
 - **순환형 무료 경제 & 저비용 아키텍처 (월 `$12~$14` · 고정 `$9` + API `$3~$5`):** 유료 결제 없이 일일 무료 패스(1곡 분석 `10회`, 마스터링 `1~3회`, Deep Coach `1회`, 2트랙 믹스·커버 에디터·라임·마스터링 A/B 무제한) + 미션 조개(`20개 상한 · 30일 FIFO`)로 운영한다. 기본 코어 5종은 외부 LLM `0%` 자체 엔진으로 처리하고 선택 연동 5종만 Gemini API를 호출하며, HMAC-SHA256 1회성 위임 토큰, 환불 영수증 검증, 이중 USD 일일 서킷 브레이커, Cloudflare Edge 자동 인식 IP 방어, **Zero-PII 퍼널 계측(`trackFunnel`: 기능별 `start/success/fail/abandon`, 커스텀 파라미터 0개)** 으로 원가와 어뷰징을 통제하고 이탈 구간을 추적한다.
 
 ---
 
-## 핵심 트러블슈팅 (Top 7)
+## 핵심 트러블슈팅 (Top 6)
 
 ### 1. [ML · 오디오 신뢰성] 좌뇌 ML 데이터 누수 정직 재검증(`CatBoost GroupKFold`), `70:30` 개편 & 하드 클리핑 역전 버그 해결
 
@@ -145,13 +145,7 @@
 - **해결:** `Supabase` 영구 원장(`20 Cap · 30일 FIFO`) + 15분 TTL 차감 영수증 검증 + HMAC-SHA256 1회성 위임 토큰 + `$2/$3` 일일 서킷 브레이커를 도입하고, IP 버킷을 `deep_coach`(20/h)와 `audio_render`(40/h)로 분리했다. 양쪽 백엔드(`backend`·`ai_backend`)에서 `X-Real-IP` 무조건 신뢰를 제거하고 공식 Cloudflare Edge CIDR(`_CLOUDFLARE_EDGE_NETS`) 및 `XFF` 우측 첫 공용 IP 추출을 적용했으며, Vite 해시 번들 `/chunks/*` 분리(`immutable` 1년 캐시) + `chunks/`·`assets/`·`audio/`·`data/` 하위 경로별 `404.html`(`no-store`)로 SPA 폴백 오캐시를 원천 차단하고 `sw.js v5` `fetch` 제거·TWA `assetlinks.json` 이관으로 배포 라우팅을 복구했다.
 - **결과:** 재배포 원장 무유실, 보안·어뷰징 회귀 테스트 전량 통과, `kkiriplug.com` SPA 직접 접속 및 `kkiri-ai.netlify.app/.well-known/assetlinks.json` **`200 OK`** 무중단 통합을 유지하고 있다.
 
-### 7. [데이터 파이프라인 · 자동화] 2022~2023 시차 해소 — Apple RSS 404 돌파 & 30초 프리뷰 왜곡 차단 월간 차트 v2
-
-- **문제:** 2022~2023 Spotify 학습 데이터만으로는 최신 차트 음향 트렌드 시차를 반영하기 어려웠고, Apple RSS v2 장르 엔드포인트 `404`와 iTunes Search 구곡 편향 문제가 있었다. 반대로 30초 AAC 프리뷰로 전곡 마스터링 기준(`LUFS`·True Peak·`16kHz+`)을 덮어쓰면 음압·고역 판정이 왜곡될 위험이 컸다.
-- **해결:** `scripts/sync_chart_references.py`에 클래식 iTunes 장르별 Top Songs RSS 17개 피드 직접 추출, 지수 백오프·서킷 브레이커, 24개월·노이즈 필터, `loudness`/True Peak 불변 가드(상대 톤 밸런스·보컬 분리도·70:30 EMA·512차원 CLAP 센트로이드만 추출)를 구현하고, Supabase `chart_reference_tracks`(2중 중복 방지·RLS 격리)와 GitHub Actions 월간 자동화(`sync-chart-references.yml`)를 연결했다.
-- **결과:** `404`/`429` 오류 0건으로 **9개 전 장르 18~30곡(2026-12 초기 적재 243곡, 512차원 CLAP 100%)** 을 안정 적재했으며, 기존 CLAP 임베딩 재사용으로 추가 추론 지연 `0ms` 만에 최신 시장 기준선을 반영한다.
-
-> 전체 25개 엔지니어링 트러블슈팅 아카이브는 [`docs/TROUBLESHOOTING_ARCHIVE.md`](docs/TROUBLESHOOTING_ARCHIVE.md), 모델 재검증 리포트 및 발표 Q&A 5문항은 [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md)에서 확인할 수 있습니다.
+> 전체 엔지니어링 트러블슈팅 아카이브는 [`docs/TROUBLESHOOTING_ARCHIVE.md`](docs/TROUBLESHOOTING_ARCHIVE.md), 모델 재검증 리포트 및 발표 Q&A 5문항은 [`docs/MODEL_VALIDATION_AND_QA.md`](docs/MODEL_VALIDATION_AND_QA.md)에서 확인할 수 있습니다.
 
 ---
 
@@ -160,9 +154,9 @@
 | 영역 | 명령 / 스위트 | 결과 | 검증 범위 |
 |---|---|---|---|
 | **Hub 백엔드** | `pytest backend/tests` | **`236 passed`** *(2 skipped)* | 릴리즈 OOXML/DDEX 컴파일러, 경제 원장, 커뮤니티, 타이틀 AI A&R 브리핑, 끼리 매니저 플레이북·후속 대화·KB 동기화, IP 스푸핑 방어 |
-| **AI 스튜디오 백엔드** | `pytest ai_backend` | **`122 passed`** | `30:70` 점수 · 장르 적응형 타이틀 스코어링 · 하드 클리핑 7종 · 차트 실측 v2 · 1/2트랙 믹스 · 마스터링 · Deep Coach 검증 · 보안 |
+| **AI 스튜디오 백엔드** | `pytest ai_backend` | **`122 passed`** | `30:70` 점수 · 장르 적응형 타이틀 스코어링 · 하드 클리핑 7종 · 상업 기준선 보정 · 1/2트랙 믹스 · 마스터링 · Deep Coach 검증 · 보안 |
 | **프론트엔드** | `npm --prefix frontend run check` & `build-e2e` | **`101 passed`** *(18개 파일)* | TypeScript `strict`(`tsc -b`), `check:jsx` 0 오류, Vitest, `dist`/`dist-studio` 듀얼 빌드 및 Playwright E2E 스모크 게이트 |
-| **CI/CD 자동화** | GitHub Actions | **자동 게이트 운영** | 백엔드 테스트 통과 시에만 HF Space 배포 · 매월 2일 차트 실측 v2 자동 갱신 |
+| **CI/CD 자동화** | GitHub Actions | **자동 게이트 운영** | 백엔드 테스트 통과 시에만 HF Space 배포 |
 
 ---
 

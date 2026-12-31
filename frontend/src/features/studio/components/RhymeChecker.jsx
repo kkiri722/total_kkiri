@@ -599,7 +599,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
           <div className="lounge-header" style={{ textAlign: 'left', marginBottom: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <h2 className="lounge-title" style={{ margin: 0 }}>
-                {isEn ? 'Enter your demo lyrics' : '작사 · 라임 스튜디오'}
+                {isEn ? 'Enter your demo lyrics' : '가사를 입력하고 라임을 다듬어보세요'}
               </h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 {result && (
@@ -642,7 +642,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
             <p className="lounge-subtitle" style={{ marginTop: '4px', marginBottom: 0 }}>
               {isEn
                 ? 'Maps your flow and suggests tighter rhyme words instantly.'
-                : '가사 운율 흐름을 읽고 더 찰진 라임 단어를 바로 제안해 드려요.'}
+                : '실제 발음 운율을 분석해 더 찰진 라임 단어를 바로 제안해 드려요.'}
             </p>
           </div>
 
