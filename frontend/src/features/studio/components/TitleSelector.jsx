@@ -6,6 +6,7 @@ import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { trackFunnel } from '../../../shared/analytics/ga4';
 import { resolveApiUrl } from '../../release/api/client';
 import { API_BASE_URL } from '../utils/studioConstants';
 import { makePredictCacheKey, getCachedPrediction, setCachedPrediction } from '../utils/predictCache';
@@ -761,7 +762,7 @@ export default function TitleSelector({
       (f) => /\.(mp3|wav|m4a|flac|ogg)$/i.test(f.name) || f.type.startsWith('audio/'),
     );
     if (incoming.length === 0) {
-      alert(
+      toast.warning(
         isEn
           ? 'Only audio files (.mp3, .wav, .m4a, .flac) can be added.'
           : '오디오 파일(.mp3, .wav, .m4a, .flac)만 추가할 수 있습니다.',
@@ -785,7 +786,7 @@ export default function TitleSelector({
             ? `\n...and ${rejected.length - 3} more rejected.`
             : `\n...외 ${rejected.length - 3}곡이 제한을 초과해 제외되었습니다.`
           : '';
-      alert(`${previewMsgs}${moreLine}`);
+      toast.warning(`${previewMsgs}${moreLine}`);
     }
     if (validFiles.length === 0) return;
 
@@ -794,7 +795,7 @@ export default function TitleSelector({
       const deduped = validFiles.filter((f) => !existingNames.has(f.name));
       const merged = [...prev, ...deduped];
       if (merged.length > 10) {
-        alert(
+        toast.info(
           isEn
             ? 'You can compare up to 10 tracks per session.'
             : '한 번에 최대 10곡까지 비교·선정할 수 있습니다.',
@@ -857,7 +858,7 @@ export default function TitleSelector({
       return;
     }
     if (files.length < 2) {
-      alert(
+      toast.warning(
         isEn
           ? 'Please drop at least 2 tracks to pick your lead single!'
           : '타이틀곡 선정을 위해 최소 2곡 이상의 음원 파일을 올려주세요!',
@@ -879,6 +880,7 @@ export default function TitleSelector({
     setRawResults([]);
     setShellError('');
     resetReportState();
+    trackFunnel('title_picker', 'start');
     let hubConsumed = null;
 
     try {
@@ -974,12 +976,14 @@ export default function TitleSelector({
         }
       }
       setRawResults(collected);
+      trackFunnel('title_picker', 'success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
+      trackFunnel('title_picker', 'fail');
       if (useUnifiedEconomy && hubConsumed) {
         await refundFeature('title_picker', hubConsumed.shells_spent);
       }
-      alert(
+      toast.error(
         isEn
           ? `Analysis failed: ${err.message || 'Server connection error'}`
           : `분석 중 오류가 발생했습니다: ${err.message || '서버 연결 오류'}`,

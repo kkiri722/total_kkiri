@@ -238,16 +238,7 @@ export function Step1DropAll({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {!hasMaterials ? (
-                <button
-                  type="button"
-                  onClick={onSimulateSampleFolder}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#25252D] bg-[#1A1A20] px-3 py-1.5 text-xs font-semibold text-[#D4D4D8] transition hover:border-[#22C55E]/55 hover:text-white cursor-pointer"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-                  샘플 체험
-                </button>
-              ) : (
+              {hasMaterials && (
                 <>
                   {classifiedFiles.length > 0 && (
                     <button
@@ -459,13 +450,12 @@ export function Step1DropAll({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setShowMemoBox((v) => !v);
+                        onSimulateSampleFolder();
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A32] bg-[#1A1A20] px-3.5 py-2 text-xs font-semibold text-[#F1F2F2] transition hover:border-[#22C55E]/55 hover:bg-[#27272C] cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#1ed760]/45 bg-[#1ed760]/12 px-3.5 py-2 text-xs font-bold text-[#4ade80] transition hover:border-[#1ed760]/75 hover:bg-[#1ed760]/20"
                     >
-                      <ClipboardPaste className="h-3.5 w-3.5 text-[#22C55E]" />
-                      <span className="sm:hidden">메모 입력 · 붙여넣기</span>
-                      <span className="hidden sm:inline">메모 입력 / Ctrl+V</span>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>샘플로 먼저 체험하기</span>
                     </button>
                   </div>
                 </div>

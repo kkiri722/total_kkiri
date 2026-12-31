@@ -27,6 +27,36 @@ export function trackPageView(pagePath: string, pageTitle?: string): void {
   }
 }
 
+export type FunnelFeature =
+  | 'single'
+  | 'deep_coach'
+  | 'mix'
+  | 'master'
+  | 'artwork'
+  | 'cover_editor'
+  | 'title_picker'
+  | 'rhyme'
+  | 'release';
+
+export type FunnelStage = 'start' | 'success' | 'fail' | 'abandon';
+
+/**
+ * Zero-parameter funnel telemetry.
+ * Intentionally accepts NO custom parameter object so filenames, emails,
+ * lyrics, or other PII can never leak into analytics events.
+ */
+export function trackFunnel(feature: FunnelFeature, stage: FunnelStage): void {
+  if (!isTrackableOrigin()) return;
+  const eventName = `funnel_${feature}_${stage}`;
+  try {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event: eventName });
+    window.gtag?.('event', eventName);
+  } catch {
+    /* ignore analytics errors */
+  }
+}
+
 export function trackEvent(
   eventName: string,
   params?: Record<string, string | number | boolean | null | undefined>,

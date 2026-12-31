@@ -9,6 +9,11 @@
   VITE_API_BASE_URL = "https://kkiri722-total-kkiri.hf.space"
 
 [[redirects]]
+  from = "/chunks/*"
+  to = "/chunks/404.html"
+  status = 404
+
+[[redirects]]
   from = "/assets/*"
   to = "/assets/404.html"
   status = 404

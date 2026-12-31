@@ -7,6 +7,7 @@ import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { trackFunnel } from '../../../shared/analytics/ga4';
 import { StudioAbPlayer } from './StudioAbPlayer';
 import { KkiriShellIcon } from '../../../shared/components/KkiriShellIcon';
 import { validateAudioFileClient } from '../utils/audioValidation';
@@ -509,6 +510,7 @@ export default function AiMixingStudio({
     setPreviewLoading(true);
     setQueueRetryMsg('');
     setPreviewError('');
+    trackFunnel('mix', 'start');
 
     const sendReq = async (usePid) => {
       const fd = new FormData();
@@ -597,8 +599,10 @@ export default function AiMixingStudio({
       setPreviewData(merged);
       setAbMode('after');
       setPlayDur(Number(merged.clip_duration || 30));
+      trackFunnel('mix', 'success');
     } catch (err) {
       if (err?.name === 'AbortError') return;
+      trackFunnel('mix', 'fail');
       setQueueRetryMsg('');
       setPreviewError(err?.message || '1트랙 보정 미리듣기 처리 중 오류가 발생했습니다.');
     } finally {
@@ -622,6 +626,7 @@ export default function AiMixingStudio({
     setTwoTrackPreviewLoading(true);
     setTwoTrackPreviewError('');
     setTwoTrackProgress({ pct: 12, stage: '2트랙 믹스 워커 시작 중...' });
+    trackFunnel('mix', 'start');
 
     try {
       const res = await renderTwoTrackMix({
@@ -656,8 +661,10 @@ export default function AiMixingStudio({
       setTwoTrackDirty(false);
       setAbMode('after');
       setPlayDur(Number(res.clipDurationSec || 30));
+      trackFunnel('mix', 'success');
     } catch (err) {
       if (twoTrackRunIdRef.current === runId) {
+        trackFunnel('mix', 'fail');
         setTwoTrackPreviewError(err?.message || '2트랙 AI 믹스 미리듣기 생성 중 오류가 발생했습니다.');
       }
     } finally {
@@ -1048,6 +1055,7 @@ export default function AiMixingStudio({
     }
     setRenderLoading(forMastering ? 'master' : 'wav');
     setRenderError('');
+    trackFunnel('mix', 'start');
     let hubConsumed = null;
     try {
       const token = await getFreshAccessToken();
@@ -1121,6 +1129,7 @@ export default function AiMixingStudio({
       const outName = `${stem}_KKIRI_POLISH_${intensity}.wav`;
 
       if (forMastering) {
+        trackFunnel('mix', 'success');
         const mixedFile = new File([blob], outName, { type: 'audio/wav' });
         toast.success('1트랙 보정 완료! 보호 모드로 AI 마스터링에 연결합니다.');
         onOpenMasterWithTrack?.({
@@ -1144,8 +1153,10 @@ export default function AiMixingStudio({
       document.body.appendChild(a);
       a.click();
       a.remove();
+      trackFunnel('mix', 'success');
       toast.success('24-bit WAV 풀트랙 1트랙 보정 파일 저장이 시작되었습니다.');
     } catch (err) {
+      trackFunnel('mix', 'fail');
       setQueueRetryMsg('');
       let baseMsg = err?.message || '풀트랙 렌더링 중 오류가 발생했습니다.';
       if (hubConsumed) {
@@ -1178,6 +1189,7 @@ export default function AiMixingStudio({
     setTwoTrackRenderLoading(forMastering ? 'master' : 'wav');
     setTwoTrackRenderError('');
     setTwoTrackProgress({ pct: 8, stage: '풀트랙 2트랙 AI 믹스 워커 준비 중...' });
+    trackFunnel('mix', 'start');
     try {
       const fullRes = await renderTwoTrackMix({
         vocalTrack: vocalBuffer,
@@ -1193,6 +1205,7 @@ export default function AiMixingStudio({
       const outBitDepth = fullRes.metrics?.bitDepth ?? 24;
 
       if (forMastering) {
+        trackFunnel('mix', 'success');
         const mixedFile = new File([fullRes.wavBlob], outName, { type: 'audio/wav' });
         toast.success(
           outBitDepth === 16
@@ -1220,12 +1233,14 @@ export default function AiMixingStudio({
       document.body.appendChild(a);
       a.click();
       a.remove();
+      trackFunnel('mix', 'success');
       toast.success(
         outBitDepth === 16
           ? '4분 30초 이상 대용량 곡이라 16-bit WAV(TPDF 디더링)로 자동 저장이 시작되었습니다.'
           : '24-bit WAV 2트랙 믹스 저장이 시작되었습니다.'
       );
     } catch (err) {
+      trackFunnel('mix', 'fail');
       setTwoTrackRenderError(err?.message || '2트랙 풀트랙 렌더링 중 오류가 발생했습니다.');
     } finally {
       setTwoTrackRenderLoading('');

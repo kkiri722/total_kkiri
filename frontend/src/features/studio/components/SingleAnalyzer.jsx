@@ -36,7 +36,7 @@ import {
   GENRE_LIST_EN,
   getKeyName,
 } from '../utils/studioConstants';
-import { trackEvent } from '../../../shared/analytics/ga4';
+import { trackEvent, trackFunnel } from '../../../shared/analytics/ga4';
 
 export { API_BASE_URL, GENRE_LIST, GENRE_LIST_EN, getKeyName };
 
@@ -286,6 +286,7 @@ export default function SingleAnalyzer({
   const [showSlowNotice, setShowSlowNotice] = useState(false);
   const [nonMusicNotice, setNonMusicNotice] = useState(null);
   const [busyError, setBusyError] = useState(false);
+  const [sampleLoading, setSampleLoading] = useState(false);
 
   // 앱 첫 진입 시 백엔드 조용히 깨우기 + 실시간 경과 시간 기반 진행률/단계 업데이트
   useEffect(() => {
@@ -595,7 +596,7 @@ export default function SingleAnalyzer({
     const check = await validateAudioFileClient(selectedFile, { isEn });
     if (seq !== fileSelectSeqRef.current) return;
     if (!check.ok) {
-      alert(check.message);
+      toast.warning(check.message);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -617,7 +618,7 @@ export default function SingleAnalyzer({
     const check = await validateAudioFileClient(selectedFile, { isEn });
     if (seq !== fileSelectSeqRef.current) return;
     if (!check.ok) {
-      alert(check.message);
+      toast.warning(check.message);
       return;
     }
     const targetName = result?.original_file_name || result?.file_name;
@@ -893,6 +894,7 @@ export default function SingleAnalyzer({
       }
 
       onCancelPrewarm?.();
+      trackFunnel('deep_coach', 'start');
 
       let res = null;
       let lastFetchErr = null;
@@ -933,6 +935,7 @@ export default function SingleAnalyzer({
 
       const respData = await res.json().catch(() => ({}));
       if (!res.ok || respData?.status !== 'success' || !respData?.deep_coach) {
+        trackFunnel('deep_coach', 'fail');
         if (useUnifiedEconomy && hubConsumed) {
           await refundFeature('deep_coach', hubConsumed.shells_spent);
           hubConsumed = null;
@@ -967,6 +970,7 @@ export default function SingleAnalyzer({
       trackEvent('deep_coach_open', {
         is_free_pass: Boolean(useUnifiedEconomy && hubConsumed?.used_source === 'daily_pass'),
       });
+      trackFunnel('deep_coach', 'success');
       if (onUpdateHistory) onUpdateHistory(currentEntryId, nextResult);
       else localUpdateHistory(currentEntryId, nextResult);
 
@@ -974,6 +978,7 @@ export default function SingleAnalyzer({
         setCachedPrediction(makePredictCacheKey(file, genre, explicit), nextResult);
       } catch { /* ignore */ }
     } catch {
+      trackFunnel('deep_coach', 'fail');
       if (useUnifiedEconomy && hubConsumed) {
         await refundFeature('deep_coach', hubConsumed.shells_spent).catch(() => {});
         hubConsumed = null;
@@ -986,6 +991,30 @@ export default function SingleAnalyzer({
     } finally {
       setDeepCoachLoading(false);
     }
+  };
+
+  const handleRevealSampleDeepCoach = () => {
+    const sampleCoach = result?.sample_deep_coach;
+    if (!sampleCoach) return;
+    const stamped = { ...sampleCoach, lang: sampleCoach.lang || 'ko' };
+    setResult((prev) =>
+      prev
+        ? {
+            ...prev,
+            deep_coach: stamped,
+            deep_coach_by_lang: {
+              ...(prev.deep_coach_by_lang || {}),
+              [stamped.lang]: stamped,
+            },
+          }
+        : prev
+    );
+    setTimeout(() => {
+      deepCoachSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 80);
   };
 
   const clearHistory = () => {
@@ -1001,7 +1030,7 @@ export default function SingleAnalyzer({
   };
 
   // 4단계 순차 스테퍼 실행기 (실시간 경과 시간 기반 단조 진행)
-  const runWithStepperPacing = async (apiPromise) => {
+  const runWithStepperPacing = async (apiPromise, { isSample = false } = {}) => {
     setLoading(true);
     setLoadingStep(0);
     setLoadingElapsedSec(0);
@@ -1031,13 +1060,18 @@ export default function SingleAnalyzer({
             }
           : data;
         setResult(normalizedData);
-        trackEvent('single_analysis_complete', {
-          genre: normalizedData.detected_genre || genre,
-          is_guest: !user,
-          hit_score: Math.round(
-            Number(normalizedData?.dual_scores?.genre_score ?? normalizedData?.dual_brain?.final_hit_score ?? 0)
-          ),
-        });
+        if (normalizedData.is_sample || isSample) {
+          trackEvent('sample_report_try', { source: 'single_analyzer' });
+        } else {
+          trackFunnel('single', 'success');
+          trackEvent('single_analysis_complete', {
+            genre: normalizedData.detected_genre || genre,
+            is_guest: !user,
+            hit_score: Math.round(
+              Number(normalizedData?.dual_scores?.genre_score ?? normalizedData?.dual_brain?.final_hit_score ?? 0)
+            ),
+          });
+        }
         setReportTab('doctor');
         const savedId = normalizedData.is_sample
           ? null
@@ -1045,12 +1079,13 @@ export default function SingleAnalyzer({
             ? onSaveHistory(normalizedData)
             : localSaveToHistory(normalizedData);
         setCurrentEntryId(savedId);
-        if (file instanceof File) {
-          rememberSessionAudioFile(savedId, normalizedData.file_name || file.name, file);
+        const activeFile = file instanceof File ? file : latestFileRef.current;
+        if (activeFile instanceof File) {
+          rememberSessionAudioFile(savedId, normalizedData.file_name || activeFile.name, activeFile);
           onTrackAnalyzed?.({
-            file,
+            file: activeFile,
             highlightOffset: normalizedData.highlight_offset ?? null,
-            fileName: normalizedData.file_name || file.name,
+            fileName: normalizedData.file_name || activeFile.name,
             masterPreviewId: normalizedData.master_preview_id || '',
             analysisResult: normalizedData,
           });
@@ -1062,7 +1097,7 @@ export default function SingleAnalyzer({
         } else {
           setCompareTargetId('auto');
         }
-        if (paywallActive && setFreeCredits) {
+        if (!normalizedData.is_sample && paywallActive && setFreeCredits) {
           setFreeCredits((c) => Math.max(0, c - 1));
         }
         setViewStep('result');
@@ -1076,6 +1111,7 @@ export default function SingleAnalyzer({
         setViewStep('input');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
+        if (!isSample) trackFunnel('single', 'fail');
         if (pendingSingleConsumeRef.current?.active && pendingSingleConsumeRef.current.isUser) {
           void refundFeature('single_analysis', 0);
         }
@@ -1084,28 +1120,68 @@ export default function SingleAnalyzer({
         if (isKkiriBusyError(msg)) {
           setBusyError(true);
         } else {
-          alert(String(msg).startsWith('⚠️') ? msg : (isEn ? `Analysis error: ${msg}` : `분석 오류: ${msg}`));
+          toast.error(String(msg).startsWith('⚠️') ? msg : (isEn ? `Analysis error: ${msg}` : `분석 오류: ${msg}`));
         }
       }
     } catch {
+      if (!isSample) trackFunnel('single', 'fail');
       if (pendingSingleConsumeRef.current?.active && pendingSingleConsumeRef.current.isUser) {
         void refundFeature('single_analysis', 0);
       }
       pendingSingleConsumeRef.current = null;
-      alert(
+      toast.error(
         isEn
-          ? `Failed to connect to AI server (${API_BASE_URL}).`
-          : `백엔드 서버(${API_BASE_URL}) 연결 중 오류가 발생했습니다.`
+          ? 'Could not connect to the AI analysis server. Please try again shortly.'
+          : 'AI 분석 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'
       );
     } finally {
       setLoading(false);
     }
   };
 
+  const handleTrySampleTrack = async () => {
+    if (sampleLoading || loading) return;
+    setSampleLoading(true);
+    setBusyError(false);
+    setNonMusicNotice(null);
+    try {
+      const [reportRes, audioRes] = await Promise.all([
+        fetch('/data/sample-theme-report.json'),
+        fetch('/audio/kkiri-theme-song.mp3'),
+      ]);
+      if (!reportRes.ok || !audioRes.ok) {
+        throw new Error('Sample asset fetch failed');
+      }
+      const [sampleJson, audioBlob] = await Promise.all([
+        reportRes.json(),
+        audioRes.blob(),
+      ]);
+      const sampleFile = new File([audioBlob], 'kkiri-theme-song.mp3', {
+        type: audioBlob.type || 'audio/mpeg',
+      });
+      latestFileRef.current = sampleFile;
+      setFile(sampleFile);
+      replaceAudioUrl(URL.createObjectURL(sampleFile));
+      setSongTitle('');
+      setGenre('k-pop');
+      setIsPlaying(false);
+      setCurrentTime('0:00');
+      setDuration('0:00');
+      pendingSingleConsumeRef.current = null;
+      await runWithStepperPacing(Promise.resolve({ ...sampleJson, is_sample: true }), { isSample: true });
+    } catch {
+      toast.error(
+        isEn ? 'Could not load the sample track.' : '샘플 곡을 불러오지 못했습니다.'
+      );
+    } finally {
+      setSampleLoading(false);
+    }
+  };
+
   const handleAnalyze = async () => {
     setBusyError(false);
     if (!file) {
-      alert(isEn ? 'Please drop or select an audio track (.mp3, .wav) first!' : '분석할 데모 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
+      toast.warning(isEn ? 'Please drop or select an audio track (.mp3, .wav) first!' : '분석할 데모 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
       return;
     }
 
@@ -1213,6 +1289,7 @@ export default function SingleAnalyzer({
       signal: predictAbortCtrl.signal,
     };
 
+    trackFunnel('single', 'start');
     const fetchPromise = fetch(`${API_BASE_URL}/api/predict`, fetchOptions)
       .then(async (res) => {
         if (res.status === 413) {
@@ -1287,7 +1364,7 @@ export default function SingleAnalyzer({
         doctorImps: buildDoctorSummaryLines(result, lang).slice(0, 3),
       });
     } catch {
-      alert(isEn ? 'An error occurred while generating the report card image.' : '리포트 카드 이미지 생성 중 오류가 발생했습니다.');
+      toast.error(isEn ? 'An error occurred while generating the report card image.' : '리포트 카드 이미지 생성 중 오류가 발생했습니다.');
     } finally {
       setCardExporting(false);
     }
@@ -1369,6 +1446,19 @@ export default function SingleAnalyzer({
     reportTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const isBuiltInSample = Boolean(result?.is_sample);
+  const firstDoctorItemId = doctorImprovements[0]?.id ?? null;
+  const doctorAutoExpandKey = result
+    ? `${result.file_name || ''}|${result.highlight_offset ?? ''}|${firstDoctorItemId || ''}`
+    : '';
+  useEffect(() => {
+    if (!doctorAutoExpandKey) {
+      setExpandedDoctorId(null);
+      return;
+    }
+    if (hubEmbedded && firstDoctorItemId) {
+      setExpandedDoctorId(firstDoctorItemId);
+    }
+  }, [hubEmbedded, doctorAutoExpandKey, firstDoctorItemId]);
 
   // =====================================================================
   // [로딩 화면] 4단계 라이브 파이프라인 스테퍼
@@ -1779,6 +1869,22 @@ export default function SingleAnalyzer({
                         ? 'MP3 · WAV · M4A · FLAC · Max 6 min (80MB)'
                         : 'MP3 · WAV · M4A · FLAC · 최대 6분 (80MB)'}
                     </p>
+                    <button
+                      type="button"
+                      disabled={sampleLoading || loading}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleTrySampleTrack();
+                      }}
+                      className="mt-3.5 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#1ed760]/45 bg-[#1ed760]/12 px-3.5 py-2 text-[12px] font-bold text-[#4ade80] transition hover:border-[#1ed760]/75 hover:bg-[#1ed760]/20 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>
+                        {sampleLoading
+                          ? isEn ? 'Loading sample report...' : '샘플 리포트 여는 중...'
+                          : isEn ? 'Try with Sample Track (3s Report)' : '샘플 곡으로 먼저 체험하기'}
+                      </span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -2351,6 +2457,36 @@ export default function SingleAnalyzer({
                     ? 'Max 6 min · 80MB (.mp3, .wav, .m4a, .flac)'
                     : '최대 6분 · 80MB 이하 (.mp3, .wav, .m4a, .flac)'}
                 </div>
+                <button
+                  type="button"
+                  disabled={sampleLoading || loading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleTrySampleTrack();
+                  }}
+                  style={{
+                    marginTop: '12px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '8px 14px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(30, 215, 96, 0.45)',
+                    background: 'rgba(30, 215, 96, 0.12)',
+                    color: '#4ade80',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: sampleLoading || loading ? 'wait' : 'pointer',
+                    opacity: sampleLoading || loading ? 0.6 : 1,
+                  }}
+                >
+                  <Sparkles size={14} />
+                  <span>
+                    {sampleLoading
+                      ? isEn ? 'Loading sample report...' : '샘플 리포트 여는 중...'
+                      : isEn ? 'Try with Sample Track (3s Report)' : '샘플 곡으로 먼저 체험하기'}
+                  </span>
+                </button>
               </>
             )}
           </div>
@@ -3563,19 +3699,305 @@ export default function SingleAnalyzer({
         );
       })()}
 
-      {/* 5:7 Desktop Result Workbench (single DOM tree for ref safety) */}
-      <div className={hubEmbedded ? 'grid grid-cols-1 items-start gap-5 lg:grid-cols-12' : 'flex flex-col gap-3'}>
-        {/* Left 5 Cols (Sticky on Desktop): Score Verdict + Waveform / Viral Hook / Timeline */}
-        <div className={hubEmbedded ? 'flex flex-col gap-4 lg:sticky lg:top-4 lg:col-span-5' : 'contents'}>
+      {/* Top Full-Width DAW Transport & Section Marker Deck */}
+      {(audioUrl || result?.viral_hook || result?.timeline) && (
+        hubEmbedded ? (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-3.5 sm:px-4 sm:py-3.5">
+            {/* Row 1: Prominent Play Button + Full-Width Waveform + Timecode & Hook Cue */}
+            <div className="flex items-center gap-3.5">
+              {audioUrl ? (
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  aria-label={effectiveIsPlaying ? (isEn ? 'Pause' : '일시정지') : (isEn ? 'Play' : '재생')}
+                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#1ed760] text-[#04150a] shadow-[0_0_20px_rgba(30,215,96,0.28)] transition hover:scale-[1.03] hover:bg-[#34e272] active:scale-[0.98]"
+                >
+                  {effectiveIsPlaying ? (
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                      <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
+                      <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
+                    </svg>
+                  ) : (
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="ml-0.5">
+                      <path d="M3.5 2.4a.6.6 0 0 1 .9-.52l9.2 5.6a.6.6 0 0 1 0 1.04l-9.2 5.6A.6.6 0 0 1 3.5 13.6V2.4Z" />
+                    </svg>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => (isBuiltInSample ? setViewStep('input') : reattachFileInputRef.current?.click())}
+                  aria-label={isBuiltInSample ? (isEn ? 'Upload My Track' : '내 음원 업로드') : (isEn ? 'Link Audio to Play' : '원음 연결')}
+                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/[0.14] bg-[#1a1a22] text-zinc-200 transition hover:border-[#1ed760]/55 hover:text-[#4ade80]"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </button>
+              )}
+
+              <div className="min-w-0 flex-1">
+                {audioUrl ? (
+                  <div ref={waveformRef} className="waveform-container" />
+                ) : (
+                  <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#0d0d11] px-3 py-2.5 text-[11.5px] text-zinc-400">
+                    {isBuiltInSample
+                      ? (isEn
+                          ? 'Upload your own track to activate live waveform playback.'
+                          : '내 음원을 올리면 파형과 구간 재생이 활성화됩니다.')
+                      : (isEn
+                          ? 'Saved report — link original audio to play waveform.'
+                          : '저장된 기록입니다. 원음 파일을 연결하면 파형 재생이 켜집니다.')}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                {audioUrl ? (
+                  <span className="font-mono-code text-[12px] font-bold text-zinc-100">
+                    {effectiveCurrentTime} <span className="font-medium text-zinc-500">/ {effectiveDuration}</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="change-file-btn"
+                    style={{ whiteSpace: 'nowrap' }}
+                    onClick={() => (isBuiltInSample ? setViewStep('input') : reattachFileInputRef.current?.click())}
+                  >
+                    {isBuiltInSample
+                      ? (isEn ? 'Upload Track' : '내 음원 업로드')
+                      : (isEn ? 'Link Audio' : '원음 연결')}
+                  </button>
+                )}
+                {result?.viral_hook && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      audioUrl
+                        ? seekToSecond(result.viral_hook.start_sec)
+                        : !isBuiltInSample && reattachFileInputRef.current?.click()
+                    }
+                    title={
+                      isEn
+                        ? 'AI 15s Viral Hook · Click to jump'
+                        : 'AI 추천 15초 숏폼 하이라이트 · 클릭 시 즉시 재생'
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#1ed760]/35 bg-[#0d2918] px-2.5 py-0.5 font-mono-code text-[11px] font-bold text-[#4ade80] transition hover:border-[#1ed760]/70 hover:bg-[#123820]"
+                  >
+                    <span>
+                      ⚡ {isEn ? '15s Hook' : '숏폼 추천'} {result.viral_hook.label}
+                    </span>
+                    {result.viral_hook.viral_score && (
+                      <span className="text-[#4ade80]/80">· {result.viral_hook.viral_score}%</span>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: Integrated DAW Section Marker Rail */}
+            {result?.timeline && (
+              <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-white/[0.06] pt-2.5 sm:grid-cols-4">
+                {result.timeline.map((sec, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => audioUrl && seekToSecond(sec.start_sec)}
+                    className={`relative flex items-center justify-between gap-2 overflow-hidden rounded-lg border border-white/[0.07] bg-[#0d0d11] px-2.5 py-1.5 text-left transition ${
+                      audioUrl ? 'cursor-pointer hover:border-[#1ed760]/45 hover:bg-[#131715]' : 'cursor-default'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="truncate text-[11px] font-extrabold text-zinc-100">
+                        {sec.name.split(' ')[0]}
+                      </span>
+                      <span className="font-mono-code shrink-0 text-[10px] text-zinc-500">
+                        {sec.time_label.split(' ')[0]}
+                      </span>
+                    </div>
+                    <span
+                      className="font-mono-code shrink-0 text-[11px] font-extrabold"
+                      style={{ color: sec.energy >= 75 ? '#4ade80' : '#a1a1aa' }}
+                    >
+                      {sec.energy}%
+                    </span>
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.05]">
+                      <div
+                        className="h-full"
+                        style={{
+                          width: `${sec.energy}%`,
+                          background: sec.energy >= 75 ? '#1ed760' : '#52525b',
+                        }}
+                      />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="waveform-player-card">
+            {audioUrl ? (
+              <div style={{ marginBottom: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1ed760' }}>
+                    STUDIO WAVEFORM PLAYER
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: '11.5px', color: '#a1a1aa', fontVariantNumeric: 'tabular-nums' }}>
+                      {effectiveCurrentTime} / {effectiveDuration}
+                    </span>
+                  </div>
+                </div>
+                <div ref={waveformRef} className="waveform-container" />
+                <button type="button" className="analyze-btn" style={{ marginTop: '6px', marginBottom: 0, padding: '7px 10px', fontSize: '12px' }} onClick={togglePlay}>
+                  {isPlaying
+                    ? (isEn ? '⏸ Pause' : '⏸ 일시정지 (Pause)')
+                    : (isEn ? '▶ Play Waveform & Highlight' : '▶ 파형 재생 및 하이라이트 들어보기')}
+                </button>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                  padding: '9px 12px',
+                  marginBottom: '10px',
+                  borderRadius: '10px',
+                  background: 'rgba(255, 255, 255, 0.04)',
+                  border: '1px solid rgba(255, 255, 255, 0.09)',
+                }}
+              >
+                <span style={{ fontSize: '11.5px', color: '#a1a1aa', lineHeight: 1.4 }}>
+                  {isBuiltInSample
+                    ? (isEn
+                        ? 'Built-in sample preview (upload your own track for live waveform playback).'
+                        : '체험용 샘플 데이터입니다 (내 음원을 업로드하면 파형·구간 재생이 활성화됩니다).')
+                    : (isEn
+                        ? 'Saved report — link the original audio file to restore waveform & instant jump.'
+                        : '저장된 분석 기록입니다. 원음 파일을 연결하면 파형 및 구간 점프 재생이 바로 켜집니다.')}
+                </span>
+                <button
+                  type="button"
+                  className="change-file-btn"
+                  style={{ whiteSpace: 'nowrap' }}
+                  onClick={() => (isBuiltInSample ? setViewStep('input') : reattachFileInputRef.current?.click())}
+                >
+                  {isBuiltInSample
+                    ? (isEn ? 'Upload My Track' : '내 음원 업로드')
+                    : (isEn ? 'Link Audio to Play' : '원음 연결 · 바로 재생')}
+                </button>
+              </div>
+            )}
+
+            {result?.viral_hook && (
+              <div
+                onClick={() => (audioUrl ? seekToSecond(result.viral_hook.start_sec) : (!isBuiltInSample && reattachFileInputRef.current?.click()))}
+                style={{
+                  padding: '9px 12px', borderRadius: '10px', marginBottom: '10px',
+                  background: 'rgba(139, 92, 246, 0.14)',
+                  border: '1px solid rgba(139, 92, 246, 0.4)',
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px',
+                  cursor: audioUrl || !isBuiltInSample ? 'pointer' : 'default',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '11px', color: '#c4b5fd', fontWeight: 800 }}>
+                    {audioUrl
+                      ? (isEn
+                          ? 'AI 15s Viral Hook (Reels · TikTok · Shorts) · Click to Jump'
+                          : 'AI 추천 15초 숏폼(릴스·틱톡·쇼츠) 킬링파트 · 클릭 시 즉시 재생')
+                      : isBuiltInSample
+                        ? (isEn
+                            ? 'AI 15s Viral Hook (Reels · TikTok · Shorts)'
+                            : 'AI 추천 15초 숏폼(릴스·틱톡·쇼츠) 킬링파트')
+                        : (isEn
+                            ? 'AI 15s Viral Hook (Reels · TikTok · Shorts) · Link audio to play'
+                            : 'AI 추천 15초 숏폼(릴스·틱톡·쇼츠) 킬링파트 · 원음 연결 시 즉시 재생')}
+                  </div>
+                  <div style={{ fontSize: '13.5px', color: '#fff', fontWeight: 800, marginTop: '2px' }}>
+                    {result.viral_hook.label}{' '}
+                    {result.viral_hook.viral_score && (
+                      <span style={{ fontSize: '11.5px', color: '#1ed760', marginLeft: '4px' }}>
+                        ({isEn ? `Viral Score ${result.viral_hook.viral_score}%` : `바이럴 타율 ${result.viral_hook.viral_score}%`})
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {audioUrl ? (
+                  <span style={{ fontSize: '11.5px', color: '#1ed760', fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {isEn ? '▶ Jump' : '▶ 구간 점프'}
+                  </span>
+                ) : !isBuiltInSample ? (
+                  <span style={{ fontSize: '11.5px', color: '#c4b5fd', fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {isEn ? 'Link Audio' : '원음 연결'}
+                  </span>
+                ) : null}
+              </div>
+            )}
+
+            {result?.timeline && (
+              <div>
+                <div style={{ fontSize: '11.5px', color: '#a1a1aa', fontWeight: 700, marginBottom: '4px' }}>
+                  {audioUrl
+                    ? (isEn
+                        ? 'Full-Track 4-Section Energy Timeline · Click to Jump'
+                        : '전곡 4구간 에너지 빌드업 타임라인 · 클릭 시 즉시 재생')
+                    : (isEn
+                        ? 'Full-Track 4-Section Energy Timeline'
+                        : '전곡 4구간 에너지 빌드업 타임라인')}
+                </div>
+                <div className="timeline-4col-grid">
+                  {result.timeline.map((sec, idx) => (
+                    <div
+                      key={idx}
+                      className="timeline-mini-item"
+                      style={{ cursor: audioUrl ? 'pointer' : 'default' }}
+                      onClick={() => audioUrl && seekToSecond(sec.start_sec)}
+                    >
+                      <div style={{ fontSize: '11px', fontWeight: 800, color: '#fff' }}>{sec.name.split(' ')[0]}</div>
+                      <div style={{ fontSize: '9.5px', color: '#a1a1aa', margin: '2px 0 5px' }}>{sec.time_label}</div>
+                      <div className="bar-track" style={{ height: '5px' }}>
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${sec.energy}%`,
+                            background: sec.energy >= 75 ? '#1ed760' : '#8b5cf6',
+                          }}
+                        />
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: '#1ed760', fontWeight: 800, marginTop: '4px' }}>
+                        {sec.energy}%
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )
+      )}
+
+      {/* 4:8 Desktop Result Workbench (Sound Doctor takes center stage) */}
+      <div className={hubEmbedded ? 'grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch' : 'flex flex-col gap-3'}>
+        {/* Left 4 Cols: Compact Score & Balance Summary */}
+        <div className={hubEmbedded ? 'flex lg:col-span-4' : 'contents'}>
       {/* 1. 컴팩트 듀얼 브레인 판정 카드 */}
-      <div className="hero-verdict-card">
+      <div className={hubEmbedded ? 'hero-verdict-card flex h-full w-full flex-col gap-3' : 'hero-verdict-card'}>
         <div className="verdict-header-row">
           <div className="verdict-title-col">
             <div className="verdict-title-inline">
               <div className="verdict-headline" title={result.file_name}>
                 {result.file_name}
               </div>
-              <span className="mini-tier-prob-chips">{detectedGenreStr}</span>
+              {!hubEmbedded && (
+                <span className="mini-tier-prob-chips">{detectedGenreStr}</span>
+              )}
             </div>
           </div>
 
@@ -3583,8 +4005,8 @@ export default function SingleAnalyzer({
             className="verdict-score-cluster"
             title={
               isEn
-                ? 'Release Readiness Score (Sound 70% + Structure 30%)'
-                : '발매 완성도 점수 (사운드 70% + 작곡·편곡 30%)'
+                ? 'Release Readiness Score (Sound + Structure)'
+                : '발매 완성도 점수'
             }
           >
             <span className="verdict-score-eyebrow">RELEASE SCORE</span>
@@ -3613,7 +4035,7 @@ export default function SingleAnalyzer({
               <div className="brain-score-card blue">
                 <div className="brain-card-head">
                   <span style={{ color: hubEmbedded ? '#d4d4d8' : '#38bdf8', fontWeight: 800 }}>
-                    {isEn ? 'Composition & Trend · 30%' : '작곡·편곡 · 30%'}
+                    {isEn ? 'Composition' : '작곡·편곡'}
                   </span>
                   <strong style={{ color: '#fff', fontSize: '13.5px' }}>
                     {isEn ? `${leftScore} pts` : `${leftScore}점`}
@@ -3636,7 +4058,7 @@ export default function SingleAnalyzer({
               <div className="brain-score-card purple">
                 <div className="brain-card-head">
                   <span style={{ color: hubEmbedded ? '#4ade80' : '#c084fc', fontWeight: 800 }}>
-                    {isEn ? 'Sound Quality · 70%' : '사운드 완성도 · 70%'}
+                    {isEn ? 'Sound Quality' : '사운드 완성도'}
                   </span>
                   <strong style={{ color: '#fff', fontSize: '13.5px' }}>
                     {isEn ? `${rightScore} pts` : `${rightScore}점`}
@@ -3656,179 +4078,117 @@ export default function SingleAnalyzer({
             </div>
           );
         })()}
-      </div>
 
-      {/* 2. 스튜디오 파형 & 15초 바이럴 클립 & 4구간 타임라인 카드 */}
-      {(audioUrl || result?.viral_hook || result?.timeline) && (
-        <div className="waveform-player-card">
-          {audioUrl ? (
-            <div style={{ marginBottom: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1ed760' }}>
-                  {hubEmbedded ? '하단 플레이어 파형 연동' : 'STUDIO WAVEFORM PLAYER'}
+        {/* 5-Band Spectrum Balance (Pro Audio Vertical Corridor Meter) */}
+        {hubEmbedded && (() => {
+          const tonalBands = result?.dual_scores?.engine_b_breakdown?.tonal_corridor?.bands || null;
+          if (!tonalBands || Object.keys(tonalBands).length === 0) return null;
+          const keyLabel =
+            result?.extracted_features?.key_name ||
+            (result?.extracted_features?.key !== undefined
+              ? getKeyName(result.extracted_features.key, result.extracted_features.mode)
+              : '');
+          const bandDefs = [
+            ['sub_20_80', 'Sub', '20–80Hz'],
+            ['bass_80_250', 'Bass', '80–250Hz'],
+            ['low_mid_250_500', 'Mid', '250–500Hz'],
+            ['hi_mid_2000_6000', 'Presence', '2–6kHz'],
+            ['air_6000_14000', 'Air', '6–14kHz'],
+          ];
+
+          return (
+            <div className="flex flex-1 flex-col border-t border-white/[0.06] pt-3">
+              <div className="mb-2.5 flex items-center justify-between gap-2 text-[11.5px]">
+                <span className="font-bold text-zinc-200">
+                  {isEn ? '5-Band Spectrum Balance' : '5대역 스펙트럼 밸런스'}
                 </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontSize: '11.5px', color: '#a1a1aa', fontVariantNumeric: 'tabular-nums' }}>
-                    {effectiveCurrentTime} / {effectiveDuration}
+                {keyLabel && (
+                  <span className="font-mono-code rounded-md border border-white/[0.08] bg-[#0d0d11] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-300">
+                    {keyLabel}
                   </span>
-                  {hubEmbedded && (
-                    <button
-                      type="button"
-                      onClick={togglePlay}
-                      style={{
-                        padding: '4px 11px',
-                        borderRadius: '7px',
-                        border: effectiveIsPlaying
-                          ? '1px solid rgba(30, 215, 96, 0.55)'
-                          : '1px solid rgba(255, 255, 255, 0.14)',
-                        background: effectiveIsPlaying ? 'rgba(30, 215, 96, 0.14)' : '#18181b',
-                        color: effectiveIsPlaying ? '#1ed760' : '#f4f4f5',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
+                )}
+              </div>
+              <div className="flex flex-1 flex-col justify-between gap-2">
+                {bandDefs.map(([bKey, bLabel, bRange]) => {
+                  const band = tonalBands[bKey];
+                  const status = String(band?.status || 'OK').toUpperCase();
+                  const statusLabel =
+                    status === 'LOW'
+                      ? isEn ? 'Low' : '부족'
+                      : status === 'HIGH'
+                        ? isEn ? 'High' : '과다'
+                        : isEn ? 'OK' : '안정';
+                  const dotColor =
+                    status === 'LOW'
+                      ? '#fbbf24'
+                      : status === 'HIGH'
+                        ? '#fb7185'
+                        : '#1ed760';
+                  const pillCls =
+                    status === 'LOW'
+                      ? 'border-amber-400/25 bg-amber-500/[0.08] text-amber-300'
+                      : status === 'HIGH'
+                        ? 'border-rose-400/25 bg-rose-500/[0.08] text-rose-300'
+                        : 'border-[#1ed760]/25 bg-[#0d2918]/45 text-[#4ade80]';
+
+                  const lo = Number.isFinite(Number(band?.target_lo)) ? Number(band.target_lo) : -4;
+                  const hi = Number.isFinite(Number(band?.target_hi)) ? Number(band.target_hi) : 4;
+                  const val = Number.isFinite(Number(band?.value_db)) ? Number(band.value_db) : (lo + hi) / 2;
+                  const pad = Math.max(4, (hi - lo) * 0.45);
+                  const minV = lo - pad;
+                  const maxV = hi + pad;
+                  const span = Math.max(1, maxV - minV);
+                  const loPct = Math.max(8, Math.min(84, ((lo - minV) / span) * 100));
+                  const hiPct = Math.max(loPct + 12, Math.min(92, ((hi - minV) / span) * 100));
+                  const valPct = Math.max(6, Math.min(94, ((val - minV) / span) * 100));
+
+                  return (
+                    <div
+                      key={bKey}
+                      title={
+                        band
+                          ? `${bLabel} (${bRange}): ${band.value_db} dB (delta ${band.delta_db} dB)`
+                          : `${bLabel} (${bRange})`
+                      }
+                      className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3 py-2"
                     >
-                      {effectiveIsPlaying ? '일시정지' : '▶ 재생'}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div ref={waveformRef} className="waveform-container" />
-              {!hubEmbedded && (
-                <button type="button" className="analyze-btn" style={{ marginTop: '6px', marginBottom: 0, padding: '7px 10px', fontSize: '12px' }} onClick={togglePlay}>
-                  {isPlaying
-                    ? (isEn ? '⏸ Pause' : '⏸ 일시정지 (Pause)')
-                    : (isEn ? '▶ Play Waveform & Highlight' : '▶ 파형 재생 및 하이라이트 들어보기')}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '10px',
-                flexWrap: 'wrap',
-                padding: '9px 12px',
-                marginBottom: '10px',
-                borderRadius: '10px',
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.09)',
-              }}
-            >
-              <span style={{ fontSize: '11.5px', color: '#a1a1aa', lineHeight: 1.4 }}>
-                {isBuiltInSample
-                  ? (isEn
-                      ? 'Built-in sample preview (upload your own track for live waveform playback).'
-                      : '체험용 샘플 데이터입니다 (내 음원을 업로드하면 파형·구간 재생이 활성화됩니다).')
-                  : (isEn
-                      ? 'Saved report — link the original audio file to restore waveform & instant jump.'
-                      : '저장된 분석 기록입니다. 원음 파일을 연결하면 파형 및 구간 점프 재생이 바로 켜집니다.')}
-              </span>
-              <button
-                type="button"
-                className="change-file-btn"
-                style={{ whiteSpace: 'nowrap' }}
-                onClick={() => (isBuiltInSample ? setViewStep('input') : reattachFileInputRef.current?.click())}
-              >
-                {isBuiltInSample
-                  ? (isEn ? 'Upload My Track' : '내 음원 업로드')
-                  : (isEn ? 'Link Audio to Play' : '원음 연결 · 바로 재생')}
-              </button>
-            </div>
-          )}
-
-          {result?.viral_hook && (
-            <div
-              onClick={() => (audioUrl ? seekToSecond(result.viral_hook.start_sec) : (!isBuiltInSample && reattachFileInputRef.current?.click()))}
-              style={{
-                padding: '9px 12px', borderRadius: '10px', marginBottom: '10px',
-                background: hubEmbedded ? '#0d0d11' : 'rgba(139, 92, 246, 0.14)',
-                border: hubEmbedded ? '1px solid rgba(30, 215, 96, 0.32)' : '1px solid rgba(139, 92, 246, 0.4)',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px',
-                cursor: audioUrl || !isBuiltInSample ? 'pointer' : 'default',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '11px', color: hubEmbedded ? '#4ade80' : '#c4b5fd', fontWeight: 800 }}>
-                  {audioUrl
-                    ? (isEn
-                        ? 'AI 15s Viral Hook (Reels · TikTok · Shorts) · Click to Jump'
-                        : 'AI 추천 15초 숏폼(릴스·틱톡·쇼츠) 킬링파트 · 클릭 시 즉시 재생')
-                    : isBuiltInSample
-                      ? (isEn
-                          ? 'AI 15s Viral Hook (Reels · TikTok · Shorts)'
-                          : 'AI 추천 15초 숏폼(릴스·틱톡·쇼츠) 킬링파트')
-                      : (isEn
-                          ? 'AI 15s Viral Hook (Reels · TikTok · Shorts) · Link audio to play'
-                          : 'AI 추천 15초 숏폼(릴스·틱톡·쇼츠) 킬링파트 · 원음 연결 시 즉시 재생')}
-                </div>
-                <div style={{ fontSize: '13.5px', color: '#fff', fontWeight: 800, marginTop: '2px' }}>
-                  {result.viral_hook.label}{' '}
-                  {result.viral_hook.viral_score && (
-                    <span style={{ fontSize: '11.5px', color: '#1ed760', marginLeft: '4px' }}>
-                      ({isEn ? `Viral Score ${result.viral_hook.viral_score}%` : `바이럴 타율 ${result.viral_hook.viral_score}%`})
-                    </span>
-                  )}
-                </div>
-              </div>
-              {audioUrl ? (
-                <span style={{ fontSize: '11.5px', color: '#1ed760', fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                  {isEn ? '▶ Jump' : '▶ 구간 점프'}
-                </span>
-              ) : !isBuiltInSample ? (
-                <span style={{ fontSize: '11.5px', color: '#c4b5fd', fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                  {isEn ? 'Link Audio' : '원음 연결'}
-                </span>
-              ) : null}
-            </div>
-          )}
-
-          {result?.timeline && (
-            <div>
-              <div style={{ fontSize: '11.5px', color: '#a1a1aa', fontWeight: 700, marginBottom: '4px' }}>
-                {audioUrl
-                  ? (isEn
-                      ? 'Full-Track 4-Section Energy Timeline · Click to Jump'
-                      : '전곡 4구간 에너지 빌드업 타임라인 · 클릭 시 즉시 재생')
-                  : (isEn
-                      ? 'Full-Track 4-Section Energy Timeline'
-                      : '전곡 4구간 에너지 빌드업 타임라인')}
-              </div>
-              <div className="timeline-4col-grid">
-                {result.timeline.map((sec, idx) => (
-                  <div
-                    key={idx}
-                    className="timeline-mini-item"
-                    style={{ cursor: audioUrl ? 'pointer' : 'default' }}
-                    onClick={() => audioUrl && seekToSecond(sec.start_sec)}
-                  >
-                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#fff' }}>{sec.name.split(' ')[0]}</div>
-                    <div style={{ fontSize: '9.5px', color: '#a1a1aa', margin: '2px 0 5px' }}>{sec.time_label}</div>
-                    <div className="bar-track" style={{ height: '5px' }}>
-                      <div
-                        className="bar-fill"
-                        style={{
-                          width: `${sec.energy}%`,
-                          background: sec.energy >= 75 ? '#1ed760' : hubEmbedded ? '#52525b' : '#8b5cf6',
-                        }}
-                      />
+                      <div className="w-[92px] shrink-0">
+                        <div className="text-[11.5px] font-bold leading-tight text-zinc-100">
+                          {bLabel}
+                        </div>
+                        <div className="font-mono-code text-[9.5px] text-zinc-500">{bRange}</div>
+                      </div>
+                      <div className="relative h-2 flex-1 rounded-full bg-white/[0.06]">
+                        <div
+                          className="absolute inset-y-0 rounded-full bg-white/[0.14]"
+                          style={{ left: `${loPct}%`, width: `${hiPct - loPct}%` }}
+                        />
+                        <div
+                          className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow"
+                          style={{
+                            left: `${valPct}%`,
+                            backgroundColor: dotColor,
+                            boxShadow: `0 0 8px ${dotColor}88`,
+                          }}
+                        />
+                      </div>
+                      <span
+                        className={`w-[44px] shrink-0 rounded-md border px-1.5 py-0.5 text-center text-[10px] font-extrabold ${pillCls}`}
+                      >
+                        {statusLabel}
+                      </span>
                     </div>
-                    <div style={{ fontSize: '10.5px', color: '#1ed760', fontWeight: 800, marginTop: '4px' }}>
-                      {sec.energy}%
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
-          )}
-        </div>
-      )}
+          );
+        })()}
+      </div>
         </div>
 
-        {/* Right 7 Cols: AI Sound Doctor / Deep Coach / Audio DNA Inspector */}
-        <div className={hubEmbedded ? 'flex flex-col gap-4 lg:col-span-7' : 'contents'}>
+        {/* Right 8 Cols: AI Sound Doctor / Deep Coach / Audio DNA Inspector */}
+        <div className={hubEmbedded ? 'flex flex-col gap-3 lg:col-span-8' : 'contents'}>
       {/* 3. 결과 화면 2단 탭 스위처 (기본: AI 사운드 닥터 / 상세: 오디오 DNA) */}
       <div ref={reportTabsRef} className="report-2tab-bar">
         <button
@@ -3853,8 +4213,8 @@ export default function SingleAnalyzer({
 
       {/* 탭 1 (기본): KKIRI AI 사운드 닥터(상세 진단 + 1차 처방) → Deep Coach(초 단위 + DAW 풀 처방전) */}
       {reportTab === 'doctor' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div className="doctor-lite-card">
+          <div className={hubEmbedded ? 'flex flex-1 flex-col gap-3' : undefined} style={hubEmbedded ? undefined : { display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className={hubEmbedded ? 'doctor-lite-card flex-1' : 'doctor-lite-card'}>
               <div className="doctor-lite-header">
                 <div className="doctor-lite-identity">
                   <div className="kkiri-holo-avatar">
@@ -3862,31 +4222,51 @@ export default function SingleAnalyzer({
                     <span className="kkiri-live-dot" />
                   </div>
                   <div className="doctor-lite-title-wrap">
-                    {result?.is_instrumental && (
+                    {(hubEmbedded || result?.is_instrumental) && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                        <span
-                          className="doctor-free-pill"
-                          style={
-                            hubEmbedded
-                              ? {
-                                  color: '#d4d4d8',
-                                  background: 'rgba(255, 255, 255, 0.06)',
-                                  border: '1px solid rgba(255, 255, 255, 0.14)',
-                                }
-                              : {
-                                  color: '#c4b5fd',
-                                  background: 'rgba(139, 92, 246, 0.16)',
-                                  border: '1px solid rgba(139, 92, 246, 0.4)',
-                                }
-                          }
-                        >
-                          {isEn ? 'INSTRUMENTAL · NO VOCALS' : '인스트루멘탈 감지'}
-                        </span>
+                        {hubEmbedded && (
+                          <span className="rounded-full border border-white/[0.14] bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-zinc-300">
+                            {isEn ? 'STEP 1 · AUTO METERING' : '1차 · 음향 수치 계측'}
+                          </span>
+                        )}
+                        {result?.is_instrumental && (
+                          <span
+                            className="doctor-free-pill"
+                            style={
+                              hubEmbedded
+                                ? {
+                                    color: '#d4d4d8',
+                                    background: 'rgba(255, 255, 255, 0.06)',
+                                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                                  }
+                                : {
+                                    color: '#c4b5fd',
+                                    background: 'rgba(139, 92, 246, 0.16)',
+                                    border: '1px solid rgba(139, 92, 246, 0.4)',
+                                  }
+                            }
+                          >
+                            {isEn ? 'INSTRUMENTAL · NO VOCALS' : '인스트루멘탈 감지'}
+                          </span>
+                        )}
                       </div>
                     )}
-                    <h4 className="doctor-lite-title">
-                      {isEn ? 'KKIRI AI Sound Doctor - Key Improvements' : 'KKIRI AI 사운드 닥터 - 핵심 개선 포인트'}
-                    </h4>
+                    {hubEmbedded ? (
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <h4 className="doctor-lite-title">
+                          {isEn ? 'AI Sound Doctor' : 'AI 사운드 닥터'}
+                        </h4>
+                        <span className="text-[11.5px] font-medium text-zinc-400">
+                          {isEn
+                            ? 'Loudness · EQ · Stereo auto diagnosis'
+                            : '전체 음압 · EQ · 스테레오 자동 진단'}
+                        </span>
+                      </div>
+                    ) : (
+                      <h4 className="doctor-lite-title">
+                        {isEn ? 'KKIRI AI Sound Doctor - Key Improvements' : 'KKIRI AI 사운드 닥터 - 핵심 개선 포인트'}
+                      </h4>
+                    )}
                   </div>
                 </div>
                 <span className="doctor-lite-count">
@@ -4099,6 +4479,158 @@ export default function SingleAnalyzer({
                   </div>
                 );
               })() : !coaching ? (() => {
+                if (hubEmbedded) {
+                  return (
+                    <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-4">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full border border-[#1ed760]/40 bg-[#0d2918] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#4ade80]">
+                            {isEn ? 'STEP 2 · FULL-TRACK AI AUDITION' : '2차 · AI 전곡 직접 청취'}
+                          </span>
+                          <span className="text-[13px] font-extrabold text-zinc-100">
+                            {isEn
+                              ? 'AI listens end-to-end to pinpoint vocal, arrangement & mix fixes by the second'
+                              : '수치로 안 잡히는 보컬·편곡·구간별 믹싱을 직접 듣고 초 단위로 짚어드려요'}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-zinc-300">
+                          <span className="rounded-md border border-white/[0.08] bg-[#18181f] px-2 py-0.5">
+                            {isEn ? 'Second-by-second fixes' : '초 단위 타임코드 처방'}
+                          </span>
+                          <span className="rounded-md border border-white/[0.08] bg-[#18181f] px-2 py-0.5">
+                            {isEn ? 'Vocal & arrangement directing' : '보컬 · 편곡 디렉팅'}
+                          </span>
+                          <span className="rounded-md border border-white/[0.08] bg-[#18181f] px-2 py-0.5">
+                            {isEn ? '15s short-form cut strategy' : '숏폼 하이라이트 전략'}
+                          </span>
+                        </div>
+                        {deepCoachError && (
+                          <div className="deep-coach-error-box mt-2">{deepCoachError}</div>
+                        )}
+                        {!result?.sample_deep_coach && !isBuiltInSample && !(file instanceof File) && user && (
+                          <div className="deep-coach-relink-hint mt-1.5">
+                            {isEn
+                              ? 'Saved report — click below to re-select your audio file.'
+                              : '저장된 기록입니다. 클릭 후 원음 파일을 선택하면 바로 시작됩니다.'}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {result?.sample_deep_coach ? (
+                            <button
+                              type="button"
+                              onClick={handleRevealSampleDeepCoach}
+                              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1ed760] px-4 py-2 text-[12.5px] font-extrabold text-[#04150a] transition hover:bg-[#34e272]"
+                            >
+                              <span>{isEn ? 'Open Deep Coach Report' : 'Deep Coach 처방 열기'}</span>
+                              <span className="rounded-full bg-[#04150a]/15 px-2 py-0.5 text-[10.5px] font-extrabold">
+                                {isEn ? 'Free Sample' : '샘플 무료'}
+                              </span>
+                            </button>
+                          ) : isBuiltInSample ? (
+                            <button
+                              type="button"
+                              onClick={() => setViewStep('input')}
+                              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1ed760] px-4 py-2 text-[12.5px] font-extrabold text-[#04150a] transition hover:bg-[#34e272]"
+                            >
+                              <span>{isEn ? 'Upload My Track for Prescriptions' : '내 음원 올리고 처방 열기'}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleRequestDeepCoach}
+                              disabled={deepCoachLoading}
+                              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1ed760] px-4 py-2 text-[12.5px] font-extrabold text-[#04150a] transition hover:bg-[#34e272] disabled:cursor-wait disabled:opacity-60"
+                            >
+                              {!user ? (
+                                <>
+                                  <span>{isEn ? 'Sign In & Open Deep Coach' : '로그인하고 Deep Coach 열기'}</span>
+                                  <span className="rounded-full bg-[#04150a]/15 px-2 py-0.5 text-[10.5px] font-extrabold">
+                                    {useUnifiedEconomy ? (isEn ? '1 free/day' : '일 1회 무료') : `🐚 ${DEEP_COACH_SHELL_COST}`}
+                                  </span>
+                                </>
+                              ) : useUnifiedEconomy && !isHubAdmin && deepCoachDailyRemaining <= 0 ? (
+                                <>
+                                  <span>{isEn ? 'Deep Coach limit reached today' : '오늘 Deep Coach 이용 완료'}</span>
+                                  <span className="rounded-full bg-[#04150a]/15 px-2 py-0.5 text-[10.5px] font-extrabold">
+                                    {isEn ? 'Resets 00:00 KST' : '내일 0시 리셋'}
+                                  </span>
+                                </>
+                              ) : useUnifiedEconomy && !isHubAdmin && hubDeepCoachCost > 0 && Number(shellTokens) < hubDeepCoachCost ? (
+                                <>
+                                  <span>
+                                    {isEn
+                                      ? `Need ${Math.max(1, hubDeepCoachCost - Number(shellTokens))} more Shells`
+                                      : `조개 ${Math.max(1, hubDeepCoachCost - Number(shellTokens))}개 더 모으면 열 수 있어요`}
+                                  </span>
+                                  <span className="rounded-full bg-[#04150a]/15 px-2 py-0.5 text-[10.5px] font-extrabold">
+                                    {isEn ? "Today's Missions" : '오늘의 미션 보기'}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span>{isEn ? 'Open Deep Coach' : 'Deep Coach 처방 열기'}</span>
+                                  <span className="rounded-full bg-[#04150a]/15 px-2 py-0.5 text-[10.5px] font-extrabold">
+                                    {useUnifiedEconomy
+                                      ? isHubAdmin
+                                        ? isEn ? 'ADMIN Unlimited' : 'ADMIN 무제한'
+                                        : deepCoachFreeRemaining > 0
+                                          ? isEn ? '1 Free Today' : '오늘 무료 1회'
+                                          : isEn ? `🐚 ${hubDeepCoachCost}` : `🐚 ${hubDeepCoachCost}개 사용`
+                                      : `🐚 ${DEEP_COACH_SHELL_COST}`}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenMixingWithTrack({
+                                  file,
+                                  highlightOffset: result?.highlight_offset ?? null,
+                                  fileName: result?.file_name || file.name,
+                                  masterPreviewId: result?.master_preview_id || '',
+                                  analysisResult: result,
+                                  mode: 'polish',
+                                })
+                              }
+                              className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-white/[0.24] hover:text-white"
+                            >
+                              {isEn ? '1-Track Polish →' : '1트랙 보정 →'}
+                            </button>
+                          )}
+                          {onOpenMasterWithTrack && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenMasterWithTrack(
+                                  file instanceof File
+                                    ? {
+                                        file,
+                                        highlightOffset: result?.highlight_offset ?? null,
+                                        fileName: result?.file_name || file.name,
+                                        masterPreviewId: result?.master_preview_id || '',
+                                      }
+                                    : null
+                                )
+                              }
+                              className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-[#1ed760]/50 hover:text-[#4ade80]"
+                            >
+                              {isEn ? 'AI Mastering →' : '마스터링 →'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
                 const showMixCard = Boolean(showAiMixingBeta && onOpenMixingWithTrack && file instanceof File);
                 const gridColCls = onOpenMasterWithTrack
                   ? showMixCard

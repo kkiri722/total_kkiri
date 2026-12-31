@@ -9,7 +9,19 @@ import {
   type ReactNode,
 } from 'react';
 import { AlertTriangle, RotateCw, ShieldAlert } from 'lucide-react';
+import { trackFunnel, type FunnelFeature } from '../analytics/ga4';
 import { useLanguage } from '../i18n/LanguageContext';
+
+const WORK_GUARD_FUNNEL_MAP: Record<string, FunnelFeature> = {
+  'studio-single': 'single',
+  'studio-mixing': 'mix',
+  'studio-mastering': 'master',
+  'creative-ai-cover': 'artwork',
+  'creative-cover-editor': 'cover_editor',
+  'creative-title-picker': 'title_picker',
+  'creative-rhyme': 'rhyme',
+  'release-workspace': 'release',
+};
 
 export interface WorkGuardEntry {
   id: string;
@@ -187,6 +199,19 @@ export function WorkGuardProvider({ children }: { children: ReactNode }) {
     }
   }, [summary.hasWork, modalOpen]);
 
+  const emitAbandonForActiveEntries = useCallback((onlyProcessing: boolean) => {
+    for (const entry of Object.values(entriesRef.current)) {
+      const shouldEmit = onlyProcessing
+        ? Boolean(entry.processing)
+        : Boolean(entry.active || entry.processing);
+      if (!shouldEmit) continue;
+      const feature = WORK_GUARD_FUNNEL_MAP[entry.id];
+      if (feature) {
+        trackFunnel(feature, 'abandon');
+      }
+    }
+  }, []);
+
   // Attach native beforeunload and refresh-shortcut guards ONLY while work is active
   // so idle pages keep bfcache intact and never nag users.
   useEffect(() => {
@@ -194,6 +219,7 @@ export function WorkGuardProvider({ children }: { children: ReactNode }) {
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isWorkGuardSuppressed()) return;
+      emitAbandonForActiveEntries(true);
       e.preventDefault();
       e.returnValue = '';
     };
@@ -214,7 +240,7 @@ export function WorkGuardProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [summary.hasWork]);
+  }, [summary.hasWork, emitAbandonForActiveEntries]);
 
   useEffect(() => {
     if (!modalOpen) return undefined;
@@ -239,6 +265,7 @@ export function WorkGuardProvider({ children }: { children: ReactNode }) {
   };
 
   const handleConfirmReload = () => {
+    emitAbandonForActiveEntries(false);
     pendingNavRef.current = null;
     suppressWorkGuardFor(5000);
     setModalOpen(false);
@@ -246,6 +273,7 @@ export function WorkGuardProvider({ children }: { children: ReactNode }) {
   };
 
   const handleConfirmNavigate = () => {
+    emitAbandonForActiveEntries(false);
     const fn = pendingNavRef.current;
     pendingNavRef.current = null;
     setModalOpen(false);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
+import { trackFunnel } from '../../../shared/analytics/ga4';
 import { exportFile, parseMemo } from '../api/client';
 import type { QuickMissingMeta } from '../components/QuickMissingMetaCard';
 import type { WizardStep } from '../components/StepIndicator';
@@ -181,6 +182,7 @@ export function useReleaseExport(params: UseReleaseExportParams) {
       const p = latestRef.current;
       if (!p.release) return;
       setIsExporting(true);
+      trackFunnel('release', 'start');
       try {
         const blob = await exportFile(kind, {
           release: { ...p.release, risk_gates: p.riskGates },
@@ -203,8 +205,10 @@ export function useReleaseExport(params: UseReleaseExportParams) {
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
+        trackFunnel('release', 'success');
         toast.success(okToast);
       } catch (err) {
+        trackFunnel('release', 'fail');
         toast.error(err instanceof Error ? err.message : '파일 다운로드 실패');
       } finally {
         setIsExporting(false);
@@ -257,6 +261,7 @@ export function useReleaseExport(params: UseReleaseExportParams) {
   const executeFolderWriteToParent = useCallback(
     async (parentHandle: DirectoryHandleLike) => {
       setIsExporting(true);
+      trackFunnel('release', 'start');
       try {
         const p = latestRef.current;
         const { relToUse, compiledDocs } = await buildExportDocsForRelease(p);
@@ -288,7 +293,9 @@ export function useReleaseExport(params: UseReleaseExportParams) {
         toast.success(
           `${summary.folderName} 폴더 저장 완료!${parts.length > 0 ? ` (${parts.join(' · ')})` : ''}`
         );
+        trackFunnel('release', 'success');
       } catch (err) {
+        trackFunnel('release', 'fail');
         toast.error(err instanceof Error ? err.message : '발매 폴더 저장에 실패했습니다.');
       } finally {
         setIsExporting(false);
@@ -299,6 +306,7 @@ export function useReleaseExport(params: UseReleaseExportParams) {
 
   const executeZipFallbackExport = useCallback(async () => {
     setIsExporting(true);
+    trackFunnel('release', 'start');
     try {
       const p = latestRef.current;
       const { relToUse, compiledDocs } = await buildExportDocsForRelease(p);
@@ -326,10 +334,12 @@ export function useReleaseExport(params: UseReleaseExportParams) {
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setLastExportSummary(zipResult);
+      trackFunnel('release', 'success');
       toast.success(
         `전체 납품 패키지(${zipResult.zipFilename})를 저장했습니다! (양식·음원·커버·가사 포함)`
       );
     } catch (err) {
+      trackFunnel('release', 'fail');
       toast.error(
         err instanceof Error ? err.message : '납품 ZIP 패키지 생성에 실패했습니다.'
       );

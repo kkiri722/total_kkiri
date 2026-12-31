@@ -14,6 +14,7 @@ import { resolveApiUrl } from '../../release/api/client';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { trackFunnel } from '../../../shared/analytics/ga4';
 import ShellConfirmModal from './ShellConfirmModal';
 import {
   KkiriBusyBanner,
@@ -1208,6 +1209,7 @@ export default function AlbumCoverStudio({
     setLoading(true);
     setLoadingStep(0);
     setError('');
+    trackFunnel('artwork', 'start');
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const fd = new FormData();
@@ -1280,6 +1282,7 @@ export default function AlbumCoverStudio({
       }
       setResult(data);
       setSelectedId(data.covers?.[0]?.id || 'A');
+      trackFunnel('artwork', 'success');
       if (!typography) {
         setTypoStyle('none');
       } else if (artStyle === 'y2k_chrome' || artStyle === 'dark_cyberpunk' || artStyle === 'minimal_typo') {
@@ -1296,6 +1299,7 @@ export default function AlbumCoverStudio({
       }
       setShowExplicit(false);
     } catch (e) {
+      trackFunnel('artwork', 'fail');
       const msg = e?.message || String(e);
       if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || e?.name === 'TypeError') {
         setError(
@@ -1402,7 +1406,7 @@ export default function AlbumCoverStudio({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch {
-      alert(isEn ? 'Failed to export image.' : '이미지 저장 중 오류가 발생했습니다.');
+      toast.error(isEn ? 'Failed to export image.' : '이미지 저장 중 오류가 발생했습니다.');
     } finally {
       setExporting('');
     }
@@ -1506,7 +1510,7 @@ export default function AlbumCoverStudio({
       ctx.shadowColor = 'transparent';
       downloadCanvas(canvas, `album_cover_${selected.id}_1080x1920.png`, { embedAiXmp: result?.mode !== 'mock' });
     } catch {
-      alert(isEn ? 'Failed to export image.' : '이미지 저장 중 오류가 발생했습니다.');
+      toast.error(isEn ? 'Failed to export image.' : '이미지 저장 중 오류가 발생했습니다.');
     } finally {
       setExporting('');
     }
@@ -2744,8 +2748,27 @@ export default function AlbumCoverStudio({
                 ? 'Generating Big-Data AI Cover Art and high-resolution 3000px exports require PRO or credits.'
                 : '빅데이터 AI 앨범 커버 생성과 고해상도 PNG 다운로드는 PRO 또는 크레딧 결제 후 이용할 수 있어요.'}
             </div>
-            <button type="button" onClick={() => alert(isEn ? 'Payment gateway integration coming soon.' : '결제 연동 준비 중입니다. (PG/크레딧 결제 모듈을 이 버튼에 연결하세요)')} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#1ed760', color: '#04130a', fontWeight: 900, cursor: 'pointer', marginBottom: '8px' }}>
-              {isEn ? 'Upgrade to PRO / Get Credits' : 'PRO 업그레이드 / 크레딧 결제'}
+            <button
+              type="button"
+              onClick={() => {
+                setShowUpgrade(false);
+                if (useUnifiedEconomy) {
+                  openMissionsModal();
+                } else if (onOpenShop) {
+                  onOpenShop({ featureName: isEn ? 'AI Album Cover' : 'AI 앨범 아트워크' });
+                } else {
+                  toast.info(
+                    isEn
+                      ? 'Complete daily missions to earn free Shells and unlock AI artwork.'
+                      : '오늘의 미션으로 무료 조개를 모아 AI 아트워크를 이용해 보세요.',
+                  );
+                }
+              }}
+              style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#1ed760', color: '#04130a', fontWeight: 900, cursor: 'pointer', marginBottom: '8px' }}
+            >
+              {useUnifiedEconomy
+                ? (isEn ? 'Open Daily Missions' : '오늘의 미션 열기')
+                : (isEn ? 'Get Shells' : '조개 상점 열기')}
             </button>
             {import.meta.env.DEV && (
               <button type="button" onClick={activatePro} style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px dashed #71717a', background: 'transparent', color: '#a1a1aa', cursor: 'pointer', marginBottom: '8px', fontSize: '12px' }}>

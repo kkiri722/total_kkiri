@@ -4,7 +4,7 @@ import { getFreshAccessToken } from '../supabaseClient';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useGlobalPlayer } from '../../../shared/player/GlobalPlayerContext';
-import { trackEvent } from '../../../shared/analytics/ga4';
+import { trackEvent, trackFunnel } from '../../../shared/analytics/ga4';
 import ShellConfirmModal from './ShellConfirmModal';
 import { StudioAbPlayer } from './StudioAbPlayer';
 import { validateAudioFileClient } from '../utils/audioValidation';
@@ -377,6 +377,7 @@ export default function MasteringStudio({
       setPreviewLoading(true);
       setPreviewError('');
       setFullError('');
+      trackFunnel('master', 'start');
 
       const postPreview = async (useCachedId) => {
         const fd = new FormData();
@@ -429,8 +430,10 @@ export default function MasteringStudio({
         setAbMode('after');
         setPlayDur(Number(merged.clip_duration || 30));
         trackEvent('mastering_preview', { style, intensity, genre });
+        trackFunnel('master', 'success');
       } catch (err) {
         if (err?.name === 'AbortError') return;
+        trackFunnel('master', 'fail');
         setPreviewError(err?.message || (isEn ? 'Failed to generate preview.' : '미리듣기 처리 중 오류가 발생했습니다.'));
       } finally {
         if (abortRef.current === ctrl) {
@@ -635,7 +638,7 @@ export default function MasteringStudio({
 
   const handleStartPreview = () => {
     if (!(file instanceof File)) {
-      alert(isEn ? 'Please select an audio track (.mp3, .wav) first!' : '마스터링할 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
+      toast.warning(isEn ? 'Please select an audio track (.mp3, .wav) first!' : '마스터링할 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
       return;
     }
     runPreview(file, style, intensity, highlightOffset, genre);
@@ -828,6 +831,7 @@ export default function MasteringStudio({
     setConfirmOpen(false);
     setFullLoading(true);
     setFullError('');
+    trackFunnel('master', 'start');
     let hubConsumed = null;
 
     try {
@@ -933,7 +937,9 @@ export default function MasteringStudio({
         intensity,
         is_free_pass: activeMasterCost === 0,
       });
+      trackFunnel('master', 'success');
     } catch (err) {
+      trackFunnel('master', 'fail');
       if (useUnifiedEconomy && hubConsumed) {
         await refundFeature('mastering', hubConsumed.shells_spent);
       }

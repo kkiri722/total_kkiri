@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '../utils/studioConstants';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
+import { trackFunnel } from '../../../shared/analytics/ga4';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { buildSafeLyricsFilename } from '../../../shared/studioHistorySync';
@@ -403,6 +404,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
 
     setLoading(true);
     setError('');
+    trackFunnel('rhyme', 'start');
     try {
       const data = await postRhymeEndpoint('/api/analyze-rhyme', {
         lyrics: targetText,
@@ -410,6 +412,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
         lang,
       });
       setResult(data);
+      trackFunnel('rhyme', 'success');
       if (useUnifiedEconomy) {
         void completeMission('rhyme_checker');
       }
@@ -440,6 +443,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
       }
       setShowOptionalIdeas(wcIdx >= 0 || (data.upgrade_spots?.length || 0) > 0);
     } catch (e) {
+      trackFunnel('rhyme', 'fail');
       const msg = e?.message || String(e);
       if (msg.includes('Failed to fetch') || e?.name === 'TypeError') {
         setError(

@@ -28,6 +28,7 @@ import {
 import { toast } from 'sonner';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
+import { trackFunnel } from '../../../shared/analytics/ga4';
 import {
   PHOTO_EDITION_OPTIONS,
   PHOTO_FONT_OPTIONS,
@@ -767,11 +768,13 @@ export function PhotoCoverEditor({
     }
     if (exporting) return;
     setExporting('jpg');
+    trackFunnel('cover_editor', 'start');
     try {
       const canvas = await renderExportSquareCanvas();
       const { blob, quality } = await exportCoverJpgUnderLimit(canvas, 10 * 1024 * 1024);
       const stem = sanitizeCoverStem(title, photo.name);
       triggerBlobDownload(blob, `${stem}_3000x3000.jpg`);
+      trackFunnel('cover_editor', 'success');
       const mb = (blob.size / (1024 * 1024)).toFixed(2);
       toast.success(
         isEn
@@ -779,6 +782,7 @@ export function PhotoCoverEditor({
           : `앨범 커버 저장 완료 (3000×3000 JPG · ${mb} MB)`,
       );
     } catch {
+      trackFunnel('cover_editor', 'fail');
       toast.error(isEn ? 'Failed to export JPG cover.' : '앨범 커버 저장 중 오류가 발생했습니다.');
     } finally {
       setExporting('');
@@ -793,6 +797,7 @@ export function PhotoCoverEditor({
     }
     if (exporting) return;
     setExporting('png');
+    trackFunnel('cover_editor', 'start');
     try {
       const canvas = await renderExportSquareCanvas();
       const rawBlob = await new Promise<Blob>((resolve, reject) => {
@@ -804,6 +809,7 @@ export function PhotoCoverEditor({
       const finalBlob = await injectPngXmpPacket(rawBlob, xmp);
       const stem = sanitizeCoverStem(title, photo.name);
       triggerBlobDownload(finalBlob, `${stem}_3000x3000.png`);
+      trackFunnel('cover_editor', 'success');
       toast.success(
         isEn
           ? 'Saved lossless 3000×3000 PNG.'
@@ -812,6 +818,7 @@ export function PhotoCoverEditor({
             : '무손실 3000×3000 PNG 저장 완료 (AI 태그 미삽입)',
       );
     } catch {
+      trackFunnel('cover_editor', 'fail');
       toast.error(isEn ? 'Failed to export PNG cover.' : 'PNG 저장 중 오류가 발생했습니다.');
     } finally {
       setExporting('');
@@ -826,6 +833,7 @@ export function PhotoCoverEditor({
     }
     if (exporting) return;
     setExporting('story');
+    trackFunnel('cover_editor', 'start');
     try {
       if (document.fonts?.ready) {
         await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 900))]);
@@ -849,8 +857,10 @@ export function PhotoCoverEditor({
       const finalBlob = await injectPngXmpPacket(rawBlob, xmp);
       const stem = sanitizeCoverStem(title, photo.name);
       triggerBlobDownload(finalBlob, `${stem}_1080x1920_story.png`);
+      trackFunnel('cover_editor', 'success');
       toast.success(isEn ? 'Saved 9:16 story artwork.' : '9:16 스토리용 홍보 커버 저장 완료');
     } catch {
+      trackFunnel('cover_editor', 'fail');
       toast.error(isEn ? 'Failed to export story image.' : '9:16 이미지 저장 중 오류가 발생했습니다.');
     } finally {
       setExporting('');
