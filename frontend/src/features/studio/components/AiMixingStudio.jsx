@@ -1278,11 +1278,15 @@ export default function AiMixingStudio({
     { num: '06', name: '공기감 · 손실음원 가드', spec: '9.2 / 11.5kHz' },
     { num: '07', name: '트랜지언트 · True-Peak', spec: '4x · -1.0 dBTP' },
   ];
+  const activeTwoTrackPreDelayMs = activeTwoTrackPresetObj?.dspProfile?.preDelayMs ?? 28;
   const twoTrackEngineSteps = [
-    { num: '01', name: '자동 싱크 오프셋 감지', spec: '±200ms 원클릭 보정' },
-    { num: '02', name: '6밴드 Trackspacer 덕킹', spec: '500Hz~5.2kHz Mid' },
-    { num: '03', name: '한국어 치찰음 디에서', spec: '6kHz / 200~3.5kHz 비율' },
-    { num: '04', name: 'FET·Opto & 플레이트 잔향', spec: '2단 컴프 · 프리딜레이' },
+    { num: '01', name: '싱크 정렬 · 노이즈 정리', spec: '±200ms · 소프트 게이트' },
+    { num: '02', name: '방 공명 노치 · 머드 컷', spec: 'HPF · 260Hz 동적 EQ' },
+    { num: '03', name: '보컬 라이더 · 2단 컴프', spec: '1176 FET → LA-2A Opto' },
+    { num: '04', name: '한국어 치찰음 디에서', spec: '6kHz / 200~3.5kHz 비율' },
+    { num: '05', name: '톤 매칭 · 아날로그 배음', spec: '3.4k/10.5k · ADAA 14%' },
+    { num: '06', name: '덕킹 리버브 · 슬랩백 딜레이', spec: `프리딜레이 ${activeTwoTrackPreDelayMs}ms · 75/105ms` },
+    { num: '07', name: '6밴드 비트 포켓 · 글루', spec: '500Hz~5.2kHz · 120Hz SC' },
   ];
 
   return (
@@ -2769,7 +2773,7 @@ export default function AiMixingStudio({
                     <div className="mb-2.5 text-[12.5px] font-bold text-zinc-200">
                       믹스 스타일 프리셋
                     </div>
-                    <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {Object.values(TWO_TRACK_PRESETS).map((preset) => {
                         const active = twoTrackPresetId === preset.id;
                         return (
@@ -2778,23 +2782,23 @@ export default function AiMixingStudio({
                             type="button"
                             disabled={twoTrackPreviewLoading}
                             onClick={() => handleSelectPreset(preset.id)}
-                            className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition ${
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-bold transition disabled:opacity-50 ${
                               active
-                                ? 'border-[#1ed760]/60 bg-[#1ed760]/12 text-zinc-100 shadow-[0_0_18px_rgba(30,215,96,0.08)]'
-                                : 'border-white/[0.07] bg-[#0e0e13] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                                ? 'border-[#1ed760]/60 bg-[#0d2918] text-white shadow-[0_0_16px_rgba(30,215,96,0.1)]'
+                                : 'border-white/[0.08] bg-[#0e0e13] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2 text-[13px] font-bold">
-                              <span>{preset.ko}</span>
-                              {active && (
-                                <span className="h-2 w-2 rounded-full bg-[#1ed760]" aria-hidden="true" />
-                              )}
-                            </div>
-                            <div className="mt-0.5 text-[11.5px] opacity-80">{preset.subtitle}</div>
+                            {active && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#1ed760]" aria-hidden="true" />
+                            )}
+                            <span>{preset.ko}</span>
                           </button>
                         );
                       })}
                     </div>
+                    <p className="mt-2.5 text-[11.5px] leading-snug text-zinc-400">
+                      {activeTwoTrackPresetObj.subtitle}
+                    </p>
                   </div>
 
                   {/* Fine-Tuning Detail Sliders */}

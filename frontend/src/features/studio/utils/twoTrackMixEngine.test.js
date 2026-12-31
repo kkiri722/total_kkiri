@@ -53,11 +53,17 @@ function bandRms(samples, sr, startSec, endSec) {
 
 describe('twoTrackMixEngine v1 compatibility helpers', () => {
   it('defines valid presets with expected settings bounds', () => {
-    expect(Object.keys(TWO_TRACK_PRESETS)).toEqual(['clean', 'hiphop', 'ambient']);
+    expect(Object.keys(TWO_TRACK_PRESETS)).toEqual(['clean', 'hiphop', 'ambient', 'warm', 'dry']);
     for (const preset of Object.values(TWO_TRACK_PRESETS)) {
       expect(preset.settings.hpfHz).toBeGreaterThanOrEqual(50);
       expect(preset.settings.clarity).toBeGreaterThanOrEqual(0);
       expect(preset.settings.clarity).toBeLessThanOrEqual(100);
+      expect(preset.settings.reverb).toBeGreaterThanOrEqual(0);
+      expect(preset.settings.reverb).toBeLessThanOrEqual(100);
+      expect(preset.settings.beatPocket).toBeGreaterThanOrEqual(0);
+      expect(preset.settings.beatPocket).toBeLessThanOrEqual(100);
+      expect(preset.dspProfile.preDelayMs).toBeGreaterThanOrEqual(10);
+      expect(preset.dspProfile.preDelayMs).toBeLessThanOrEqual(50);
       expect(preset.settings.syncOffsetMs).toBe(0);
     }
   });

@@ -40,7 +40,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "- **1트랙 빠른 보정 (합본 1파일)**\n"
             "  이미 뽑아둔 합본 음원을 가볍게 다듬는 보정이에요. `1곡 분석` 결과를 보고 먹먹함·치찰음·밸런스만 3단계로 정리해 주고, 이미 잘 나온 곡은 **자동**으로 건너뛰어 원곡 톤을 지켜 줘요. *(30초 A/B 일 6회 무료 · WAV 저장 2조개)*\n"
             "- **2트랙 AI 믹스 (드라이 보컬 + 비트)**\n"
-            "  녹음한 **드라이 보컬**과 **비트(WAV/MR)**를 따로 넣어 주시면 진짜 믹싱을 해드려요! 박자 싱크 추천, 보컬 노이즈·컴프·리버브 정리, 보컬 나올 때 비트 중역대 비워 주기(덕킹)까지 **무제한 무료**로 끝나고 바로 마스터링으로 이어져요.\n\n"
+            "  녹음한 **드라이 보컬**과 **비트(WAV/MR)**를 따로 넣어 주시면 **5종 사운드 프리셋**(`보컬 선명 · 단단한 펀치 · 몽환 공간감 · 따뜻한 질감 · 드라이 밀착`)과 **7단계 48kHz 로컬 DSP**(싱크·소프트 게이트, 방 공명 노치·260Hz 머드 컷, 보컬 라이더·FET/Opto 2단 컴프, 한국어 비율 디에서, 톤 매칭·ADAA 14%, 덕킹 플레이트 리버브·75/105ms 슬랩백 딜레이, 6밴드 Trackspacer·120Hz SC 글루)로 **무제한 무료** 믹싱 후 바로 마스터링으로 이어 드려요.\n\n"
             "👉 **끼리 매니저 한 줄 추천:** 합본 1파일만 있으면 **1트랙 보정**, 드라이 보컬+비트가 따로 있으면 **2트랙 AI 믹스**로 바로 시작해 보세요."
         ),
         answer_en=(
@@ -48,7 +48,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "- **1-Track Polish (single mixed file)**\n"
             "  Think of this as gentle polish for an **already-bounced mixdown**. It reads your `1-Track Analysis` results first, then refines mud, sibilance, and balance across 3 modes (Polish · Balanced · Rescue). If your mix is already well-balanced, it automatically skips extra processing to protect your original tone! *(30s A/B 6/day free · 24-bit WAV 2 shells)*\n"
             "- **2-Track AI Mix (dry vocal + beat)**\n"
-            "  Drop in your separate **dry vocal** and **beat (WAV/MR)** and we mix them together! No prior analysis needed — it handles timing sync suggestions, vocal cleanup (noise, compression, de-essing, reverb/slapback), and dynamic ducking that carves space in the beat when vocals enter. Runs 100% locally in your browser so it’s **unlimited free**, and hands off straight to AI Mastering! *(16-bit WAV fallback over 4m30s)*\n\n"
+            "  Drop in your separate **dry vocal** and **beat (WAV/MR)** and choose from **5 sound-character presets** (`보컬 선명 · 단단한 펀치 · 몽환 공간감 · 따뜻한 질감 · 드라이 밀착`). Runs a **7-stage 48kHz local DSP chain** (sync & soft gate, room notch & 260Hz mud cut, vocal rider & FET/Opto 2-stage comp, Korean ratio de-esser, tone match & ADAA 14% warmth, ducking plate reverb & 75/105ms slapback delay, 6-band Trackspacer & 120Hz SC glue) 100% locally in your browser — **unlimited free**, handing off straight to AI Mastering! *(16-bit WAV fallback over 4m30s)*\n\n"
             "💡 **Kkiri Manager tip:** Have one stereo file? Go **1-Track Polish**. Have vocal + beat stems? Go **2-Track AI Mix**!"
         ),
         links=("/studio?tab=mixing", "/studio?tab=master"),
@@ -66,14 +66,14 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "**1곡 분석**은 인지도 빼고 곡의 **작곡·편곡 매력**과 **사운드 완성도**를 나눠서 **RELEASE SCORE(발매 완성도)**로 보여주는 진단이에요.\n\n"
             "- **다이아몬드 원석 배지:** 곡 자체는 좋은데 믹싱만 조금 아쉬울 때 떠요. 사운드만 다듬어도 체감이 확 달라져요!\n"
             "- **수정 후 재업로드:** 처방대로 고쳐서 다시 올리면 바뀐 음향 점수와 RELEASE SCORE(발매 완성도)가 바로 반영돼요.\n"
-            "- **이용량:** 비로그인 1회 체험 · 로그인 **10회/일 무료**\n\n"
+            "- **이용량:** 파일 없이도 **3초 샘플 리포트 체험**(사운드 닥터·한/영 Deep Coach 포함) · 비로그인 1회 체험 · 로그인 **10회/일 무료**\n\n"
             "👉 **오늘 바로 할 일:** 가장 정확한 계측을 원하시면 **무손실 WAV**로 1곡부터 올려 보세요."
         ),
         answer_en=(
             "**1-Track Analysis** evaluates your track without hype or follower count — splitting **songwriting/arrangement potential** from **current studio sound quality**.\n\n"
             "- **Diamond in the Rough badge:** appears when composition is strong but the mix still has room to shine.\n"
             "- **Re-upload after tweaking:** fixing balance, low-end, or loudness updates your real score.\n"
-            "- **Allowance:** 1 guest trial · **10/day free** signed in (MP3/WAV/M4A/FLAC, up to 6 min · 80 MB).\n\n"
+            "- **Allowance:** **3-second instant sample report tryout** (incl. Sound Doctor & KR/EN Deep Coach) · 1 guest trial · **10/day free** signed in (MP3/WAV/M4A/FLAC, up to 6 min · 80 MB).\n\n"
             "💡 **Kkiri Manager tip:** Upload a **lossless WAV** whenever possible for the sharpest measurement!"
         ),
         links=("/studio",),
@@ -138,13 +138,13 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "- **커버 에디터 (내 사진 꾸미기 · 로그인 후 무제한 무료)**\n"
             "  사진 한 장 올리면 발매 규격으로 맞춰줘요! 룩북, 프레임, LP/CD 질감, 스티커, 타이포까지 얹어 커버와 9:16 스토리로 바로 저장할 수 있어요. *(샘플 체험은 바로 가능 · 내 사진 편집/저장은 로그인 필요, 0조개)*\n"
             "- **AI 아트워크 (곡 분위기 그림 생성 · 5조개 · 일 최대 1회)**\n"
-            "  `1곡 분석` 완료 곡이 1곡 이상 있으면 열려요. 곡 분위기에 어울리는 그림을 뽑은 뒤 바로 **커버 에디터**로 넘겨 제목만 얹으면 끝이에요.\n\n"
+            "  `1곡 분석` 완료 곡이 1곡 이상 있으면 열려요. **2단계 워크벤치**(비주얼 쇼케이스 → 핵심 구도 5종 · 프롬프트 반영 강도 3단 올인원 설정)로 곡 분위기에 어울리는 그림을 뽑은 뒤 바로 **커버 에디터**로 넘겨 제목만 얹으면 끝이에요.\n\n"
             "👉 **오늘 바로 할 일:** 쓸 사진이 있으면 **커버 에디터**, 아직 없으면 **AI 아트워크**로 초안부터 잡아 보세요."
         ),
         answer_en=(
             "You can use both cover tools separately or back-to-back!\n\n"
             "- **Cover Editor (Unlimited free after sign-in):** upload one photo and we fit it to release spec with lookbooks, frames, textures, stickers, and typography (samples can be previewed before login; saving requires login, 0 shells).\n"
-            "- **AI Artwork (5 shells · max 1/day):** requires at least one completed `1-Track Analysis`. Generates art from your track mood, then hands off straight to Cover Editor.\n\n"
+            "- **AI Artwork (5 shells · max 1/day):** requires at least one completed `1-Track Analysis`. Uses a streamlined **2-step workbench** (visual showcase → all-in-one setup with **5 core compositions** and **3 prompt-strength modes**), then hands off straight to Cover Editor.\n\n"
             "👉 **Next step:** Have a photo? Open Cover Editor. Starting from scratch? Draft with AI Artwork first."
         ),
         links=("/creative?tab=photo-cover", "/creative?tab=cover"),

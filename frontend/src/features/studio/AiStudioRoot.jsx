@@ -103,8 +103,8 @@ const GUIDE_STEPS_KO = [
     tab: 'single',
     title: 'STEP 1 · 1곡 정밀 분석 & 사운드 닥터 / Deep Coach',
     bullets: [
-      '음원을 업로드하면 RELEASE SCORE(발매 완성도 점수)와 프로 스튜디오 음향 계측, 하이라이트·숏폼 킬링파트를 무료로 분석합니다.',
-      "결과 화면의 무료 'AI 사운드 닥터'가 핵심 개선 포인트를 1줄씩 짚어주며, 실측 기반 믹싱·마스터링 정밀 파라미터 처방과 하이라이트 청음 코멘트는 'Deep Coach'에서 받아보세요. (로그인 일 1회 무료 · 추가 🐚 3개, 일 최대 3회)",
+      '음원을 업로드하거나 비로그인 3초 샘플 리포트 체험(한·영 Deep Coach 포함)으로 RELEASE SCORE(발매 완성도 점수)와 프로 스튜디오 음향 계측, 하이라이트·숏폼 킬링파트를 무료로 확인합니다.',
+      "결과 화면의 무료 'AI 사운드 닥터'가 핵심 개선 포인트를 1줄씩 짚어주며, 전곡 정밀 청취(최대 4분) 기반 구간 노트와 실측 기반 믹싱·마스터링 정밀 처방은 'Deep Coach'에서 받아보세요. (로그인 일 1회 무료 · 추가 🐚 3개, 일 최대 3회)",
       '우측 상단 [리포트 카드 저장 (PNG)] 버튼으로 인스타 스토리용 인증 카드를 소장할 수 있습니다.',
     ],
   },
@@ -143,8 +143,8 @@ const GUIDE_STEPS_EN = [
     tab: 'single',
     title: 'STEP 1 · Single Track Analysis, Sound Doctor & Deep Coach',
     bullets: [
-      'Upload a track for free Dual-Brain Hit scoring, Pro Studio audio metering, highlight & short-form hook tracking.',
-      'Get free 1-line improvement takeaways from AI Sound Doctor, or unlock Deep Coach (1 free/day · extra 3 🐚, max 3/day) for highlight ear audition, timestamp notes, and calibrated DAW knob prescriptions.',
+      'Upload a track or try the 3-second instant sample report (including KR/EN Deep Coach) for free RELEASE SCORE evaluation, Pro Studio audio metering, and highlight/short-form hook tracking.',
+      'Get free 1-line improvement takeaways from AI Sound Doctor, or unlock Deep Coach (1 free/day · extra 3 🐚, max 3/day) for full-track ear audition (up to 4 min), section timestamp notes, and calibrated mix prescriptions.',
       'Export a shareable studio card via [Save Report Card (PNG)].',
     ],
   },
