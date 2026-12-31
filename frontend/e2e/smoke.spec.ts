@@ -88,7 +88,7 @@ async function assertNoErrorBoundary(page) {
 }
 
 test.describe('KKIRI 4-Layer Smoke Robot (Hub + Standalone)', () => {
-  test('Flow 1: Home loads, Before/After A/B toggles, and Live Chart TOP 10 renders', async ({ page }) => {
+  test('Flow 1: Home loads, Before/After A/B toggles, and Creative artwork showcase renders', async ({ page }) => {
     const errors = attachRuntimeErrorCollector(page);
     await mockExternalApis(page);
 
@@ -110,9 +110,16 @@ test.describe('KKIRI 4-Layer Smoke Robot (Hub + Standalone)', () => {
     await expect(afterTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText(/-10\.1 LUFS/).first()).toBeVisible();
 
-    // Live chart tracks loaded from /data/live-charts.json
-    await expect(page.getByText(/TOP 10/i).first()).toBeVisible();
-    await expect(page.getByText('GLOBAL TOP 10').first()).toBeVisible();
+    // Creative showcase replaced the live chart: 4-tool strip + fanned AI artwork samples
+    await expect(
+      page.getByText(/크리에이티브 · 발매 기획 스튜디오|Creative · Release Planning Studio/).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/AI 아트워크 화풍 샘플|Sample AI Artwork Styles/).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /AI 아트워크 만들기|artwork/i }).first(),
+    ).toBeVisible();
 
     expect(errors).toEqual([]);
   });
@@ -164,13 +171,13 @@ test.describe('KKIRI 4-Layer Smoke Robot (Hub + Standalone)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Flow 5: Public SEO, TWA, chart JSON, and mascot assets return HTTP 200', async ({ request }) => {
+  test('Flow 5: Public SEO, TWA, sample report JSON, and mascot assets return HTTP 200', async ({ request }) => {
     const endpoints = [
       '/robots.txt',
       '/sitemap.xml',
       '/.well-known/assetlinks.json',
       '/assets/folderkkiri.webp',
-      '/data/live-charts.json',
+      '/data/sample-theme-report.json',
     ];
     for (const ep of endpoints) {
       const res = await request.get(`${HUB_URL}${ep}`);
