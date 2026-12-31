@@ -443,56 +443,64 @@ export function HomeDashboard({ onOpenSupportBot }: HomeDashboardProps) {
               </div>
             </div>
 
-            {/* Clickable 3D Kkiri Manager with Cute 2-Line Speech Bubble & Idle Motion (Desktop & Tablet) */}
+            {/* Clickable 3D Kkiri Manager with Crisp 1-Line Speech Bubble & Bottom CTA Pill (Desktop & Tablet) */}
             <button
               type="button"
               onClick={() => onOpenSupportBot?.()}
               onMouseEnter={() => setMascotHovered(true)}
               onMouseLeave={() => setMascotHovered(false)}
               aria-label={isEn ? 'Ask Kkiri Manager' : '끼리 매니저에게 물어보기'}
-              className="group relative mx-auto hidden shrink-0 cursor-pointer select-none border-0 bg-transparent px-0 pb-0 pt-12 text-center @[560px]/hero:mx-0 @[560px]/hero:block"
+              className="group relative mx-auto hidden shrink-0 cursor-pointer select-none flex-col items-center border-0 bg-transparent px-0 pb-0 pt-11 text-center @[560px]/hero:mx-0 @[560px]/hero:inline-flex"
             >
               <span className="absolute left-1/2 top-0 z-10 -translate-x-1/2">
-                <span className="kkiri-bubble-float relative inline-flex flex-col items-center whitespace-nowrap rounded-2xl border border-white/[0.16] bg-[#1a1b22]/95 px-3.5 py-1.5 text-[12px] leading-snug tracking-[-0.015em] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition-colors duration-200 group-hover:border-[#1ed760]/45">
-                  <span className="font-medium text-zinc-100">
+                <span className="kkiri-bubble-float relative inline-flex items-center whitespace-nowrap rounded-2xl border border-white/90 bg-[#f5f7fa] px-4 py-2 text-[13px] font-extrabold leading-none tracking-[-0.015em] text-[#0b0d12] shadow-[0_10px_28px_rgba(0,0,0,0.58),0_0_20px_rgba(30,215,96,0.24)] transition-all duration-200 group-hover:scale-[1.03] group-hover:border-[#1ed760] group-hover:shadow-[0_12px_32px_rgba(0,0,0,0.65),0_0_24px_rgba(30,215,96,0.38)]">
+                  <span>
                     {isEn ? activeManagerPose.bubbleEn : activeManagerPose.bubbleKo}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4ade80]">
-                    <span>{isEn ? 'Tap me to ask' : '저를 눌러 물어보세요'}</span>
-                    <span
-                      className="inline-block transition-transform duration-200 group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    >
-                      →
-                    </span>
-                  </span>
                   <span
-                    className="absolute -bottom-[5px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-white/[0.16] bg-[#1a1b22] transition-colors group-hover:border-[#1ed760]/45"
+                    className="absolute -bottom-[5px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-white/90 bg-[#f5f7fa] transition-colors duration-200 group-hover:border-[#1ed760]"
                     aria-hidden="true"
                   />
                 </span>
               </span>
-              <div className="pointer-events-none absolute inset-x-3 bottom-3 top-14 rounded-full bg-gradient-to-tr from-[#1ed760]/25 via-[#1ed760]/10 to-[#8b5cf6]/25 blur-2xl transition-opacity duration-200 group-hover:opacity-100" />
-              <div className="kkiri-shadow-breathe pointer-events-none absolute bottom-0 left-1/2 h-4 w-[72%] -translate-x-1/2 rounded-full bg-black/60 blur-md" />
-              <div className="relative transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-[1.04] active:scale-[0.98]">
-                <div className="kkiri-home-mascot kkiri-manager-idle relative h-[168px] w-[168px] @[640px]/hero:h-[192px] @[640px]/hero:w-[192px] @[1140px]/hero:h-[234px] @[1140px]/hero:w-[234px] @[1320px]/hero:h-[256px] @[1320px]/hero:w-[256px]">
-                  {HERO_MANAGER_POSES.map((pose, idx) => (
-                    <img
-                      key={pose.id}
-                      src={pose.src}
-                      alt={isEn ? 'KKIRI Studio Manager Mascot' : '끼리 매니저 마스코트'}
-                      width={260}
-                      height={260}
-                      decoding="async"
-                      fetchPriority={idx === 0 ? 'high' : undefined}
-                      aria-hidden={idx !== mascotPoseIdx}
-                      className={`h-full w-full object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] transition-opacity duration-700 ease-in-out ${
-                        idx === 0 ? 'relative' : 'pointer-events-none absolute inset-0'
-                      } ${idx === mascotPoseIdx ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-                    />
-                  ))}
+
+              <div className="relative">
+                <div className="pointer-events-none absolute inset-x-3 bottom-3 top-2 rounded-full bg-gradient-to-tr from-[#1ed760]/25 via-[#1ed760]/10 to-[#8b5cf6]/25 blur-2xl transition-opacity duration-200 group-hover:opacity-100" />
+                <div className="kkiri-shadow-breathe pointer-events-none absolute bottom-0 left-1/2 h-4 w-[72%] -translate-x-1/2 rounded-full bg-black/60 blur-md" />
+                <div className="relative transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-[1.04] active:scale-[0.98]">
+                  <div className="kkiri-home-mascot kkiri-manager-idle relative h-[168px] w-[168px] @[640px]/hero:h-[192px] @[640px]/hero:w-[192px] @[1140px]/hero:h-[234px] @[1140px]/hero:w-[234px] @[1320px]/hero:h-[256px] @[1320px]/hero:w-[256px]">
+                    {HERO_MANAGER_POSES.map((pose, idx) => (
+                      <img
+                        key={pose.id}
+                        src={pose.src}
+                        alt={isEn ? 'KKIRI Studio Manager Mascot' : '끼리 매니저 마스코트'}
+                        width={260}
+                        height={260}
+                        decoding="async"
+                        fetchPriority={idx === 0 ? 'high' : undefined}
+                        aria-hidden={idx !== mascotPoseIdx}
+                        className={`h-full w-full object-contain drop-shadow-[0_14px_28px_rgba(30,215,96,0.24)] transition-opacity duration-700 ease-in-out ${
+                          idx === 0 ? 'relative' : 'pointer-events-none absolute inset-0'
+                        } ${idx === mascotPoseIdx ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
+
+              <span className="relative z-10 mt-2.5 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1ed760]/65 bg-[#0d2818]/95 px-3.5 py-1.5 text-[12px] font-extrabold leading-none tracking-[-0.01em] text-[#4ade80] shadow-[0_6px_18px_rgba(0,0,0,0.5),0_0_16px_rgba(30,215,96,0.22)] transition-all duration-200 group-hover:border-[#1ed760] group-hover:bg-[#1ed760] group-hover:text-[#04150a]">
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-[#1ed760] shadow-[0_0_8px_#1ed760] transition-colors duration-200 group-hover:bg-[#04150a]"
+                  aria-hidden="true"
+                />
+                <span>{isEn ? 'Tap me to ask' : '저를 눌러 물어보세요'}</span>
+                <span
+                  className="inline-block transition-transform duration-200 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                >
+                  →
+                </span>
+              </span>
             </button>
           </div>
 
