@@ -27,7 +27,7 @@ import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { useLanguage } from '../../shared/i18n/LanguageContext';
 import { trackEvent } from '../../shared/analytics/ga4';
 import { supabase } from '../../shared/auth/supabaseClient';
-import { validateNewPassword } from '../../shared/auth/passwordPolicy';
+import { localizeAuthError, validateNewPassword } from '../../shared/auth/passwordPolicy';
 import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
 import { KKIRI_BOT_HELPER_FACE_IMG } from '../support_bot/supportBotQuickData';
 import { WorkspaceSubNav } from '../../shared/ui/WorkspaceSubNav';
@@ -547,7 +547,7 @@ export function MyPageView({
       setConfirmPassword('');
       toast.success('비밀번호가 변경되었습니다. (다음 변경은 30일 후 가능)');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '비밀번호 변경 중 오류가 발생했습니다.');
+      toast.error(localizeAuthError(err, false));
     } finally {
       setSavingPassword(false);
     }

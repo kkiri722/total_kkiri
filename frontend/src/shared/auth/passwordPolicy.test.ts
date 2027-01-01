@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMAIL_RESEND_COOLDOWN_MS,
   evaluatePasswordStrength,
+  localizeAuthError,
   validateNewPassword,
 } from './passwordPolicy';
 
@@ -87,5 +88,39 @@ describe('passwordPolicy', () => {
     const strongByLength = evaluatePasswordStrength('StudioMix2027');
     expect(strongByLength.score).toBe(3);
     expect(strongByLength.labelEn).toBe('Strong');
+  });
+
+  describe('localizeAuthError', () => {
+    it('localizes common Supabase Auth error messages into Korean', () => {
+      expect(localizeAuthError(new Error('User already registered'))).toBe(
+        '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해 주세요.',
+      );
+      expect(localizeAuthError(new Error('New password should be different from the old password.'))).toBe(
+        '기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.',
+      );
+      expect(
+        localizeAuthError(
+          new Error('For security purposes, you can only request this after 55 seconds.'),
+        ),
+      ).toBe('요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요.');
+      expect(localizeAuthError(new Error('Error sending recovery email'))).toBe(
+        '메일 발송 서버 응답 오류로 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      );
+    });
+
+    it('passes through already-Korean error messages', () => {
+      expect(localizeAuthError(new Error('커스텀 한국어 안내입니다.'))).toBe(
+        '커스텀 한국어 안내입니다.',
+      );
+    });
+
+    it('returns English messages when isEn is true and sanitizes 5xx/SMTP errors', () => {
+      expect(localizeAuthError(new Error('User already registered'), true)).toBe(
+        'User already registered',
+      );
+      expect(localizeAuthError({ message: 'Error sending recovery email', status: 500 }, true)).toBe(
+        'Failed to send email due to a mail server error. Please try again shortly.',
+      );
+    });
   });
 });

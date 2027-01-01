@@ -175,3 +175,96 @@ export function validateNewPassword(
 
   return { valid: true, error: '' };
 }
+
+/**
+ * Translate raw Supabase Auth error messages into natural Korean (or safe English).
+ */
+export function localizeAuthError(err: unknown, isEn = false): string {
+  const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
+  const rawMsg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : typeof errObj?.message === 'string'
+          ? errObj.message
+          : '';
+  const code = typeof errObj?.code === 'string' ? errObj.code.toLowerCase() : '';
+  const status = typeof errObj?.status === 'number' ? errObj.status : 0;
+  const lower = `${rawMsg} ${code}`.toLowerCase();
+
+  const isSmtpOrServerError =
+    status >= 500 ||
+    lower.includes('error sending') ||
+    lower.includes('535') ||
+    lower.includes('smtp') ||
+    lower.includes('unexpected_failure');
+
+  if (isEn) {
+    if (isSmtpOrServerError) {
+      return 'Failed to send email due to a mail server error. Please try again shortly.';
+    }
+    return rawMsg || 'Authentication failed. Please try again shortly.';
+  }
+
+  if (
+    lower.includes('user already registered') ||
+    lower.includes('already been registered') ||
+    lower.includes('user_already_exists')
+  ) {
+    return '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해 주세요.';
+  }
+
+  if (lower.includes('new password should be different') || lower.includes('same_password')) {
+    return '기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.';
+  }
+
+  if (
+    status === 429 ||
+    lower.includes('email rate limit exceeded') ||
+    lower.includes('over_email_send_rate_limit') ||
+    lower.includes('for security purposes, you can only request this after') ||
+    lower.includes('rate limit')
+  ) {
+    return '요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요.';
+  }
+
+  if (lower.includes('email not confirmed') || lower.includes('email_not_confirmed')) {
+    return '이메일 인증이 아직 완료되지 않았습니다. 메일함에서 인증을 먼저 완료해 주세요.';
+  }
+
+  if (lower.includes('invalid login credentials') || lower.includes('invalid_credentials')) {
+    return '이메일 또는 비밀번호가 올바르지 않습니다.';
+  }
+
+  if (lower.includes('unable to validate email address') || lower.includes('invalid email')) {
+    return '올바른 이메일 주소를 입력해 주세요.';
+  }
+
+  if (lower.includes('weak_password') || lower.includes('password should be at least')) {
+    return '비밀번호는 8자 이상, 영문과 숫자를 조합해 입력해 주세요.';
+  }
+
+  if (
+    lower.includes('auth session missing') ||
+    lower.includes('session_not_found') ||
+    lower.includes('otp_expired') ||
+    lower.includes('token has expired')
+  ) {
+    return '인증 또는 재설정 링크가 만료되었습니다. 다시 요청해 주세요.';
+  }
+
+  if (isSmtpOrServerError) {
+    return '메일 발송 서버 응답 오류로 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  }
+
+  if (lower.includes('signup is disabled')) {
+    return '현재 이메일 회원가입이 일시 중단되어 있습니다.';
+  }
+
+  if (rawMsg && /[가-힣]/.test(rawMsg)) {
+    return rawMsg;
+  }
+
+  return '인증 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+}

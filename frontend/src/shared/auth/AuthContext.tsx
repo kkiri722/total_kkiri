@@ -18,6 +18,7 @@ import { getFreshAccessToken, supabase } from './supabaseClient';
 import {
   EMAIL_RESEND_COOLDOWN_MS,
   evaluatePasswordStrength,
+  localizeAuthError,
   validateNewPassword,
 } from './passwordPolicy';
 
@@ -332,13 +333,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setAuthModalOpen(false);
               }
             } catch (err) {
-              setFormError(
-                err instanceof Error
-                  ? err.message
-                  : isEnRef.current
-                    ? 'Google authentication failed.'
-                    : 'Google 토큰 인증 중 오류가 발생했습니다.',
-              );
+              setFormError(localizeAuthError(err, isEnRef.current));
             } finally {
               setSubmitting(false);
             }
@@ -432,13 +427,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
     } catch (err) {
       suppressWorkGuardFor(0);
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? 'Google sign-in failed.'
-            : 'Google 로그인에 실패했습니다.',
-      );
+      setFormError(localizeAuthError(err, isEn));
       setSubmitting(false);
     }
   };
@@ -475,13 +464,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : '인증 메일을 다시 발송했습니다. 메일함(스팸함 포함)을 확인해 주세요.',
       );
     } catch (err) {
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? 'Failed to resend verification email.'
-            : '인증 메일 재발송 중 오류가 발생했습니다.',
-      );
+      setFormError(localizeAuthError(err, isEn));
     } finally {
       setResendingEmail(false);
     }
@@ -528,13 +511,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             : '비밀번호가 새 비밀번호로 변경되었습니다.',
         );
       } catch (err) {
-        setFormError(
-          err instanceof Error
-            ? err.message
-            : isEn
-              ? 'Failed to update password.'
-              : '비밀번호 변경 중 오류가 발생했습니다.',
-        );
+        setFormError(localizeAuthError(err, isEn));
       } finally {
         setSubmitting(false);
       }
@@ -581,7 +558,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             );
             return;
           }
-          // Non-rate-limit errors stay neutral to prevent account enumeration
+          if (
+            (error.status && error.status >= 500) ||
+            msgLower.includes('error sending') ||
+            msgLower.includes('535') ||
+            msgLower.includes('smtp')
+          ) {
+            setFormError(localizeAuthError(error, isEn));
+            return;
+          }
+          // Non-rate-limit, non-5xx errors stay neutral to prevent account enumeration
         }
         setResendCooldownUntil(Date.now() + EMAIL_RESEND_COOLDOWN_MS);
         setNowMs(Date.now());
@@ -804,13 +790,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthModalOpen(false);
       }
     } catch (err) {
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? 'Authentication failed.'
-            : '인증 처리 중 오류가 발생했습니다.',
-      );
+      setFormError(localizeAuthError(err, isEn));
     } finally {
       setSubmitting(false);
     }

@@ -4,6 +4,7 @@ import { suppressWorkGuardFor } from '../../../shared/guard/WorkGuardContext';
 import {
   EMAIL_RESEND_COOLDOWN_MS,
   evaluatePasswordStrength,
+  localizeAuthError,
   validateNewPassword,
 } from '../../../shared/auth/passwordPolicy';
 
@@ -189,7 +190,7 @@ export default function AuthModal({
                 onClose();
               }
             } catch (err) {
-              setErrorMsg(err.message || 'Google 토큰 인증 중 오류가 발생했습니다.');
+              setErrorMsg(localizeAuthError(err, isEn));
             } finally {
               setLoading(false);
             }
@@ -239,7 +240,7 @@ export default function AuthModal({
       if (error) throw error;
     } catch (err) {
       suppressWorkGuardFor(0);
-      setErrorMsg(err.message || 'Google 로그인 중 오류가 발생했습니다.');
+      setErrorMsg(localizeAuthError(err, isEn));
       setLoading(false);
     }
   };
@@ -276,9 +277,7 @@ export default function AuthModal({
           : '인증 메일을 다시 발송했습니다. 메일함(스팸함 포함)을 확인해 주세요.'
       );
     } catch (err) {
-      setErrorMsg(
-        err.message || (isEn ? 'Failed to resend verification email.' : '인증 메일 재발송 중 오류가 발생했습니다.')
-      );
+      setErrorMsg(localizeAuthError(err, isEn));
     } finally {
       setResendingEmail(false);
     }
@@ -321,7 +320,7 @@ export default function AuthModal({
         setMode('login');
         onClose();
       } catch (err) {
-        setErrorMsg(err.message || (isEn ? 'Failed to update password.' : '비밀번호 변경 중 오류가 발생했습니다.'));
+        setErrorMsg(localizeAuthError(err, isEn));
       } finally {
         setLoading(false);
       }
@@ -366,7 +365,16 @@ export default function AuthModal({
             );
             return;
           }
-          // Non-rate-limit errors stay neutral to prevent account enumeration
+          if (
+            (error.status && error.status >= 500) ||
+            msgLower.includes('error sending') ||
+            msgLower.includes('535') ||
+            msgLower.includes('smtp')
+          ) {
+            setErrorMsg(localizeAuthError(error, isEn));
+            return;
+          }
+          // Non-rate-limit, non-5xx errors stay neutral to prevent account enumeration
         }
         setResendCooldownUntil(Date.now() + EMAIL_RESEND_COOLDOWN_MS);
         setNowMs(Date.now());
@@ -575,7 +583,7 @@ export default function AuthModal({
         }
       }
     } catch (err) {
-      setErrorMsg(err.message || (isEn ? 'Authentication failed.' : '인증 처리 중 오류가 발생했습니다.'));
+      setErrorMsg(localizeAuthError(err, isEn));
     } finally {
       setLoading(false);
     }
