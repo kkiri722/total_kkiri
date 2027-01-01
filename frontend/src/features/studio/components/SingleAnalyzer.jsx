@@ -20,6 +20,11 @@ import {
 import {
   localizeFeedbackItemEn,
 } from '../utils/localizeCoachingEn';
+import {
+  buildPlatformLoudnessCards,
+  evaluateLufsMeterStatus,
+  getGenreTargetLufs,
+} from '../utils/audioDnaUtils';
 import { validateAudioFileClient } from '../utils/audioValidation';
 import { toast } from 'sonner';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
@@ -75,95 +80,100 @@ function AudioDNAProfileBars({ features, lang = 'ko' }) {
   const items = isEn
     ? [
         {
-          label: 'Groove / Danceability',
+          label: 'Rhythm & Groove',
           val: Math.round((features?.danceability ?? 0.5) * 100),
-          color: '#1ed760',
-          desc: 'Beat regularity & rhythmic pocket (70%+ excels on TikTok & Reels)',
+          desc: 'Beat regularity · bounce',
+          tip: 'Beat regularity & rhythmic pocket (70%+ suits dance & short-form)',
         },
         {
           label: 'Track Energy',
           val: Math.round((features?.energy ?? 0.5) * 100),
-          color: '#38bdf8',
-          desc: 'Sonic density & dynamic drive (Dance/Rock 75%+, Ballad 45~65%)',
+          desc: 'Sonic density · drive',
+          tip: 'Sonic density & dynamic drive (Dance/Rock 75%+, Ballad 45~65%)',
         },
         {
-          label: 'Brightness / Valence',
+          label: 'Brightness & Mood',
           val: Math.round((features?.valence ?? 0.5) * 100),
-          color: '#a855f7',
-          desc: 'Higher = bright/upbeat mood; lower = moody, dark, or atmospheric',
+          desc: 'Bright ↔ dark/emotive',
+          tip: 'Higher = bright/upbeat mood; lower = moody, dark, or atmospheric',
         },
         {
           label: 'Acoustic Texture',
           val: Math.round((features?.acousticness ?? 0.3) * 100),
-          color: '#fbbf24',
-          desc: 'Natural acoustic harmonics (guitar/piano) vs. synth/electronic balance',
+          desc: 'Acoustic vs. synth',
+          tip: 'Natural acoustic harmonics (guitar/piano) vs. synth/electronic balance',
         },
         {
-          label: 'Vocal / Rap Density (Speechiness)',
+          label: 'Vocal & Rap Density',
           val: Math.min(100, Math.round((features?.speechiness ?? 0.08) * 250)),
-          color: '#f472b6',
-          desc: 'Lyric articulation density (Pop vocals 10~25%, Hip-Hop/Rap 35%+)',
+          desc: 'Lyric attack · rap',
+          tip: 'Lyric articulation density (Pop vocals 10~25%, Hip-Hop/Rap 35%+)',
         },
         {
-          label: 'Spatial Room / Liveness',
+          label: 'Spatial Ambience',
           val: Math.min(100, Math.round((features?.liveness ?? 0.15) * 180)),
-          color: '#60a5fa',
-          desc: 'Ambience & reverb depth (Tight studio mix 15~35%, Live room 45%+)',
+          desc: 'Reverb · room depth',
+          tip: 'Ambience & reverb depth (Tight studio mix 15~35%, Live room 45%+)',
         },
       ]
     : [
         {
-          label: '리듬 바운스 (Danceability)',
+          label: '리듬 바운스',
           val: Math.round((features?.danceability ?? 0.5) * 100),
-          color: '#1ed760',
-          desc: '비트의 규칙성과 바운스 강도 (70%↑ 숏폼·댄스 유리)',
+          desc: '비트 규칙성 · 바운스',
+          tip: '비트의 규칙성과 바운스 강도 (70%↑ 숏폼·댄스 유리)',
         },
         {
-          label: '트랙 에너지 (Energy)',
+          label: '트랙 에너지',
           val: Math.round((features?.energy ?? 0.5) * 100),
-          color: '#38bdf8',
-          desc: '사운드의 꽉 찬 밀도와 역동성 (댄스/록 75%↑, 발라드 45~65%)',
+          desc: '사운드 밀도 · 역동성',
+          tip: '사운드의 꽉 찬 밀도와 역동성 (댄스/록 75%↑, 발라드 45~65%)',
         },
         {
-          label: '곡의 밝기·무드 (Valence)',
+          label: '밝기 · 무드',
           val: Math.round((features?.valence ?? 0.5) * 100),
-          color: '#a855f7',
-          desc: '높을수록 청량·밝은 무드, 낮을수록 감성·다크·몽환적 무드',
+          desc: '청량 ↔ 다크·감성',
+          tip: '높을수록 청량·밝은 무드, 낮을수록 감성·다크·몽환적 무드',
         },
         {
-          label: '어쿠스틱 질감 (Acousticness)',
+          label: '어쿠스틱 질감',
           val: Math.round((features?.acousticness ?? 0.3) * 100),
-          color: '#fbbf24',
-          desc: '전자음 대비 통기타·피아노 등 자연 배음의 비중',
+          desc: '자연 악기 배음 비중',
+          tip: '전자음 대비 통기타·피아노 등 자연 배음의 비중',
         },
         {
-          label: '보컬·랩 밀도 (Speechiness)',
+          label: '보컬 · 랩 밀도',
           val: Math.min(100, Math.round((features?.speechiness ?? 0.08) * 250)),
-          color: '#f472b6',
-          desc: '가사 발음 어택 밀도 (일반 보컬곡 10~25%, 힙합·랩 35%↑)',
+          desc: '가사 어택 · 랩 밀도',
+          tip: '가사 발음 어택 밀도 (일반 보컬곡 10~25%, 힙합·랩 35%↑)',
         },
         {
-          label: '공간 현장감 (Liveness)',
+          label: '공간 현장감',
           val: Math.min(100, Math.round((features?.liveness ?? 0.15) * 180)),
-          color: '#60a5fa',
-          desc: '리버브 잔향과 현장감 (스튜디오 정밀 녹음 15~35%, 라이브풍 45%↑)',
+          desc: '리버브 잔향 깊이',
+          tip: '리버브 잔향과 현장감 (스튜디오 정밀 녹음 15~35%, 라이브풍 45%↑)',
         },
       ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '6px' }}>
-      {items.map((item, idx) => (
-        <div key={idx}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '2px' }}>
-            <span style={{ color: '#e4e4e7', fontWeight: 700 }}>{item.label}</span>
-            <strong style={{ color: item.color }}>{item.val}%</strong>
+    <div className="dna-profile-grid">
+      {items.map((item, idx) => {
+        const isHighlight = item.val >= 60;
+        const valColor = isHighlight ? '#1ed760' : '#d4d4d8';
+        const barColor = isHighlight ? '#1ed760' : '#52525b';
+        return (
+          <div key={idx} className="dna-profile-tile" title={item.tip}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '11.5px', marginBottom: '2px', gap: '4px' }}>
+              <span style={{ color: '#e4e4e7', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>
+              <strong style={{ color: valColor, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{item.val}%</strong>
+            </div>
+            <div style={{ fontSize: '10px', color: '#71717a', marginBottom: '6px', lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.desc}</div>
+            <div className="bar-track" style={{ height: '5px', background: 'rgba(255,255,255,0.06)' }}>
+              <div className="bar-fill" style={{ width: `${item.val}%`, background: barColor }} />
+            </div>
           </div>
-          <div style={{ fontSize: '10.5px', color: '#a1a1aa', marginBottom: '5px' }}>{item.desc}</div>
-          <div className="bar-track" style={{ height: '7px' }}>
-            <div className="bar-fill" style={{ width: `${item.val}%`, background: item.color }} />
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -1464,10 +1474,6 @@ export default function SingleAnalyzer({
   const triggerReattachAudio = () => {
     reattachIntentRef.current = 'play_only';
     reattachFileInputRef.current?.click();
-  };
-  const openDoctorFromDna = () => {
-    setReportTab('doctor');
-    reportTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const isBuiltInSample = Boolean(result?.is_sample);
   const firstDoctorItemId = doctorImprovements[0]?.id ?? null;
@@ -4954,120 +4960,133 @@ export default function SingleAnalyzer({
         const tpColor = tp?.clipping_status === 'ISP_CLIPPING_RISK' ? '#fb7185' : tp?.clipping_status === 'LOUD_MASTER_BORDERLINE' ? '#fbbf24' : '#1ed760';
         const monoColor = sp?.mono_status === 'CRITICAL_PHASE_CANCEL' ? '#fb7185' : sp?.mono_status === 'LOW_END_SIDE_LEAK' ? '#fbbf24' : '#1ed760';
         const pocketColor = mx?.vocal_pocket_status === 'FORWARD_CLEAR_POCKET' ? '#1ed760' : '#fbbf24';
-        const lufsColor = (ls?.integrated_lufs ?? -14) > -8.0 ? '#fbbf24' : '#1ed760';
+        const trackGenre = result?.detected_genre || result?.genre;
+        const genreTargetLufs = getGenreTargetLufs(trackGenre);
+        const lufsStatus = evaluateLufsMeterStatus(ls?.integrated_lufs, genreTargetLufs, isEn);
+        const platformCards = ls
+          ? buildPlatformLoudnessCards(ls.integrated_lufs, tp?.true_peak_dbtp, trackGenre, isEn)
+          : [];
+        const platformToneColor = {
+          good: '#1ed760',
+          warn: '#fbbf24',
+          neutral: '#f4f4f5',
+        };
 
         return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {meter && ls && tp && sp && mx && (
+          {(meter && ls && tp && sp && mx) || (ls && platformCards.length > 0) ? (
             <div className="studio-meter-board">
-              <div className="studio-meter-board-title">
-                {isEn ? 'STUDIO MASTERING METER' : 'STUDIO MASTERING METER · 스튜디오 표준 계측'}
-              </div>
-              <div className="studio-meter-grid">
-                <div className="studio-meter-card">
-                  <div className="studio-meter-label">
-                    <span className="studio-meter-dot" style={{ background: lufsColor }} />
-                    {isEn ? 'INTEGRATED LUFS' : '통합 음압 (LUFS)'}
+              {meter && ls && tp && sp && mx && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <div className="studio-meter-board-title">
+                      {isEn ? 'Studio Metering' : '스튜디오 정밀 계측'}
+                    </div>
+                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#71717a' }}>
+                      {isEn ? '48kHz Measured' : '48kHz 실측'}
+                    </span>
                   </div>
-                  <div className="studio-meter-val" style={{ color: lufsColor }}>
-                    {ls.integrated_lufs} LUFS
-                  </div>
-                  <div className="studio-meter-sub">
-                    LRA {ls.lra_lu} LU · {isEn ? 'Stream' : '스트리밍'} {ls.streaming_delta_db > 0 ? `+${ls.streaming_delta_db}` : ls.streaming_delta_db} dB
-                  </div>
-                </div>
+                  <div className="studio-meter-grid">
+                    <div className="studio-meter-card">
+                      <div className="studio-meter-label">
+                        <span className="studio-meter-dot" style={{ background: lufsStatus.color }} />
+                        {isEn ? 'INTEGRATED LUFS' : '통합 음압 (LUFS)'}
+                      </div>
+                      <div className="studio-meter-val" style={{ color: lufsStatus.color }}>
+                        {ls.integrated_lufs} LUFS
+                      </div>
+                      <div className="studio-meter-sub">
+                        LRA {ls.lra_lu} LU · {lufsStatus.label}
+                      </div>
+                    </div>
 
-                <div className="studio-meter-card">
-                  <div className="studio-meter-label">
-                    <span className="studio-meter-dot" style={{ background: tpColor }} />
-                    {isEn ? 'TRUE PEAK' : '트루 피크'}
-                  </div>
-                  <div className="studio-meter-val" style={{ color: tpColor }}>
-                    {tp.true_peak_dbtp > 0 ? `+${tp.true_peak_dbtp}` : tp.true_peak_dbtp} dBTP
-                  </div>
-                  <div className="studio-meter-sub">
-                    {tpStatusText[tp.clipping_status] || tp.clipping_status}
-                  </div>
-                </div>
+                    <div className="studio-meter-card">
+                      <div className="studio-meter-label">
+                        <span className="studio-meter-dot" style={{ background: tpColor }} />
+                        {isEn ? 'TRUE PEAK' : '트루 피크'}
+                      </div>
+                      <div className="studio-meter-val" style={{ color: tpColor }}>
+                        {tp.true_peak_dbtp > 0 ? `+${tp.true_peak_dbtp}` : tp.true_peak_dbtp} dBTP
+                      </div>
+                      <div className="studio-meter-sub">
+                        {tpStatusText[tp.clipping_status] || tp.clipping_status}
+                      </div>
+                    </div>
 
-                <div className="studio-meter-card">
-                  <div className="studio-meter-label">
-                    <span className="studio-meter-dot" style={{ background: monoColor }} />
-                    {isEn ? 'STEREO PHASE & SUB' : '스테레오 위상 & 저역'}
-                  </div>
-                  <div className="studio-meter-val" style={{ color: monoColor }}>
-                    {sp.phase_correlation >= 0 ? `+${sp.phase_correlation}` : sp.phase_correlation}
-                  </div>
-                  <div className="studio-meter-sub">
-                    120Hz Side {sp.low_120hz_side_pct}% · {monoStatusText[sp.mono_status] || sp.mono_status}
-                  </div>
-                </div>
+                    <div className="studio-meter-card">
+                      <div className="studio-meter-label">
+                        <span className="studio-meter-dot" style={{ background: monoColor }} />
+                        {isEn ? 'STEREO PHASE & SUB' : '스테레오 위상 & 저역'}
+                      </div>
+                      <div className="studio-meter-val" style={{ color: monoColor }}>
+                        {sp.phase_correlation >= 0 ? `+${sp.phase_correlation}` : sp.phase_correlation}
+                      </div>
+                      <div className="studio-meter-sub">
+                        120Hz Side {sp.low_120hz_side_pct}% · {monoStatusText[sp.mono_status] || sp.mono_status}
+                      </div>
+                    </div>
 
-                <div className="studio-meter-card">
-                  <div className="studio-meter-label">
-                    <span className="studio-meter-dot" style={{ background: pocketColor }} />
-                    {result?.is_instrumental
-                      ? (isEn ? 'CENTER POCKET FOCUS' : '센터 멜로디 포켓')
-                      : (isEn ? 'VOCAL POCKET FOCUS' : '보컬 포켓 선명도')}
+                    <div className="studio-meter-card">
+                      <div className="studio-meter-label">
+                        <span className="studio-meter-dot" style={{ background: pocketColor }} />
+                        {result?.is_instrumental
+                          ? (isEn ? 'CENTER POCKET FOCUS' : '센터 멜로디 포켓')
+                          : (isEn ? 'VOCAL POCKET FOCUS' : '보컬 포켓 선명도')}
+                      </div>
+                      <div className="studio-meter-val" style={{ color: pocketColor }}>
+                        {mx.center_vocal_focus_db !== null && mx.center_vocal_focus_db !== undefined
+                          ? `${mx.center_vocal_focus_db >= 0 ? '+' : ''}${mx.center_vocal_focus_db} dB`
+                          : (isEn ? 'Mono' : '모노 음원')}
+                      </div>
+                      <div className="studio-meter-sub">
+                        vs Mud {mx.vocal_to_mud_db >= 0 ? `+${mx.vocal_to_mud_db}` : mx.vocal_to_mud_db} dB · {pocketStatusText[mx.vocal_pocket_status] || mx.vocal_pocket_status}
+                      </div>
+                    </div>
                   </div>
-                  <div className="studio-meter-val" style={{ color: pocketColor }}>
-                    {mx.center_vocal_focus_db !== null && mx.center_vocal_focus_db !== undefined
-                      ? `${mx.center_vocal_focus_db >= 0 ? '+' : ''}${mx.center_vocal_focus_db} dB`
-                      : (isEn ? 'Mono' : '모노 음원')}
+                </>
+              )}
+
+              {ls && platformCards.length > 0 && (
+                <div className={meter && tp && sp && mx ? 'platform-loudness-section' : 'platform-loudness-section flat'}>
+                  <div className="platform-loudness-header">
+                    <div className="studio-meter-board-title">
+                      {isEn ? 'Platform Loudness Simulation' : '플랫폼별 재생 음압 비교'}
+                    </div>
+                    <span className="platform-loudness-note">
+                      {isEn
+                        ? 'Global streams typically turn down -3~-6 dB'
+                        : '상업 마스터도 글로벌 스트리밍 -3~-6 dB 감쇄 재생'}
+                    </span>
                   </div>
-                  <div className="studio-meter-sub">
-                    vs Mud {mx.vocal_to_mud_db >= 0 ? `+${mx.vocal_to_mud_db}` : mx.vocal_to_mud_db} dB · {pocketStatusText[mx.vocal_pocket_status] || mx.vocal_pocket_status}
+                  <div className="platform-loudness-grid">
+                    {platformCards.map((card) => (
+                      <div key={card.id} className="platform-loudness-card">
+                        <div className="platform-loudness-name">{card.name}</div>
+                        <div
+                          className="platform-loudness-val"
+                          style={{ color: platformToneColor[card.tone] || '#f4f4f5' }}
+                        >
+                          {card.value}
+                        </div>
+                        <div className="platform-loudness-sub">{card.sub}</div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              </div>
+              )}
             </div>
-          )}
+          ) : null}
 
           <div className="dna-profile-box">
-            <div className="dna-profile-header">
-              <div style={{ fontSize: '13px', fontWeight: 850, color: '#fff' }}>
-                {isEn ? 'AUDIO DNA 6-AXIS PROFILE' : 'AUDIO DNA 6대 핵심 프로필'}
+            <div className="dna-profile-header" style={{ marginBottom: '8px' }}>
+              <div style={{ fontSize: '12.5px', fontWeight: 850, color: '#e4e4e7' }}>
+                {isEn ? 'Sound Character Profile' : '사운드 성향 프로필'}
               </div>
-              <div className="dna-meta-chips">
-                <span className="dna-meta-chip">{result.extracted_features.tempo} BPM</span>
-                <span className="dna-meta-chip">
-                  {result.extracted_features.key_name || getKeyName(result.extracted_features.key, result.extracted_features.mode)}
-                </span>
-              </div>
+              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#71717a' }}>
+                {isEn ? '60%+ Highlighted' : '60%+ 핵심 강조'}
+              </span>
             </div>
             <AudioDNAProfileBars features={result.extracted_features} lang={lang} />
-          </div>
-
-          <div className="dna-doctor-invite-card">
-            <div className="dna-doctor-invite-left">
-              <div className="kkiri-holo-avatar">
-                <img src="/icon-192.png" alt="KKIRI" />
-                <span className="kkiri-live-dot" />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div className="dna-doctor-invite-title">
-                  {doctorImprovements.length > 0
-                    ? (isEn
-                        ? `${doctorImprovements.length} Mix Improvements Found in Sound Doctor`
-                        : `개선 포인트 ${doctorImprovements.length}건 · 사운드 닥터에서 처방 확인`)
-                    : (isEn
-                        ? 'Core Balance Solid — View Full Doctor Notes'
-                        : '기초 밸런스 양호 · 사운드 닥터 리포트 확인')}
-                </div>
-                <div className="dna-doctor-invite-sub">
-                  {isEn
-                    ? 'Switch back to AI Sound Doctor for measured causes, quick fixes, and Deep Coach full-track coaching notes.'
-                    : 'AI 사운드 닥터 탭에서 실측 근거, 1차 처방 및 Deep Coach 전곡 정밀 청취 노트를 확인하세요.'}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="dna-doctor-invite-btn"
-              onClick={openDoctorFromDna}
-            >
-              {isEn ? 'Open Sound Doctor →' : '사운드 닥터 보기 →'}
-            </button>
           </div>
         </div>
         );

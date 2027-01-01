@@ -1,4 +1,4 @@
-const GENRE_LUFS_TARGETS = {
+export const GENRE_LUFS_TARGETS = {
   edm: -7.0,
   'k-pop': -7.8,
   rock: -8.0,
