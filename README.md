@@ -18,7 +18,7 @@
 
 | 구분 | 내용 |
 |---|---|
-| 개발 기간 | 2026-11-11 ~ 2026-12-31 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
+| 개발 기간 | 2026-11-11 ~ 2027-01-01 (`KKIRIAI` AI 엔진 11/11~ · `total_kkiri` 웹 허브 12/10~) |
 | 개발 인원 | 1인 개발 (`kkiri722`) |
 | 메인 웹 / AI 백엔드 | https://www.kkiriplug.com/ · https://kkiri722-kkiri722-hit-backend.hf.space |
 | 단독 앱 (TWA 통합) / 레포 | https://kkiri-ai.netlify.app/ · [`total_kkiri`](https://github.com/kkiri722/total_kkiri) (통합 메인) · [`KKIRIAI`](https://github.com/kkiri722/KKIRIAI) (레거시 아카이브) |
@@ -45,9 +45,9 @@
 | 영역 | 하는 일 |
 |---|---|
 | 홈 | 3D 끼리 매니저 히어로 (3포즈 14초 전환 · 클릭 즉시 챗봇 열기) · 2트랙 보정 전후 실제 A/B 청음 · 크리에이티브 4종 · AI 아트워크 부채꼴 쇼케이스 · 릴리즈 4단계 · `[새소식]` · `KR \| EN` 글로벌 토글 |
-| 스튜디오 | `1곡 분석`(발매 완성도 **`RELEASE SCORE`** · 비로그인 3초 샘플 리포트 체험 `KR/EN` · DAW 트랜스포트 파형·5대역 스펙트럼 미터 · 48kHz 음향 계측 · Sound Doctor · Deep Coach `전곡 정밀 청취 최대 4분`) · `AI 믹스+보정`(1트랙 보정 · 보컬+비트 2트랙 로컬 믹스 `5종 사운드 프리셋 · 7단계 48kHz DSP`) · `AI 마스터링`(24-bit 48kHz WAV 단독) |
+| 스튜디오 | `1곡 분석`(발매 완성도 **`RELEASE SCORE`** · 비로그인 3초 샘플 리포트 체험 `KR/EN` · DAW 트랜스포트 파형·5대역 스펙트럼 미터 · Sound Doctor · `오디오 DNA`(48kHz 정밀 계측 · 플랫폼별 재생 음압 비교 · 6대 사운드 성향) · Deep Coach `전곡 정밀 청취 최대 4분`) · `AI 믹스+보정`(1트랙 보정 · 보컬+비트 2트랙 로컬 믹스 `5종 사운드 프리셋 · 프리셋별 라이브 사운드 프로파일 · 7단계 48kHz DSP`) · `AI 마스터링`(24-bit 48kHz WAV 단독) |
 | 크리에이티브 | `커버 에디터`(로컬 `3000×3000` · 비로그인 샘플 체험 / 업로드·저장 무료 로그인, 조개 0개) · `AI 아트워크`(2단계 쇼케이스 + 구도·프롬프트 강도 조절 워크벤치 · 곡 DNA 연동 1장 → 에디터 직결) · `타이틀 선정`(장르 적응형 훅 · 4축 공정 비교 `구조 38% · 훅 22% · 트렌드 15% · 사운드 25%` · 발매 목적 3모드 · 랜덤 블라인드 15초 A/B · AI A&R 브리핑 · 2~5곡 3조개 · 6~10곡 5조개) · `작사 · 라임`(한·영 라임 보조) |
-| 릴리즈·발매 | 유통사 제출 서류(XLSX·DOCX)·DDEX ZIP·납품 폴더 자동 생성 4단계 도구 (샘플 폴더 1클릭 체험 · 자료 투입 → 확인 → 검수 → 저장) |
+| 릴리즈·발매 | 유통사 제출 서류(XLSX·DOCX)·DDEX ZIP·납품 폴더 자동 생성 4단계 도구 (샘플 폴더 1클릭 체험 · 자료 투입 → 확인 → 엑셀 배율·전체화면 검수 & 저장 전 미정리 항목 점검 가드 → 저장) |
 | 커뮤니티 | `내 작업실`(맵 7종 · 소품·트로피 36종 · 간판 링크 · 공개 갤러리 & 하트) · 게시판(`피드백` · `AI` · `협업`) · 퀴즈(`120문항 3분 퀴즈`) |
 | 마이 · 고객지원 | 내 계정 · 작업 기록 · 조개/패스 현황 · **`끼리 매니저`**(정식 출시 · 하이브리드 RAG + D-Day 역산/플레이북 안내 챗봇 · 중앙 모달) |
 
@@ -63,7 +63,7 @@
 
 - **Frontend:** React 19, Vite 6, TypeScript 5.8 (`strict`), Tailwind CSS 4(`@container`), `wavesurfer.js`, Web Worker 48kHz 5초 청크 DSP 엔진, `docx-preview`, `jspdf`, `jszip`, GTM/GA4
 - **Backend / ML · DSP:** FastAPI, Uvicorn (`2 vCPU / 16GB`), `librosa` 48kHz, `scipy`, `soundfile`, `LAION-CLAP`, `CatBoostRegressor`, `torch`, `cmudict`, `RapidFuzz`
-- **AI / Data / 배포:** Gemini API(선택 기능 전용: Deep Coach·커버 디렉팅·비정형 메모 보조·타이틀 AI A&R 브리핑·끼리 매니저) / OpenAI 폴백, Supabase, Cloudflare Pages, Netlify, Hugging Face Spaces, GitHub Actions
+- **AI / Data / 배포:** Gemini API(선택 기능 전용: Deep Coach·커버 디렉팅·비정형 메모 보조·타이틀 AI A&R 브리핑·끼리 매니저) / OpenAI·Anthropic 폴백, Supabase, Resend (Custom SMTP), Cloudflare Pages, Netlify, Hugging Face Spaces, GitHub Actions
 
 ---
 
@@ -104,6 +104,7 @@
 - **끼리 매니저 (정식 출시 · 하이브리드 RAG 챗봇):** 홈 히어로 3D 마스코트(3포즈 14초 크로스페이드) 및 좌측 하단 메뉴에서 중앙 모달로 진입. 기본 가이드·실시간 패스/조개 조회는 횟수 미차감, D-Day 발매 역산·6대 상황별 플레이북·후속 대화 연결은 Gemini LLM(`일 10회 무료`)으로 처리하며 읽기 전용·대화 원문 서버 미보관(자정 자동 정리)·프롬프트 인젝션/범위 밖 차단 적용.
 - **릴리즈·발매 컴파일러:** `sanitizer` → 규칙 파서 → 39규칙 QA → `precision gate` 다중 방어선, `ooxml_patcher.py` · `docx_compiler.py` XML 직접 패치로 유통사 원본 서식·수식 보존, DDEX ERN 4.3 ZIP · 로컬 음원/커버 규격 검수.
 - **순환형 무료 경제 & 저비용 아키텍처 (월 `$12~$14` · 고정 `$9` + API `$3~$5`):** 유료 결제 없이 일일 무료 패스(1곡 분석 `10회`, 마스터링 `1~3회`, Deep Coach `1회`, 2트랙 믹스·커버 에디터·라임·마스터링 A/B 무제한) + 미션 조개(`20개 상한 · 30일 FIFO`)로 운영한다. 기본 코어 5종은 외부 LLM `0%` 자체 엔진으로 처리하고 선택 연동 5종만 Gemini API를 호출하며, HMAC-SHA256 1회성 위임 토큰, 환불 영수증 검증, 이중 USD 일일 서킷 브레이커, Cloudflare Edge 자동 인식 IP 방어, **Zero-PII 퍼널 계측(`trackFunnel`: 기능별 `start/success/fail/abandon`, 커스텀 파라미터 0개)** 으로 원가와 어뷰징을 통제하고 이탈 구간을 추적한다.
+- **실서비스 이메일 인증 보안:** `Resend Custom SMTP`(`kkiriplug.com` · `noreply@kkiriplug.com` · 한국어 다크 카드 템플릿), `Confirm email` 필수, 프론트+Supabase 이중 비밀번호 정책(`8~128자 · 영문+숫자 · 취약 비번 46종 차단`, 기존 6자 로그인 호환), `비밀번호 찾기/재설정`(`PASSWORD_RECOVERY` 자동 모달) · 인증 메일 60초 재발송, 5회 실패 10분 잠금 및 한국어 오류 안내(`localizeAuthError`)를 통합 허브·단독 앱 공통 적용한다.
 
 ---
 
