@@ -530,19 +530,6 @@ export function HubShell() {
             </button>
             <div className="hidden items-center gap-2.5 md:flex">
               <h1 className="whitespace-nowrap text-[13.5px] font-semibold text-zinc-100">{currentLabel}</h1>
-              {activeTab === 'studio' && (
-                <a
-                  href="https://kkiri-ai.netlify.app/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.1] bg-[#111114] px-2.5 py-0.5 text-[11.5px] font-medium text-zinc-400 transition hover:border-[#1ed760]/45 hover:text-[#1ed760]"
-                >
-                  <span>
-                    {isEn ? 'Also available as Standalone App' : '스튜디오는 단독 앱으로도 사용 가능합니다'}
-                  </span>
-                  <ExternalLink className="h-3 w-3 shrink-0" strokeWidth={1.8} />
-                </a>
-              )}
             </div>
           </div>
 

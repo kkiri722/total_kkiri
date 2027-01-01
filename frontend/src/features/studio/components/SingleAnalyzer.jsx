@@ -2064,9 +2064,6 @@ export default function SingleAnalyzer({
                   <span className="text-[13px] font-extrabold text-white">
                     {isEn ? 'Analysis Report Preview' : '분석 리포트 미리보기'}
                   </span>
-                  <span className="rounded-full border border-[#1ed760]/30 bg-[#0d2918] px-2 py-0.5 text-[10px] font-bold text-[#4ade80]">
-                    {isEn ? 'Doctor · Deep Coach' : '사운드 닥터 · 딥코치'}
-                  </span>
                 </div>
 
                 <div className="mt-3 rounded-xl border border-white/[0.07] bg-[#0d0d11] p-3.5">

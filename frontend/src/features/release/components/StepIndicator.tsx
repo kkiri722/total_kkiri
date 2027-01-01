@@ -16,6 +16,7 @@ export type WizardStep = 0 | 1 | 2 | 3 | 4;
 interface StepIndicatorProps {
   currentStep: WizardStep;
   canGoEditor: boolean;
+  canGoExport?: boolean;
   onGoStep: (step: WizardStep) => void;
   errorCount: number;
   warnCount: number;
@@ -48,9 +49,10 @@ const STEPS: Array<{
 export function StepIndicator({
   currentStep,
   canGoEditor,
+  canGoExport,
   onGoStep,
   errorCount,
-  warnCount: _warnCount,
+  warnCount,
   hasCompiled = false,
   templateFormat = 'xlsx',
   isExporting = false,
@@ -64,14 +66,16 @@ export function StepIndicator({
   onJumpToFirstError,
 }: StepIndicatorProps) {
   const [confirmKind, setConfirmKind] = useState<'folder' | 'doc' | null>(null);
+  const allowExportStep = canGoExport ?? canGoEditor;
 
   const primaryDocKind: 'xlsx' | 'docx' | 'csv' =
     templateFormat === 'docx' ? 'docx' : templateFormat === 'csv' ? 'csv' : 'xlsx';
   const hasMissing = missingRequired.length > 0;
+  const hasAnyWarning = errorCount > 0 || warnCount > 0 || hasMissing;
 
   const requestExport = (kind: 'folder' | 'doc') => {
     if (!hasCompiled) return;
-    if (errorCount > 0 || hasMissing) {
+    if (hasAnyWarning) {
       setConfirmKind(kind);
     } else if (kind === 'folder') {
       onExportFolder?.();
@@ -80,7 +84,7 @@ export function StepIndicator({
     }
   };
 
-  const showActionBar = (currentStep === 2 || currentStep === 3) && hasCompiled;
+  const showActionBar = currentStep === 3 && hasCompiled;
   const actionControls = showActionBar ? (
     <>
       {hasMissing ? (
@@ -97,10 +101,19 @@ export function StepIndicator({
         <button
           type="button"
           onClick={onJumpToFirstError}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/12 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/20"
+        >
+          <AlertCircle className="h-3 w-3 text-rose-400" />
+          오류 {errorCount}건
+        </button>
+      ) : warnCount > 0 ? (
+        <button
+          type="button"
+          onClick={onJumpToFirstError}
           className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-400/45 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
         >
           <AlertCircle className="h-3 w-3 text-amber-300" />
-          확인 {errorCount}건
+          확인 필요 {warnCount}건
         </button>
       ) : (
         <span className="hidden items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono-code text-[11px] font-semibold text-emerald-300 xl:inline-flex">
@@ -163,12 +176,16 @@ export function StepIndicator({
         onSelect={(id) => {
           const next = Number(id) as WizardStep;
           const clickable =
-            next === 1 || ((next === 2 || next === 3 || next === 4) && canGoEditor);
+            next === 1 ||
+            ((next === 2 || next === 3) && canGoEditor) ||
+            (next === 4 && allowExportStep);
           if (clickable) onGoStep(next);
         }}
         items={STEPS.map((st) => {
           const clickable =
-            st.id === 1 || ((st.id === 2 || st.id === 3 || st.id === 4) && canGoEditor);
+            st.id === 1 ||
+            ((st.id === 2 || st.id === 3) && canGoEditor) ||
+            (st.id === 4 && allowExportStep);
           return {
             id: String(st.id),
             stepNum: st.stepNum,
@@ -184,19 +201,23 @@ export function StepIndicator({
 
       {confirmKind && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-rose-500/45 bg-[#10151C] p-5 shadow-2xl">
-            <div className="flex items-center gap-2.5 text-rose-300">
-              <AlertCircle className="h-5 w-5 text-rose-400" />
+          <div className={`w-full max-w-md rounded-2xl border bg-[#10151C] p-5 shadow-2xl ${errorCount > 0 || hasMissing ? 'border-rose-500/45' : 'border-amber-400/45'}`}>
+            <div className={`flex items-center gap-2.5 ${errorCount > 0 || hasMissing ? 'text-rose-300' : 'text-amber-200'}`}>
+              <AlertCircle className={`h-5 w-5 ${errorCount > 0 || hasMissing ? 'text-rose-400' : 'text-amber-300'}`} />
               <h3 className="text-sm font-bold">
                 {hasMissing
                   ? `필수 정보가 비어 있습니다: ${missingRequired.join(', ')}`
-                  : `반려 확정 오류 ${errorCount}건이 남아 있습니다`}
+                  : errorCount > 0
+                    ? `반려 확정 오류 ${errorCount}건이 남아 있습니다`
+                    : `확인 필요(노랑) 항목 ${warnCount}건이 남아 있습니다`}
               </h3>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#CBD5E1]">
               {hasMissing
                 ? '이대로 저장하면 유통사 양식에 해당 칸이 비어 있는 채로 나갑니다. 자료를 보완하거나, 알고 있다면 그대로 저장할 수 있어요.'
-                : '오류를 수정하거나 실제 문제가 없다면 [문제없음]으로 승인한 뒤 저장하는 것을 권장합니다.'}
+                : errorCount > 0
+                  ? '오류를 수정하거나 실제 문제가 없다면 [문제없음]으로 승인한 뒤 저장하는 것을 권장합니다.'
+                  : '아직 정리되지 않은 확인 필요 항목이 있습니다. 해당 셀로 바로 이동해 확인한 뒤 저장할 수 있어요.'}
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
@@ -220,7 +241,7 @@ export function StepIndicator({
                 }}
                 className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-[#04150A] hover:bg-emerald-400 cursor-pointer"
               >
-                {hasMissing ? '자료 보완하러 가기' : '오류 먼저 확인하기'}
+                {hasMissing ? '자료 보완하러 가기' : '첫 항목 바로 확인하기'}
               </button>
             </div>
           </div>

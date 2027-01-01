@@ -1269,24 +1269,71 @@ export default function AiMixingStudio({
     INTENSITY_OPTIONS.find((opt) => opt.id === intensity) || INTENSITY_OPTIONS[1];
   const activeTwoTrackPresetObj =
     TWO_TRACK_PRESETS[twoTrackPresetId] || TWO_TRACK_PRESETS.clean;
-  const polishDspStages = [
-    { num: '01', name: 'M/S 저역 로우컷', spec: 'Mid 20~35 · Side 80~125Hz' },
-    { num: '02', name: '먹먹함·통울림 동적 EQ', spec: '170~400Hz' },
-    { num: '03', name: 'M/S 거친 중고역 가드', spec: '2~4.8kHz' },
-    { num: '04', name: '보컬 포켓 · 인스트 분기', spec: '2.4~3.3kHz' },
-    { num: '05', name: '모음 대비 치찰음 디에서', spec: '4.5~8kHz' },
-    { num: '06', name: '공기감 · 손실음원 가드', spec: '9.2 / 11.5kHz' },
-    { num: '07', name: '트랜지언트 · True-Peak', spec: '4x · -1.0 dBTP' },
+  const activeTwoTrackSettings = activeTwoTrackPresetObj.settings || {};
+  const activeTwoTrackProfile = activeTwoTrackPresetObj.dspProfile || {};
+  const activeVocalTargetLu = activeTwoTrackProfile.vocalTargetLu ?? 0;
+  const twoTrackProfileMeters = [
+    {
+      label: '보컬 선명도',
+      pct: activeTwoTrackSettings.clarity ?? 55,
+      value: `${activeTwoTrackSettings.clarity ?? 55}%`,
+    },
+    {
+      label: '압축 · 펀치감',
+      pct: activeTwoTrackSettings.compression ?? 45,
+      value: `${activeTwoTrackSettings.compression ?? 45}% · FET ${activeTwoTrackProfile.fetRatio ?? 4.5}:1 / Opto ${activeTwoTrackProfile.optoRatio ?? 2.8}:1`,
+    },
+    {
+      label: '공간감 (리버브)',
+      pct: activeTwoTrackSettings.reverb ?? 28,
+      value: `${activeTwoTrackSettings.reverb ?? 28}% · 프리딜레이 ${activeTwoTrackProfile.preDelayMs ?? 28}ms`,
+    },
+    {
+      label: '비트 포켓',
+      pct: activeTwoTrackSettings.beatPocket ?? 50,
+      value: `${activeTwoTrackSettings.beatPocket ?? 50}% · 타깃 ${activeVocalTargetLu > 0 ? `+${activeVocalTargetLu}` : activeVocalTargetLu}LU`,
+    },
   ];
-  const activeTwoTrackPreDelayMs = activeTwoTrackPresetObj?.dspProfile?.preDelayMs ?? 28;
-  const twoTrackEngineSteps = [
-    { num: '01', name: '싱크 정렬 · 노이즈 정리', spec: '±200ms · 소프트 게이트' },
-    { num: '02', name: '방 공명 노치 · 머드 컷', spec: 'HPF · 260Hz 동적 EQ' },
-    { num: '03', name: '보컬 라이더 · 2단 컴프', spec: '1176 FET → LA-2A Opto' },
-    { num: '04', name: '한국어 치찰음 디에서', spec: '6kHz / 200~3.5kHz 비율' },
-    { num: '05', name: '톤 매칭 · 아날로그 배음', spec: '3.4k/10.5k · ADAA 14%' },
-    { num: '06', name: '덕킹 리버브 · 슬랩백 딜레이', spec: `프리딜레이 ${activeTwoTrackPreDelayMs}ms · 75/105ms` },
-    { num: '07', name: '6밴드 비트 포켓 · 글루', spec: '500Hz~5.2kHz · 120Hz SC' },
+  const twoTrackProfileChips = [
+    { label: 'HPF 로우컷', value: `${activeTwoTrackSettings.hpfHz ?? 90}Hz` },
+    { label: '치찰음 디에서', value: `${activeTwoTrackSettings.deEss ?? 45}%` },
+    { label: '슬랩백 딜레이', value: `${activeTwoTrackProfile.slapGainDb ?? -21}dB` },
+  ];
+  const twoTrackEngineCompact = [
+    { num: '01', name: '싱크 정렬 · 노이즈·공명 정리', spec: '±200ms · HPF · 머드 컷' },
+    { num: '02', name: '보컬 라이더 · 2단 컴프 · 디에서', spec: '1176 FET → LA-2A · 6kHz' },
+    { num: '03', name: '덕킹 리버브 · 6밴드 비트 포켓', spec: '슬랩백 · 120Hz SC · 글루' },
+  ];
+  const polishProfileMap = {
+    gentle: [
+      { label: '저역 · 먹먹함 정리', pct: 32, value: '32%' },
+      { label: '보컬 포켓 선명도', pct: 38, value: '38%' },
+      { label: '치찰음 · 고역 가드', pct: 42, value: '42%' },
+      { label: '원곡 톤 보존율', pct: 92, value: '92%' },
+    ],
+    standard: [
+      { label: '저역 · 먹먹함 정리', pct: 62, value: '62%' },
+      { label: '보컬 포켓 선명도', pct: 65, value: '65%' },
+      { label: '치찰음 · 고역 가드', pct: 64, value: '64%' },
+      { label: '원곡 톤 보존율', pct: 74, value: '74%' },
+    ],
+    strong: [
+      { label: '저역 · 먹먹함 정리', pct: 86, value: '86%' },
+      { label: '보컬 포켓 선명도', pct: 84, value: '84%' },
+      { label: '치찰음 · 고역 가드', pct: 82, value: '82%' },
+      { label: '원곡 톤 보존율', pct: 52, value: '52%' },
+    ],
+  };
+  const polishProfileMeters = polishProfileMap[intensity] || polishProfileMap.standard;
+  const polishProfileChips = [
+    { label: 'True-Peak', value: '-1.0 dBTP' },
+    { label: '음압 변화', value: '동일 유지' },
+    { label: '처리 방식', value: 'M/S 안전 한도' },
+  ];
+  const polishEngineCompact = [
+    { num: '01', name: 'M/S 저역 로우컷 · 먹먹함 정리', spec: 'Mid/Side · 170~400Hz' },
+    { num: '02', name: '거친 중고역 · 보컬 포켓 · 디에서', spec: '2~4.8k · 4.5~8kHz' },
+    { num: '03', name: '공기감 가드 · True-Peak 마감', spec: '9.2/11.5k · -1.0 dBTP' },
   ];
 
   return (
@@ -1636,89 +1683,181 @@ export default function AiMixingStudio({
             </div>
           </section>
 
-          {/* Right 5 Cols (Desktop Only): Live DSP Engine Inspector + Specs */}
+          {/* Right 5 Cols (Desktop Only): Live Preset Sound Profile + Compact Engine Summary */}
           <aside className="hidden flex-col gap-4 lg:col-span-5 lg:flex">
             {effectiveMixMode === 'polish' ? (
-              <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-extrabold text-white">
-                    7단계 M/S 스마트 보정 체인
-                  </span>
-                  <span className="text-[11.5px] font-bold text-[#4ade80]">
-                    {activePolishIntensityOpt.ko.replace(' (추천)', '')}
-                  </span>
-                </div>
-                <div className="mt-3 divide-y divide-white/[0.05] rounded-xl border border-white/[0.07] bg-[#0d0d11]">
-                  {polishDspStages.map((stage) => (
-                    <div
-                      key={stage.num}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12px]"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="font-mono-code text-[10.5px] font-bold text-[#1ed760]">
-                          {stage.num}
-                        </span>
-                        <span className="truncate font-semibold text-zinc-100">
-                          {stage.name}
-                        </span>
+              <>
+                <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-extrabold text-white">
+                      보정 강도 프로필
+                    </span>
+                    <span className="text-[11.5px] font-bold text-[#4ade80]">
+                      {activePolishIntensityOpt.ko.replace(' (추천)', '')}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-zinc-400">
+                    {activePolishIntensityOpt.desc}
+                  </p>
+                  <div className="mt-4 space-y-3">
+                    {polishProfileMeters.map((m) => (
+                      <div key={m.label}>
+                        <div className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px]">
+                          <span className="font-semibold text-zinc-200">{m.label}</span>
+                          <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
+                            {m.value}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#1ed760] to-[#4ade80] transition-all duration-300 ease-out"
+                            style={{ width: `${m.pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
-                        {stage.spec}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-extrabold text-white">
-                    48kHz 로컬 2트랙 믹싱 엔진
-                  </span>
-                  <span className="text-[11.5px] font-bold text-[#4ade80]">
-                    {activeTwoTrackPresetObj.ko}
-                  </span>
-                </div>
-                <div className="mt-3 divide-y divide-white/[0.05] rounded-xl border border-white/[0.07] bg-[#0d0d11]">
-                  {twoTrackEngineSteps.map((st) => (
-                    <div
-                      key={st.num}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12px]"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="font-mono-code text-[10.5px] font-bold text-[#1ed760]">
-                          {st.num}
-                        </span>
-                        <span className="truncate font-semibold text-zinc-100">{st.name}</span>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    {polishProfileChips.map((chip) => (
+                      <div
+                        key={chip.label}
+                        className="rounded-xl border border-white/[0.06] bg-[#0d0d11] px-2.5 py-2 text-center"
+                      >
+                        <div className="text-[10px] text-zinc-500">{chip.label}</div>
+                        <div className="font-mono-code mt-0.5 text-[11px] font-bold text-zinc-100">
+                          {chip.value}
+                        </div>
                       </div>
-                      <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
-                        {st.spec}
-                      </span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
 
-            <div className="flex flex-1 flex-col rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
-              <div className="mb-3 text-[13px] font-extrabold text-white">
-                모드별 출력 규격
-              </div>
-              <div className="space-y-2.5 text-[12px]">
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
-                  <span className="text-zinc-400">2트랙 AI 믹스</span>
-                  <span className="font-bold text-[#4ade80]">브라우저 로컬 · 24-bit WAV</span>
+                <div className="flex flex-1 flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-extrabold text-white">
+                        M/S 스마트 보정 엔진
+                      </span>
+                      <span className="font-mono-code text-[10.5px] font-semibold text-zinc-400">
+                        7-Stage M/S
+                      </span>
+                    </div>
+                    <div className="mt-3 divide-y divide-white/[0.05] rounded-xl border border-white/[0.07] bg-[#0d0d11]">
+                      {polishEngineCompact.map((st) => (
+                        <div
+                          key={st.num}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12px]"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="font-mono-code text-[10.5px] font-bold text-[#1ed760]">
+                              {st.num}
+                            </span>
+                            <span className="truncate font-semibold text-zinc-100">
+                              {st.name}
+                            </span>
+                          </div>
+                          <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
+                            {st.spec}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2 text-[11.5px]">
+                    <span className="text-zinc-400">출력 · 패스</span>
+                    <span className="font-bold text-zinc-100">
+                      일 6회 무료 패스 · 풀버전 WAV 2조개
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
-                  <span className="text-zinc-400">1트랙 빠른 보정</span>
-                  <span className="font-bold text-zinc-100">일 6회 패스 · 풀버전 WAV 2조개</span>
+              </>
+            ) : (
+              <>
+                <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-extrabold text-white">
+                      프리셋 사운드 프로필
+                    </span>
+                    <span className="text-[11.5px] font-bold text-[#4ade80]">
+                      {activeTwoTrackPresetObj.ko}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-zinc-400">
+                    {activeTwoTrackPresetObj.subtitle}
+                  </p>
+                  <div className="mt-4 space-y-3">
+                    {twoTrackProfileMeters.map((m) => (
+                      <div key={m.label}>
+                        <div className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px]">
+                          <span className="font-semibold text-zinc-200">{m.label}</span>
+                          <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
+                            {m.value}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#1ed760] to-[#4ade80] transition-all duration-300 ease-out"
+                            style={{ width: `${m.pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    {twoTrackProfileChips.map((chip) => (
+                      <div
+                        key={chip.label}
+                        className="rounded-xl border border-white/[0.06] bg-[#0d0d11] px-2.5 py-2 text-center"
+                      >
+                        <div className="text-[10px] text-zinc-500">{chip.label}</div>
+                        <div className="font-mono-code mt-0.5 text-[11px] font-bold text-zinc-100">
+                          {chip.value}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2.5">
-                  <span className="text-zinc-400">파이프라인 연동</span>
-                  <span className="font-bold text-zinc-200">AI 마스터링 · 릴리즈 직결</span>
+
+                <div className="flex flex-1 flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#121216] p-5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-extrabold text-white">
+                        48kHz 로컬 믹싱 엔진
+                      </span>
+                      <span className="font-mono-code text-[10.5px] font-semibold text-zinc-400">
+                        7-Stage DSP
+                      </span>
+                    </div>
+                    <div className="mt-3 divide-y divide-white/[0.05] rounded-xl border border-white/[0.07] bg-[#0d0d11]">
+                      {twoTrackEngineCompact.map((st) => (
+                        <div
+                          key={st.num}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12px]"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="font-mono-code text-[10.5px] font-bold text-[#1ed760]">
+                              {st.num}
+                            </span>
+                            <span className="truncate font-semibold text-zinc-100">
+                              {st.name}
+                            </span>
+                          </div>
+                          <span className="font-mono-code shrink-0 text-[10.5px] text-zinc-400">
+                            {st.spec}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0d0d11] px-3.5 py-2 text-[11.5px]">
+                    <span className="text-zinc-400">출력 규격</span>
+                    <span className="font-bold text-[#4ade80]">
+                      24-bit WAV · 브라우저 로컬 무료
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </>
+            )}
           </aside>
         </div>
       ) : (

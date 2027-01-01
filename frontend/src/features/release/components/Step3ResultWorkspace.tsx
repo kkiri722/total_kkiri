@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   ClipboardList,
@@ -54,6 +55,7 @@ interface Step3ResultWorkspaceProps {
   onChangeSelectedCellRef: (ref: string | null) => void;
   onChangeHighlightedSpan: (span: ProvenanceSpan | null) => void;
   onApplyCellOverride: (cellRef: string, value: string) => void;
+  onJumpToIssue?: (item: UnifiedIssueItem) => void;
   renderSpreadsheetGrid: () => ReactNode;
   renderMemoHighlight: () => ReactNode;
 }
@@ -63,6 +65,7 @@ export function Step3ResultWorkspace({
   missingRequired,
   effectiveErrorCount,
   effectiveWarnCount,
+  activeIssueItems,
   isCompiling,
   rightTab,
   onChangeRightTab,
@@ -87,11 +90,27 @@ export function Step3ResultWorkspace({
   onChangeSelectedCellRef,
   onChangeHighlightedSpan,
   onApplyCellOverride,
+  onJumpToIssue,
   renderSpreadsheetGrid,
   renderMemoHighlight,
 }: Step3ResultWorkspaceProps) {
   const [showMemoDrawer, setShowMemoDrawer] = useState(false);
+  const [showPreExportModal, setShowPreExportModal] = useState(false);
   const topContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const hasUnresolvedIssues =
+    missingRequired.length > 0 ||
+    effectiveErrorCount > 0 ||
+    effectiveWarnCount > 0 ||
+    activeIssueItems.length > 0;
+
+  const handleRequestGoExport = () => {
+    if (!hasUnresolvedIssues) {
+      onGoExport();
+      return;
+    }
+    setShowPreExportModal(true);
+  };
 
   useEffect(() => {
     topContainerRef.current?.scrollTo({ top: 0 });
@@ -180,7 +199,7 @@ export function Step3ResultWorkspace({
         }}
         primaryAction={{
           label: '다음: 발매 폴더 저장',
-          onClick: onGoExport,
+          onClick: handleRequestGoExport,
         }}
       />
 
@@ -370,13 +389,156 @@ export function Step3ResultWorkspace({
         </button>
         <button
           type="button"
-          onClick={onGoExport}
+          onClick={handleRequestGoExport}
           className="kkiri-gradient-btn inline-flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-extrabold"
         >
           발매 폴더 저장
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
+
+      {/* Pre-Export Red/Yellow Issue Review Modal */}
+      {showPreExportModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="정리되지 않은 항목 확인"
+          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+        >
+          <div
+            className={`w-full max-w-xl rounded-2xl border bg-[#11151d] p-5 shadow-2xl ${
+              missingRequired.length > 0 || effectiveErrorCount > 0
+                ? 'border-rose-500/45'
+                : 'border-amber-400/45'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  className={`mt-0.5 h-5 w-5 shrink-0 ${
+                    missingRequired.length > 0 || effectiveErrorCount > 0
+                      ? 'text-rose-400'
+                      : 'text-amber-300'
+                  }`}
+                />
+                <div>
+                  <h3 className="text-sm font-extrabold text-white sm:text-base">
+                    아직 정리되지 않은 항목이 남아 있습니다
+                  </h3>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    {missingRequired.length > 0 ? `필수 누락 ${missingRequired.length}건` : null}
+                    {missingRequired.length > 0 && (effectiveErrorCount > 0 || effectiveWarnCount > 0) ? ' · ' : null}
+                    {effectiveErrorCount > 0 ? `오류(빨강) ${effectiveErrorCount}건` : null}
+                    {effectiveErrorCount > 0 && effectiveWarnCount > 0 ? ' · ' : null}
+                    {effectiveWarnCount > 0 ? `확인 필요(노랑) ${effectiveWarnCount}건` : null}
+                    {missingRequired.length === 0 && effectiveErrorCount === 0 && effectiveWarnCount === 0
+                      ? `확인 항목 ${activeIssueItems.length}건`
+                      : null}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPreExportModal(false)}
+                className="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {missingRequired.length > 0 && (
+              <div className="mt-3 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <span className="font-bold">비어 있는 필수 정보:</span>{' '}
+                {missingRequired.join(', ')}
+              </div>
+            )}
+
+            {activeIssueItems.length > 0 && (
+              <div className="mt-3 max-h-[280px] space-y-2 overflow-y-auto pr-0.5">
+                {activeIssueItems.slice(0, 6).map((item) => {
+                  const isError = item.issue.severity === 'ERROR';
+                  const cellRef = item.cell?.ref || item.navCell?.ref || '';
+                  return (
+                    <div
+                      key={item.key}
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-xs ${
+                        isError
+                          ? 'border-rose-500/30 bg-rose-500/[0.06]'
+                          : 'border-amber-400/25 bg-amber-500/[0.05]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              isError ? 'bg-rose-500' : 'bg-amber-400'
+                            }`}
+                          />
+                          {cellRef && (
+                            <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono-code text-[10px] font-bold text-zinc-100">
+                              {cellRef}
+                            </span>
+                          )}
+                          <span className="truncate font-bold text-zinc-100">
+                            {item.targetLabel}
+                          </span>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
+                          {item.actionHint || item.issue.message}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPreExportModal(false);
+                          onJumpToIssue?.(item);
+                        }}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/15 bg-[#1a1f2b] px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:border-[#22C55E]/60 hover:text-[#86EFAC] cursor-pointer"
+                      >
+                        바로 보기 →
+                      </button>
+                    </div>
+                  );
+                })}
+                {activeIssueItems.length > 6 && (
+                  <p className="pt-0.5 text-center text-[11px] text-zinc-500">
+                    외 {activeIssueItems.length - 6}건 더 있습니다.
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-white/8 pt-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPreExportModal(false);
+                  onGoExport();
+                }}
+                className="rounded-lg border border-white/15 bg-[#181d27] px-3.5 py-2 text-xs font-semibold text-zinc-300 transition hover:text-white cursor-pointer"
+              >
+                그래도 폴더 저장하기
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPreExportModal(false);
+                  if (activeIssueItems[0] && onJumpToIssue) {
+                    onJumpToIssue(activeIssueItems[0]);
+                  } else {
+                    onGoConfirm();
+                  }
+                }}
+                className="kkiri-gradient-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-extrabold cursor-pointer"
+              >
+                첫 항목 바로 수정하기
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

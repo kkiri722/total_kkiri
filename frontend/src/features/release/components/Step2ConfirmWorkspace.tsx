@@ -167,6 +167,7 @@ export function Step2ConfirmWorkspace({
     () => new Set([1])
   );
   const [showMemoDrawer, setShowMemoDrawer] = useState(false);
+  const [showAdvisoryQueue, setShowAdvisoryQueue] = useState(false);
   const topContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -197,12 +198,21 @@ export function Step2ConfirmWorkspace({
   }, [compileResult.sheets]);
 
   const { hasAnyUsed: hasAnyAITrack } = summarizeTracksAI(tracks);
-  const hasQueueItems = activeIssueItems.length > 0 || advisoryItems.length > 0;
   const docCount = Math.max(1, detectedTemplates.length);
   const activeDocLabel =
     uploadedTemplateFilename ||
     detectedTemplates[0]?.filename ||
     'KKIRI 표준 시트';
+  const summaryLineText = useMemo(() => {
+    const parts: string[] = [];
+    if (albumTitle.trim()) parts.push(albumTitle.trim());
+    if (quickMeta.artist.trim()) parts.push(quickMeta.artist.trim());
+    if (tracks.length > 0) parts.push(`${tracks.length}곡`);
+    if (parts.length > 0) {
+      return `${parts.join(' · ')} (${filledCellCount}칸 자동 채움)`;
+    }
+    return `${docCount > 1 ? `${docCount}개 서류` : activeDocLabel} · ${filledCellCount}칸 자동 채움됨`;
+  }, [albumTitle, quickMeta.artist, tracks.length, filledCellCount, docCount, activeDocLabel]);
 
   const stepMeta: Record<
     ConfirmSection,
@@ -232,7 +242,7 @@ export function Step2ConfirmWorkspace({
       ref={topContainerRef}
       className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4"
     >
-      <div className="mx-auto max-w-[1280px] space-y-3">
+      <div className="w-full space-y-3">
         {/* Compact Top KKIRI Stepper Header */}
         <div className="rounded-xl border border-[#26262E] bg-[#131318] px-4 py-3 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -259,7 +269,7 @@ export function Step2ConfirmWorkspace({
                 <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#9AA8BA]">
                   <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
                     <CheckCircle2 className="h-3 w-3" />
-                    {docCount > 1 ? `${docCount}개 서류` : activeDocLabel} · {filledCellCount}칸 자동 채움됨
+                    {summaryLineText}
                   </span>
                   {effectiveErrorCount > 0 && (
                     <span className="text-rose-300 font-semibold">
@@ -334,15 +344,32 @@ export function Step2ConfirmWorkspace({
         />
 
         {/* SINGLE FOCUSED CARD FOR ACTIVE SUB-STEP */}
-        <section className="rounded-xl border border-[#25252D] bg-[#131318] p-4 shadow-xl sm:p-5">
+        <section
+          key={activeSection}
+          className="rounded-xl border border-[#25252D] bg-[#131318] p-4 shadow-xl transition-all duration-200 sm:p-5"
+        >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#25252D] pb-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#22C55E] text-xs font-extrabold text-white">
                 {activeSection}
               </span>
               <h2 className="text-sm font-extrabold text-[#F1F2F2] sm:text-base">
                 {currentGuide.title}
               </h2>
+              <span className="inline-flex items-center gap-1 pl-1" aria-label={`카드 ${activeSection} / 3`}>
+                {([1, 2, 3] as ConfirmSection[]).map((dot) => (
+                  <span
+                    key={dot}
+                    className={`h-1.5 rounded-full transition-all duration-200 ${
+                      dot === activeSection
+                        ? 'w-4 bg-[#22C55E]'
+                        : dot < activeSection
+                          ? 'w-1.5 bg-[#10B981]/70'
+                          : 'w-1.5 bg-white/15'
+                    }`}
+                  />
+                ))}
+              </span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -540,7 +567,7 @@ export function Step2ConfirmWorkspace({
                 onChangeRiskGates={onChangeRiskGates}
               />
 
-              {hasQueueItems && (
+              {activeIssueItems.length > 0 ? (
                 <div className="rounded-xl border border-amber-400/35 bg-[#0A0E18] p-3">
                   <div className="mb-2 text-xs font-bold text-amber-100">
                     추가 확인 항목 ({activeIssueItems.length})
@@ -569,12 +596,61 @@ export function Step2ConfirmWorkspace({
                     onUndoChange={onUndoChange}
                   />
                 </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#10B981]/35 bg-[#10B981]/10 px-3.5 py-2.5 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-[#6EE7B7]">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#22C55E]" />
+                      <span>
+                        누락·오류 항목 0건 — 모든 필수 항목이 채워졌습니다. 바로 3단계 완성 엑셀을 확인하세요!
+                      </span>
+                    </div>
+                    {advisoryItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvisoryQueue((v) => !v)}
+                        className="shrink-0 rounded-lg border border-[#10B981]/40 bg-[#0d1f18] px-2.5 py-1 text-[11px] font-bold text-[#86EFAC] transition hover:bg-[#10B981]/20 cursor-pointer"
+                      >
+                        {showAdvisoryQueue
+                          ? '참고 제안 닫기'
+                          : `참고 제안 ${advisoryItems.length}건 보기`}
+                      </button>
+                    )}
+                  </div>
+                  {advisoryItems.length > 0 && showAdvisoryQueue && (
+                    <div className="rounded-xl border border-white/10 bg-[#0A0E18] p-3">
+                      <IssueFixQueue
+                        activeItems={activeIssueItems}
+                        advisoryItems={advisoryItems}
+                        totalSheets={compileResult.sheets.length}
+                        targetMarket={targetMarket}
+                        selectedIssueKey={selectedIssueKey}
+                        onSelectIssue={(item) => {
+                          onSelectIssueKey(item.key);
+                        }}
+                        onApplyFix={onApplyFixFromQueue}
+                        onApplyAllForRule={onApplyAllForRule}
+                        onDismissIssue={onDismissIssue}
+                        onDismissIssueGroup={onDismissIssueGroup}
+                        onDismissAdvisory={onDismissAdvisory}
+                        hasCoverHandle={hasCoverHandle}
+                        hasAudioHandles={hasAudioHandles}
+                        onOpenCoverFix={onOpenCoverFix}
+                        onOpenAudioFix={onOpenAudioFix}
+                        resolvedChanges={resolvedChanges}
+                        autoFixes={parseAutoFixes}
+                        autoFixedCells={autoFixedCells}
+                        onUndoChange={onUndoChange}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
 
           {/* SINGLE CLEAR FOOTER NAVIGATION */}
-          <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-[#25252D] bg-[#101014]/95 px-4 pb-4 pt-3 backdrop-blur sm:-mx-5 sm:-mb-5 sm:px-5 sm:pb-5">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#25252D] pt-4">
             <div>
               {activeSection > 1 && (
                 <button

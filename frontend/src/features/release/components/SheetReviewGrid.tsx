@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -12,6 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
+  Maximize2,
+  Minimize2,
   Moon,
   Sun,
   Tag,
@@ -46,6 +49,7 @@ interface SheetReviewGridProps {
   effectiveWarnCount: number;
   onOpenBasicInfoEdit?: () => void;
   editedRefs?: string[];
+  focusRequestSeq?: number;
 }
 
 interface GridRowRecord {
@@ -122,6 +126,7 @@ export function SheetReviewGrid({
   effectiveErrorCount,
   effectiveWarnCount,
   editedRefs,
+  focusRequestSeq,
 }: SheetReviewGridProps) {
   const editedRefSet = useMemo(
     () => new Set((editedRefs ?? []).map((r) => r.toUpperCase())),
@@ -131,6 +136,8 @@ export function SheetReviewGrid({
   const [paperMode, setPaperMode] = useState(true);
   const [showMappings, setShowMappings] = useState(false);
   const [showGuideBar, setShowGuideBar] = useState(true);
+  const [zoomPct, setZoomPct] = useState<65 | 75 | 85 | 100>(75);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [editingHeaderRef, setEditingHeaderRef] = useState<string | null>(null);
   const [popoverCellRef, setPopoverCellRef] = useState<string | null>(null);
   const [inlineEditRef, setInlineEditRef] = useState<string | null>(null);
@@ -138,6 +145,33 @@ export function SheetReviewGrid({
   const [approvedTrustRefs, setApprovedTrustRefs] = useState<Set<string>>(() => new Set());
   const gridScrollRef = useRef<HTMLDivElement | null>(null);
   const selectedTdRef = useRef<HTMLTableCellElement | null>(null);
+
+  const openFullscreen = () => {
+    setIsFullscreen(true);
+    setZoomPct(100);
+  };
+
+  const closeFullscreen = () => {
+    setIsFullscreen(false);
+    setZoomPct(75);
+  };
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !inlineEditRef && !popoverCellRef) {
+        setIsFullscreen(false);
+        setZoomPct(75);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullscreen, inlineEditRef, popoverCellRef]);
 
   const scrollGridHorizontally = (delta: number) => {
     const el = gridScrollRef.current;
@@ -202,6 +236,13 @@ export function SheetReviewGrid({
     });
     return () => cancelAnimationFrame(raf);
   }, [selectedCellRef, activeSheetIndex]);
+
+  // Open cell edit/guidance popover automatically on explicit jump requests
+  useEffect(() => {
+    if (!focusRequestSeq || !selectedCellRef) return;
+    setOnlyIssues(false);
+    setPopoverCellRef(selectedCellRef);
+  }, [focusRequestSeq, selectedCellRef]);
 
   const visibleRowNumbers = useMemo(() => {
     if (!activeSheet) return [];
@@ -525,8 +566,8 @@ export function SheetReviewGrid({
 
   if (!activeSheet) return null;
 
-  return (
-    <div className="flex h-full flex-col">
+  const gridContent = (
+    <div className="flex h-full min-h-0 flex-col">
       {/* Minimal Single-Row Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#25252D] bg-[#131318] px-2.5 py-1">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -561,9 +602,31 @@ export function SheetReviewGrid({
               </button>
             )}
           </div>
+
+          <div
+            role="group"
+            aria-label="엑셀 배율 조절"
+            className="flex items-center rounded-lg border border-[#25252D] bg-[#1A1A20] p-0.5 text-[11px]"
+          >
+            {([65, 75, 85, 100] as const).map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                onClick={() => setZoomPct(pct)}
+                title={`엑셀 보기 배율 ${pct}%`}
+                className={`rounded-md px-1.5 py-0.5 font-mono-code font-semibold transition cursor-pointer ${
+                  zoomPct === pct
+                    ? 'bg-[#22C55E]/20 text-[#86EFAC]'
+                    : 'text-[#A1A1AA] hover:text-white'
+                }`}
+              >
+                {pct}%
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center rounded-lg border border-[#25252D] bg-[#1A1A20] p-0.5">
             <button
               type="button"
@@ -618,6 +681,25 @@ export function SheetReviewGrid({
               <Sun className="h-3.5 w-3.5 text-amber-300" />
             )}
             {paperMode ? '다크 뷰로 보기' : '밝은 엑셀 보기'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (isFullscreen ? closeFullscreen() : openFullscreen())}
+            title={isFullscreen ? '전체화면 닫기 (ESC)' : '실제 엑셀처럼 전체화면으로 보기'}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#22C55E]/55 bg-[#22C55E]/15 px-2.5 py-1 text-[11px] font-bold text-[#86EFAC] transition hover:bg-[#22C55E]/25 hover:text-white cursor-pointer"
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="h-3.5 w-3.5" />
+                닫기 (ESC)
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-3.5 w-3.5" />
+                전체화면
+              </>
+            )}
           </button>
         </div>
       </div>
@@ -718,7 +800,12 @@ export function SheetReviewGrid({
       >
         <table
           className="border-collapse text-[12.5px] leading-snug"
-          style={{ width: Math.max(600, table.getTotalSize() + 42) }}
+          style={
+            {
+              width: Math.max(600, table.getTotalSize() + 42),
+              zoom: `${zoomPct}%`,
+            } as CSSProperties
+          }
         >
           <thead
             className={`sticky top-0 z-20 ${
@@ -1112,4 +1199,34 @@ export function SheetReviewGrid({
       )}
     </div>
   );
+
+  if (isFullscreen && typeof document !== 'undefined') {
+    return createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="엑셀 전체화면 검수"
+        className="fixed inset-0 z-[70] flex flex-col bg-[#0a0c10]/96 p-3 backdrop-blur-sm sm:p-5"
+      >
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2 text-sm font-extrabold text-white">
+            <FileSpreadsheet className="h-4 w-4 shrink-0 text-[#4ADE80]" />
+            <span className="truncate">엑셀 전체화면 검수 · {activeSheet.name}</span>
+          </div>
+          <button
+            type="button"
+            onClick={closeFullscreen}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-[#1a1a20] px-3 py-1.5 text-xs font-bold text-zinc-100 transition hover:border-[#22C55E]/60 hover:text-white cursor-pointer"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+            닫기 (ESC)
+          </button>
+        </div>
+        <div className="min-h-0 flex-1">{gridContent}</div>
+      </div>,
+      document.body
+    );
+  }
+
+  return gridContent;
 }

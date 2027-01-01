@@ -113,6 +113,8 @@ export function App() {
   const { completeMission } = useHubEconomy();
   const { current: activePlayerTrack } = useGlobalPlayer();
   const [step, setStep] = useState<WizardStep>(1);
+  const [hasVisitedResultStep, setHasVisitedResultStep] = useState(false);
+  const [gridFocusSeq, setGridFocusSeq] = useState(0);
   const [isSampleMode, setIsSampleMode] = useState(false);
   const isSampleModeRef = useRef(false);
 
@@ -360,6 +362,7 @@ export function App() {
       setCellOverrides({});
       setCellOverridesByTemplate({});
       setCompileResult(null);
+      setHasVisitedResultStep(false);
       setBaseRelease(null);
       setRelease(null);
       hasCompiledOnce.current = false;
@@ -1325,6 +1328,7 @@ export function App() {
     setBaseRelease(null);
     setRelease(null);
     setCompileResult(null);
+    setHasVisitedResultStep(false);
     setSelectedCellRef(null);
     setSelectedIssueKey(null);
     setHighlightedSpan(null);
@@ -1778,23 +1782,30 @@ export function App() {
     showToast('이전 상태로 되돌렸습니다.', 'ok');
   };
 
+  const handleJumpToIssueInSheet = (item: UnifiedIssueItem) => {
+    setSelectedIssueKey(item.key);
+    const targetCell = item.cell || item.navCell;
+    if (targetCell && item.sheetIndex !== undefined) {
+      setStep(3);
+      setRightTab('sheet');
+      setActiveSheetIndex(item.sheetIndex);
+      setSelectedCellRef(targetCell.ref);
+      setHighlightedSpan(targetCell.provenance || null);
+      setGridFocusSeq((n) => n + 1);
+    } else if (item.navTarget === 'portal') {
+      setStep(3);
+      setRightTab('portal');
+    } else {
+      setStep(2);
+    }
+  };
+
   const handleJumpToFirstError = () => {
-    const firstErr = activeIssueItems.find((x) => x.issue.severity === 'ERROR');
+    const firstErr =
+      activeIssueItems.find((x) => x.issue.severity === 'ERROR') ||
+      activeIssueItems[0];
     if (firstErr) {
-      setSelectedIssueKey(firstErr.key);
-      const targetCell = firstErr.cell || firstErr.navCell;
-      if (targetCell && firstErr.sheetIndex !== undefined) {
-        setStep(3);
-        setRightTab('sheet');
-        setActiveSheetIndex(firstErr.sheetIndex);
-        setSelectedCellRef(targetCell.ref);
-        setHighlightedSpan(targetCell.provenance || null);
-      } else if (firstErr.navTarget === 'portal') {
-        setStep(3);
-        setRightTab('portal');
-      } else {
-        setStep(2);
-      }
+      handleJumpToIssueInSheet(firstErr);
     } else {
       setStep(2);
     }
@@ -2071,6 +2082,7 @@ export function App() {
           effectiveErrorCount={effectiveErrorCount}
           effectiveWarnCount={effectiveWarnCount}
           editedRefs={Object.keys(cellOverrides)}
+          focusRequestSeq={gridFocusSeq}
           onOpenBasicInfoEdit={() => {
             setStep(2);
           }}
@@ -2096,10 +2108,14 @@ export function App() {
         <StepIndicator
           currentStep={step}
           canGoEditor={canGoEditor}
-          onGoStep={setStep}
+          canGoExport={canGoEditor && (hasVisitedResultStep || step >= 3)}
+          onGoStep={(next) => {
+            if (next >= 3) setHasVisitedResultStep(true);
+            setStep(next);
+          }}
           errorCount={effectiveErrorCount}
           warnCount={effectiveWarnCount}
-          hasCompiled={(step === 2 || step === 3) && Boolean(compileResult)}
+          hasCompiled={step === 3 && Boolean(compileResult)}
           templateFormat={
             compileResult?.file_format ||
             (uploadedTemplate?.filename.toLowerCase().endsWith('.docx')
@@ -2324,7 +2340,11 @@ export function App() {
           rightTab={rightTab}
           onChangeRightTab={setRightTab}
           onGoConfirm={() => setStep(2)}
-          onGoExport={() => setStep(4)}
+          onGoExport={() => {
+            setHasVisitedResultStep(true);
+            setStep(4);
+          }}
+          onJumpToIssue={handleJumpToIssueInSheet}
           detectedTemplates={detectedTemplates}
           uploadedTemplateFilename={uploadedTemplate?.filename ?? null}
           cellOverrides={cellOverrides}
