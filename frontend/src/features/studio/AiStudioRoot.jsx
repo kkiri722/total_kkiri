@@ -212,6 +212,7 @@ export default function AiStudioRoot({
   const [wallet, setWallet] = useState(null);
   const [shellToast, setShellToast] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState('login');
   const [hubSyncDialog, setHubSyncDialog] = useState(null);
   const requestStudioLogin = () => {
     if (hubEmbedded && typeof onRequestHubAuth === 'function') {
@@ -1105,9 +1106,13 @@ export default function AiStudioRoot({
       }
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       const currentUser = session?.user ?? null;
       setUser(currentUser);
+      if (!hubEmbedded && event === 'PASSWORD_RECOVERY') {
+        setAuthInitialMode('recovery');
+        setAuthModalOpen(true);
+      }
       if (currentUser) {
         syncUserProfileAndAttendance(currentUser);
       } else {
@@ -1951,6 +1956,7 @@ export default function AiStudioRoot({
                   const action = hubSyncDialog;
                   setHubSyncDialog(null);
                   if (action === 'login') {
+                    setAuthInitialMode('login');
                     setAuthModalOpen(true);
                   } else {
                     void handleLogout();
@@ -1978,9 +1984,13 @@ export default function AiStudioRoot({
         {!hubEmbedded && authModalOpen && (
           <AuthModal
             isOpen={authModalOpen}
+            initialMode={authInitialMode}
             apiBaseUrl={API_BASE_URL}
             lang={lang}
-            onClose={() => setAuthModalOpen(false)}
+            onClose={() => {
+              setAuthModalOpen(false);
+              setAuthInitialMode('login');
+            }}
             onAuthSuccess={(loggedInUser) => {
               setUser(loggedInUser);
               syncUserProfileAndAttendance(loggedInUser);

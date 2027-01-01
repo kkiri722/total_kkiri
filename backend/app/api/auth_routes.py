@@ -152,7 +152,10 @@ async def login_with_password(req: LoginRequest, request: Request) -> JSONRespon
                 if is_en
                 else "이메일 인증이 아직 완료되지 않았습니다. 메일함에서 인증을 먼저 완료해 주세요."
             )
-            return JSONResponse(status_code=403, content={"detail": msg})
+            return JSONResponse(
+                status_code=403,
+                content={"detail": msg, "code": "EMAIL_NOT_CONFIRMED"},
+            )
 
         locked = False
         max_failed = 0

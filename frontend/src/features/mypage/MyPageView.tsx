@@ -27,6 +27,7 @@ import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { useLanguage } from '../../shared/i18n/LanguageContext';
 import { trackEvent } from '../../shared/analytics/ga4';
 import { supabase } from '../../shared/auth/supabaseClient';
+import { validateNewPassword } from '../../shared/auth/passwordPolicy';
 import { KkiriShellIcon } from '../../shared/components/KkiriShellIcon';
 import { KKIRI_BOT_HELPER_FACE_IMG } from '../support_bot/supportBotQuickData';
 import { WorkspaceSubNav } from '../../shared/ui/WorkspaceSubNav';
@@ -521,12 +522,12 @@ export function MyPageView({
       toast.warning(`비밀번호는 ${pwCooldown.unlockDateLabel} 이후에 변경할 수 있습니다.`);
       return;
     }
-    if (newPassword.length < 8) {
-      toast.warning('새 비밀번호는 최소 8자 이상으로 입력해 주세요.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.warning('새 비밀번호와 확인 입력이 일치하지 않습니다.');
+    const pwCheck = validateNewPassword(newPassword, confirmPassword, {
+      email: user.email,
+      isEn: false,
+    });
+    if (!pwCheck.valid) {
+      toast.warning(pwCheck.error);
       return;
     }
 
@@ -1167,7 +1168,7 @@ export function MyPageView({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1.5 block text-[11.5px] text-zinc-400">
-                          새 비밀번호 (8자 이상)
+                          새 비밀번호 (8자 이상 · 영문+숫자 조합)
                         </label>
                         <input
                           type="password"
@@ -1175,7 +1176,7 @@ export function MyPageView({
                           value={newPassword}
                           disabled={pwCooldown.locked || savingPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="새 비밀번호 입력"
+                          placeholder="8자 이상 영문+숫자 조합"
                           className="w-full rounded-lg border border-white/[0.1] bg-[#18181b] px-3 py-2 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:border-[#1ed760]/50 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                         />
                       </div>
