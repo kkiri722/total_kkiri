@@ -2495,8 +2495,10 @@ def _suggest_words_for_bar(
     bars_meta: list[dict[str, Any]],
     bundle: dict[str, Any],
     lang: str = "ko",
+    candidate_cap: int = 5,
 ) -> dict[str, Any]:
-    """선택/약점/? 마디에 대해 앞뒤 앵커 마디의 어간 운율을 따르는 3~5개 단어를 추천한다."""
+    """선택/약점/? 마디에 대해 앞뒤 앵커 마디의 어간 운율을 따르는 단어를 추천한다."""
+    cap = max(1, int(candidate_cap))
     n = len(eval_lines)
     lexicon = bundle["lexicon"]
     tail1 = lexicon.get("tail1", {})
@@ -2557,7 +2559,7 @@ def _suggest_words_for_bar(
     picks: list[str] = []
     seen_picks: set[str] = set()
 
-    def _add_from_bucket(bucket_key: str, table: dict[str, list[list[Any]]], cap: int = 5) -> None:
+    def _add_from_bucket(bucket_key: str, table: dict[str, list[list[Any]]], limit: int = 5) -> None:
         for item in table.get(bucket_key, []):
             w = str(item[0])
             wl = w.lower()
@@ -2569,16 +2571,16 @@ def _suggest_words_for_bar(
                 continue
             seen_picks.add(wl)
             picks.append(w)
-            if len(picks) >= cap:
+            if len(picks) >= limit:
                 return
 
     if k2:
-        _add_from_bucket(k2, tail2, cap=5)
-    if len(picks) < 5:
-        _add_from_bucket(k1, tail1, cap=5)
+        _add_from_bucket(k2, tail2, limit=cap)
+    if len(picks) < cap:
+        _add_from_bucket(k1, tail1, limit=cap)
 
     # 부족하면 32차원 임베딩 최인접 음소 버킷에서 슬랜트 라임 단어 보충
-    if len(picks) < 5:
+    if len(picks) < cap:
         tok = f"{v_last}:{c_last}"
         v_emb = emb_map.get(tok)
         if v_emb is not None:
@@ -2587,8 +2589,8 @@ def _suggest_words_for_bar(
                 reverse=True,
             )
             for _, near_tok in scored_toks[:6]:
-                _add_from_bucket(f"{lang_code}:{near_tok}", tail1, cap=5)
-                if len(picks) >= 5:
+                _add_from_bucket(f"{lang_code}:{near_tok}", tail1, limit=cap)
+                if len(picks) >= cap:
                     break
 
     if lang_code == "KR":
@@ -2609,7 +2611,99 @@ def _suggest_words_for_bar(
             else f"{anchor_stems[-1].norm_word} [{v_last}:{c_last}] 운율"
         )
 
-    return {"suggestions": picks[:5], "anchor_label": anchor_lbl, "anchor_bar_index": anchor_idx}
+    return {"suggestions": picks[:cap], "anchor_label": anchor_lbl, "anchor_bar_index": anchor_idx}
+
+
+def _replace_bar_tail_word(raw_line: str, candidate: str, is_wildcard: bool) -> str:
+    """Replace the target bar's wildcard marker or trailing word with a candidate word."""
+    line = str(raw_line or "").strip()
+    cand = str(candidate or "").strip()
+    if not cand:
+        return line
+    if is_wildcard or re.search(r"(?:^|\s)\?+\s*$", line):
+        return re.sub(r"\?+\s*$", cand, line).strip()
+    if re.search(r"\?+\s*$", line):
+        return re.sub(r"[^\s]+\?+\s*$", cand, line).strip()
+    if " " in line:
+        prefix = line.rsplit(" ", 1)[0]
+        return f"{prefix} {cand}"
+    return cand
+
+
+def _rerank_bar_suggestions(
+    bar_idx: int,
+    candidates: list[str],
+    active_raw: list[str],
+    eval_lines: list[str],
+    wildcard_flags: list[bool],
+    base_score: float,
+    base_fe: dict[str, Any],
+    bundle: dict[str, Any],
+    lang: str = "ko",
+    top_k: int = 5,
+) -> list[dict[str, Any]]:
+    """2-Stage reranking: substitute candidates into verse context and batch-score with CatBoost."""
+    limit = max(1, int(top_k))
+    model = bundle.get("model")
+    if not candidates or model is None:
+        return [
+            {"word": w, "delta": 0.0, "fit_tier": "match", "fit_label": ""}
+            for w in candidates[:limit]
+        ]
+
+    emb_map = bundle["emb_map"]
+    feat_rows: list[dict[str, Any]] = []
+    cand_cvs: list[float] = []
+    for word in candidates:
+        swapped = _replace_bar_tail_word(active_raw[bar_idx], word, wildcard_flags[bar_idx])
+        cand_active = list(active_raw)
+        cand_eval = list(eval_lines)
+        cand_wild = list(wildcard_flags)
+        cand_active[bar_idx] = swapped
+        cand_eval[bar_idx] = swapped
+        cand_wild[bar_idx] = False
+        cand_fe = _compute_features_and_highlights(
+            cand_active, cand_eval, cand_wild, emb_map, lang=lang
+        )["features"]
+        feat_rows.append(cand_fe)
+        cand_cvs.append(float(cand_fe.get("syllable_count_cv", 0.0)))
+
+    X_batch = pd.DataFrame(feat_rows)[FEATURE_COLS]
+    preds = np.clip(model.predict(X_batch), 0.0, 100.0)
+    base_cv = float(base_fe.get("syllable_count_cv", 0.0))
+    is_en = lang == "en"
+
+    scored: list[tuple[tuple[float, int, float, int], dict[str, Any]]] = []
+    for i, word in enumerate(candidates):
+        delta = round(float(preds[i]) - float(base_score), 1)
+        cv_improved = (cand_cvs[i] + 0.015) < base_cv
+        if delta >= 4.0:
+            fit_tier = "strong"
+            fit_label = "Best Fit" if is_en else "밀착 추천"
+        elif delta >= 1.5:
+            fit_tier = "good"
+            fit_label = "Tighter Fit" if is_en else "라임 ↑"
+        elif cv_improved and delta >= 0.0:
+            fit_tier = "rhythm"
+            fit_label = "Even Flow" if is_en else "박자 균형"
+        else:
+            fit_tier = "match"
+            fit_label = ""
+        sort_key = (delta, 1 if cv_improved else 0, -cand_cvs[i], -i)
+        scored.append(
+            (
+                sort_key,
+                {
+                    "word": word,
+                    "delta": delta,
+                    "fit_tier": fit_tier,
+                    "fit_label": fit_label,
+                },
+            )
+        )
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in scored[:limit]]
 
 
 def _diagnose_flow(
@@ -3045,19 +3139,75 @@ def analyze_rhyme_payload(
         grade_badge = "PENALTY · LOW RHYME" if is_en else "어미반복 · 비라임 주의"
         grade_color = "#f472b6"
 
-    # 마디별 추천 단어 생성 (? 와일드카드 및 약한 마디 우선)
+    # 마디별 추천 단어 생성 (? 와일드카드 및 약한 마디 우선 최대 3개 CatBoost 문맥 리랭킹)
+    MAX_RERANK_BARS = 3
+    RERANK_CANDIDATE_CAP = 12
+    bars_meta = computed["bars"]
+    warn_priority = {"self_rhyme", "cliche", "weak"}
+    rerank_order: list[int] = []
+    for idx, bar in enumerate(bars_meta):
+        if bar.get("has_wildcard") and idx not in rerank_order:
+            rerank_order.append(idx)
+    for idx, bar in enumerate(bars_meta):
+        if bar.get("bar_warning") in warn_priority and idx not in rerank_order:
+            rerank_order.append(idx)
+    for idx, _bar in sorted(
+        enumerate(bars_meta),
+        key=lambda p: float(p[1].get("end_rhyme_score", 0.0)),
+    ):
+        if idx not in rerank_order:
+            rerank_order.append(idx)
+    rerank_indices = set(rerank_order[: min(MAX_RERANK_BARS, len(bars_meta))])
+
     bars_out: list[dict[str, Any]] = []
-    for idx, bar in enumerate(computed["bars"]):
+    for idx, bar in enumerate(bars_meta):
+        use_rerank = idx in rerank_indices
         sugg = _suggest_words_for_bar(
-            idx, eval_lines, wildcard_flags, computed["line_syllables"], computed["bars"], bundle, lang=lang
+            idx,
+            eval_lines,
+            wildcard_flags,
+            computed["line_syllables"],
+            bars_meta,
+            bundle,
+            lang=lang,
+            candidate_cap=RERANK_CANDIDATE_CAP if use_rerank else 5,
         )
-        bars_out.append(
-            {
-                **bar,
-                "suggestions": sugg["suggestions"],
-                "anchor_label": sugg["anchor_label"],
-            }
-        )
+        if use_rerank and sugg["suggestions"]:
+            details = _rerank_bar_suggestions(
+                idx,
+                sugg["suggestions"],
+                active_raw,
+                eval_lines,
+                wildcard_flags,
+                raw_pred,
+                fe,
+                bundle,
+                lang=lang,
+                top_k=5,
+            )
+            bars_out.append(
+                {
+                    **bar,
+                    "suggestions": [d["word"] for d in details],
+                    "suggestion_details": details,
+                    "reranked": True,
+                    "anchor_label": sugg["anchor_label"],
+                }
+            )
+        else:
+            plain_words = sugg["suggestions"][:5]
+            bars_out.append(
+                {
+                    **bar,
+                    "suggestions": plain_words,
+                    "suggestion_details": [
+                        {"word": w, "delta": 0.0, "fit_tier": "match", "fit_label": ""}
+                        for w in plain_words
+                    ],
+                    "reranked": False,
+                    "anchor_label": sugg["anchor_label"],
+                }
+            )
 
     feedback_points: list[str] = []
     if fe["cliche_ending_echo_rate"] >= 0.25 and fe["end_stem_rhyme_density"] < 0.35:

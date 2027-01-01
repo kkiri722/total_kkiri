@@ -641,8 +641,8 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
             </div>
             <p className="lounge-subtitle" style={{ marginTop: '4px', marginBottom: 0 }}>
               {isEn
-                ? 'Maps your flow and suggests tighter rhyme words instantly.'
-                : '실제 발음 운율을 분석해 더 찰진 라임 단어를 바로 제안해 드려요.'}
+                ? 'Analyzes real pronunciation & rhythm to spot weak bars and rank tighter rhyme words.'
+                : '실제 발음·박자를 분석해 약한 줄을 짚고 가장 잘 붙는 라임 단어를 추천해 드려요.'}
             </p>
           </div>
 
@@ -1565,9 +1565,13 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
                   : `${selectedBar.line_index + 1}번 마디 · 더 찰진 라임 추천 단어`}
               </div>
               <div style={{ fontSize: '11.5px', color: '#4ade80', marginTop: '3px' }}>
-                {isEn
-                  ? `Matched Groove: ${localizeAnchorLabel(selectedBar.anchor_label, true)} · Tap a word to swap or refine the ending`
-                  : `맞춤 운율: ${localizeAnchorLabel(selectedBar.anchor_label, false)} · 단어를 눌러 대입해 보거나 어미를 편하게 다듬어 보세요`}
+                {selectedBar.reranked
+                  ? isEn
+                    ? `Matched Groove: ${localizeAnchorLabel(selectedBar.anchor_label, true)} · Ranked by phonetic & rhythm fit`
+                    : `맞춤 운율: ${localizeAnchorLabel(selectedBar.anchor_label, false)} · 벌스 흐름(소리·박자) 기준 순위 정렬`
+                  : isEn
+                    ? `Matched Groove: ${localizeAnchorLabel(selectedBar.anchor_label, true)} · Tap a word to swap or refine the ending`
+                    : `맞춤 운율: ${localizeAnchorLabel(selectedBar.anchor_label, false)} · 단어를 눌러 대입해 보거나 어미를 편하게 다듬어 보세요`}
               </div>
             </div>
 
@@ -1773,27 +1777,87 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            {selectedBar.suggestions.map((word) => (
-              <button
-                key={word}
-                type="button"
-                disabled={loading}
-                onClick={() => handleApplySuggestion(selectedBar.line_index, word)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(30,215,96,0.5)',
-                  background: 'rgba(30,215,96,0.14)',
-                  color: '#1ed760',
-                  fontSize: '12.5px',
-                  fontWeight: 900,
-                  cursor: loading ? 'wait' : 'pointer',
-                  opacity: loading ? 0.65 : 1,
-                }}
-              >
-                + {word}
-              </button>
-            ))}
+            {selectedBar.suggestions.map((word, idx) => {
+              const detail = Array.isArray(selectedBar.suggestion_details)
+                ? selectedBar.suggestion_details.find((d) => d && d.word === word)
+                : null;
+              const fitTier = detail?.fit_tier || 'match';
+              const fitLabel = detail?.fit_label || '';
+              const delta = Number(detail?.delta || 0);
+              const isStrong = idx < 2 && fitTier === 'strong';
+              const showBadge = idx < 2 && Boolean(fitLabel);
+              const isGood = fitTier === 'good';
+              const isRhythm = fitTier === 'rhythm';
+              const chipTitle = detail
+                ? delta > 0
+                  ? isEn
+                    ? `Estimated verse fit improvement: +${delta.toFixed(1)}`
+                    : `벌스 대입 시 소리·박자 밀착도 예상 상승 (+${delta.toFixed(1)})`
+                  : isRhythm
+                    ? isEn
+                      ? 'Helps balance bar syllable flow'
+                      : '마디 음절 길이를 균형 있게 맞춰 주는 후보'
+                    : undefined
+                : undefined;
+
+              return (
+                <button
+                  key={word}
+                  type="button"
+                  disabled={loading}
+                  title={chipTitle}
+                  onClick={() => handleApplySuggestion(selectedBar.line_index, word)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: showBadge ? '7px 12px' : '8px 14px',
+                    borderRadius: '999px',
+                    border: isStrong
+                      ? '1px solid rgba(30,215,96,0.75)'
+                      : '1px solid rgba(30,215,96,0.45)',
+                    background: isStrong
+                      ? 'rgba(30,215,96,0.2)'
+                      : 'rgba(30,215,96,0.12)',
+                    color: '#1ed760',
+                    fontSize: '12.5px',
+                    fontWeight: 900,
+                    cursor: loading ? 'wait' : 'pointer',
+                    opacity: loading ? 0.65 : 1,
+                  }}
+                >
+                  <span>+ {word}</span>
+                  {showBadge && (
+                    <span
+                      style={{
+                        fontSize: '9.5px',
+                        fontWeight: 800,
+                        padding: '1.5px 6px',
+                        borderRadius: '999px',
+                        background: isStrong
+                          ? 'rgba(30,215,96,0.25)'
+                          : isGood
+                            ? 'rgba(56,189,248,0.18)'
+                            : 'rgba(255,255,255,0.1)',
+                        color: isStrong
+                          ? '#86efac'
+                          : isGood
+                            ? '#7dd3fc'
+                            : '#e4e4e7',
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {fitLabel}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ fontSize: '10.5px', color: '#71717a', marginTop: '8px', lineHeight: 1.4 }}>
+            {isEn
+              ? 'Rankings optimize sound & syllable flow rather than lyric meaning.'
+              : '추천 순위는 가사 의미가 아닌 발음 밀착도와 박자 균형 기준입니다.'}
           </div>
         </div>
       )}
