@@ -948,7 +948,7 @@ def get_cover_trends_stats():
     ensure_monthly_chart_fresh()
     return {
         "status": "success",
-        "meta": _COVER_TRENDS.get("meta", {"total_rows": 15824, "kr_rows": 890, "countries": 21}),
+        "meta": _COVER_TRENDS.get("meta", {"total_rows": 16004, "kr_rows": 890, "countries": 21}),
         "kr": _COVER_TRENDS.get("kr", {}),
         "global": _COVER_TRENDS.get("global", {}),
     }
