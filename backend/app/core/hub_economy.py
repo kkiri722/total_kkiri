@@ -123,6 +123,15 @@ MISSION_DEFS: list[dict[str, Any]] = [
         "cta_label": "스튜디오로 이동",
     },
     {
+        "key": "daily_quiz",
+        "title": "오늘의 퀴즈 달성",
+        "description": "오늘의 3분 퀴즈 2문항 이상 정답",
+        "reward_shells": 1,
+        "reward_master_bonus": 0,
+        "action_path": "/community?tab=quiz",
+        "cta_label": "퀴즈 풀러 가기",
+    },
+    {
         "key": "rhyme_checker",
         "title": "라임 체커 1회 실행",
         "description": "크리에이티브 탭에서 가사 라임 분석(무제한)을 1회 이상 실행",
@@ -130,15 +139,6 @@ MISSION_DEFS: list[dict[str, Any]] = [
         "reward_master_bonus": 0,
         "action_path": "/creative?tab=rhyme",
         "cta_label": "라임 체커 열기",
-    },
-    {
-        "key": "community_activity",
-        "title": "커뮤니티 글·댓글 1회",
-        "description": "게시판 글 또는 피드백 댓글 작성 시 AI 마스터링 +1회 추가",
-        "reward_shells": 1,
-        "reward_master_bonus": 1,
-        "action_path": "/community?tab=board",
-        "cta_label": "게시판으로 이동",
     },
     {
         "key": "release_compile",
@@ -150,13 +150,13 @@ MISSION_DEFS: list[dict[str, Any]] = [
         "cta_label": "릴리즈로 이동",
     },
     {
-        "key": "daily_quiz",
-        "title": "오늘의 퀴즈 달성",
-        "description": "오늘의 3분 퀴즈 2문항 이상 정답",
+        "key": "community_activity",
+        "title": "커뮤니티 글·댓글 1회",
+        "description": "게시판 글 또는 피드백 댓글 작성 시 AI 마스터링 +1회 추가",
         "reward_shells": 1,
-        "reward_master_bonus": 0,
-        "action_path": "/community?tab=quiz",
-        "cta_label": "퀴즈 풀러 가기",
+        "reward_master_bonus": 1,
+        "action_path": "/community?tab=board",
+        "cta_label": "게시판으로 이동",
     },
 ]
 

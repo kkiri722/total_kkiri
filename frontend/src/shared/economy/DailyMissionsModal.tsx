@@ -406,11 +406,13 @@ export function DailyMissionsModal() {
                 <>
                   • <strong className="text-zinc-200">Daily Pass</strong> (10 Scans · 1 Mastering · 1 Deep Coach) resets daily at 00:00 KST.
                   <br />• <strong className="text-zinc-200">Mission Shells</strong> stack up to {maxShells} and expire 30 days after each credit (oldest spent first). Extra uses: Deep Coach 3 🐚 (max 3/day), AI Polish WAV 2 🐚, Extra Master 2 🐚, Title Picker 3–5 🐚 (2–5 tracks: 3 · 6–10: 5), AI Artwork 5 🐚 (max 1/day).
+                  <br />• <strong className="text-zinc-200">Sample tryouts excluded:</strong> Built-in samples (sample track, sample photo, rhyme sample verses, release sample folder) do not count toward Today&apos;s Missions. Please run with your own track, lyrics, or release materials.
                 </>
               ) : (
                 <>
                   • <strong className="text-zinc-200">일일 패스</strong>(1곡 분석 10회 · 마스터링 1회 · Deep Coach 1회)는 매일 00:00(KST) 초기화됩니다.
                   <br />• <strong className="text-zinc-200">미션 조개</strong>(결제 없는 무료 적립 포인트)는 최대 {maxShells}개까지 적립되며, <strong className="text-zinc-200">지급일로부터 30일이 지난 지급분부터 순차 자동 소멸</strong>됩니다(사용 시 만료 임박분 우선 차감). 사용처: 1트랙 보정 WAV 2 · 마스터링 추가 2 · Deep Coach 추가 3(일 3회) · 타이틀 선정 3~5(2~5곡 3 · 6~10곡 5) · AI 아트워크 5(일 1회).
+                  <br />• <strong className="text-zinc-200">샘플 체험 제외:</strong> 샘플 곡 · 샘플 사진 · 라임 체커 샘플 가사 · 릴리즈 샘플 폴더 등 기본 샘플 체험은 오늘의 미션 달성에서 제외됩니다. 본인 음원·가사·발매 자료로 실행해 주세요.
                 </>
               )}
             </div>

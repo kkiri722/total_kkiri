@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { toast } from 'sonner';
 import { isKkiriBusyError } from '../../../shared/components/KkiriBusyBanner';
 import { compileSheet, parseMemo } from '../api/client';
+import { KKIRI_SAMPLE_MEMO } from '../data/samples';
 import type { ParseInfo } from '../components/AnalysisStatusBanner';
 import type { QuickMissingMeta } from '../components/QuickMissingMetaCard';
 import type { WizardStep } from '../components/StepIndicator';
@@ -255,7 +256,13 @@ export function useReleaseCompile(params: UseReleaseCompileParams) {
         latest.setConfirmSection(1);
         latest.setStep(preferredRightTab === 'portal' ? 3 : 2);
         latest.setRightTab(preferredRightTab);
-        void latest.completeMission('release_compile');
+        const isSampleCompile = Boolean(
+          latest.isSampleModeRef.current ||
+            (memoToUse.trim().length > 0 && memoToUse.trim() === KKIRI_SAMPLE_MEMO.trim())
+        );
+        if (!isSampleCompile) {
+          void latest.completeMission('release_compile');
+        }
       } catch (err) {
         if (isKkiriBusyError(err)) {
           setBusyNotice(true);

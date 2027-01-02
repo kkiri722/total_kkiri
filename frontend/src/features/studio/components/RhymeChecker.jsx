@@ -7,6 +7,7 @@ import { trackFunnel } from '../../../shared/analytics/ga4';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
 import { buildSafeLyricsFilename } from '../../../shared/studioHistorySync';
+import { isSampleLyricsText } from '../utils/rhymeSampleGuard';
 import {
   KkiriBusyBanner,
   KKIRI_BUSY_MSG,
@@ -88,6 +89,15 @@ const SAMPLE_VERSE16_EN = [
   'Studio bassline locking tight across the vibe',
   'Every single night I feel alive',
 ].join('\n');
+
+const ALL_SAMPLE_LYRICS = [
+  SAMPLE_WILDCARD_KO,
+  SAMPLE_WILDCARD_EN,
+  SAMPLE_PRO_KO,
+  SAMPLE_PRO_EN,
+  SAMPLE_VERSE16_KO,
+  SAMPLE_VERSE16_EN,
+];
 
 const EXCLUDE_ESEO = new Set(['그래서', '어째서', '이어서', '서서', '일어서', '혼자서', '둘이서']);
 const EXCLUDE_RO = new Set(['서로', '따로', '바로', '새로', '스스로', '위로', '뒤로', '앞으로', '실제로', '절대로', '제대로']);
@@ -338,11 +348,7 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
   const [copied, setCopied] = useState(false);
 
   const trimmedLyrics = lyrics.trim();
-  const isSampleLyrics =
-    trimmedLyrics === SAMPLE_WILDCARD_KO.trim() ||
-    trimmedLyrics === SAMPLE_WILDCARD_EN.trim() ||
-    trimmedLyrics === SAMPLE_PRO_KO.trim() ||
-    trimmedLyrics === SAMPLE_VERSE16_KO.trim();
+  const isSampleLyrics = isSampleLyricsText(trimmedLyrics, ALL_SAMPLE_LYRICS);
   useRegisterWorkGuard('creative-rhyme', {
     active: Boolean(loading || (trimmedLyrics.length >= 10 && !isSampleLyrics)),
     processing: Boolean(loading),
@@ -402,9 +408,12 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
       return;
     }
 
+    const isSampleRun = isSampleLyricsText(targetText, ALL_SAMPLE_LYRICS);
     setLoading(true);
     setError('');
-    trackFunnel('rhyme', 'start');
+    if (!isSampleRun) {
+      trackFunnel('rhyme', 'start');
+    }
     try {
       const data = await postRhymeEndpoint('/api/analyze-rhyme', {
         lyrics: targetText,
@@ -412,9 +421,11 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
         lang,
       });
       setResult(data);
-      trackFunnel('rhyme', 'success');
-      if (useUnifiedEconomy) {
-        void completeMission('rhyme_checker');
+      if (!isSampleRun) {
+        trackFunnel('rhyme', 'success');
+        if (useUnifiedEconomy) {
+          void completeMission('rhyme_checker');
+        }
       }
       setEditingBarIdx(null);
       setEditingText('');

@@ -178,10 +178,10 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "**작사 · 라임**은 가사를 붙여넣으면 한국어·영어의 **실제 발음**을 기준으로 **16마디 모음 운율 맵**을 실시간으로 그려 주는 무료 도구예요!\n\n"
             "- 연음·비음화 같은 한국어 발음 변화와 영어 강세 발음을 함께 반영해 진짜 귀에 들리는 라임을 찾아 드려요.\n"
             "- 어미만 반복되는 뻔한 단어를 거르고 자연스러운 라임 단어를 추천해 줍니다.\n"
-            "- 비로그인·로그인 모두 **무제한 무료**고, 로그인 상태로 하루 1회 실행하면 **오늘의 미션(조개 +1개)** 도 완료돼요!"
+            "- 비로그인·로그인 모두 **무제한 무료**고, 로그인 상태로 **본인 가사**(기본 샘플 가사 제외)를 하루 1회 분석하면 **오늘의 미션(조개 +1개)** 도 완료돼요!"
         ),
         answer_en=(
-            "**Lyrics & Rhyme** maps vowel rhymes across 16 bars using real Korean and English pronunciation — **unlimited and free** for everyone, plus it completes a daily mission (+1 shell) when signed in!"
+            "**Lyrics & Rhyme** maps vowel rhymes across 16 bars using real Korean and English pronunciation — **unlimited and free** for everyone, plus it completes a daily mission (+1 shell) when signed in and running with **your own lyrics** (built-in samples excluded)!"
         ),
         links=("/creative?tab=rhyme",),
     ),
@@ -272,13 +272,15 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
         ),
         answer_ko=(
             "KKIRI는 **유료 결제 없이 100% 무료**로 운영돼요! 매일 `00:00(KST)` 리셋되는 무료 패스와 미션 조개로 모든 기능을 즐길 수 있어요.\n\n"
-            "- **오늘의 미션 6종 (각 +1조개):** ① 출석 체크(3일 **+2** · 7일 **+4**) ② 1곡 분석(**마스터링 무료 +1**) ③ 라임 체커 ④ 커뮤니티 글·댓글(**마스터링 무료 +1**) ⑤ 릴리즈 검수 ⑥ 오늘의 퀴즈 달성(3분 퀴즈 2문항+)\n"
+            "- **오늘의 미션 6종 (각 +1조개):** ① 출석 체크(3일 **+2** · 7일 **+4**) ② 1곡 분석(**마스터링 무료 +1**) ③ 오늘의 퀴즈 달성(3분 퀴즈 2문항+) ④ 라임 체커 ⑤ 릴리즈 검수 ⑥ 커뮤니티 글·댓글(**마스터링 무료 +1**)\n"
+            "- **샘플 체험 제외:** 샘플 곡 · 샘플 사진 · 라임 샘플 가사 · 릴리즈 샘플 폴더 등 기본 샘플 체험은 오늘의 미션 달성에서 제외돼요. 본인 음원·가사·발매 자료로 실행해 주세요!\n"
             "- **조개 지갑 규칙:** 최대 **20개 보유** · 지급일 기준 **30일 순차 자동 소멸(FIFO)** · 현금 환불/양도 불가\n"
             "- **주요 사용처:** 1트랙 WAV **2** · 마스터링 추가 **2** · Deep Coach 추가 **3** · 타이틀 선정 2~5곡 **3** / 6~10곡 **5** · AI 아트워크 **5**(일 1회) · 작업실 테마 **4** · 소품 **1~2**"
         ),
         answer_en=(
             "KKIRI is **100% free** with daily passes (reset at `00:00 KST`) and **Mission Shells** (cap **20**, **30-day FIFO** expiry, non-refundable).\n\n"
-            "- **6 Daily Missions (+1 shell each):** Check-in (3d **+2** / 7d **+4**), 1-Track Analysis (**+1 Mastering**), Rhyme Checker, Community (**+1 Mastering**), Release check, Daily Quiz.\n"
+            "- **6 Daily Missions (+1 shell each):** Check-in (3d **+2** / 7d **+4**), 1-Track Analysis (**+1 Mastering**), Daily Quiz, Rhyme Checker, Release check, Community (**+1 Mastering**).\n"
+            "- **Samples excluded:** Built-in sample tryouts (sample track, sample photo, sample rhyme verses, release sample folder) do not count toward Today's Missions — please use your own materials.\n"
             "- **Costs:** 1-Track WAV **2** · Extra Mastering **2** · Extra Deep Coach **3** · Title Picker **3/5** · AI Artwork **5** (1/day) · Studio theme **4** / props **1–2**."
         ),
         links=("/mypage", "/terms.html"),

@@ -31,7 +31,23 @@ def test_daily_quiz_get_and_submit() -> None:
     assert len(payload["questions"]) == 3
     for q in payload["questions"]:
         assert "correct_index" not in q
+        assert "explanation" not in q
         assert len(q["options"]) == 4
+        assert isinstance(q.get("hint"), str) and len(q["hint"].strip()) >= 10
+
+    first_q = payload["questions"][0]
+    life_res = client.post(
+        "/api/hub/daily-quiz/lifeline",
+        json={"question_id": first_q["id"]},
+    )
+    assert life_res.status_code == 200
+    life_body = life_res.json()
+    assert life_body["question_id"] == first_q["id"]
+    assert 0 <= life_body["eliminated_index"] <= 3
+    from app.data.quiz_bank import QUIZ_BANK
+
+    bank_by_id = {item["id"]: item for item in QUIZ_BANK}
+    assert life_body["eliminated_index"] != bank_by_id[first_q["id"]]["correct_index"]
 
     submit_res = client.post(
         "/api/hub/daily-quiz/submit",
@@ -71,10 +87,12 @@ def test_defense_status_and_rate_limiter_and_circuit_breaker() -> None:
 
 def test_quiz_bank_120_and_40_day_non_repeating() -> None:
     import datetime
+    from collections import Counter
     from app.api.hub_routes import _pick_daily_questions
     from app.data.quiz_bank import QUIZ_BANK
 
     assert len(QUIZ_BANK) == 120
+    assert Counter(q["correct_index"] for q in QUIZ_BANK) == {0: 30, 1: 30, 2: 30, 3: 30}
     seen_ids: set[str] = set()
     for q in QUIZ_BANK:
         assert q["id"] not in seen_ids
@@ -84,6 +102,11 @@ def test_quiz_bank_120_and_40_day_non_repeating() -> None:
         assert len(q["options"]) == 4
         assert len(set(q["options"])) == 4
         assert 0 <= q["correct_index"] <= 3
+        hint = q.get("hint", "")
+        assert isinstance(hint, str) and len(hint.strip()) >= 10
+        correct_opt = q["options"][q["correct_index"]].strip().lower()
+        if len(correct_opt) >= 4:
+            assert correct_opt not in hint.strip().lower(), f"Hint spoils {q['id']}"
         assert q["explanation"]
 
     start = datetime.date(2026, 1, 1)

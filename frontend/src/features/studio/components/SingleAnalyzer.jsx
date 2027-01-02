@@ -779,6 +779,15 @@ export default function SingleAnalyzer({
     } catch { /* ignore */ }
   };
 
+  const clearSampleTrackAndReturnToInput = () => {
+    latestFileRef.current = null;
+    setFile(null);
+    setIsSampleFile(false);
+    replaceAudioUrl(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setViewStep('input');
+  };
+
   const handleRequestDeepCoach = () => {
     setDeepCoachError('');
     if (result?.sample_deep_coach || result?.sample_deep_coach_en) {
@@ -786,7 +795,7 @@ export default function SingleAnalyzer({
       return;
     }
     if (result?.is_sample) {
-      setViewStep('input');
+      clearSampleTrackAndReturnToInput();
       return;
     }
     if (!user) {
@@ -833,7 +842,7 @@ export default function SingleAnalyzer({
     const activeAudioFile = (file instanceof File ? file : latestFileRef.current);
     if (!(activeAudioFile instanceof File)) {
       if (isBuiltInSample) {
-        setViewStep('input');
+        clearSampleTrackAndReturnToInput();
         return;
       }
       reattachIntentRef.current = 'deep_coach';
@@ -1071,7 +1080,8 @@ export default function SingleAnalyzer({
       const [data] = await Promise.all([apiPromise, sleep(550)]);
 
       if (data && data.status === 'success') {
-        if (pendingSingleConsumeRef.current?.active) {
+        const isSampleRun = Boolean(isSample || data.is_sample || isSampleFile);
+        if (pendingSingleConsumeRef.current?.active && !isSampleRun) {
           if (pendingSingleConsumeRef.current.isUser) {
             void completeMission('single_analysis');
           } else {
@@ -1079,6 +1089,8 @@ export default function SingleAnalyzer({
               localStorage.setItem('kkiri_guest_single_used_v1', '1');
             } catch { /* ignore */ }
           }
+          pendingSingleConsumeRef.current = null;
+        } else if (isSampleRun) {
           pendingSingleConsumeRef.current = null;
         }
         const trimmedTitle = songTitle.trim();
@@ -1216,6 +1228,10 @@ export default function SingleAnalyzer({
     setBusyError(false);
     if (!file) {
       toast.warning(isEn ? 'Please drop or select an audio track (.mp3, .wav) first!' : '분석할 데모 음원(.mp3, .wav) 파일을 먼저 선택해 주세요!');
+      return;
+    }
+    if (isSampleFile) {
+      void handleTrySampleTrack();
       return;
     }
 
@@ -3438,13 +3454,10 @@ export default function SingleAnalyzer({
             setCurrentTime('0:00');
             setDuration('0:00');
             if (isSampleFile || isBuiltInSample) {
-              latestFileRef.current = null;
-              setFile(null);
-              setIsSampleFile(false);
-              replaceAudioUrl(null);
-              if (fileInputRef.current) fileInputRef.current.value = '';
+              clearSampleTrackAndReturnToInput();
+            } else {
+              setViewStep('input');
             }
-            setViewStep('input');
           }}
         >
           {isEn ? '← Analyze Another Track' : '← 다른 곡 분석하기'}
@@ -3750,7 +3763,7 @@ export default function SingleAnalyzer({
               ) : (
                 <button
                   type="button"
-                  onClick={() => (isBuiltInSample ? setViewStep('input') : reattachFileInputRef.current?.click())}
+                  onClick={() => (isBuiltInSample ? clearSampleTrackAndReturnToInput() : reattachFileInputRef.current?.click())}
                   aria-label={isBuiltInSample ? (isEn ? 'Upload My Track' : '내 음원 업로드') : (isEn ? 'Link Audio to Play' : '원음 연결')}
                   className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/[0.14] bg-[#1a1a22] text-zinc-200 transition hover:border-[#1ed760]/55 hover:text-[#4ade80]"
                 >
@@ -3788,7 +3801,7 @@ export default function SingleAnalyzer({
                     type="button"
                     className="change-file-btn"
                     style={{ whiteSpace: 'nowrap' }}
-                    onClick={() => (isBuiltInSample ? setViewStep('input') : reattachFileInputRef.current?.click())}
+                    onClick={() => (isBuiltInSample ? clearSampleTrackAndReturnToInput() : reattachFileInputRef.current?.click())}
                   >
                     {isBuiltInSample
                       ? (isEn ? 'Upload Track' : '내 음원 업로드')
@@ -3910,7 +3923,7 @@ export default function SingleAnalyzer({
                   type="button"
                   className="change-file-btn"
                   style={{ whiteSpace: 'nowrap' }}
-                  onClick={() => (isBuiltInSample ? setViewStep('input') : reattachFileInputRef.current?.click())}
+                  onClick={() => (isBuiltInSample ? clearSampleTrackAndReturnToInput() : reattachFileInputRef.current?.click())}
                 >
                   {isBuiltInSample
                     ? (isEn ? 'Upload My Track' : '내 음원 업로드')

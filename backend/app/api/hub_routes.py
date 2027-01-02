@@ -119,6 +119,10 @@ class QuizSubmitRequest(BaseModel):
     answers: list[QuizAnswerItem] = Field(min_length=1, max_length=5)
 
 
+class QuizLifelineRequest(BaseModel):
+    question_id: str
+
+
 @hub_router.get("/overview")
 def get_hub_overview() -> dict[str, Any]:
     """Return initial metadata, news, and chart snapshot for the Home Dashboard."""
@@ -154,6 +158,7 @@ def get_daily_quiz() -> dict[str, Any]:
                 "category": q["category"],
                 "prompt": q["prompt"],
                 "options": q["options"],
+                "hint": q.get("hint", ""),
             }
             for q in questions
         ],
@@ -200,6 +205,34 @@ def submit_daily_quiz(req: QuizSubmitRequest, request: Request) -> dict[str, Any
         "total": total,
         "passed": passed,
         "results": results,
+    }
+
+
+@hub_router.post("/daily-quiz/lifeline")
+def daily_quiz_lifeline(req: QuizLifelineRequest, request: Request) -> dict[str, Any]:
+    """Deterministically eliminate one wrong option for today's quiz question."""
+    client_ip = get_client_ip(request)
+    allowed, retry_after = HUB_RATE_LIMITER.check(f"quiz:{client_ip}")
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+        )
+
+    date_key = kst_today_str()
+    by_id = {q["id"]: q for q in _QUIZ_BANK}
+    q = by_id.get(req.question_id)
+    if not q:
+        raise HTTPException(status_code=404, detail="퀴즈 문항을 찾을 수 없습니다.")
+
+    wrong_indices = [i for i in range(len(q["options"])) if i != q["correct_index"]]
+    if not wrong_indices:
+        raise HTTPException(status_code=400, detail="제거할 오답 선택지가 없습니다.")
+
+    eliminated_index = random.Random(f"kkiri-lifeline-{date_key}-{q['id']}").choice(wrong_indices)
+    return {
+        "question_id": q["id"],
+        "eliminated_index": eliminated_index,
     }
 
 

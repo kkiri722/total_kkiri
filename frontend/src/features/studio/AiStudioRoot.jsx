@@ -65,7 +65,7 @@ const FAQ_ITEMS_KO = [
   {
     id: 'q5',
     q: 'Q5. 🐚 미션 조개와 일일 무료 패스는 어떻게 모으고 사용하나요?',
-    a: 'KKIRI는 별도 유료 결제 없는 100% 무료 서비스로 운영됩니다. 로그인 시 매일 0시(KST)마다 1곡 분석 10회 · AI 마스터링 1회(1곡 분석 미션 완료 시 +1회 추가) · Deep Coach 1회 무료 패스와 AI 사운드 보정 30초 A/B(일 6회)가 리셋되며, AI 마스터링 30초 A/B · 라임 체커는 무제한 무료입니다. 상단 [오늘의 미션]에서 출석(3일 +2 · 7일 +4)과 스튜디오 활동으로 미션 조개를 최대 20개까지 모을 수 있고(지급분별 30일 순차 만료), 조개는 AI 보정 24-bit WAV 저장(🐚 2개) · AI 마스터링 추가 저장(🐚 2개) · Deep Coach 추가 이용(🐚 3개, 일 최대 3회)에 사용됩니다.',
+    a: 'KKIRI는 별도 유료 결제 없는 100% 무료 서비스로 운영됩니다. 로그인 시 매일 0시(KST)마다 1곡 분석 10회 · AI 마스터링 1회(1곡 분석 미션 완료 시 +1회 추가) · Deep Coach 1회 무료 패스와 AI 사운드 보정 30초 A/B(일 6회)가 리셋되며, AI 마스터링 30초 A/B · 라임 체커는 무제한 무료입니다. 상단 [오늘의 미션]에서 출석(3일 +2 · 7일 +4)과 스튜디오 활동으로 미션 조개를 최대 20개까지 모을 수 있고(지급분별 30일 순차 만료), 조개는 AI 보정 24-bit WAV 저장(🐚 2개) · AI 마스터링 추가 저장(🐚 2개) · Deep Coach 추가 이용(🐚 3개, 일 최대 3회)에 사용됩니다. 단, 샘플 곡·샘플 사진·라임 샘플 가사 등 기본 샘플 체험은 오늘의 미션 달성에서 제외되며 본인 음원·가사로 실행할 때만 완료됩니다.',
   },
 ];
 
@@ -93,7 +93,7 @@ const FAQ_ITEMS_EN = [
   {
     id: 'q5',
     q: 'Q5. How do Daily Passes & 🐚 Mission Shells work?',
-    a: "KKIRI runs 100% free with no paid billing. Every day at 00:00 KST, signed-in accounts receive 10 Single Track Scans, 1 AI Mastering export (+1 bonus via the Track Scan mission), 1 Deep Coach run, and 6 AI Sound Polish 30s A/B auditions. AI Mastering 30s A/B and Rhyme Checker are always unlimited free. Earn up to 20 Mission Shells (30-day rolling FIFO expiry) via attendance streaks (3d +2, 7d +4) and Today's Missions to unlock AI Sound Polish 24-bit WAV (2 🐚), extra AI Mastering exports (2 🐚), and extra Deep Coach runs (3 🐚, max 3/day).",
+    a: "KKIRI runs 100% free with no paid billing. Every day at 00:00 KST, signed-in accounts receive 10 Single Track Scans, 1 AI Mastering export (+1 bonus via the Track Scan mission), 1 Deep Coach run, and 6 AI Sound Polish 30s A/B auditions. AI Mastering 30s A/B and Rhyme Checker are always unlimited free. Earn up to 20 Mission Shells (30-day rolling FIFO expiry) via attendance streaks (3d +2, 7d +4) and Today's Missions to unlock AI Sound Polish 24-bit WAV (2 🐚), extra AI Mastering exports (2 🐚), and extra Deep Coach runs (3 🐚, max 3/day). Built-in sample tryouts (sample track, sample photo, sample rhyme verses) do not count toward Today's Missions — only your own tracks and lyrics do.",
   },
 ];
 
@@ -103,7 +103,7 @@ const GUIDE_STEPS_KO = [
     tab: 'single',
     title: 'STEP 1 · 1곡 정밀 분석 & 사운드 닥터 / Deep Coach',
     bullets: [
-      '음원을 업로드하거나 비로그인 3초 샘플 리포트 체험(한·영 Deep Coach 포함)으로 RELEASE SCORE(발매 완성도 점수)와 프로 스튜디오 음향 계측, 하이라이트·숏폼 킬링파트를 무료로 확인합니다.',
+      '음원을 업로드하거나 비로그인 3초 샘플 리포트 체험(한·영 Deep Coach 포함 · 샘플 체험은 오늘의 미션 달성 제외)으로 RELEASE SCORE(발매 완성도 점수)와 프로 스튜디오 음향 계측, 하이라이트·숏폼 킬링파트를 무료로 확인합니다.',
       "결과 화면의 무료 'AI 사운드 닥터'가 핵심 개선 포인트를 1줄씩 짚어주며, 전곡 정밀 청취(최대 4분) 기반 구간 노트와 실측 기반 믹싱·마스터링 정밀 처방은 'Deep Coach'에서 받아보세요. (로그인 일 1회 무료 · 추가 🐚 3개, 일 최대 3회)",
       '우측 상단 [리포트 카드 저장 (PNG)] 버튼으로 인스타 스토리용 인증 카드를 소장할 수 있습니다.',
     ],
@@ -131,7 +131,7 @@ const GUIDE_STEPS_KO = [
     tab: 'rhyme',
     title: 'STEP 4 · AI 데모 라임 코라이터',
     bullets: [
-      '최대 16마디(1절 분량) 가사를 붙여넣으면 실시간 라임 맵과 자연스러운 라임 단어 추천을 무료로 받아볼 수 있습니다.',
+      '최대 16마디(1절 분량) 본인 가사를 붙여넣으면 실시간 라임 맵과 자연스러운 라임 단어 추천을 무료로 받아볼 수 있습니다. (기본 샘플 가사 체험은 오늘의 미션 달성 제외)',
       '타이틀 선정·앨범 커버·발매 자동화는 웹 허브(kkiriplug.com)에서 이어서 이용할 수 있습니다.',
     ],
   },
@@ -143,7 +143,7 @@ const GUIDE_STEPS_EN = [
     tab: 'single',
     title: 'STEP 1 · Single Track Analysis, Sound Doctor & Deep Coach',
     bullets: [
-      'Upload a track or try the 3-second instant sample report (including KR/EN Deep Coach) for free RELEASE SCORE evaluation, Pro Studio audio metering, and highlight/short-form hook tracking.',
+      'Upload a track or try the 3-second instant sample report (including KR/EN Deep Coach; sample tryouts do not count toward Today’s Missions) for free RELEASE SCORE evaluation, Pro Studio audio metering, and highlight/short-form hook tracking.',
       'Get free 1-line improvement takeaways from AI Sound Doctor, or unlock Deep Coach (1 free/day · extra 3 🐚, max 3/day) for full-track ear audition (up to 4 min), section timestamp notes, and calibrated mix prescriptions.',
       'Export a shareable studio card via [Save Report Card (PNG)].',
     ],
@@ -171,7 +171,7 @@ const GUIDE_STEPS_EN = [
     tab: 'rhyme',
     title: 'STEP 4 · AI Demo Rhyme Co-Writer',
     bullets: [
-      'Paste up to 16 bars (1 full verse) of demo lyrics to map live rhyme flows and discover tighter rhyme words.',
+      'Paste up to 16 bars (1 full verse) of your own demo lyrics to map live rhyme flows and discover tighter rhyme words. (Built-in sample verses do not count toward Today’s Missions.)',
       'Title Picker, Cover Art Studio, and Release tools are available on our web hub at kkiriplug.com.',
     ],
   },
