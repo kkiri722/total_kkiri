@@ -2315,7 +2315,7 @@ export default function AiMixingStudio({
                       </p>
 
                       <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                        {readiness?.status === 'clean_mix_needs_master' && onOpenMasterWithTrack && (
+                        {onOpenMasterWithTrack && (
                           <button
                             type="button"
                             onClick={() =>
@@ -2323,13 +2323,28 @@ export default function AiMixingStudio({
                                 file,
                                 fileName: file.name,
                                 highlightOffset,
+                                masterPreviewId:
+                                  beforeUrlCacheRef.current.file === file
+                                    ? beforeUrlCacheRef.current.previewId || ''
+                                    : '',
+                                detectedGenre: analysisPayload?.detected_genre || undefined,
                                 mixHandoff: null,
                               })
                             }
-                            className="analyze-btn flex-1"
-                            style={{ marginTop: 0, marginBottom: 0 }}
+                            className={
+                              readiness?.status === 'clean_mix_needs_master'
+                                ? 'analyze-btn flex-1'
+                                : 'flex-1 rounded-xl border border-[#1ed760]/40 bg-[#1ed760]/15 px-4 py-3 text-[13px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/25'
+                            }
+                            style={
+                              readiness?.status === 'clean_mix_needs_master'
+                                ? { marginTop: 0, marginBottom: 0 }
+                                : undefined
+                            }
                           >
-                            AI 마스터링으로 바로 넘기기 →
+                            {readiness?.status === 'clean_mix_needs_master'
+                              ? 'AI 마스터링으로 바로 넘기기 →'
+                              : 'AI 마스터링으로 바로가기 →'}
                           </button>
                         )}
                         <button
