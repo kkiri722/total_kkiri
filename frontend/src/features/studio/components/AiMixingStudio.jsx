@@ -2305,17 +2305,17 @@ export default function AiMixingStudio({
 
                       <h3 className="mt-3 text-[16px] font-bold text-zinc-100">
                         {readiness?.status === 'already_mastered_clean'
-                          ? '이미 음압과 밸런스 완성도가 아주 높은 음원이에요!'
+                          ? '이미 믹싱과 마스터링 완성도가 아주 높은 음원이에요!'
                           : '믹싱 밸런스가 이미 매우 깔끔해요! 바로 AI 마스터링을 추천합니다.'}
                       </h3>
                       <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-300">
                         {readiness?.status === 'already_mastered_clean'
-                          ? '먹먹함이나 보컬 묻힘 같은 믹싱 결함이 거의 없고 음압도 충분히 확보되어 있어, 여기서 1트랙 보정을 더하면 오히려 원곡의 밸런스가 흐트러질 수 있습니다.'
+                          ? '먹먹함이나 보컬 묻힘 같은 믹싱 결함이 거의 없고 마스터링 음압도 충분히 확보되어 있습니다. 추가 보정이나 마스터링 없이 그대로 사용하셔도 좋으며, 여기서 1트랙 보정을 더하면 오히려 원곡의 밸런스가 흐트러질 수 있습니다.'
                           : '먹먹함·거침·보컬 밸런스가 이미 잘 정리된 상태입니다. 1트랙 보정을 한 번 더 거치기보다 바로 AI 마스터링으로 최종 음압과 질감만 완성하는 편이 가장 좋습니다.'}
                       </p>
 
                       <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                        {onOpenMasterWithTrack && (
+                        {readiness?.status === 'clean_mix_needs_master' && onOpenMasterWithTrack && (
                           <button
                             type="button"
                             onClick={() =>
@@ -2331,20 +2331,10 @@ export default function AiMixingStudio({
                                 mixHandoff: null,
                               })
                             }
-                            className={
-                              readiness?.status === 'clean_mix_needs_master'
-                                ? 'analyze-btn flex-1'
-                                : 'flex-1 rounded-xl border border-[#1ed760]/40 bg-[#1ed760]/15 px-4 py-3 text-[13px] font-semibold text-[#4ade80] transition hover:bg-[#1ed760]/25'
-                            }
-                            style={
-                              readiness?.status === 'clean_mix_needs_master'
-                                ? { marginTop: 0, marginBottom: 0 }
-                                : undefined
-                            }
+                            className="analyze-btn flex-1"
+                            style={{ marginTop: 0, marginBottom: 0 }}
                           >
-                            {readiness?.status === 'clean_mix_needs_master'
-                              ? 'AI 마스터링으로 바로 넘기기 →'
-                              : 'AI 마스터링으로 바로가기 →'}
+                            AI 마스터링으로 바로 넘기기 →
                           </button>
                         )}
                         <button
