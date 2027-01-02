@@ -146,11 +146,11 @@ test.describe('KKIRI 4-Layer Smoke Robot (Hub + Standalone)', () => {
     const enBtn = page.getByRole('button', { name: 'EN', exact: true });
     await expect(enBtn).toBeVisible();
     await enBtn.click();
-    await expect(page.getByText('Analyze Free').first()).toBeVisible();
+    await expect(page.getByText('Analyze My Track Free').first()).toBeVisible();
 
     const krBtn = page.getByRole('button', { name: 'KR', exact: true });
     await krBtn.click();
-    await expect(page.getByText('무료로 분석하기').first()).toBeVisible();
+    await expect(page.getByText('내 곡 무료로 분석하기').first()).toBeVisible();
 
     expect(errors).toEqual([]);
   });
