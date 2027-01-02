@@ -846,6 +846,14 @@ _PREVIEW_CACHE_TTL_SEC = 600.0
 _DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
 
 
+def evict_preview_clip(preview_id: str | None) -> bool:
+    """Immediately remove a cached preview audio clip from RAM (Zero-Retention)."""
+    if not preview_id:
+        return False
+    with _PREVIEW_CACHE_LOCK:
+        return _PREVIEW_CLIP_CACHE.pop(str(preview_id), None) is not None
+
+
 def _parse_ffmpeg_duration_sec(stderr_text: str) -> float | None:
     m = _DURATION_RE.search(stderr_text or "")
     if not m:

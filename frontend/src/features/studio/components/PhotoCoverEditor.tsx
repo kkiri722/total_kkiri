@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { useStudioPipeline } from '../../../shared/pipeline/StudioPipelineContext';
 import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
 import { trackFunnel } from '../../../shared/analytics/ga4';
+import { parseCoverImage } from '../../release/utils/localMediaParser';
 import {
   PHOTO_EDITION_OPTIONS,
   PHOTO_FONT_OPTIONS,
@@ -49,6 +50,7 @@ import {
   exportCoverJpgUnderLimit,
   findHitStickerLayerId,
   findHitTextLayerId,
+  injectJpegXmpPacket,
   injectPngXmpPacket,
   loadOrientedPhoto,
   mapPanToSourceSpace,
@@ -359,13 +361,14 @@ export function PhotoCoverEditor({
 
   const isCoverProcessing = Boolean(decoding || exporting);
   const hasCoverWork = Boolean(
-    photo ||
-      isCoverProcessing ||
-      strokes.length > 0 ||
-      stickers.length > 0 ||
-      extraTexts.some((t) => t.text.trim().length > 0) ||
-      title.trim() ||
-      artist.trim(),
+    !isSamplePhoto &&
+      (photo ||
+        isCoverProcessing ||
+        strokes.length > 0 ||
+        stickers.length > 0 ||
+        extraTexts.some((t) => t.text.trim().length > 0) ||
+        title.trim() ||
+        artist.trim()),
   );
   useRegisterWorkGuard('creative-cover-editor', {
     active: hasCoverWork,
@@ -479,13 +482,22 @@ export function PhotoCoverEditor({
       resetAllOnNextLoadRef.current = false;
       setDecoding(true);
       try {
+        let resolvedIsAiOrigin = Boolean(opts?.isAiOrigin);
+        if (opts?.isAiOrigin === undefined) {
+          try {
+            const aiMeta = await parseCoverImage(file);
+            resolvedIsAiOrigin = Boolean(aiMeta?.has_ai_metadata);
+          } catch {
+            resolvedIsAiOrigin = false;
+          }
+        }
         const loaded = await loadOrientedPhoto(file);
         photoRef.current?.cleanup();
         if (shouldResetAll) {
           resetAllEditsToClean();
         }
         setPhoto({ ...loaded, name: file.name });
-        setIsAiOrigin(Boolean(opts?.isAiOrigin));
+        setIsAiOrigin(resolvedIsAiOrigin);
         setIsSamplePhoto(Boolean(opts?.isSample));
         setZoom(1);
         setPanX(0);
@@ -760,6 +772,36 @@ export function PhotoCoverEditor({
     return canvas;
   };
 
+  const exportCoverJpgWithXmp = async (
+    canvas: HTMLCanvasElement,
+  ): Promise<{ blob: Blob; quality: number }> => {
+    const MAX_BYTES = 10 * 1024 * 1024;
+    const xmp = isAiOrigin
+      ? buildAiCompositeXmpPacket()
+      : buildHumanPhotoXmpPacket(isEditedForXmp);
+    const xmpReserve = new TextEncoder().encode(xmp).length + 64;
+    const targetBytes = Math.max(1, MAX_BYTES - xmpReserve);
+    let { blob, quality } = await exportCoverJpgUnderLimit(canvas, targetBytes);
+    let finalBlob = await injectJpegXmpPacket(blob, xmp);
+    if (finalBlob.size > MAX_BYTES) {
+      for (const fallbackQ of [0.64, 0.56, 0.48]) {
+        const retryBlob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob(
+            (b) => (b ? resolve(b) : reject(new Error('Failed to encode JPG cover'))),
+            'image/jpeg',
+            fallbackQ,
+          );
+        });
+        const retryWithXmp = await injectJpegXmpPacket(retryBlob, xmp);
+        blob = retryBlob;
+        quality = fallbackQ;
+        finalBlob = retryWithXmp;
+        if (finalBlob.size <= MAX_BYTES) break;
+      }
+    }
+    return { blob: finalBlob, quality };
+  };
+
   const handleExportJpg = async () => {
     if (!requireLogin()) return;
     if (!photo) {
@@ -771,7 +813,7 @@ export function PhotoCoverEditor({
     trackFunnel('cover_editor', 'start');
     try {
       const canvas = await renderExportSquareCanvas();
-      const { blob, quality } = await exportCoverJpgUnderLimit(canvas, 10 * 1024 * 1024);
+      const { blob, quality } = await exportCoverJpgWithXmp(canvas);
       const stem = sanitizeCoverStem(title, photo.name);
       triggerBlobDownload(blob, `${stem}_3000x3000.jpg`);
       trackFunnel('cover_editor', 'success');
@@ -873,14 +915,22 @@ export function PhotoCoverEditor({
       promptPhotoFirst();
       return;
     }
+    if (isSamplePhoto) {
+      toast.error(
+        isEn
+          ? 'Sample photos cannot be sent to Release. Please upload your own photo.'
+          : '샘플 사진은 릴리즈로 보낼 수 없습니다. 내 사진을 업로드해 주세요.',
+      );
+      return;
+    }
     if (exporting) return;
     setExporting('release');
     try {
       const canvas = await renderExportSquareCanvas();
-      const { blob } = await exportCoverJpgUnderLimit(canvas, 10 * 1024 * 1024);
+      const { blob } = await exportCoverJpgWithXmp(canvas);
       const stem = sanitizeCoverStem(title, photo.name);
-      const file = new File([blob], `${stem}_3000x3000.jpg`, { type: 'image/jpeg' });
-      enqueueFile('cover', file, file.name);
+      const file = new File([blob], `${stem}_KKIRI_COVER_3000x3000.jpg`, { type: 'image/jpeg' });
+      enqueueFile('cover', file, file.name, { isAiOrigin });
       toast.success(
         isEn
           ? '3000×3000 cover queued for Release.'
@@ -1289,7 +1339,7 @@ export function PhotoCoverEditor({
                     e.preventDefault();
                     setDragActive(false);
                     if (!requireLogin()) return;
-                    void handleLoadFile(e.dataTransfer?.files?.[0], { isAiOrigin: false });
+                    void handleLoadFile(e.dataTransfer?.files?.[0]);
                   }}
                   className={`relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed px-5 text-center transition ${
                     dragActive

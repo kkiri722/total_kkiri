@@ -25,6 +25,7 @@ from app.compiler.ooxml_reader import (
     make_cell_ref,
     parse_cell_ref,
     parse_range_ref,
+    read_zip_entry_bounded,
 )
 from app.qa.helpers import (
     clean_lyrics,
@@ -645,6 +646,7 @@ def patch_xlsx_bytes(
     with zipfile.ZipFile(io.BytesIO(wb.raw_bytes), "r") as zin:
         has_calc_chain = any(n.lower() == "xl/calcchain.xml" for n in zin.namelist())
 
+        zip_budget = [0]
         with zipfile.ZipFile(out_buf, "w") as zout:
             for item in zin.infolist():
                 low_name = item.filename.lower()
@@ -653,7 +655,7 @@ def patch_xlsx_bytes(
                 if low_name == "xl/calcchain.xml":
                     continue
 
-                raw_entry = zin.read(item.filename)
+                raw_entry = read_zip_entry_bounded(zin, item, zip_budget)
 
                 if has_calc_chain and low_name == "xl/_rels/workbook.xml.rels":
                     raw_entry = _strip_calc_chain_rel(raw_entry)
@@ -847,6 +849,19 @@ def _strip_calc_chain_ct(xml_bytes: bytes) -> bytes:
     return _serialize_xml_with_decls(root, decls)
 
 
+_CSV_FORMULA_RE = re.compile(r"^[=+\-@\t\r]")
+_CSV_NUMERIC_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+
+
+def sanitize_csv_cell(value: object) -> object:
+    """Neutralize spreadsheet formula injection on string CSV cells while preserving numbers."""
+    if not isinstance(value, str) or not value:
+        return value
+    if _CSV_FORMULA_RE.match(value) and not _CSV_NUMERIC_RE.match(value):
+        return f"'{value}"
+    return value
+
+
 def export_csv_bytes(
     release: CanonicalRelease,
     target_market: TargetMarket = "BOTH",
@@ -891,30 +906,29 @@ def export_csv_bytes(
 
     for tr in release.tracks:
         t_artist = ", ".join(tr.primary_artists.value or a.primary_artists.value or [])
-        writer.writerow(
-            [
-                tr.disc_no,
-                tr.track_no,
-                alb_title,
-                alb_artist,
-                a.album_type.value or "",
-                a.release_date.value or "",
-                a.label_name.value or "",
-                a.genre_primary.value or "",
-                a.upc.value or "",
-                _format_target_title(tr, target_market),
-                t_artist,
-                ", ".join(tr.featured_artists.value or []),
-                "" if tr.is_instrumental else ", ".join(tr.lyricist.value or []),
-                ", ".join(tr.composer.value or []),
-                ", ".join(tr.arranger.value or []),
-                ", ".join(tr.producer.value or []),
-                tr.isrc.value or "",
-                tr.explicit,
-                "zxx" if tr.is_instrumental else (tr.language_audio.value or "ko"),
-                "Y" if tr.is_title_track else "N",
-            ]
-        )
+        row = [
+            tr.disc_no,
+            tr.track_no,
+            alb_title,
+            alb_artist,
+            a.album_type.value or "",
+            a.release_date.value or "",
+            a.label_name.value or "",
+            a.genre_primary.value or "",
+            a.upc.value or "",
+            _format_target_title(tr, target_market),
+            t_artist,
+            ", ".join(tr.featured_artists.value or []),
+            "" if tr.is_instrumental else ", ".join(tr.lyricist.value or []),
+            ", ".join(tr.composer.value or []),
+            ", ".join(tr.arranger.value or []),
+            ", ".join(tr.producer.value or []),
+            tr.isrc.value or "",
+            tr.explicit,
+            "zxx" if tr.is_instrumental else (tr.language_audio.value or "ko"),
+            "Y" if tr.is_title_track else "N",
+        ]
+        writer.writerow([sanitize_csv_cell(v) for v in row])
     return buf.getvalue().encode(encoding)
 
 

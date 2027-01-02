@@ -41,6 +41,8 @@ export interface HubDailyPassStatus {
   mix_free_limit?: number;
   mix_free_remaining?: number;
   mix_extra_shell_cost?: number;
+  mix_preview_limit?: number;
+  mix_preview_remaining?: number;
   deep_coach_used: number;
   deep_coach_free_limit: number;
   deep_coach_free_remaining: number;
@@ -97,7 +99,7 @@ export interface HubEconomyStatus {
 export interface ConsumeResult {
   allowed: boolean;
   feature: HubFeatureKey;
-  used_source: 'daily_pass' | 'mission_shells' | 'admin';
+  used_source: 'daily_pass' | 'mission_shells' | 'admin' | 'event_voucher';
   shells_spent: number;
   delegation_token?: string | null;
   economy: HubEconomyStatus;
@@ -388,7 +390,7 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
       if (options?.trackCount && options.trackCount > 0) {
         payload.track_count = Math.round(options.trackCount);
       }
-      const res = await fetch(resolveApiUrl('/api/hub/passes/consume'), {
+      let res = await fetch(resolveApiUrl('/api/hub/passes/consume'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -396,6 +398,23 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
         },
         body: JSON.stringify(payload),
       });
+      if (res.status === 401) {
+        const refreshed = await getFreshAccessToken(true);
+        if (refreshed) {
+          res = await fetch(resolveApiUrl('/api/hub/passes/consume'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${refreshed}`,
+            },
+            body: JSON.stringify(payload),
+          });
+        }
+      }
+      if (res.status === 401) {
+        openAuthModal();
+        throw new Error('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+      }
       if (!res.ok) {
         const msg = await parseErrorDetail(res, '이용 한도 또는 미션 조개를 확인해 주세요.');
         if (res.status === 402) {
@@ -417,7 +436,7 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
       const token = await getFreshAccessToken();
       if (!token) return;
       try {
-        const res = await fetch(resolveApiUrl('/api/hub/passes/refund'), {
+        let res = await fetch(resolveApiUrl('/api/hub/passes/refund'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -425,6 +444,19 @@ export function HubEconomyProvider({ children }: { children: ReactNode }) {
           },
           body: JSON.stringify({ feature, shells_spent: shellsSpent }),
         });
+        if (res.status === 401) {
+          const refreshed = await getFreshAccessToken(true);
+          if (refreshed) {
+            res = await fetch(resolveApiUrl('/api/hub/passes/refund'), {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${refreshed}`,
+              },
+              body: JSON.stringify({ feature, shells_spent: shellsSpent }),
+            });
+          }
+        }
         if (!res.ok) return;
         const data = (await res.json()) as { economy?: HubEconomyStatus };
         if (data.economy) {

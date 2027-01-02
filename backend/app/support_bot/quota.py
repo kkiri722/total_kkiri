@@ -47,6 +47,8 @@ class SupportQuotaStore:
         try:
             self._db_path.parent.mkdir(parents=True, exist_ok=True)
             with sqlite3.connect(self._db_path, timeout=5.0) as conn:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA busy_timeout=5000;")
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS support_chat_quota (
@@ -63,17 +65,20 @@ class SupportQuotaStore:
             self._use_mem = True
 
     def _read_used(self, user_id: str, date_str: str) -> int:
+        mem_val = int(self._mem_fallback.get((user_id, date_str), 0))
         if self._use_mem:
-            return int(self._mem_fallback.get((user_id, date_str), 0))
+            return mem_val
         try:
             with sqlite3.connect(self._db_path, timeout=5.0) as conn:
+                conn.execute("PRAGMA busy_timeout=5000;")
                 row = conn.execute(
                     "SELECT used_count FROM support_chat_quota WHERE user_id = ? AND kst_date = ?",
                     (user_id, date_str),
                 ).fetchone()
-                return int(row[0]) if row else 0
+                db_val = int(row[0]) if row else 0
+                return max(db_val, mem_val)
         except Exception:
-            return int(self._mem_fallback.get((user_id, date_str), 0))
+            return mem_val
 
     def get_quota(self, user_id: str, now_dt: datetime | None = None) -> QuotaInfo:
         now_kst = _to_kst(now_dt)
@@ -91,15 +96,23 @@ class SupportQuotaStore:
     def consume_llm_quota(self, user_id: str, now_dt: datetime | None = None) -> QuotaInfo:
         now_kst = _to_kst(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
+        prune_before = (now_kst - timedelta(days=2)).strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
         with self._lock:
             cur = self._read_used(user_id, date_str)
             nxt = cur + 1
             if self._use_mem:
+                for k in [k for k in self._mem_fallback if k[1] < prune_before]:
+                    self._mem_fallback.pop(k, None)
                 self._mem_fallback[(user_id, date_str)] = nxt
             else:
                 try:
                     with sqlite3.connect(self._db_path, timeout=5.0) as conn:
+                        conn.execute("PRAGMA busy_timeout=5000;")
+                        conn.execute(
+                            "DELETE FROM support_chat_quota WHERE kst_date < ?",
+                            (prune_before,),
+                        )
                         conn.execute(
                             """
                             INSERT INTO support_chat_quota (user_id, kst_date, used_count, updated_at)
@@ -126,6 +139,7 @@ class SupportQuotaStore:
             if not self._use_mem:
                 try:
                     with sqlite3.connect(self._db_path, timeout=5.0) as conn:
+                        conn.execute("PRAGMA busy_timeout=5000;")
                         conn.execute("DELETE FROM support_chat_quota")
                         conn.commit()
                 except Exception:

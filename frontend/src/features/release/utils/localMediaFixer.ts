@@ -1,5 +1,11 @@
 import type { AudioFileQAReport, CoverArtQAReport } from '../types/release';
-import { parseCoverImage, parseWavHeader } from './localMediaParser';
+import { injectJpegXmpPacket } from '../../studio/utils/photoCoverEngine';
+import {
+  buildAiGeneratedXmpPacket,
+  inspectImageAiMetadata,
+  parseCoverImage,
+  parseWavHeader,
+} from './localMediaParser';
 
 export interface FixedCoverResult {
   file: File;
@@ -107,6 +113,7 @@ export async function fixCoverArtLocally(
   const applyUnsharp = opts?.applyUnsharp ?? true;
 
   const originalPreviewUrl = URL.createObjectURL(file);
+  const { hasAiMetadata } = await inspectImageAiMetadata(file);
   const src = await decodeImageSource(file);
 
   try {
@@ -135,13 +142,17 @@ export async function fixCoverArtLocally(
       ctx.putImageData(imgData, 0, 0);
     }
 
-    const blob = await new Promise<Blob>((resolve, reject) => {
+    const rawBlob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error('JPEG 인코딩에 실패했습니다.'))),
         'image/jpeg',
         quality
       );
     });
+
+    const blob = hasAiMetadata
+      ? await injectJpegXmpPacket(rawBlob, buildAiGeneratedXmpPacket('KKIRI Cover Fixer'))
+      : rawBlob;
 
     const stem = file.name.replace(/\.[^/.]+$/, '');
     const outName = `${stem}_3000x3000.jpg`;

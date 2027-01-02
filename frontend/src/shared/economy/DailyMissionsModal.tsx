@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -66,9 +66,22 @@ export function DailyMissionsModal() {
   const { economy, missionsOpen, closeMissionsModal, completeMission } = useHubEconomy();
   const [claimingKey, setClaimingKey] = useState<HubMissionKey | null>(null);
 
+  useEffect(() => {
+    if (!missionsOpen) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeMissionsModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [missionsOpen, closeMissionsModal]);
+
   if (!missionsOpen) return null;
 
   const isEconomyLoading = Boolean(user && !economy);
+  const visibleMissions = filterMissionsForAppMode(
+    economy?.missions ?? [],
+    import.meta.env.VITE_APP_MODE === 'studio'
+  );
   const shells = economy?.mission_shells ?? 0;
   const maxShells = economy?.max_shells ?? 20;
   const isAdmin = Boolean(economy?.is_admin);
@@ -125,6 +138,9 @@ export function DailyMissionsModal() {
       onClick={closeMissionsModal}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEn ? "Today's Missions · Daily Pass" : '오늘의 미션 · 일일 패스'}
         className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
@@ -217,7 +233,7 @@ export function DailyMissionsModal() {
               </div>
 
               {/* Daily Pass Grid */}
-              <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
                 <div className="rounded-lg border border-white/[0.06] bg-[#111114] px-2.5 py-2">
                   <div className="truncate whitespace-nowrap text-[10.5px] text-zinc-500">
                     {isEn ? 'Track Scan' : '1곡 기본 분석'}
@@ -250,6 +266,18 @@ export function DailyMissionsModal() {
                       : isEn
                         ? `${pass?.deep_coach_daily_remaining ?? 0} / 3 day`
                         : `일 ${pass?.deep_coach_daily_remaining ?? 0} / 3회`}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-white/[0.06] bg-[#111114] px-2.5 py-2">
+                  <div className="truncate whitespace-nowrap text-[10.5px] text-zinc-500">
+                    {isEn ? '1-Track Compare' : '1트랙 비교 · 일 6회 무료'}
+                  </div>
+                  <div className="font-mono-code mt-0.5 whitespace-nowrap text-[12.5px] font-semibold text-zinc-100">
+                    {pass?.mix_preview_remaining !== undefined
+                      ? `${pass.mix_preview_remaining} / ${pass.mix_preview_limit ?? 6}`
+                      : isEn
+                        ? `${pass?.mix_preview_limit ?? 6} free/day`
+                        : `일 ${pass?.mix_preview_limit ?? 6}회 무료`}
                   </div>
                 </div>
                 <div className="rounded-lg border border-white/[0.06] bg-[#111114] px-2.5 py-2">
@@ -324,10 +352,18 @@ export function DailyMissionsModal() {
               </div>
 
               <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#16161b]">
-                {filterMissionsForAppMode(
-                  economy?.missions ?? [],
-                  import.meta.env.VITE_APP_MODE === 'studio'
-                ).map((m) => {
+                {visibleMissions.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-[12px] leading-relaxed text-zinc-400">
+                    {isEconomyLoading
+                      ? isEn
+                        ? 'Loading today’s missions... If you are offline or the server is waking up, please check back shortly.'
+                        : '오늘의 미션 정보를 불러오는 중입니다. 오프라인이거나 서버가 깨어나는 중이면 잠시 후 다시 확인해 주세요.'
+                      : isEn
+                        ? 'No missions are available right now. Please try again in a moment.'
+                        : '현재 표시할 미션이 없습니다. 잠시 후 다시 시도해 주세요.'}
+                  </div>
+                ) : (
+                  visibleMissions.map((m) => {
                   const done = m.completed;
                   const enCopy = MISSION_EN_COPY[m.key];
                   const mTitle = isEn && enCopy ? enCopy.title : m.title;
@@ -396,7 +432,8 @@ export function DailyMissionsModal() {
                       )}
                     </div>
                   );
-                })}
+                })
+                )}
               </div>
             </div>
 

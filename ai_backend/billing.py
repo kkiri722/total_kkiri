@@ -429,9 +429,10 @@ def credit_shells_atomic(
     url = f"{cfg['supabase_url']}/rest/v1/rpc/credit_purchased_shells"
     headers = {
         "apikey": service_key,
-        "Authorization": f"Bearer {service_key}",
         "Content-Type": "application/json",
     }
+    if not service_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {service_key}"
     rpc_payload = {
         "p_user_id": user_id,
         "p_provider": provider,
@@ -579,9 +580,10 @@ def revoke_purchase_in_supabase(purchase_token: str, status: str = "refunded") -
     url = f"{cfg['supabase_url']}/rest/v1/rpc/revoke_purchased_shells"
     headers = {
         "apikey": service_key,
-        "Authorization": f"Bearer {service_key}",
         "Content-Type": "application/json",
     }
+    if not service_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {service_key}"
     payload = {
         "p_purchase_token": (purchase_token or "").strip(),
         "p_status": status if status in ("refunded", "revoked") else "refunded",

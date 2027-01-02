@@ -1,3 +1,4 @@
+import { supabase } from '../../../shared/auth/supabaseClient';
 import type {
   CanonicalRelease,
   CompileSheetResponse,
@@ -62,6 +63,21 @@ export async function checkHealth(): Promise<boolean> {
   }
 }
 
+async function buildJsonHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const token = supabase
+      ? (await supabase.auth.getSession()).data?.session?.access_token
+      : undefined;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // proceed unauthenticated if session lookup fails
+  }
+  return headers;
+}
+
 export async function parseMemo(payload: {
   raw_memo: string;
   lyrics_files: Record<string, string>;
@@ -72,7 +88,7 @@ export async function parseMemo(payload: {
 }): Promise<ParseMemoResponse> {
   const res = await fetch(resolveApiUrl('/api/parse-memo'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await buildJsonHeaders(),
     body: JSON.stringify({
       ...payload,
       use_llm: payload.use_llm ?? true,
@@ -94,7 +110,7 @@ export async function compileSheet(payload: {
 }): Promise<CompileSheetResponse> {
   const res = await fetch(resolveApiUrl('/api/compile-sheet'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await buildJsonHeaders(),
     body: JSON.stringify(payload),
   });
   return handleJson<CompileSheetResponse>(res);

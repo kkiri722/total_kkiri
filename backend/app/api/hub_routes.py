@@ -9,6 +9,7 @@ import json
 import os
 import random
 import re
+import threading
 import time
 from typing import Any
 
@@ -165,8 +166,29 @@ def get_daily_quiz() -> dict[str, Any]:
     }
 
 
+_VERIFIED_QUIZ_LOCK = threading.Lock()
+_VERIFIED_QUIZ_PASSES: dict[tuple[str, str], float] = {}
+
+
+def _record_verified_quiz_pass(key: str, date_key: str) -> None:
+    if not key:
+        return
+    with _VERIFIED_QUIZ_LOCK:
+        if len(_VERIFIED_QUIZ_PASSES) > 5000:
+            for k in [k for k in _VERIFIED_QUIZ_PASSES if k[1] != date_key]:
+                _VERIFIED_QUIZ_PASSES.pop(k, None)
+        _VERIFIED_QUIZ_PASSES[(key, date_key)] = time.time()
+
+
+def _has_verified_quiz_pass(user_id: str, client_ip: str, date_key: str) -> bool:
+    with _VERIFIED_QUIZ_LOCK:
+        return (user_id, date_key) in _VERIFIED_QUIZ_PASSES or (
+            bool(client_ip) and (client_ip, date_key) in _VERIFIED_QUIZ_PASSES
+        )
+
+
 @hub_router.post("/daily-quiz/submit")
-def submit_daily_quiz(req: QuizSubmitRequest, request: Request) -> dict[str, Any]:
+async def submit_daily_quiz(req: QuizSubmitRequest, request: Request) -> dict[str, Any]:
     """Grade today's 3-minute Zero-API quiz with rate-limit protection."""
     client_ip = get_client_ip(request)
     allowed, retry_after = HUB_RATE_LIMITER.check(f"quiz:{client_ip}")
@@ -199,6 +221,18 @@ def submit_daily_quiz(req: QuizSubmitRequest, request: Request) -> dict[str, Any
 
     total = len(results)
     passed = total > 0 and correct_count >= min(2, total)
+    if passed:
+        _record_verified_quiz_pass(client_ip, date_key)
+        auth_header = (request.headers.get("authorization") or "").strip()
+        if auth_header.lower().startswith("bearer "):
+            bearer = auth_header[7:].strip()
+            if bearer:
+                try:
+                    u = await verify_supabase_access_token(bearer)
+                    if u and u.get("id"):
+                        _record_verified_quiz_pass(str(u["id"]), date_key)
+                except Exception:
+                    pass
     return {
         "kst_date": date_key,
         "correct_count": correct_count,
@@ -271,7 +305,11 @@ class RefundPassRequest(BaseModel):
 async def get_hub_economy(request: Request) -> dict[str, Any]:
     """Return KST daily pass quotas, mission shell balance (cap 20), and daily missions."""
     user = await _require_hub_user(request)
-    return HUB_ECONOMY.get_status(str(user["id"]), is_admin=is_admin_email(user.get("email")))
+    return await asyncio.to_thread(
+        HUB_ECONOMY.get_status,
+        str(user["id"]),
+        is_admin=is_admin_email(user.get("email")),
+    )
 
 
 @hub_router.post("/missions/{mission_key}/complete")
@@ -286,8 +324,21 @@ async def complete_hub_mission(mission_key: str, request: Request) -> dict[str, 
                 status_code=429,
                 detail=f"미션 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
             )
+        if mission_key == "daily_quiz" and not HUB_ECONOMY._explicit_db_path:
+            if not _has_verified_quiz_pass(
+                str(user["id"]), get_client_ip(request), kst_today_str()
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="오늘의 퀴즈를 먼저 통과(2/3 이상 정답)해 주세요.",
+                )
     try:
-        return HUB_ECONOMY.complete_mission(str(user["id"]), mission_key, is_admin=admin_user)
+        return await asyncio.to_thread(
+            HUB_ECONOMY.complete_mission,
+            str(user["id"]),
+            mission_key,
+            is_admin=admin_user,
+        )
     except EconomyError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -297,7 +348,8 @@ async def consume_hub_pass(req: ConsumePassRequest, request: Request) -> dict[st
     """Consume a daily free pass or mission shells atomically for hub Studio features."""
     user = await _require_hub_user(request)
     try:
-        return HUB_ECONOMY.consume_feature(
+        return await asyncio.to_thread(
+            HUB_ECONOMY.consume_feature,
             str(user["id"]),
             req.feature,
             is_admin=is_admin_email(user.get("email")),
@@ -312,7 +364,8 @@ async def refund_hub_pass(req: RefundPassRequest, request: Request) -> dict[str,
     """Roll back a consumed daily pass/shell deduction when an upstream call fails."""
     user = await _require_hub_user(request)
     try:
-        return HUB_ECONOMY.refund_feature(
+        return await asyncio.to_thread(
+            HUB_ECONOMY.refund_feature,
             str(user["id"]),
             req.feature,
             req.shells_spent,
@@ -600,7 +653,7 @@ def _build_hub_cover_prompt(
 
     sig_list = [c for c in (signature_colors or []) if _HEX_COLOR_RE.fullmatch(str(c or "").strip())]
     palette_line = (
-        f"Signature chart color palette (19,000-track DB): {', '.join(sig_list[:3])} — harmonize lighting, atmosphere, and color grading around these signature hues.\n"
+        f"Signature chart color palette (16,004-track DB): {', '.join(sig_list[:3])} — harmonize lighting, atmosphere, and color grading around these signature hues.\n"
         if sig_list
         else ""
     )
@@ -1050,7 +1103,13 @@ async def generate_hub_single_cover(
                 detail="이미 앨범 커버 생성이 진행 중입니다. 잠시만 기다려 주세요.",
             )
         try:
-            consumed = HUB_ECONOMY.consume_feature(uid, "album_cover", is_admin=admin_user)
+            consumed = await asyncio.to_thread(
+                HUB_ECONOMY.consume_feature,
+                uid,
+                "album_cover",
+                is_admin=admin_user,
+                record_refund_receipt=False,
+            )
         except EconomyError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -1072,10 +1131,23 @@ async def generate_hub_single_cover(
                 prompt_strength=prompt_strength,
                 composition=composition,
             )
+        except asyncio.CancelledError:
+            shells_to_refund = int(consumed.get("shells_spent", 0))
+            is_voucher = consumed.get("used_source") == "event_voucher"
+            await asyncio.to_thread(
+                HUB_ECONOMY.refund_feature,
+                uid,
+                "album_cover",
+                shells_to_refund,
+                is_admin=admin_user,
+                refund_voucher=is_voucher,
+            )
+            raise
         except Exception as exc:
             shells_to_refund = int(consumed.get("shells_spent", 0))
             is_voucher = consumed.get("used_source") == "event_voucher"
-            HUB_ECONOMY.refund_feature(
+            await asyncio.to_thread(
+                HUB_ECONOMY.refund_feature,
                 uid,
                 "album_cover",
                 shells_to_refund,
@@ -1231,7 +1303,8 @@ def _display_name_from_user(user: dict[str, Any]) -> str:
 async def get_my_studio_room(request: Request) -> dict[str, Any]:
     """Return authenticated user's permanent studio room, inventory, and trophy unlocks."""
     user = await _require_hub_user(request)
-    return STUDIO_ROOMS.get_room_state(
+    return await asyncio.to_thread(
+        STUDIO_ROOMS.get_room_state,
         str(user["id"]),
         _display_name_from_user(user),
         is_admin=is_admin_email(user.get("email")),
@@ -1253,7 +1326,8 @@ async def save_my_studio_room(req: StudioRoomSaveRequest, request: Request) -> d
     payload = req.model_dump()
     if "sign_link" not in req.model_fields_set:
         payload.pop("sign_link", None)
-    return STUDIO_ROOMS.save_room_state(
+    return await asyncio.to_thread(
+        STUDIO_ROOMS.save_room_state,
         str(user["id"]),
         _display_name_from_user(user),
         payload,
@@ -1267,7 +1341,8 @@ async def purchase_studio_room_item(req: StudioPurchaseRequest, request: Request
     user = await _require_hub_user(request)
     admin_user = is_admin_email(user.get("email"))
     try:
-        return STUDIO_ROOMS.purchase_item(
+        return await asyncio.to_thread(
+            STUDIO_ROOMS.purchase_item,
             str(user["id"]),
             req.item_id.strip(),
             is_admin=admin_user,
@@ -1284,7 +1359,8 @@ async def purchase_studio_room_items_batch(
     user = await _require_hub_user(request)
     admin_user = is_admin_email(user.get("email"))
     try:
-        return STUDIO_ROOMS.purchase_items(
+        return await asyncio.to_thread(
+            STUDIO_ROOMS.purchase_items,
             str(user["id"]),
             req.item_ids,
             is_admin=admin_user,
@@ -1297,7 +1373,9 @@ async def purchase_studio_room_items_batch(
 async def list_public_studio_rooms(request: Request, limit: int = 12) -> dict[str, Any]:
     """List public studios for signed-in visitors & hearts (no chat)."""
     user = await _require_hub_user(request)
-    rooms = STUDIO_ROOMS.list_public_rooms(viewer_user_id=str(user["id"]), limit=limit)
+    rooms = await asyncio.to_thread(
+        STUDIO_ROOMS.list_public_rooms, viewer_user_id=str(user["id"]), limit=limit
+    )
     return {"rooms": rooms}
 
 
@@ -1306,6 +1384,6 @@ async def toggle_studio_room_heart(owner_id: str, request: Request) -> dict[str,
     """Toggle visitor heart on a public studio room."""
     user = await _require_hub_user(request)
     try:
-        return STUDIO_ROOMS.toggle_heart(owner_id, str(user["id"]))
+        return await asyncio.to_thread(STUDIO_ROOMS.toggle_heart, owner_id, str(user["id"]))
     except EconomyError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

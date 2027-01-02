@@ -357,8 +357,8 @@ export function WorkGuardProvider({ children }: { children: ReactNode }) {
                 >
                   {useUnsavedCopy
                     ? isEn
-                      ? 'Your studio layout and setting changes have not been saved yet. Click [Save] in the header first, or continue without saving.'
-                      : '내 작업실에서 수정한 구조물·설정이 아직 저장되지 않았습니다. 상단의 [저장] 버튼을 눌러 저장한 뒤 이동하거나, 저장하지 않고 그대로 이동할 수 있습니다.'
+                      ? 'Your changes have not been saved yet. Save first before leaving, or continue without saving.'
+                      : '수정한 작업 내용이 아직 저장되지 않았습니다. 저장한 뒤 이동하거나, 저장하지 않고 그대로 이동할 수 있습니다.'
                     : summary.hasProcessing
                       ? isEn
                         ? "Refreshing now will interrupt active analysis or rendering and discard the result. Under KKIRI's Zero-Retention policy, your files are never stored on our servers — please wait until processing completes."

@@ -16,12 +16,18 @@ export interface PipelineArtifact {
   file: File;
   label: string;
   createdAt: number;
+  isAiOrigin?: boolean;
 }
 
 interface StudioPipelineContextValue {
   pendingFiles: PipelineArtifact[];
   pendingCount: number;
-  enqueueFile: (kind: PipelineArtifactKind, file: File, label?: string) => void;
+  enqueueFile: (
+    kind: PipelineArtifactKind,
+    file: File,
+    label?: string,
+    meta?: { isAiOrigin?: boolean },
+  ) => void;
   consumePendingFiles: () => PipelineArtifact[];
 }
 
@@ -39,13 +45,19 @@ export function StudioPipelineProvider({ children }: { children: ReactNode }) {
   });
 
   const enqueueFile = useCallback(
-    (kind: PipelineArtifactKind, file: File, label?: string) => {
+    (
+      kind: PipelineArtifactKind,
+      file: File,
+      label?: string,
+      meta?: { isAiOrigin?: boolean },
+    ) => {
       const nextItem: PipelineArtifact = {
         id: `${kind}:${file.name}:${Date.now()}`,
         kind,
         file,
         label: label || file.name,
         createdAt: Date.now(),
+        ...(meta?.isAiOrigin !== undefined ? { isAiOrigin: meta.isAiOrigin } : {}),
       };
       const filtered = pendingRef.current.filter(
         (item) => !(item.kind === kind && item.file.name === file.name),

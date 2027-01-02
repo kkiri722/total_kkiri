@@ -28,7 +28,8 @@ import { toast } from 'sonner';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import { KkiriShellIcon } from '../../../shared/components/KkiriShellIcon';
 import { useHubEconomy } from '../../../shared/economy/HubEconomyContext';
-import { useRegisterWorkGuard } from '../../../shared/guard/WorkGuardContext';
+import { useRegisterWorkGuard, useWorkGuard } from '../../../shared/guard/WorkGuardContext';
+import { checkContentSafety } from '../communitySafety';
 import {
   ITEM_BY_ID,
   LIGHTING_MOODS,
@@ -90,8 +91,11 @@ function compressImageToDataUrl(file: File, maxSize = 256): Promise<string> {
 export function PersonalStudioView() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
+  const { confirmNavigation } = useWorkGuard();
   const { economy, applyEconomyPayload, openMissionsModal } = useHubEconomy();
   const isAdmin = Boolean(economy?.is_admin);
+  const isAdminRef = useRef(isAdmin);
+  isAdminRef.current = isAdmin;
   const studioEventClaimed = Boolean(economy?.daily_pass?.studio_cover_event_claimed);
   const coverFreeVouchers = Number(economy?.daily_pass?.cover_free_vouchers ?? 0);
 
@@ -117,6 +121,8 @@ export function PersonalStudioView() {
   });
 
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -139,6 +145,7 @@ export function PersonalStudioView() {
   const canvasRef = useRef<StudioRoomCanvasHandle | null>(null);
   const lastOwnedThemeRef = useRef<StudioRoomData['room_theme']>('room_neon');
   const latestRoomRef = useRef<StudioRoomData>(room);
+  const editSeqRef = useRef(0);
   latestRoomRef.current = room;
 
   useRegisterWorkGuard('personal-studio', {
@@ -158,12 +165,14 @@ export function PersonalStudioView() {
     let cancelled = false;
 
     if (!user) {
+      setLoadError(false);
       setHasUnsavedChanges(false);
       setSaveState('idle');
       return undefined;
     }
 
     setLoading(true);
+    setLoadError(false);
     fetchMyStudioRoom()
       .then((res) => {
         if (cancelled) return;
@@ -171,10 +180,11 @@ export function PersonalStudioView() {
         setRoom(hydrated);
         setSignLinkDraft(hydrated.sign_link ?? '');
         setOwnedIds(res.owned_item_ids);
-        if (isAdmin || res.owned_item_ids.includes(hydrated.room_theme)) {
+        if (isAdminRef.current || res.owned_item_ids.includes(hydrated.room_theme)) {
           lastOwnedThemeRef.current = hydrated.room_theme;
         }
         setStats(res.stats);
+        setLoadError(false);
         setHasUnsavedChanges(false);
         setSaveState('saved');
         const unlockedProps = res.newly_unlocked_trophy_ids.filter((id) => Boolean(ITEM_BY_ID[id]));
@@ -185,11 +195,10 @@ export function PersonalStudioView() {
       })
       .catch(() => {
         if (cancelled) return;
-        setRoom({
-          ...normalizeRoomPositions(createDefaultStudioRoom(displayName)),
-          kkiri_id: 'kkiri_classic',
-        });
+        setLoadError(true);
         setHasUnsavedChanges(false);
+        setSaveState('error');
+        toast.error('작업실 정보를 불러오지 못했습니다. 다시 시도해 주세요.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -198,22 +207,54 @@ export function PersonalStudioView() {
     return () => {
       cancelled = true;
     };
-  }, [user, displayName]);
+  }, [user, displayName, reloadNonce]);
 
   const flushSave = useCallback(
-    async (targetRoom?: StudioRoomData, opts?: { silent?: boolean }) => {
+    async (targetRoom?: StudioRoomData, opts?: { silent?: boolean }): Promise<boolean> => {
       const payload = targetRoom ?? latestRoomRef.current;
       if (!user) {
         openAuthModal();
-        return;
+        return false;
       }
+      if (loadError) {
+        toast.error('작업실 정보를 불러오지 못해 저장할 수 없습니다. 먼저 다시 불러와 주세요.');
+        return false;
+      }
+      if (payload.is_public) {
+        if (payload.room_name.trim()) {
+          const nameCheck = checkContentSafety(payload.room_name);
+          if (!nameCheck.ok) {
+            toast.error(`작업실 이름: ${nameCheck.reason}`);
+            return false;
+          }
+        }
+        for (const frame of payload.wall_frames || []) {
+          if (frame.title && frame.title.trim()) {
+            const titleCheck = checkContentSafety(frame.title);
+            if (!titleCheck.ok) {
+              toast.error(`벽 액자 #${frame.slot + 1} 제목: ${titleCheck.reason}`);
+              return false;
+            }
+          }
+          if (frame.memo && frame.memo.trim()) {
+            const memoCheck = checkContentSafety(frame.memo);
+            if (!memoCheck.ok) {
+              toast.error(`벽 액자 #${frame.slot + 1} 메모: ${memoCheck.reason}`);
+              return false;
+            }
+          }
+        }
+      }
+      const seqAtStart = editSeqRef.current;
       setSaveState('saving');
       try {
         const res = await saveMyStudioRoom(payload);
-        setRoom((prev) => ({ ...prev, sign_link: res.room.sign_link ?? null }));
-        setSignLinkDraft(res.room.sign_link ?? '');
-        setHasUnsavedChanges(false);
-        setSaveState('saved');
+        if (editSeqRef.current === seqAtStart) {
+          setRoom((prev) => ({ ...prev, sign_link: res.room.sign_link ?? null }));
+          setSignLinkDraft(res.room.sign_link ?? '');
+          setHasUnsavedChanges(false);
+          setSaveState('saved');
+        }
         lastOwnedThemeRef.current = res.room.room_theme;
         if (res.economy) {
           applyEconomyPayload(res.economy);
@@ -224,29 +265,44 @@ export function PersonalStudioView() {
         } else if (!opts?.silent) {
           toast.success('내 작업실이 저장되었습니다.');
         }
+        return true;
       } catch (err) {
-        setSaveState('error');
+        if (editSeqRef.current === seqAtStart) {
+          setSaveState('error');
+        }
         toast.error(err instanceof Error ? err.message : '작업실 저장에 실패했습니다.');
+        return false;
       }
     },
-    [user, openAuthModal, applyEconomyPayload],
+    [user, loadError, openAuthModal, applyEconomyPayload],
   );
 
   const updateRoom = useCallback((updater: (prev: StudioRoomData) => StudioRoomData) => {
+    editSeqRef.current += 1;
     setRoom((prev) => updater(prev));
     setHasUnsavedChanges(true);
     setSaveState('idle');
   }, []);
 
-  const handleTogglePublic = () => {
-    const nextIsPublic = !room.is_public;
+  const handleTogglePublic = async () => {
+    const prevPublic = room.is_public;
+    const nextIsPublic = !prevPublic;
     if (!hasUnsavedChanges) {
+      if (loadError) {
+        toast.error('작업실 정보를 불러오지 못해 저장할 수 없습니다. 먼저 다시 불러와 주세요.');
+        return;
+      }
+      const seqAtToggle = editSeqRef.current;
       const nextRoom = { ...room, is_public: nextIsPublic };
       setRoom(nextRoom);
-      void flushSave(nextRoom, { silent: true });
-      toast.success(
-        nextIsPublic ? '작업실이 공개로 전환되었습니다.' : '작업실이 비공개로 전환되었습니다.',
-      );
+      const ok = await flushSave(nextRoom, { silent: true });
+      if (ok) {
+        toast.success(
+          nextIsPublic ? '작업실이 공개로 전환되었습니다.' : '작업실이 비공개로 전환되었습니다.',
+        );
+      } else if (editSeqRef.current === seqAtToggle) {
+        setRoom((prev) => ({ ...prev, is_public: prevPublic }));
+      }
       return;
     }
     updateRoom((prev) => ({ ...prev, is_public: nextIsPublic }));
@@ -333,11 +389,19 @@ export function PersonalStudioView() {
     const fallbackTheme = isOwned(lastOwnedThemeRef.current)
       ? lastOwnedThemeRef.current
       : 'room_neon';
+    const removedUids = prev.placed_items
+      .filter((it) => !isOwned(it.itemId))
+      .map((it) => it.uid);
+    let keptItems = prev.placed_items.filter((it) => isOwned(it.itemId));
+    for (const removedUid of removedUids) {
+      keptItems = detachStackChildren(keptItems, removedUid);
+    }
     const cleaned = normalizeRoomPositions({
       ...prev,
       room_theme: isOwned(prev.room_theme) ? prev.room_theme : fallbackTheme,
-      placed_items: prev.placed_items.filter((it) => isOwned(it.itemId)),
+      placed_items: keptItems,
     });
+    editSeqRef.current += 1;
     setRoom(cleaned);
     setPurchaseConfirmOpen(false);
     setSelectedUid(null);
@@ -540,6 +604,7 @@ export function PersonalStudioView() {
         const others = (prev.wall_frames || []).filter((f) => f.slot !== slot);
         const existing = (prev.wall_frames || []).find((f) => f.slot === slot);
         const nextFrame: StudioWallFrame = {
+          ...(existing || {}),
           slot,
           title: existing?.title || file.name.replace(/\.[^.]+$/, '').slice(0, 20),
           memo: existing?.memo || '',
@@ -791,7 +856,7 @@ export function PersonalStudioView() {
           )}
           <button
             type="button"
-            onClick={handleTogglePublic}
+            onClick={() => void handleTogglePublic()}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
               room.is_public
                 ? 'border-[#1ed760]/45 bg-[#1ed760]/12 text-[#4ade80] hover:bg-[#1ed760]/20'
@@ -893,7 +958,7 @@ export function PersonalStudioView() {
           {coverFreeVouchers > 0 && (
             <button
               type="button"
-              onClick={() => navigate('/creative?tab=cover')}
+              onClick={() => confirmNavigation(() => navigate('/creative?tab=cover'))}
               className="shrink-0 cursor-pointer rounded-lg bg-[#1ed760] px-2.5 py-1 text-[11px] font-extrabold text-[#09090b] transition hover:brightness-105"
             >
               AI 아트워크 만들러 가기 →
@@ -919,6 +984,22 @@ export function PersonalStudioView() {
               <div className="flex aspect-[16/9] w-full items-center justify-center rounded-2xl border border-white/[0.08] bg-[#141418] text-[12.5px] text-zinc-400">
                 내 작업실을 불러오는 중입니다...
               </div>
+            ) : loadError ? (
+              <div className="flex aspect-[16/9] w-full flex-col items-center justify-center gap-3 rounded-2xl border border-rose-500/30 bg-[#141418] px-4 text-center">
+                <p className="text-[13px] font-semibold text-rose-200">
+                  작업실 정보를 불러오지 못했습니다.
+                </p>
+                <p className="text-[11.5px] text-zinc-400">
+                  네트워크 상태를 확인한 뒤 다시 시도해 주세요. 기존 작업실 보호를 위해 저장이 차단됩니다.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setReloadNonce((n) => n + 1)}
+                  className="mt-1 cursor-pointer rounded-lg border border-white/15 bg-white/[0.08] px-3.5 py-1.5 text-[12px] font-bold text-zinc-100 transition hover:bg-white/15"
+                >
+                  다시 불러오기
+                </button>
+              </div>
             ) : (
               <StudioRoomCanvas
                 ref={canvasRef}
@@ -933,7 +1014,7 @@ export function PersonalStudioView() {
             )}
 
             {/* Floating camera graphic screenshot button */}
-            {!loading && (
+            {!loading && !loadError && (
               <button
                 type="button"
                 onClick={handleExportPng}
@@ -1522,6 +1603,7 @@ export function PersonalStudioView() {
                                         wall_frames: [
                                           ...others,
                                           {
+                                            ...(cur || {}),
                                             slot,
                                             title: val,
                                             memo: cur?.memo || '',

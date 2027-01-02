@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { encodeFloat32ToPcm24Wav, encodeFloat32ToPcmWav } from './localMediaFixer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { injectJpegXmpPacket } from '../../studio/utils/photoCoverEngine';
+import {
+  encodeFloat32ToPcm24Wav,
+  encodeFloat32ToPcmWav,
+  fixCoverArtLocally,
+} from './localMediaFixer';
+import { buildAiGeneratedXmpPacket, parseCoverImage } from './localMediaParser';
 
 function readAscii(view: DataView, off: number, len: number): string {
   let out = '';
@@ -95,5 +101,90 @@ describe('encodeFloat32ToPcmWav', () => {
     expect(view.getUint32(24, true)).toBe(48000);
     expect(view.getUint16(34, true)).toBe(24);
     expect(trimmedDb).toBe(0);
+  });
+});
+
+function buildMinimalJpegBytes(): Uint8Array {
+  return new Uint8Array([
+    0xff, 0xd8, // SOI
+    0xff, 0xc0, 0x00, 0x11, // SOF0 len=17
+    0x08, // precision
+    0x0b, 0xb8, // height = 3000
+    0x0b, 0xb8, // width = 3000
+    0x03, // components = RGB
+    0x01, 0x22, 0x00,
+    0x02, 0x11, 0x01,
+    0x03, 0x11, 0x01,
+    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+    0xff, 0xd9, // EOI
+  ]);
+}
+
+describe('fixCoverArtLocally AI XMP preservation', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('preserves trainedAlgorithmicMedia XMP metadata through JPEG re-encoding', async () => {
+    const bareJpeg = new Blob([new Uint8Array(buildMinimalJpegBytes())], { type: 'image/jpeg' });
+    const aiJpegBlob = await injectJpegXmpPacket(
+      bareJpeg,
+      buildAiGeneratedXmpPacket('Upstream AI Generator'),
+    );
+    const inputFile = new File([aiJpegBlob], 'ai_cover.jpg', { type: 'image/jpeg' });
+
+    const origBitmap = globalThis.createImageBitmap;
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({
+      width: 3000,
+      height: 3000,
+      close: () => undefined,
+    })));
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn(() => 'blob:mock-cover'),
+      revokeObjectURL: vi.fn(),
+    });
+
+    const mockCtx = {
+      fillStyle: '#FFFFFF',
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: 'high',
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) })),
+      putImageData: vi.fn(),
+    };
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => mockCtx,
+      toBlob: (cb: (b: Blob | null) => void) => {
+        cb(new Blob([new Uint8Array(buildMinimalJpegBytes())], { type: 'image/jpeg' }));
+      },
+    } as unknown as HTMLCanvasElement;
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        if (tag === 'canvas') return mockCanvas;
+        throw new Error(`Unexpected element: ${tag}`);
+      },
+    });
+
+    try {
+      const result = await fixCoverArtLocally(inputFile, {
+        targetSize: 3000,
+        applyUnsharp: false,
+      });
+      expect(result.report.has_ai_metadata).toBe(true);
+      const reparsed = await parseCoverImage(result.file);
+      expect(reparsed.has_ai_metadata).toBe(true);
+      const outputText = new TextDecoder('latin1').decode(await result.file.arrayBuffer());
+      expect(outputText).toContain('trainedAlgorithmicMedia');
+      expect(outputText).toContain('KKIRI Cover Fixer');
+    } finally {
+      if (origBitmap) {
+        vi.stubGlobal('createImageBitmap', origBitmap);
+      }
+    }
   });
 });

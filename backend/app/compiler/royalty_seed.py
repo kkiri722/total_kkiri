@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 
+from app.compiler.ooxml_patcher import sanitize_csv_cell
 from app.qa.helpers import to_apple_title_case
 from app.schemas.release import CanonicalRelease, TrackMetadata
 
@@ -73,20 +74,23 @@ def export_royalty_seed_csv_bytes(release: CanonicalRelease) -> bytes:
                     continue
                 writer.writerow(
                     [
-                        upc,
-                        alb_kr,
-                        alb_en,
-                        rel_date,
-                        label,
-                        tr.track_no,
-                        isrc,
-                        uci,
-                        tr_kr,
-                        tr_en,
-                        payee_name,
-                        _roles_for_payee(payee_name, tr),
-                        f"{share:g}",
-                        ai_cls,
+                        sanitize_csv_cell(v)
+                        for v in (
+                            upc,
+                            alb_kr,
+                            alb_en,
+                            rel_date,
+                            label,
+                            tr.track_no,
+                            isrc,
+                            uci,
+                            tr_kr,
+                            tr_en,
+                            payee_name,
+                            _roles_for_payee(payee_name, tr),
+                            f"{share:g}",
+                            ai_cls,
+                        )
                     ]
                 )
         else:
@@ -97,20 +101,23 @@ def export_royalty_seed_csv_bytes(release: CanonicalRelease) -> bytes:
             for artist in tr_artists:
                 writer.writerow(
                     [
-                        upc,
-                        alb_kr,
-                        alb_en,
-                        rel_date,
-                        label,
-                        tr.track_no,
-                        isrc,
-                        uci,
-                        tr_kr,
-                        tr_en,
-                        artist,
-                        _roles_for_payee(artist, tr),
-                        f"{even_share:g}",
-                        ai_cls,
+                        sanitize_csv_cell(v)
+                        for v in (
+                            upc,
+                            alb_kr,
+                            alb_en,
+                            rel_date,
+                            label,
+                            tr.track_no,
+                            isrc,
+                            uci,
+                            tr_kr,
+                            tr_en,
+                            artist,
+                            _roles_for_payee(artist, tr),
+                            f"{even_share:g}",
+                            ai_cls,
+                        )
                     ]
                 )
 

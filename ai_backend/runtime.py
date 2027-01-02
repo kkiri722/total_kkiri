@@ -66,7 +66,7 @@ _AUDIO_SEMS: dict[tuple[int, str], asyncio.Semaphore] = {}
 _LANE_CONFIGS = {
     "fast": ("MAX_CONCURRENT_AUDIO_JOBS", 3, "AUDIO_QUEUE_WAIT_SEC", 35.0),
     "dsp_preview": ("MAX_CONCURRENT_DSP_PREVIEW", 4, "DSP_PREVIEW_QUEUE_WAIT_SEC", 30.0),
-    "heavy": ("MAX_CONCURRENT_MASTER_FULL", 2, "MASTER_FULL_QUEUE_WAIT_SEC", 60.0),
+    "heavy": ("MAX_CONCURRENT_MASTER_FULL", 1, "MASTER_FULL_QUEUE_WAIT_SEC", 60.0),
 }
 
 
@@ -194,11 +194,11 @@ async def save_checked_audio_upload(
 
         await asyncio.to_thread(validate_audio_duration, temp_path, max_duration_sec)
         return temp_path
-    except Exception:
+    except BaseException:
         if temp_path and os.path.exists(temp_path):
             try:
                 os.remove(temp_path)
-            except Exception:
+            except OSError:
                 pass
         raise
 
@@ -250,6 +250,52 @@ async def audio_concurrency_slot(lane: str = "fast", wait_sec: float | None = No
         yield
     finally:
         sem.release()
+
+
+async def run_audio_job_in_lane(
+    lane: str,
+    fn,
+    *args,
+    cleanup_path: str | None = None,
+    inflight_user_id: str | None = None,
+    wait_sec: float | None = None,
+    **kwargs,
+):
+    """Run blocking audio work under a lane semaphore; defer cleanup until thread exit on cancel."""
+    sem, default_wait = _get_lane_semaphore(lane)
+    effective_wait = default_wait if wait_sec is None else max(0.01, float(wait_sec))
+    try:
+        await asyncio.wait_for(sem.acquire(), timeout=effective_wait)
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=503,
+            detail="현재 접속자가 몰려 순서대로 처리 중이에요! 잠시만 기다려 주세요.",
+        )
+
+    loop = asyncio.get_running_loop()
+    fut = loop.run_in_executor(None, lambda: fn(*args, **kwargs))
+
+    def _on_cancel_cleanup(_f):
+        if cleanup_path and os.path.exists(cleanup_path):
+            try:
+                os.remove(cleanup_path)
+            except OSError:
+                pass
+        if inflight_user_id:
+            DEEP_COACH_GUARD.release_user_inflight(inflight_user_id)
+        sem.release()
+
+    try:
+        result = await asyncio.shield(fut)
+    except asyncio.CancelledError:
+        fut.add_done_callback(_on_cancel_cleanup)
+        raise
+    except BaseException:
+        sem.release()
+        raise
+    else:
+        sem.release()
+        return result
 
 _PREDICT_LIMIT_LOCK = threading.Lock()
 _PREDICT_IP_LOG: dict[str, list[float]] = {}
@@ -392,6 +438,7 @@ _KST_RUNTIME = timezone(timedelta(hours=9))
 _DELEGATION_LOCK = threading.Lock()
 _USED_DELEGATION_NONCES: dict[str, int] = {}
 _DELEGATED_SEEN_COUNTS: dict[tuple[str, str, str], int] = {}
+_NONCE_PREV_SEEN: dict[str, tuple[tuple[str, str, str], int | None]] = {}
 
 
 def _get_runtime_delegation_secret() -> str:
@@ -493,20 +540,34 @@ def verify_delegation_token(
     return True
 
 
-def release_delegation_token(request: Request) -> None:
-    """Release a consumed single-use delegation nonce when a pre-execution 429/503 aborts."""
+def extract_delegation_nonce(request: Request | None) -> str | None:
+    """Return the nonce from a v1 X-KKIRI-Hub-Token header, if present."""
+    if request is None:
+        return None
     headers = getattr(request, "headers", None)
     raw = str(headers.get("x-kkiri-hub-token") or "").strip() if headers is not None else ""
     if not raw:
-        return
+        return None
     parts = raw.split("|")
-    if len(parts) != 6 or parts[0] != "v1":
-        return
-    nonce = parts[4]
+    if len(parts) != 6 or parts[0] != "v1" or not parts[4]:
+        return None
+    return parts[4]
+
+
+def release_delegation_token(request: Request) -> None:
+    """Release a consumed single-use delegation nonce when a pre-execution 429/503 aborts."""
+    nonce = extract_delegation_nonce(request)
     if not nonce:
         return
     with _DELEGATION_LOCK:
         _USED_DELEGATION_NONCES.pop(nonce, None)
+        prev_info = _NONCE_PREV_SEEN.pop(nonce, None)
+        if prev_info is not None:
+            g_key, prev_seen = prev_info
+            if prev_seen is None:
+                _DELEGATED_SEEN_COUNTS.pop(g_key, None)
+            else:
+                _DELEGATED_SEEN_COUNTS[g_key] = prev_seen
 
 
 def authorize_delegated_hub_use(
@@ -519,12 +580,23 @@ def authorize_delegated_hub_use(
     detail_msg: str,
 ) -> None:
     """Authorize a delegated Hub request using a single-use HMAC token or monotonic replay guard."""
+    day_key = pass_date or datetime.now(_KST_RUNTIME).strftime("%Y-%m-%d")
+    guard_key = (user_id, feature, day_key)
     headers = getattr(request, "headers", None)
     token = str(headers.get("x-kkiri-hub-token") or "").strip() if headers is not None else ""
     if token:
         if verify_delegation_token(
             token, expected_user_id=user_id, expected_feature=feature
         ):
+            nonce = extract_delegation_nonce(request)
+            with _DELEGATION_LOCK:
+                prev_seen = _DELEGATED_SEEN_COUNTS.get(guard_key)
+                if nonce:
+                    _NONCE_PREV_SEEN[nonce] = (guard_key, prev_seen)
+                if len(_NONCE_PREV_SEEN) > 4096:
+                    _NONCE_PREV_SEEN.pop(next(iter(_NONCE_PREV_SEEN)), None)
+                if int(current_used) > int(prev_seen or 0):
+                    _DELEGATED_SEEN_COUNTS[guard_key] = int(current_used)
             return
         raise HTTPException(status_code=402, detail=detail_msg)
 
@@ -534,8 +606,6 @@ def authorize_delegated_hub_use(
     if int(current_used) <= 0:
         raise HTTPException(status_code=402, detail=detail_msg)
 
-    day_key = pass_date or datetime.now(_KST_RUNTIME).strftime("%Y-%m-%d")
-    guard_key = (user_id, feature, day_key)
     with _DELEGATION_LOCK:
         if len(_DELEGATED_SEEN_COUNTS) > 4096:
             stale = [k for k in _DELEGATED_SEEN_COUNTS if k[2] != day_key]
@@ -556,6 +626,7 @@ def reset_delegation_guards() -> None:
     with _DELEGATION_LOCK:
         _USED_DELEGATION_NONCES.clear()
         _DELEGATED_SEEN_COUNTS.clear()
+        _NONCE_PREV_SEEN.clear()
 
 
 class DailySpendCircuitBreaker:
@@ -625,6 +696,39 @@ def check_predict_quota(ip: str) -> None:
         if len(_PREDICT_IP_LOG) > 5000:
             for k in [k for k, v in _PREDICT_IP_LOG.items() if not v or now - v[-1] > 60]:
                 _PREDICT_IP_LOG.pop(k, None)
+
+
+_GUEST_PREDICT_DAILY_LOCK = threading.Lock()
+_GUEST_PREDICT_DAILY_COUNTS: dict[tuple[str, str], int] = {}
+
+
+def check_guest_daily_predict_quota(ip: str) -> None:
+    """Cap unauthenticated guest /api/predict calls per IP per KST day (default 3/day)."""
+    daily_limit = int(os.environ.get("GUEST_PREDICT_DAILY_LIMIT", "3"))
+    if daily_limit <= 0:
+        return
+    day_key = datetime.now(_KST_RUNTIME).strftime("%Y-%m-%d")
+    key = (ip or "unknown", day_key)
+    with _GUEST_PREDICT_DAILY_LOCK:
+        if len(_GUEST_PREDICT_DAILY_COUNTS) > 5000:
+            for k in [k for k in _GUEST_PREDICT_DAILY_COUNTS if k[1] != day_key]:
+                _GUEST_PREDICT_DAILY_COUNTS.pop(k, None)
+        used = int(_GUEST_PREDICT_DAILY_COUNTS.get(key, 0))
+        if used >= daily_limit:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"비로그인 무료 곡 분석은 하루 {daily_limit}회까지 이용할 수 있어요. "
+                    "무료 로그인하면 매일 10회까지 분석할 수 있습니다!"
+                ),
+            )
+        _GUEST_PREDICT_DAILY_COUNTS[key] = used + 1
+
+
+def reset_guest_predict_quota() -> None:
+    """Clear guest daily /api/predict counters (for unit tests)."""
+    with _GUEST_PREDICT_DAILY_LOCK:
+        _GUEST_PREDICT_DAILY_COUNTS.clear()
 
 
 def check_billing_quota(ip: str) -> None:

@@ -1359,6 +1359,41 @@ export async function injectPngXmpPacket(pngBlob: Blob, xmpXml: string): Promise
   }
 }
 
+/**
+ * Injects an Adobe XMP APP1 segment immediately after the JPEG SOI marker (0xFF 0xD8).
+ * Segment format: 0xFF 0xE1 + 2-byte big-endian length + "http://ns.adobe.com/xap/1.0/\0" + UTF-8 XML.
+ * Returns the original blob unchanged if it is not a valid JPEG or the segment exceeds 65535 bytes.
+ */
+export async function injectJpegXmpPacket(jpegBlob: Blob, xmpXml: string): Promise<Blob> {
+  try {
+    const buf = new Uint8Array(await jpegBlob.arrayBuffer());
+    if (buf.length < 2 || buf[0] !== 0xff || buf[1] !== 0xd8) {
+      return jpegBlob;
+    }
+
+    const enc = new TextEncoder();
+    const nsBytes = enc.encode('http://ns.adobe.com/xap/1.0/\0');
+    const xmpBytes = enc.encode(xmpXml);
+    const payloadLength = nsBytes.length + xmpBytes.length;
+    const segLen = 2 + payloadLength;
+    if (segLen > 65535) {
+      return jpegBlob;
+    }
+
+    const segment = new Uint8Array(4 + payloadLength);
+    segment[0] = 0xff;
+    segment[1] = 0xe1;
+    segment[2] = (segLen >> 8) & 0xff;
+    segment[3] = segLen & 0xff;
+    segment.set(nsBytes, 4);
+    segment.set(xmpBytes, 4 + nsBytes.length);
+
+    return new Blob([buf.subarray(0, 2), segment, buf.subarray(2)], { type: 'image/jpeg' });
+  } catch {
+    return jpegBlob;
+  }
+}
+
 export function exportCoverJpgUnderLimit(
   canvas: HTMLCanvasElement,
   maxBytes = 10 * 1024 * 1024,

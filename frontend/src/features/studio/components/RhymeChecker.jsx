@@ -1040,6 +1040,14 @@ export default function RhymeChecker({ lang = 'ko', hubEmbedded = false }) {
               onClick={() => {
                 const trimmed = lyrics.trim();
                 if (!trimmed) return;
+                if (isSampleLyricsText(trimmed, ALL_SAMPLE_LYRICS)) {
+                  toast.info(
+                    isEn
+                      ? 'Sample lyrics cannot be sent to Release. Enter your own lyrics first!'
+                      : '샘플 가사입니다. 직접 작성한 가사를 입력하면 릴리즈로 보낼 수 있어요!'
+                  );
+                  return;
+                }
                 const safeFilename = buildSafeLyricsFilename(trimmed);
                 const lyricsFile = new File([trimmed], safeFilename, {
                   type: 'text/plain;charset=utf-8',

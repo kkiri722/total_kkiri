@@ -17,6 +17,7 @@ from app.support_bot.kb_loader import get_policy_section_link, search_support_kb
 __all__ = [
     "get_my_economy_snapshot",
     "get_my_today_missions",
+    "get_my_economy_and_missions",
     "get_my_analysis_count",
     "search_support_kb",
     "get_policy_section_link",
@@ -24,9 +25,7 @@ __all__ = [
 ]
 
 
-def get_my_economy_snapshot(auth_user_id: str) -> dict[str, Any]:
-    """Return read-only daily pass & shell balance fields for the authenticated user."""
-    status = HUB_ECONOMY.get_status(auth_user_id, is_admin=False)
+def _snapshot_from_status(status: dict[str, Any]) -> dict[str, Any]:
     dp = status.get("daily_pass") or {}
     return {
         "kst_date": status.get("kst_date"),
@@ -50,9 +49,7 @@ def get_my_economy_snapshot(auth_user_id: str) -> dict[str, Any]:
     }
 
 
-def get_my_today_missions(auth_user_id: str) -> dict[str, Any]:
-    """Return read-only mission completion summary and attendance streak."""
-    status = HUB_ECONOMY.get_status(auth_user_id, is_admin=False)
+def _missions_from_status(status: dict[str, Any]) -> dict[str, Any]:
     missions = status.get("missions") or []
     completed_titles = [str(m.get("title", "")) for m in missions if m.get("completed")]
     remaining_titles = [str(m.get("title", "")) for m in missions if not m.get("completed")]
@@ -67,6 +64,24 @@ def get_my_today_missions(auth_user_id: str) -> dict[str, Any]:
         "streak_longest": int(streak.get("longest", 0)),
         "attended_today": bool(streak.get("attended_today", False)),
     }
+
+
+def get_my_economy_and_missions(auth_user_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Fetch economy snapshot and today's missions with a single HUB_ECONOMY.get_status call."""
+    status = HUB_ECONOMY.get_status(auth_user_id, is_admin=False)
+    return _snapshot_from_status(status), _missions_from_status(status)
+
+
+def get_my_economy_snapshot(auth_user_id: str) -> dict[str, Any]:
+    """Return read-only daily pass & shell balance fields for the authenticated user."""
+    status = HUB_ECONOMY.get_status(auth_user_id, is_admin=False)
+    return _snapshot_from_status(status)
+
+
+def get_my_today_missions(auth_user_id: str) -> dict[str, Any]:
+    """Return read-only mission completion summary and attendance streak."""
+    status = HUB_ECONOMY.get_status(auth_user_id, is_admin=False)
+    return _missions_from_status(status)
 
 
 def get_my_analysis_count(auth_user_id: str) -> dict[str, Any]:

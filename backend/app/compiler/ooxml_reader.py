@@ -22,6 +22,37 @@ MAX_ZIP_SINGLE_ENTRY_BYTES = 15 * 1024 * 1024
 _XML_FORBIDDEN_DECL_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 
 
+_ZIP_READ_CHUNK_BYTES = 64 * 1024
+
+
+def read_zip_entry_bounded(
+    zf: zipfile.ZipFile,
+    info: zipfile.ZipInfo | str,
+    budget_state: list[int] | None = None,
+) -> bytes:
+    """Stream a single ZIP entry while enforcing actual decompressed single and cumulative caps."""
+    chunks: list[bytes] = []
+    entry_size = 0
+    with zf.open(info, "r") as fp:
+        while True:
+            chunk = fp.read(_ZIP_READ_CHUNK_BYTES)
+            if not chunk:
+                break
+            entry_size += len(chunk)
+            if entry_size > MAX_ZIP_SINGLE_ENTRY_BYTES:
+                raise ValueError(
+                    "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
+                )
+            if budget_state is not None:
+                budget_state[0] += len(chunk)
+                if budget_state[0] > MAX_ZIP_UNCOMPRESSED_BYTES:
+                    raise ValueError(
+                        "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
+                    )
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def validate_template_bytes(raw_bytes: bytes, filename: str = "") -> None:
     """Guard against oversized templates, zip bombs, and DTD/XXE XML declarations."""
     if len(raw_bytes) > MAX_TEMPLATE_FILE_BYTES:
@@ -37,29 +68,23 @@ def validate_template_bytes(raw_bytes: bytes, filename: str = "") -> None:
                     raise ValueError(
                         "양식 파일 내부 항목이 너무 많아 안전을 위해 차단했어요. 표준 .xlsx/.docx 파일로 다시 저장해 올려주세요."
                     )
-                total_uncompressed = 0
+                header_total = 0
                 for info in infos:
                     if info.file_size < 0 or info.file_size > MAX_ZIP_SINGLE_ENTRY_BYTES:
                         raise ValueError(
                             "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
                         )
-                    total_uncompressed += info.file_size
-                    if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+                    header_total += info.file_size
+                    if header_total > MAX_ZIP_UNCOMPRESSED_BYTES:
                         raise ValueError(
                             "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
                         )
 
+                actual_budget = [0]
                 for info in infos:
+                    data = read_zip_entry_bounded(z, info, actual_budget)
                     name_low = info.filename.lower()
-                    if not name_low.endswith((".xml", ".rels")):
-                        continue
-                    with z.open(info, "r") as fp:
-                        data = fp.read(MAX_ZIP_SINGLE_ENTRY_BYTES + 1)
-                    if len(data) > MAX_ZIP_SINGLE_ENTRY_BYTES:
-                        raise ValueError(
-                            "압축 해제 크기가 비정상적으로 큰 양식 파일은 안전을 위해 처리할 수 없어요(최대 35MB)."
-                        )
-                    if _XML_FORBIDDEN_DECL_RE.search(data):
+                    if name_low.endswith((".xml", ".rels")) and _XML_FORBIDDEN_DECL_RE.search(data):
                         raise ValueError(
                             "보안상 허용되지 않는 XML 선언(DOCTYPE/ENTITY)이 포함된 양식 파일입니다."
                         )

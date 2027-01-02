@@ -494,7 +494,11 @@ export default function TitleSelector({
   const isHubAdmin = Boolean(useUnifiedEconomy && hubEconomy?.is_admin);
   const epShellCost = Number(hubEconomy?.daily_pass?.title_ep_shell_cost ?? 3);
   const fullShellCost = Number(hubEconomy?.daily_pass?.title_shell_cost ?? ALBUM_SHELL_COST);
-  const { current: gpCurrent, isPlaying: gpIsPlaying, playTrack } = useGlobalPlayer();
+  const { current: gpCurrent, isPlaying: gpIsPlaying, playTrack, pause: gpPause, retireBlobUrl } = useGlobalPlayer();
+  const retireBlobUrlRef = useRef(retireBlobUrl);
+  useEffect(() => {
+    retireBlobUrlRef.current = retireBlobUrl;
+  }, [retireBlobUrl]);
   const funMessages = isEn ? FUN_LOADING_MESSAGES_EN : FUN_LOADING_MESSAGES;
 
   const [files, setFiles] = useState([]);
@@ -552,14 +556,22 @@ export default function TitleSelector({
   const abCtxRef = useRef(null);
   const abGainRef = useRef(null);
   const abStopTimerRef = useRef(null);
+  const abPlaySeqRef = useRef(0);
 
   const stopBlindAb = () => {
+    abPlaySeqRef.current += 1;
     if (abStopTimerRef.current) {
       clearTimeout(abStopTimerRef.current);
       abStopTimerRef.current = null;
     }
     if (abAudioRef.current) {
-      try { abAudioRef.current.pause(); } catch { /* ignore */ }
+      try {
+        abAudioRef.current.pause();
+        abAudioRef.current.removeAttribute('src');
+        abAudioRef.current.load();
+      } catch {
+        // Ignore teardown failures on detached audio element
+      }
     }
     setAbPlayingSide('');
   };
@@ -568,7 +580,11 @@ export default function TitleSelector({
     return () => {
       stopBlindAb();
       if (abCtxRef.current) {
-        try { void abCtxRef.current.close(); } catch { /* ignore */ }
+        try {
+          void abCtxRef.current.close();
+        } catch {
+          // AudioContext may already be closed
+        }
         abCtxRef.current = null;
       }
     };
@@ -579,7 +595,14 @@ export default function TitleSelector({
     const activeSet = new Set(files);
     for (const [f, url] of map.entries()) {
       if (!activeSet.has(f)) {
-        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+        if (retireBlobUrlRef.current) retireBlobUrlRef.current(url);
+        else {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // Ignore revoke failures
+          }
+        }
         map.delete(f);
       }
     }
@@ -588,7 +611,14 @@ export default function TitleSelector({
   useEffect(() => {
     return () => {
       for (const url of fileUrlMapRef.current.values()) {
-        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+        if (retireBlobUrlRef.current) retireBlobUrlRef.current(url);
+        else {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // Ignore revoke failures
+          }
+        }
       }
       fileUrlMapRef.current.clear();
     };
@@ -1153,6 +1183,8 @@ export default function TitleSelector({
         return;
       }
       stopBlindAb();
+      gpPause();
+      const playSeq = ++abPlaySeqRef.current;
       let url = fileUrlMapRef.current.get(cand.file);
       if (!url) {
         url = URL.createObjectURL(cand.file);
@@ -1187,20 +1219,37 @@ export default function TitleSelector({
         }
         const startAt = Math.max(0, Number(cand.track.viralStartSec || 0));
         el.onloadedmetadata = () => {
+          if (abPlaySeqRef.current !== playSeq) return;
           if (startAt > 0 && startAt < (el.duration || 0) - 2) {
             el.currentTime = startAt;
           }
         };
-        el.onended = () => stopBlindAb();
+        el.onended = () => {
+          if (abPlaySeqRef.current !== playSeq) return;
+          stopBlindAb();
+        };
         void el
           .play()
           .then(() => {
+            if (abPlaySeqRef.current !== playSeq) {
+              try {
+                el.pause();
+              } catch {
+                // Ignore stale pause errors
+              }
+              return;
+            }
             setAbPlayingSide(cand.side);
-            abStopTimerRef.current = setTimeout(() => stopBlindAb(), 15000);
+            abStopTimerRef.current = setTimeout(() => {
+              if (abPlaySeqRef.current === playSeq) stopBlindAb();
+            }, 15000);
           })
-          .catch(() => stopBlindAb());
+          .catch(() => {
+            if (abPlaySeqRef.current !== playSeq) return;
+            stopBlindAb();
+          });
       } catch {
-        stopBlindAb();
+        if (abPlaySeqRef.current === playSeq) stopBlindAb();
       }
     };
 

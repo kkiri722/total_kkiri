@@ -109,9 +109,10 @@ def _supabase_service_rpc(rpc_name: str, payload: dict[str, Any]) -> dict[str, A
     url = f"{sb_url}/rest/v1/rpc/{rpc_name}"
     headers = {
         "apikey": service_key,
-        "Authorization": f"Bearer {service_key}",
         "Content-Type": "application/json",
     }
+    if not service_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {service_key}"
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
@@ -286,7 +287,7 @@ def _supabase_password_sign_in(email: str, password: str) -> tuple[int, dict[str
 
 
 @router.post("/api/auth/login")
-async def login_with_lockout_endpoint(payload: EmailLoginRequest, request: Request):
+def login_with_lockout_endpoint(payload: EmailLoginRequest, request: Request):
     is_en = (payload.lang or "ko").strip().lower().startswith("en")
     client_ip = get_client_ip(request)
 
@@ -438,8 +439,9 @@ def _supabase_service_delete(
     url = f"{sb_url.rstrip('/')}{path}"
     headers = {
         "apikey": service_key,
-        "Authorization": f"Bearer {service_key}",
     }
+    if not service_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {service_key}"
     req = urllib.request.Request(url, headers=headers, method="DELETE")
     try:
         with urllib.request.urlopen(req, timeout=12.0) as resp:
@@ -451,7 +453,7 @@ def _supabase_service_delete(
 
 
 @router.post("/api/auth/delete-account")
-async def delete_account_endpoint(
+def delete_account_endpoint(
     request: Request,
     payload: DeleteAccountRequest | None = None,
     authorization: str | None = Header(default=None),
@@ -487,6 +489,7 @@ async def delete_account_endpoint(
             f"/rest/v1/analysis_history?user_id=eq.{user_id}",
             f"/rest/v1/attendance_logs?user_id=eq.{user_id}",
             f"/rest/v1/user_wallets?user_id=eq.{user_id}",
+            f"/rest/v1/community_reports?target_type=eq.user&target_id=eq.{user_id}",
         ):
             _supabase_service_delete(sb_url, service_key, path, allow_not_found=True)
 

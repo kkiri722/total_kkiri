@@ -5,17 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>계정 및 데이터 삭제 안내 - KKIRI the plug</title>
   <style>
-    body { background: #09090b; color: #e4e4e7; font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 720px; margin: 0 auto; padding: 32px 20px; line-height: 1.75; }
-    h1 { color: #1ed760; font-size: 22px; margin-bottom: 8px; }
-    h2 { color: #ffffff; font-size: 16px; margin-top: 20px; }
+    body { background: #09090b; color: #e4e4e7; font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px; line-height: 1.75; }
+    h1 { color: #1ed760; font-size: 22px; margin-bottom: 6px; }
+    h2 { color: #ffffff; font-size: 16px; margin-top: 22px; margin-bottom: 8px; }
     p, li { font-size: 14px; color: #d4d4d8; }
+    .meta { font-size: 12.5px; color: #a1a1aa; margin-bottom: 14px; }
     .card { background: #18181b; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 20px; margin-top: 16px; }
     .warn { background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.35); border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #fde68a; margin-top: 12px; }
+    code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
     a { color: #1ed760; text-decoration: none; }
   </style>
 </head>
 <body>
   <h1>KKIRI the plug 계정 및 데이터 삭제 안내</h1>
+  <div class="meta">시행일자: 2027년 1월 2일 (개정) · 버전: 2027-01-02-v1 · KKIRI the plug 통합 웹서비스</div>
   <div class="card">
     <h2>1. 서비스 내 즉시 삭제 방법</h2>
     <ul>
@@ -24,13 +27,29 @@
     </ul>
 
     <div class="warn">
-      <strong>⚠️ 잔여 조개 소멸 안내:</strong> 계정 삭제 시 보유 중인 <strong>미션 조개(무상 포인트)</strong>, 일일 무료 패스, 연속 출석 기록 및 분석·커뮤니티 기록은 즉시 소멸되어 복구할 수 없습니다.
+      <strong>⚠️ 잔여 조개 소멸 안내:</strong> 계정 삭제 시 보유 중인 <strong>미션 조개(무상 포인트)</strong>, 일일 무료 패스, 연속 출석 기록 및 분석·커뮤니티·작업실 기록은 즉시 소멸되어 복구할 수 없습니다.
     </div>
 
-    <h2>2. 삭제되는 데이터</h2>
+    <h2>2. 삭제 및 보관 처리되는 데이터 상세</h2>
     <ul>
-      <li><strong>즉시 영구 파기:</strong> 이메일·닉네임 프로필, 일일 패스·미션 조개·미션·출석 원장(<code>hub_daily_passes</code>, <code>hub_mission_wallets</code>, <code>hub_daily_missions</code>, <code>hub_attendance_streaks</code>), 내 작업실 배치 정보(<code>hub_studio_rooms</code>), 커뮤니티 작성 글·댓글·약관 동의(<code>community_posts</code>, <code>community_comments</code>, <code>hub_community_agreements</code>), 연동 스튜디오 기록(<code>analysis_history</code>, <code>user_wallets</code>)</li>
-      <li><strong>애초에 저장되지 않는 데이터:</strong> 끼리 매니저 대화 원문, 스튜디오 업로드 음원, 릴리즈·커버 에디터 원본 파일은 서버에 저장되지 않으며 브라우저 자정 정리·처리 직후 즉시 파기됩니다.</li>
+      <li><strong>즉시 영구 파기(<code>ON DELETE CASCADE</code>):</strong>
+        <ul>
+          <li>프로필 및 인증 정보(이메일·닉네임·약관 및 만 14세 이상·국외 이전 동의 기록)</li>
+          <li>일일 패스·미션 조개·지급 로트·미션·출석 원장(<code>hub_daily_passes</code>, <code>hub_mission_wallets</code>, <code>hub_mission_shell_lots</code>, <code>hub_daily_missions</code>, <code>hub_attendance_streaks</code>, <code>attendance_logs</code>)</li>
+          <li>내 작업실 배치·보유 소품·하트 정보(<code>user_studio_rooms</code>, <code>user_studio_inventory</code>, <code>studio_room_hearts</code>)</li>
+          <li>커뮤니티 작성 글·댓글·약관 동의·신고·차단(<code>community_posts</code>, <code>community_comments</code>, <code>hub_community_agreements</code>, <code>community_reports</code>, <code>community_user_blocks</code>)</li>
+          <li>연동 스튜디오 기록·지갑 및 로그인 잠금 정보(<code>analysis_history</code>, <code>user_wallets</code>, <code>auth_login_lockouts</code>)</li>
+        </ul>
+      </li>
+      <li><strong>비식별 분리 보관 예외(<code>SET NULL</code> 처리 3종):</strong> 탈퇴 시 사용자 식별자(<code>user_id</code>)는 즉시 <code>NULL</code>로 비식별화되며, 아래 3개 테이블에 한해 목적 달성 시까지 분리 보관됩니다.
+        <ul>
+          <li><code>shell_purchases</code>: 전자상거래법 등 관계 법령 준수 목적 <strong>5년 분리 보관</strong>(현재 무료 운영 중으로 유료 결제 내역 없음)</li>
+          <li><code>shell_usage_logs</code>: 비식별 기능 이용 통계 집계</li>
+          <li><code>launch_bonus_claims</code>: 동일 계정·기기 중복 수령 방지를 위한 일방향 해시 기반 부정수급 방지 기록</li>
+        </ul>
+      </li>
+      <li><strong>브라우저 로컬 저장 데이터(<code>IndexedDB</code> · <code>localStorage</code>):</strong> 릴리즈·발매 탭의 <strong>릴리즈 보관함 프로젝트</strong>(<code>IndexedDB</code>), 최근 유통 서식 캐시, 로컬 분석 기록 캐시 등 이용자 기기 내부에만 저장되는 데이터는 서버 탈퇴만으로 자동 삭제되지 않을 수 있습니다. <strong>[마이페이지 → 3. 내 작업 기록]</strong>에서 직접 전체 삭제하시거나, 브라우저 설정의 사이트 데이터(캐시·저장소) 삭제 기능을 이용해 주세요.</li>
+      <li><strong>애초에 서버에 저장되지 않는 데이터:</strong> 끼리 매니저 대화 원문, 스튜디오 업로드 원음 파일, 30초 A/B 미리듣기 RAM 버퍼(최대 10분 후 폐기), 릴리즈·커버 에디터 원본 음원·이미지 파일은 서버에 영구 저장되지 않습니다.</li>
     </ul>
     <p style="margin-top: 20px;">
       <a href="/terms.html">이용약관·운영정책</a> · <a href="/privacy.html">개인정보처리방침</a> · <a href="/">← KKIRI the plug 홈으로 돌아가기</a>

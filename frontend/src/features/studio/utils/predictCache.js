@@ -62,3 +62,11 @@ export function setCachedPrediction(key, data) {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
   } catch { /* ignore quota errors */ }
 }
+
+export function clearSessionAudioAndPredictCache() {
+  _memCache.clear();
+  _sessionAudioFiles.clear();
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch { /* ignore */ }
+}

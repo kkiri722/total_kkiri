@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 from app.core.security import HUB_CIRCUIT_BREAKER, KST
 from app.support_bot.curated_answers import (
@@ -49,15 +51,14 @@ from app.support_bot.state import (
 )
 from app.support_bot.tools_readonly import (
     format_account_snapshot_answer,
-    get_my_economy_snapshot,
-    get_my_today_missions,
+    get_my_economy_and_missions,
     search_support_kb,
 )
 from app.support_bot.tracer import emit_langsmith_trace
 
 LlmFn = Callable[[str, str], Awaitable[dict[str, Any]]]
 
-_ESTIMATED_CHAT_CALL_USD = 0.0005
+_ESTIMATED_CHAT_CALL_USD = 0.0006
 
 # Strictly personal CURRENT status queries only (never hijack cost/calculation questions!)
 _PERSONAL_ACCOUNT_QUERY_RE = re.compile(
@@ -80,7 +81,14 @@ _COST_OR_CALC_QUERY_RE = re.compile(
 _LLM_NUANCE_QUERY_RE = re.compile(
     r"(언제|새로|새로운|추가\s*되|예정|일정|계획|성능|어때|어떨까|좋아|괜찮|"
     r"안\s*하고|없이|맘대로|마음대로|못\s*해|가능해|할\s*수\s*있|될까|왜\s*|"
-    r"어떻게\s*하면|믹마|추천|상황|경우|when|roadmap|quality|how\s+good|without|can\s+i)",
+    r"어떻게\s*하면|믹마|추천|상황|경우|"
+    r"반려|거절|저작권|상업적|수익|안\s*(돼|되|들어와|올라|열려)|사라졌|복구|비공개|스포티파이|spotify|"
+    r"when|roadmap|quality|how\s+good|without|can\s+i)",
+    re.IGNORECASE,
+)
+
+_LEGAL_NOTICE_QUERY_RE = re.compile(
+    r"(반려|거절|저작권|상업적|수익|배포\s*권리|ai\s*권리|copyright|commercial|reject)",
     re.IGNORECASE,
 )
 
@@ -209,16 +217,25 @@ def _build_prompts(state: SupportBotState, facts: dict[str, Any]) -> tuple[str, 
         {"doc_id": sec.doc_id, "title": sec.title, "body": sec.body[:1000]}
         for sec, _ in state["retrieved_chunks"][:4]
     ]
+
+    def _safe_xml_text(raw: str) -> str:
+        return xml_escape(redact_sensitive_pii(raw or ""), {'"': "&quot;"})
+
     history_xml = "\n".join(
-        f'  <turn role="{t.role}">{t.text}</turn>' for t in state["history"][-6:]
+        '  <turn role="{}">{}</turn>'.format(
+            xml_escape(t.role, {'"': "&quot;"}),
+            _safe_xml_text(t.text),
+        )
+        for t in state["history"][-6:]
     )
+    user_question_xml = _safe_xml_text(state["clean_message"])
     user_prompt = (
         f"<today_kst>{_today_kst_label(lang)}</today_kst>\n\n"
         f"<policy_facts>\n{json.dumps(facts, ensure_ascii=False)}\n</policy_facts>\n\n"
         f"<account_snapshot>\n{json.dumps({'economy': state['account_snapshot'], 'missions': state['missions_snapshot']}, ensure_ascii=False)}\n</account_snapshot>\n\n"
         f"<kb_chunks>\n{json.dumps(chunks_payload, ensure_ascii=False)}\n</kb_chunks>\n\n"
         f"<conversation_history>\n{history_xml}\n</conversation_history>\n\n"
-        f"<user_question>{state['clean_message']}</user_question>"
+        f"<user_question>{user_question_xml}</user_question>"
     )
     return system_prompt, user_prompt
 
@@ -373,8 +390,11 @@ async def run_support_chat(
         or has_economy_hint
     )
     if needs_account_context:
-        state["account_snapshot"] = get_my_economy_snapshot(auth_user_id)
-        state["missions_snapshot"] = get_my_today_missions(auth_user_id)
+        account_snap, missions_snap = await asyncio.to_thread(
+            get_my_economy_and_missions, auth_user_id
+        )
+        state["account_snapshot"] = account_snap
+        state["missions_snapshot"] = missions_snap
 
     # Node 3: Zero-cost fast-paths ONLY for clean, direct, single-topic queries
     should_force_llm = (
@@ -410,7 +430,9 @@ async def run_support_chat(
             state["answer"] = answer
             state["cited_doc_ids"] = doc_ids
             state["deep_links"] = links
-            state["show_legal_notice"] = legal_flag
+            state["show_legal_notice"] = bool(
+                legal_flag or _LEGAL_NOTICE_QUERY_RE.search(state["clean_message"])
+            )
             state["suggested_questions"] = sanitize_follow_up_questions(
                 get_card_follow_ups(curated, lang),
                 user_text=state["clean_message"],
@@ -430,7 +452,9 @@ async def run_support_chat(
             state["answer"] = answer
             state["cited_doc_ids"] = doc_ids
             state["deep_links"] = links
-            state["show_legal_notice"] = legal_flag
+            state["show_legal_notice"] = bool(
+                legal_flag or _LEGAL_NOTICE_QUERY_RE.search(state["clean_message"])
+            )
             state["suggested_questions"] = []
             return _finalize_with_trace(
                 state=state,
@@ -509,6 +533,10 @@ async def run_support_chat(
             llm_out = None
             break
 
+        # Record spend immediately after every real LLM invocation, even if guardrails reject it later.
+        SUPPORT_SPEND_BREAKER.record_spend(_ESTIMATED_CHAT_CALL_USD)
+        HUB_CIRCUIT_BREAKER.record_spend(_ESTIMATED_CHAT_CALL_USD)
+
         if not llm_out.get("in_scope", True):
             state["status"] = "out_of_scope"
             state["answer"] = _out_of_scope_message(lang)
@@ -543,7 +571,9 @@ async def run_support_chat(
         state["answer"] = answer
         state["cited_doc_ids"] = doc_ids
         state["deep_links"] = links
-        state["show_legal_notice"] = legal_flag
+        state["show_legal_notice"] = bool(
+            legal_flag or _LEGAL_NOTICE_QUERY_RE.search(state["clean_message"])
+        )
         return _finalize_with_trace(
             state=state,
             quota_info=quota_now,
@@ -552,10 +582,8 @@ async def run_support_chat(
             self_corrected=self_corrected,
         )
 
-    # Passed guardrails: charge exactly 1 quota + record estimated tiny spend
+    # Passed guardrails: charge exactly 1 user quota (spend already recorded per LLM call)
     updated_quota = store.consume_llm_quota(auth_user_id)
-    SUPPORT_SPEND_BREAKER.record_spend(_ESTIMATED_CHAT_CALL_USD)
-    HUB_CIRCUIT_BREAKER.record_spend(_ESTIMATED_CHAT_CALL_USD)
 
     valid_ids = {sec.doc_id for sec in retrieved_sections}
     cited = [doc_id for doc_id in (llm_out.get("cited_doc_ids") or []) if doc_id in valid_ids]
@@ -592,7 +620,10 @@ async def run_support_chat(
         links.append(get_policy_section_link("mypage", lang))
         seen_hrefs.add("/mypage")
 
-    legal_flag = should_show_legal_notice(cited)
+    legal_flag = bool(
+        should_show_legal_notice(cited)
+        or _LEGAL_NOTICE_QUERY_RE.search(state["clean_message"])
+    )
     if legal_flag and "/terms.html" not in seen_hrefs:
         links.append(get_policy_section_link("terms", lang))
 

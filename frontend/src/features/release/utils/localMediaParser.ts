@@ -1,3 +1,4 @@
+import { injectJpegXmpPacket } from '../../studio/utils/photoCoverEngine';
 import type {
   AudioFileQAReport,
   ColorMode,
@@ -429,12 +430,110 @@ async function checkCanvasAlphaTransparency(file: File): Promise<boolean> {
   });
 }
 
+function escapeXmlText(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function buildAiGeneratedXmpPacket(creatorTool = 'KKIRI Cover Fixer'): string {
+  const safeTool = escapeXmlText(creatorTool);
+  return (
+    '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>' +
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description rdf:about="" ' +
+    'xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" ' +
+    'xmlns:xmp="http://ns.adobe.com/xap/1.0/" ' +
+    'xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+    '<Iptc4xmpExt:DigitalSourceType>http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia</Iptc4xmpExt:DigitalSourceType>' +
+    `<xmp:CreatorTool>${safeTool}</xmp:CreatorTool>` +
+    '<dc:description><rdf:Alt><rdf:li xml:lang="x-default">AI-generated cover artwork preserved during format conversion</rdf:li></rdf:Alt></dc:description>' +
+    '</rdf:Description>' +
+    '</rdf:RDF>' +
+    '</x:xmpmeta>' +
+    '<?xpacket end="w"?>'
+  );
+}
+
+/**
+ * Header-only AI metadata check (no canvas decode) so callers can preserve
+ * IPTC/XMP `trainedAlgorithmicMedia` disclosures across Canvas re-encoding.
+ */
+export async function inspectImageAiMetadata(file: File): Promise<{ hasAiMetadata: boolean }> {
+  const sliceLen = Math.min(file.size, 512 * 1024);
+  const buf = await file.slice(0, sliceLen).arrayBuffer();
+  const view = new DataView(buf);
+
+  // PNG check: walk iTXt / tEXt before IDAT/IEND
+  if (
+    view.byteLength >= 29 &&
+    view.getUint32(0, false) === 0x89504e47 &&
+    view.getUint32(4, false) === 0x0d0a1a0a
+  ) {
+    let off = 8;
+    while (off + 12 <= view.byteLength) {
+      const len = view.getUint32(off, false);
+      const ctype = readAscii(view, off + 4, 4);
+      if (ctype === 'iTXt' || ctype === 'tEXt') {
+        const safeLen = Math.min(len, 32768, Math.max(0, view.byteLength - (off + 8)));
+        const txt = readAscii(view, off + 8, safeLen).toLowerCase();
+        if (txt.includes('trainedalgorithmicmedia')) {
+          return { hasAiMetadata: true };
+        }
+      }
+      if (ctype === 'IDAT' || ctype === 'IEND') break;
+      off += 12 + len;
+    }
+    return { hasAiMetadata: false };
+  }
+
+  // JPEG check: walk APP1 XMP segments before SOS/EOI
+  if (view.byteLength >= 4 && view.getUint16(0, false) === 0xffd8) {
+    let off = 2;
+    while (off + 4 <= view.byteLength) {
+      if (view.getUint8(off) !== 0xff) {
+        off++;
+        continue;
+      }
+      const marker = view.getUint8(off + 1);
+      if (marker === 0xd9 || marker === 0xda) break;
+      if (marker === 0x00 || marker === 0xff || (marker >= 0xd0 && marker <= 0xd7)) {
+        off += 2;
+        continue;
+      }
+      if (off + 4 > view.byteLength) break;
+      const segLen = view.getUint16(off + 2, false);
+      const segStart = off + 4;
+      if (marker === 0xe1 && segStart + 6 <= view.byteLength) {
+        const head4 = readAscii(view, segStart, 4);
+        if (head4 === 'http') {
+          const safeLen = Math.min(Math.max(0, segLen - 2), 32768, view.byteLength - segStart);
+          const xmp = readAscii(view, segStart, safeLen).toLowerCase();
+          if (xmp.includes('trainedalgorithmicmedia')) {
+            return { hasAiMetadata: true };
+          }
+        }
+      }
+      if (segLen < 2) break;
+      off += 2 + segLen;
+    }
+  }
+
+  return { hasAiMetadata: false };
+}
+
 /**
  * Re-encode cover image locally in browser Canvas to pure sRGB JPG (strips CMYK/EXIF/ICC/Alpha).
  */
 export async function convertCoverToSrgbJpg(
   file: File
 ): Promise<{ file: File; report: CoverArtQAReport }> {
+  const { hasAiMetadata } = await inspectImageAiMetadata(file);
+
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     const url = URL.createObjectURL(file);
@@ -459,13 +558,17 @@ export async function convertCoverToSrgbJpg(
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0);
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
+  const rawBlob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('JPG 인코딩 실패'))),
       'image/jpeg',
       0.95
     );
   });
+
+  const blob = hasAiMetadata
+    ? await injectJpegXmpPacket(rawBlob, buildAiGeneratedXmpPacket('KKIRI Cover Fixer'))
+    : rawBlob;
 
   const baseName = file.name.replace(/\.[^.]+$/, '');
   const converted = new File([blob], `${baseName}_srgb.jpg`, { type: 'image/jpeg' });

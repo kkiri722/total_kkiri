@@ -185,6 +185,54 @@ class AudioLimitTests(unittest.TestCase):
             )
         self.assertEqual(resp.status_code, 200)
 
+    def test_save_checked_audio_upload_deletes_temp_file_on_cancelled_error(self):
+        import asyncio
+
+        created_paths = []
+        orig_ntf = runtime.tempfile.NamedTemporaryFile
+
+        def _tracking_ntf(*args, **kwargs):
+            tmp = orig_ntf(*args, **kwargs)
+            created_paths.append(tmp.name)
+            return tmp
+
+        class _CancellingUpload:
+            filename = "demo.wav"
+
+            def __init__(self):
+                self._calls = 0
+
+            async def read(self, _size=-1):
+                self._calls += 1
+                if self._calls == 1:
+                    return b"RIFF0000WAVE"
+                raise asyncio.CancelledError("client disconnected")
+
+        async def _run():
+            with patch.object(runtime.tempfile, "NamedTemporaryFile", side_effect=_tracking_ntf):
+                await runtime.save_checked_audio_upload(_CancellingUpload())
+
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(_run())
+
+        self.assertEqual(len(created_paths), 1)
+        self.assertFalse(os.path.exists(created_paths[0]))
+
+    def test_evict_preview_clip_removes_cached_entry_immediately(self):
+        import mastering_engine
+
+        pid = "test-non-music-evict-id"
+        with mastering_engine._PREVIEW_CACHE_LOCK:
+            mastering_engine._PREVIEW_CLIP_CACHE[pid] = {"pcm": b"dummy"}
+        try:
+            self.assertTrue(mastering_engine.evict_preview_clip(pid))
+            self.assertFalse(mastering_engine.evict_preview_clip(pid))
+            with mastering_engine._PREVIEW_CACHE_LOCK:
+                self.assertNotIn(pid, mastering_engine._PREVIEW_CLIP_CACHE)
+        finally:
+            with mastering_engine._PREVIEW_CACHE_LOCK:
+                mastering_engine._PREVIEW_CLIP_CACHE.pop(pid, None)
+
 
 if __name__ == "__main__":
     unittest.main()

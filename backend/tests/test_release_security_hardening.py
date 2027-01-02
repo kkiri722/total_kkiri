@@ -196,3 +196,71 @@ def test_export_xlsx_and_docx_parity_return_valid_ooxml() -> None:
     assert res_docx.status_code == 200
     with zipfile.ZipFile(io.BytesIO(res_docx.content), "r") as z:
         assert "word/document.xml" in z.namelist()
+
+
+def test_compile_sheet_rejects_cumulative_non_xml_zip_bomb() -> None:
+    buf = io.BytesIO()
+    chunk = b"Z" * (12 * 1024 * 1024)  # each entry < 15MB, cumulative 36MB > 35MB
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/workbook.xml", "<workbook/>")
+        z.writestr("xl/media/a.bin", chunk)
+        z.writestr("xl/media/b.bin", chunk)
+        z.writestr("xl/media/c.bin", chunk)
+    raw = buf.getvalue()
+    res = client.post(
+        "/api/compile-sheet",
+        json={
+            "release": _sample_release().model_dump(),
+            "template_base64": base64.b64encode(raw).decode("ascii"),
+            "template_filename": "cumulative_bomb.xlsx",
+        },
+    )
+    assert res.status_code == 400
+    assert "35MB" in res.json()["detail"]
+
+
+def test_validate_template_bytes_rejects_spoofed_zip_header_size() -> None:
+    import pytest
+    from app.compiler.ooxml_reader import validate_template_bytes
+
+    buf = io.BytesIO()
+    payload = b"X" * (16 * 1024 * 1024)  # actual > 15MB single-entry cap
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/media/fake.bin", payload)
+    raw = bytearray(buf.getvalue())
+    # Spoof uncompressed file_size (bytes 22..26 in LFH and 24..28 in CDH) to 100 bytes
+    lfh_pos = raw.find(b"PK\x03\x04")
+    cdh_pos = raw.find(b"PK\x01\x02")
+    assert lfh_pos != -1 and cdh_pos != -1
+    raw[lfh_pos + 22 : lfh_pos + 26] = (100).to_bytes(4, "little")
+    raw[cdh_pos + 24 : cdh_pos + 28] = (100).to_bytes(4, "little")
+
+    with pytest.raises(ValueError, match=r"35MB|손상되었을 수"):
+        validate_template_bytes(bytes(raw), "spoofed.xlsx")
+
+
+def test_csv_exports_sanitize_formula_injection_cells() -> None:
+    from app.compiler.ooxml_patcher import export_csv_bytes, sanitize_csv_cell
+    from app.compiler.royalty_seed import export_royalty_seed_csv_bytes
+
+    assert sanitize_csv_cell("=CMD|' /C calc'!A0") == "'=CMD|' /C calc'!A0"
+    assert sanitize_csv_cell("+SUM(1,2)") == "'+SUM(1,2)"
+    assert sanitize_csv_cell("@SUM(A1)") == "'@SUM(A1)"
+    assert sanitize_csv_cell("-6.8") == "-6.8"
+    assert sanitize_csv_cell("-track") == "'-track"
+
+    rel = _sample_release()
+    rel.album.title_kr.value = "=1+1"
+    rel.album.label_name.value = "@evil"
+    rel.tracks[0].title_kr.value = "+HYPERLINK(\"https://x\")"
+    rel.tracks[0].lyricist.value = ["-cmd"]
+
+    csv_text = export_csv_bytes(rel, target_market="BOTH").decode("utf-8-sig")
+    assert "'=1+1" in csv_text
+    assert "'@evil" in csv_text
+    assert "'+HYPERLINK" in csv_text
+    assert "'-cmd" in csv_text
+
+    royalty_text = export_royalty_seed_csv_bytes(rel).decode("utf-8-sig")
+    assert "'=1+1" in royalty_text
+    assert "'@evil" in royalty_text

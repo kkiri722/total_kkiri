@@ -34,6 +34,7 @@ interface UseReleaseCompileParams {
   uploadedTemplate: { base64: string; filename: string } | null;
   columnOverrides: Record<string, string>;
   cellOverrides: Record<string, string>;
+  cellOverridesByTemplate: Record<string, Record<string, string>>;
   artistBioText: string;
   inferredArtistEn: string;
   studioLabelName: string;
@@ -50,6 +51,8 @@ interface UseReleaseCompileParams {
     fixedCoverSummary: string | null;
     fixedAudioCount: number;
     isSampleMode: boolean;
+    cellOverrides?: Record<string, string>;
+    cellOverridesByTemplate?: Record<string, Record<string, string>>;
   }) => void;
   completeMission: (missionId: 'release_compile') => Promise<unknown> | unknown;
   setQuickMeta: Dispatch<SetStateAction<QuickMissingMeta>>;
@@ -125,6 +128,8 @@ export function useReleaseCompile(params: UseReleaseCompileParams) {
           fixedCoverSummary: latestRef.current.fixedCoverSummaryRef.current,
           fixedAudioCount: latestRef.current.fixedAudioCountRef.current,
           isSampleMode: latestRef.current.isSampleModeRef.current,
+          cellOverrides: cellOv,
+          cellOverridesByTemplate: latestRef.current.cellOverridesByTemplate,
         });
         return true;
       } catch (err) {

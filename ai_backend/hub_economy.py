@@ -51,8 +51,25 @@ DAILY_COVER_MAX = 1
 MASTER_EXTRA_SHELL_COST = 2
 MIX_EXTRA_SHELL_COST = 2
 DEEP_COACH_SHELL_COST = 3
+TITLE_EP_SHELL_COST = 3
 TITLE_SHELL_COST = 5
 COVER_SHELL_COST = 5
+EVENT_SENTINEL_DATE = "2000-01-01"
+DONE_NONCE_SENTINEL_DATE = "2000-01-02"
+EVENT_STUDIO_COVER_GRANTED_KEY = "event_studio_cover_pass_granted"
+EVENT_STUDIO_COVER_USED_KEY = "event_studio_cover_pass_used"
+
+
+def resolve_title_picker_cost(track_count: int | None) -> tuple[int, str]:
+    """Resolve 2-tier shell cost for `title_picker`: 2-5 tracks = 3 shells, 6-10 tracks = 5 shells.
+
+    Preserves legacy 5-shell flat charge when `track_count` is omitted.
+    """
+    if track_count is None:
+        return TITLE_SHELL_COST, "mission_shells"
+    if int(track_count) <= 5:
+        return TITLE_EP_SHELL_COST, "mission_shells"
+    return TITLE_SHELL_COST, "mission_shells"
 
 FeatureKey = Literal[
     "single_analysis",
@@ -121,7 +138,7 @@ MISSION_DEFS: list[dict[str, Any]] = [
         "reward_shells": 1,
         "reward_master_bonus": 1,
         "app_supported": False,
-        "action_path": "/community",
+        "action_path": "/community?tab=board",
         "cta_label": "통합웹에서 참여",
     },
 ]
@@ -319,6 +336,12 @@ class _EconomyRepo(Protocol):
         reward_shells: int,
         reward_master_bonus: int,
         completed_at: str,
+    ) -> None: ...
+    def delete_mission(
+        self,
+        user_id: str,
+        date_str: str,
+        mission_key: str,
     ) -> None: ...
     def close(self) -> None: ...
 
@@ -537,6 +560,18 @@ class _SqliteRepo:
                 int(reward_master_bonus),
                 completed_at,
             ),
+        )
+        self._conn.commit()
+
+    def delete_mission(
+        self,
+        user_id: str,
+        date_str: str,
+        mission_key: str,
+    ) -> None:
+        self._conn.execute(
+            "DELETE FROM hub_daily_missions WHERE user_id = ? AND mission_date = ? AND mission_key = ?",
+            (user_id, date_str, mission_key),
         )
         self._conn.commit()
 
@@ -903,6 +938,23 @@ class _SupabaseRepo:
         )
         self._cache_missions.pop((user_id, date_str), None)
 
+    def delete_mission(
+        self,
+        user_id: str,
+        date_str: str,
+        mission_key: str,
+    ) -> None:
+        self._request(
+            "DELETE",
+            "hub_daily_missions",
+            params={
+                "user_id": f"eq.{user_id}",
+                "mission_date": f"eq.{date_str}",
+                "mission_key": f"eq.{mission_key}",
+            },
+        )
+        self._cache_missions.pop((user_id, date_str), None)
+
 
 class HubEconomyService:
     """Server-authoritative daily pass, mission shell wallet (cap 20, FIFO 30d), and streak service."""
@@ -916,8 +968,20 @@ class HubEconomyService:
             self._force_sqlite = False
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._refundable_consumes: dict[tuple[str, str], list[tuple[float, int]]] = {}
+        self._receipt_lock = threading.Lock()
+        self._user_locks = [threading.Lock() for _ in range(64)]
+        self._refundable_consumes: dict[
+            tuple[str, str], list[tuple[float, int, str, str, str | None]]
+        ] = {}
         self._init_sqlite_db()
+
+    def _op_lock(self, user_id: str) -> threading.Lock:
+        if self._force_sqlite:
+            return self._lock
+        sb_url, _, sb_service = _load_supabase_settings()
+        if sb_url and sb_service:
+            return self._user_locks[hash(user_id) % 64]
+        return self._lock
 
     def _prune_refundable_consumes(self, now_mono: float) -> None:
         cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
@@ -931,36 +995,78 @@ class HubEconomyService:
         for k in stale_keys:
             self._refundable_consumes.pop(k, None)
 
-    def _record_refundable_consume(self, user_id: str, feature: str, shells_spent: int) -> None:
+    def _record_refundable_consume(
+        self,
+        user_id: str,
+        feature: str,
+        shells_spent: int,
+        *,
+        pass_date: str = "",
+        used_source: str = "",
+        earliest_exp_iso: str | None = None,
+    ) -> None:
         now_mono = time.monotonic()
         key = (user_id, feature)
-        items = self._refundable_consumes.setdefault(key, [])
-        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
-        alive = [entry for entry in items if entry[0] >= cutoff]
-        alive.append((now_mono, max(0, int(shells_spent))))
-        self._refundable_consumes[key] = alive[-10:]
-        if len(self._refundable_consumes) > 4096:
-            self._prune_refundable_consumes(now_mono)
-            while len(self._refundable_consumes) > 4096:
-                self._refundable_consumes.pop(next(iter(self._refundable_consumes)), None)
+        with self._receipt_lock:
+            items = self._refundable_consumes.setdefault(key, [])
+            cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+            alive = [entry for entry in items if entry[0] >= cutoff]
+            alive.append(
+                (now_mono, max(0, int(shells_spent)), pass_date, used_source, earliest_exp_iso)
+            )
+            self._refundable_consumes[key] = alive[-10:]
+            if len(self._refundable_consumes) > 4096:
+                self._prune_refundable_consumes(now_mono)
+                while len(self._refundable_consumes) > 4096:
+                    self._refundable_consumes.pop(next(iter(self._refundable_consumes)), None)
 
-    def _pop_refundable_consume(self, user_id: str, feature: str) -> int | None:
+    def _pop_refundable_consume(
+        self, user_id: str, feature: str, expected_shells: int | None = None
+    ) -> tuple[int, str, str, str | None] | None:
         now_mono = time.monotonic()
         key = (user_id, feature)
-        items = self._refundable_consumes.get(key)
-        if not items:
-            return None
-        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
-        alive = [entry for entry in items if entry[0] >= cutoff]
-        if not alive:
-            self._refundable_consumes.pop(key, None)
-            return None
-        _, recorded_shells = alive.pop()
-        if alive:
-            self._refundable_consumes[key] = alive
-        else:
-            self._refundable_consumes.pop(key, None)
-        return int(recorded_shells)
+        with self._receipt_lock:
+            items = self._refundable_consumes.get(key)
+            if not items:
+                return None
+            cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+            alive = [entry for entry in items if entry[0] >= cutoff]
+            if not alive:
+                self._refundable_consumes.pop(key, None)
+                return None
+            match_idx = -1
+            if expected_shells is not None:
+                target = max(0, int(expected_shells))
+                for idx in range(len(alive) - 1, -1, -1):
+                    if alive[idx][1] == target:
+                        match_idx = idx
+                        break
+            _, recorded_shells, pass_date, used_source, earliest_exp_iso = alive.pop(match_idx)
+            if alive:
+                self._refundable_consumes[key] = alive
+            else:
+                self._refundable_consumes.pop(key, None)
+            return (int(recorded_shells), pass_date, used_source, earliest_exp_iso)
+
+    def mark_delegated_nonce_completed(self, user_id: str, nonce: str) -> None:
+        """Record completion of a delegated nonce so backend /passes/refund cannot replay it."""
+        clean_nonce = (nonce or "").strip()
+        if not clean_nonce:
+            return
+        iso_now = datetime.now(KST).isoformat()
+        try:
+            with self._op_lock(user_id):
+                with self._open_repo() as repo:
+                    repo.insert_mission(
+                        user_id,
+                        DONE_NONCE_SENTINEL_DATE,
+                        f"done:{clean_nonce}",
+                        0,
+                        0,
+                        iso_now,
+                    )
+        except Exception as exc:
+            logger.warning("Failed to mark delegated nonce completed for %s: %s", user_id, exc)
 
     def _connect_sqlite(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
@@ -1056,11 +1162,16 @@ class HubEconomyService:
         wallet = repo.get_wallet(user_id)
         lots = repo.get_lots(user_id)
 
-        # Lazy 1-time migration from legacy user_wallets -> hub_mission_wallets (up to 20 Cap)
-        # Runs whenever the user has zero shell lots so even users who visited kkiriplug.com first
-        # (creating an empty hub_mission_wallets row with 0 tokens) still receive their legacy tokens.
+        # Lazy 1-time migration from legacy user_wallets -> hub_mission_wallets (up to 20 Cap).
+        # Disabled by default in remote Supabase mode to prevent phantom +4 welcome minting
+        # from legacy sync_studio_wallet RPC; opt in via ENABLE_LEGACY_WALLET_MIGRATION=1
+        # or explicit SQLite test fixtures.
+        allow_legacy_migration = (
+            self._force_sqlite
+            or os.environ.get("ENABLE_LEGACY_WALLET_MIGRATION", "").strip() == "1"
+        )
         if not lots:
-            legacy_tokens = repo.get_legacy_wallet_tokens(user_id)
+            legacy_tokens = repo.get_legacy_wallet_tokens(user_id) if allow_legacy_migration else None
             migrated = min(MAX_MISSION_SHELLS, max(0, int(legacy_tokens or 0)))
             if migrated > 0:
                 exp_iso = self._expiry_iso_for_earned(now_kst)
@@ -1159,9 +1270,10 @@ class HubEconomyService:
 
     def _spend_lots_fifo(
         self, repo: _EconomyRepo, user_id: str, amount: int, now_kst: datetime, iso_now: str
-    ) -> int:
+    ) -> tuple[int, str | None]:
         lots = repo.get_lots(user_id)
         remaining_to_spend = max(0, int(amount))
+        earliest_exp_iso: str | None = None
         for lot in lots:
             if remaining_to_spend <= 0:
                 break
@@ -1174,6 +1286,8 @@ class HubEconomyService:
                 lot["remaining"] = 0
                 continue
             take = min(rem, remaining_to_spend)
+            if earliest_exp_iso is None and lot.get("expires_at"):
+                earliest_exp_iso = str(lot["expires_at"])
             new_rem = rem - take
             repo.update_lot_remaining(int(lot["id"]), new_rem)
             lot["remaining"] = new_rem
@@ -1181,7 +1295,7 @@ class HubEconomyService:
 
         new_total = sum(max(0, int(l.get("remaining") or 0)) for l in lots)
         repo.upsert_wallet(user_id, new_total, iso_now, iso_now)
-        return new_total
+        return new_total, earliest_exp_iso
 
     def _expiry_iso_for_earned(self, earned_kst: datetime) -> str:
         expire_date = earned_kst.date() + timedelta(days=SHELL_EXPIRE_DAYS)
@@ -1196,13 +1310,14 @@ class HubEconomyService:
         requested: int,
         source: str,
         now_kst: datetime,
+        expires_at_override: str | None = None,
     ) -> int:
         grant = min(MAX_MISSION_SHELLS - int(current_tokens), max(0, int(requested)))
         iso_now = now_kst.isoformat()
         if grant <= 0:
             repo.upsert_wallet(user_id, int(current_tokens), iso_now, iso_now)
             return 0
-        exp_iso = self._expiry_iso_for_earned(now_kst)
+        exp_iso = expires_at_override or self._expiry_iso_for_earned(now_kst)
         repo.insert_lot(user_id, grant, grant, source, iso_now, exp_iso)
         repo.upsert_wallet(user_id, int(current_tokens) + grant, iso_now, iso_now)
         return grant
@@ -1265,6 +1380,16 @@ class HubEconomyService:
         completed_map = {
             r["mission_key"]: r["completed_at"] for r in repo.get_missions(user_id, date_str)
         }
+        event_keys = {
+            str(r.get("mission_key") or "")
+            for r in repo.get_missions(user_id, EVENT_SENTINEL_DATE)
+        }
+        studio_event_claimed = EVENT_STUDIO_COVER_GRANTED_KEY in event_keys
+        cover_free_vouchers = (
+            1
+            if (studio_event_claimed and EVENT_STUDIO_COVER_USED_KEY not in event_keys)
+            else 0
+        )
         missions_list = [
             {
                 **m,
@@ -1305,6 +1430,7 @@ class HubEconomyService:
                 "mix_free_limit": DAILY_MIX_FREE,
                 "mix_free_remaining": max(0, DAILY_MIX_FREE - mix_used),
                 "mix_extra_shell_cost": MIX_EXTRA_SHELL_COST,
+                "mix_preview_limit": 6,
                 "deep_coach_used": deep_used,
                 "deep_coach_free_limit": DAILY_DEEP_COACH_FREE,
                 "deep_coach_free_remaining": max(0, DAILY_DEEP_COACH_FREE - deep_used),
@@ -1312,11 +1438,14 @@ class HubEconomyService:
                 "deep_coach_daily_remaining": max(0, DAILY_DEEP_COACH_MAX - deep_used),
                 "deep_coach_shell_cost": DEEP_COACH_SHELL_COST,
                 "title_used": int(pass_row.get("title_used") or 0),
+                "title_ep_shell_cost": TITLE_EP_SHELL_COST,
                 "title_shell_cost": TITLE_SHELL_COST,
                 "cover_used": cover_used,
                 "cover_daily_limit": DAILY_COVER_MAX,
                 "cover_daily_remaining": max(0, DAILY_COVER_MAX - cover_used),
                 "cover_shell_cost": COVER_SHELL_COST,
+                "cover_free_vouchers": cover_free_vouchers,
+                "studio_cover_event_claimed": studio_event_claimed,
             },
             "streak": {
                 "current": current_streak,
@@ -1337,7 +1466,7 @@ class HubEconomyService:
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
-        with self._lock:
+        with self._op_lock(user_id):
             with self._open_repo() as repo:
                 repo.preload(user_id, date_str)
                 return self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
@@ -1358,7 +1487,7 @@ class HubEconomyService:
         date_str = now_kst.strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
 
-        with self._lock:
+        with self._op_lock(user_id):
             with self._open_repo() as repo:
                 repo.preload(user_id, date_str)
                 tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
@@ -1449,6 +1578,8 @@ class HubEconomyService:
         feature: FeatureKey,
         *,
         is_admin: bool,
+        track_count: int | None = None,
+        has_free_cover_voucher: bool = False,
     ) -> tuple[str, int, dict[str, int]]:
         single_used = int(pass_row.get("single_used") or 0)
         master_used = int(pass_row.get("master_used") or 0)
@@ -1535,14 +1666,15 @@ class HubEconomyService:
             return "mission_shells", DEEP_COACH_SHELL_COST, next_cols
 
         if feature == "title_picker":
-            if tokens < TITLE_SHELL_COST:
+            cost, resolved_source = resolve_title_picker_cost(track_count)
+            if tokens < cost:
                 raise EconomyError(
                     "insufficient_shells",
-                    f"타이틀 선정에는 미션 조개 {TITLE_SHELL_COST}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
+                    f"타이틀 선정에는 조개 {cost}개가 필요합니다. 오늘의 미션으로 조개를 모아보세요.",
                     402,
                 )
             next_cols["title_used"] = title_used + 1
-            return "mission_shells", TITLE_SHELL_COST, next_cols
+            return resolved_source, cost, next_cols
 
         # album_cover
         if cover_used >= DAILY_COVER_MAX:
@@ -1551,6 +1683,9 @@ class HubEconomyService:
                 "AI 앨범 커버는 조개를 보유해도 하루 최대 1회만 생성할 수 있습니다. 내일 0시(KST)에 리셋됩니다.",
                 429,
             )
+        if has_free_cover_voucher:
+            next_cols["cover_used"] = cover_used + 1
+            return "event_voucher", 0, next_cols
         if tokens < COVER_SHELL_COST:
             raise EconomyError(
                 "insufficient_shells",
@@ -1567,19 +1702,35 @@ class HubEconomyService:
         now_dt: datetime | None = None,
         *,
         is_admin: bool = False,
+        track_count: int | None = None,
     ) -> dict[str, Any]:
         """Pre-flight quota and balance check without mutating passes or shells."""
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
 
-        with self._lock:
+        with self._op_lock(user_id):
             with self._open_repo() as repo:
                 repo.preload(user_id, date_str)
                 tokens, _, _, _, _, _ = self._ensure_wallet_and_expire(repo, user_id, now_kst)
                 pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
+                has_free_voucher = False
+                if feature == "album_cover":
+                    event_keys = {
+                        str(r.get("mission_key") or "")
+                        for r in repo.get_missions(user_id, EVENT_SENTINEL_DATE)
+                    }
+                    has_free_voucher = (
+                        EVENT_STUDIO_COVER_GRANTED_KEY in event_keys
+                        and EVENT_STUDIO_COVER_USED_KEY not in event_keys
+                    )
                 used_source, expected_cost, _ = self._evaluate_consume_plan(
-                    pass_row, tokens, feature, is_admin=is_admin
+                    pass_row,
+                    tokens,
+                    feature,
+                    is_admin=is_admin,
+                    track_count=track_count,
+                    has_free_cover_voucher=has_free_voucher,
                 )
                 return {
                     "allowed": True,
@@ -1598,20 +1749,37 @@ class HubEconomyService:
         now_dt: datetime | None = None,
         *,
         is_admin: bool = False,
+        track_count: int | None = None,
+        record_refund_receipt: bool = True,
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
 
-        with self._lock:
+        with self._op_lock(user_id):
             with self._open_repo() as repo:
                 repo.preload(user_id, date_str)
                 tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
                     repo, user_id, now_kst
                 )
                 pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
+                has_free_voucher = False
+                if feature == "album_cover" and not is_admin:
+                    event_keys = {
+                        str(r.get("mission_key") or "")
+                        for r in repo.get_missions(user_id, EVENT_SENTINEL_DATE)
+                    }
+                    has_free_voucher = (
+                        EVENT_STUDIO_COVER_GRANTED_KEY in event_keys
+                        and EVENT_STUDIO_COVER_USED_KEY not in event_keys
+                    )
                 used_source, shells_spent, next_cols = self._evaluate_consume_plan(
-                    pass_row, tokens, feature, is_admin=is_admin
+                    pass_row,
+                    tokens,
+                    feature,
+                    is_admin=is_admin,
+                    track_count=track_count,
+                    has_free_cover_voucher=has_free_voucher,
                 )
 
                 if is_admin:
@@ -1640,11 +1808,32 @@ class HubEconomyService:
                     mix_used=next_cols["mix_used"],
                 )
 
+                if used_source == "event_voucher":
+                    repo.insert_mission(
+                        user_id,
+                        EVENT_SENTINEL_DATE,
+                        EVENT_STUDIO_COVER_USED_KEY,
+                        0,
+                        0,
+                        iso_now,
+                    )
+
+                earliest_exp_iso: str | None = None
                 if shells_spent > 0:
-                    self._spend_lots_fifo(repo, user_id, shells_spent, now_kst, iso_now)
+                    _, earliest_exp_iso = self._spend_lots_fifo(
+                        repo, user_id, shells_spent, now_kst, iso_now
+                    )
                 else:
                     repo.upsert_wallet(user_id, tokens, iso_now, iso_now)
-                self._record_refundable_consume(user_id, feature, shells_spent)
+                if record_refund_receipt:
+                    self._record_refundable_consume(
+                        user_id,
+                        feature,
+                        shells_spent,
+                        pass_date=date_str,
+                        used_source=used_source,
+                        earliest_exp_iso=earliest_exp_iso,
+                    )
 
                 economy = self._build_status_payload(
                     repo, user_id, now_kst, expired_shells_recently=expired_shells_now, is_admin=False
@@ -1667,6 +1856,7 @@ class HubEconomyService:
         *,
         is_admin: bool = False,
         require_receipt: bool = False,
+        refund_voucher: bool = False,
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
@@ -1684,26 +1874,39 @@ class HubEconomyService:
             raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
 
         safe_refund = max(0, min(MAX_MISSION_SHELLS, int(shells_spent)))
-        with self._lock:
+        with self._op_lock(user_id):
             with self._open_repo() as repo:
                 repo.preload(user_id, date_str)
                 tokens, _, _, _, _, _ = self._ensure_wallet_and_expire(repo, user_id, now_kst)
-                pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
 
                 if is_admin:
                     economy = self._build_status_payload(repo, user_id, now_kst, is_admin=True)
                     return {"refunded": False, "economy": economy}
 
-                recorded = self._pop_refundable_consume(user_id, feature)
-                if require_receipt and recorded is None:
+                receipt = self._pop_refundable_consume(user_id, feature, safe_refund)
+                if require_receipt and receipt is None:
                     raise EconomyError(
                         "no_refundable_consume",
                         "환불 가능한 최근 차감 내역이 없습니다.",
                         400,
                     )
-                if recorded is not None:
-                    safe_refund = min(safe_refund, recorded)
 
+                target_pass_date = date_str
+                effective_refund_voucher = bool(refund_voucher)
+                restore_exp_iso = self._expiry_iso_for_earned(now_kst)
+                if receipt is not None:
+                    rec_shells, rec_pass_date, rec_source, rec_exp_iso = receipt
+                    safe_refund = min(safe_refund, rec_shells)
+                    if rec_pass_date:
+                        target_pass_date = rec_pass_date
+                    if rec_source == "event_voucher":
+                        effective_refund_voucher = True
+                    if rec_exp_iso:
+                        parsed_exp = _parse_iso(rec_exp_iso, now_kst)
+                        if parsed_exp > now_kst:
+                            restore_exp_iso = rec_exp_iso
+
+                pass_row = self._ensure_daily_pass(repo, user_id, target_pass_date, iso_now)
                 cols = {
                     "single_used": int(pass_row.get("single_used") or 0),
                     "master_used": int(pass_row.get("master_used") or 0),
@@ -1717,7 +1920,7 @@ class HubEconomyService:
                     cols[col] -= 1
                     repo.upsert_daily_pass(
                         user_id,
-                        date_str,
+                        target_pass_date,
                         cols["single_used"],
                         cols["master_used"],
                         cols["master_bonus"],
@@ -1728,8 +1931,23 @@ class HubEconomyService:
                         mix_used=cols["mix_used"],
                     )
 
+                if feature == "album_cover" and effective_refund_voucher:
+                    repo.delete_mission(
+                        user_id,
+                        EVENT_SENTINEL_DATE,
+                        EVENT_STUDIO_COVER_USED_KEY,
+                    )
+
                 if safe_refund > 0:
-                    self._grant_shells_lot(repo, user_id, tokens, safe_refund, f"refund:{feature}", now_kst)
+                    self._grant_shells_lot(
+                        repo,
+                        user_id,
+                        tokens,
+                        safe_refund,
+                        f"refund:{feature}",
+                        now_kst,
+                        expires_at_override=restore_exp_iso,
+                    )
 
                 economy = self._build_status_payload(repo, user_id, now_kst, is_admin=False)
                 return {"refunded": True, "economy": economy}

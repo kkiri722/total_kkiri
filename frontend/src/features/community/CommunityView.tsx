@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -21,7 +21,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { getFreshAccessToken, supabase } from '../../shared/auth/supabaseClient';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
-import { useWorkGuard } from '../../shared/guard/WorkGuardContext';
+import { useRegisterWorkGuard, useWorkGuard } from '../../shared/guard/WorkGuardContext';
 import { resolveApiUrl } from '../release/api/client';
 import { extractMetrics, HISTORY_STORAGE_KEY } from '../studio/utils/historyGrowth';
 import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
@@ -311,10 +311,13 @@ export function CommunityView() {
   );
   const topicMeta = POST_TOPICS[postCategory];
 
-  const loadBoard = useCallback(async () => {
+  const boardLoadedForUserRef = useRef<string | null>(null);
+
+  const loadBoard = useCallback(async (): Promise<boolean> => {
     if (!supabase) {
       setLoading(false);
-      return;
+      boardLoadedForUserRef.current = null;
+      return false;
     }
     setLoading(true);
     try {
@@ -367,7 +370,8 @@ export function CommunityView() {
           setSchemaPending(true);
         }
         setPosts([]);
-        return;
+        boardLoadedForUserRef.current = null;
+        return false;
       }
 
       setSchemaPending(false);
@@ -392,14 +396,36 @@ export function CommunityView() {
       } else {
         setCommentCounts({});
       }
+      return true;
+    } catch {
+      boardLoadedForUserRef.current = null;
+      return false;
     } finally {
       setLoading(false);
     }
   }, [user?.id]);
 
+  const hasDraft = Boolean(
+    (composeOpen && (postTitle.trim() || postSummary.trim())) ||
+      commentInput.trim() ||
+      (editingCommentId && editingCommentBody.trim()),
+  );
+
+  useRegisterWorkGuard('community-compose', {
+    active: hasDraft,
+    blockTabLeave: true,
+    unsavedOnly: true,
+    labelKo: '작성 중인 게시글·댓글',
+    labelEn: 'Unsaved Post or Comment',
+  });
+
   useEffect(() => {
+    if (activeTab !== 'board') return;
+    const userKey = user?.id ?? '__anon__';
+    if (boardLoadedForUserRef.current === userKey) return;
+    boardLoadedForUserRef.current = userKey;
     void loadBoard();
-  }, [loadBoard]);
+  }, [activeTab, user?.id, loadBoard]);
 
   const visiblePosts = useMemo(
     () =>
@@ -600,7 +626,7 @@ export function CommunityView() {
       if (needsUgcAgreement) {
         const { error: agreeErr } = await supabase
           .from('hub_community_agreements')
-          .upsert({ user_id: user.id, terms_version: '2026-12-10-v1' });
+          .upsert({ user_id: user.id, terms_version: '2027-01-02-v1' });
         if (agreeErr) throw agreeErr;
         setNeedsUgcAgreement(false);
       }
@@ -867,13 +893,18 @@ export function CommunityView() {
     setDeletingPost(true);
     try {
       if (isMine && supabase) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('community_posts')
           .delete()
           .eq('id', postId)
-          .eq('user_id', user.id);
+          .eq('user_id', user.id)
+          .select('id');
         if (error) {
           toast.error('삭제 권한이 없거나 오류가 발생했습니다.');
+          return;
+        }
+        if (!data || data.length === 0) {
+          toast.error('게시글을 삭제하지 못했습니다. 권한이 없거나 이미 삭제된 글입니다.');
           return;
         }
       } else if (isAdmin) {

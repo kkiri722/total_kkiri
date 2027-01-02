@@ -47,9 +47,11 @@ from runtime import (
     authorize_delegated_hub_use,
     check_predict_quota,
     extract_bearer_token,
+    extract_delegation_nonce,
     get_client_ip,
     is_delegated_hub_request,
     release_delegation_token,
+    run_audio_job_in_lane,
     save_checked_audio_upload,
 )
 from scoring_engine import is_lossy_filename
@@ -90,6 +92,37 @@ def _consume_mix_preview_quota(user_id: str, is_admin: bool = False) -> int:
         key = (user_id, today)
         used = int(_MIX_PREVIEW_DAILY_COUNTS.get(key, 0)) + 1
         _MIX_PREVIEW_DAILY_COUNTS[key] = used
+        return max(0, _MIX_PREVIEW_DAILY_LIMIT - used)
+
+
+def _try_reserve_mix_preview_quota(user_id: str, is_admin: bool = False) -> tuple[bool, int]:
+    """Atomically reserve 1 daily 1-track preview slot to prevent concurrent TOCTOU bypass."""
+    if is_admin:
+        return True, 999
+    today = _today_kst_str()
+    with _MIX_PREVIEW_DAILY_LOCK:
+        stale = [k for k in _MIX_PREVIEW_DAILY_COUNTS if k[1] != today]
+        for k in stale:
+            _MIX_PREVIEW_DAILY_COUNTS.pop(k, None)
+        key = (user_id, today)
+        used = int(_MIX_PREVIEW_DAILY_COUNTS.get(key, 0))
+        if used >= _MIX_PREVIEW_DAILY_LIMIT:
+            return False, 0
+        used += 1
+        _MIX_PREVIEW_DAILY_COUNTS[key] = used
+        return True, max(0, _MIX_PREVIEW_DAILY_LIMIT - used)
+
+
+def _refund_mix_preview_quota(user_id: str, is_admin: bool = False) -> int:
+    if is_admin:
+        return 999
+    today = _today_kst_str()
+    with _MIX_PREVIEW_DAILY_LOCK:
+        key = (user_id, today)
+        used = int(_MIX_PREVIEW_DAILY_COUNTS.get(key, 0))
+        if used > 0:
+            used -= 1
+            _MIX_PREVIEW_DAILY_COUNTS[key] = used
         return max(0, _MIX_PREVIEW_DAILY_LIMIT - used)
 
 
@@ -200,6 +233,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             raise
 
         temp_path = None
+        cleanup_deferred = False
+        work_started = False
         try:
             temp_path = await save_checked_audio_upload(
                 file,
@@ -236,18 +271,35 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 bpm_val = float(bpm) if bpm else None
                 key_val = key_name or None
             else:
-                audio_feats, _, _, hl_offset, _ = await asyncio.to_thread(extract_features_fn, temp_path)
+                try:
+                    audio_feats, _, _, hl_offset, _ = await run_audio_job_in_lane(
+                        "fast",
+                        extract_features_fn,
+                        temp_path,
+                        cleanup_path=temp_path,
+                        inflight_user_id=user_id,
+                    )
+                except asyncio.CancelledError:
+                    cleanup_deferred = True
+                    raise
                 metering = audio_feats.get("studio_metering") or {}
                 bpm_val = float(bpm) if bpm else audio_feats.get("tempo")
                 key_val = key_name or audio_feats.get("key_name")
                 if not spec_prof:
                     spec_prof = audio_feats.get("spectral_profile") or {}
 
-            mp3_bytes, clip_dur = await asyncio.to_thread(
-                encode_full_track_mp3_bytes,
-                source_audio_path=temp_path,
-                max_seconds=240.0,
-            )
+            try:
+                mp3_bytes, clip_dur = await run_audio_job_in_lane(
+                    "fast",
+                    encode_full_track_mp3_bytes,
+                    cleanup_path=temp_path,
+                    inflight_user_id=user_id,
+                    source_audio_path=temp_path,
+                    max_seconds=240.0,
+                )
+            except asyncio.CancelledError:
+                cleanup_deferred = True
+                raise
 
             source_is_lossy = is_lossy_filename(file.filename)
             if isinstance(metering, dict):
@@ -282,6 +334,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 except Exception:
                     parsed_final_score = None
 
+            work_started = True
             coach_res = await asyncio.to_thread(
                 generate_deep_audio_coaching,
                 mp3_bytes=mp3_bytes,
@@ -294,9 +347,18 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 sound_doctor_items=parsed_doctor_items,
                 final_score=parsed_final_score,
             )
-            AI_SPEND_BREAKER.record_spend(0.008)
+            _usage = (
+                (coach_res.get("_usage") or coach_res.get("usage"))
+                if isinstance(coach_res, dict)
+                else None
+            ) or {}
+            coach_usd = max(0.025, float(_usage.get("estimated_usd") or 0.028))
+            AI_SPEND_BREAKER.record_spend(coach_usd)
 
             if delegated_hub:
+                _d_nonce = extract_delegation_nonce(request)
+                if _d_nonce and not user_is_admin:
+                    await asyncio.to_thread(HUB_ECONOMY.mark_delegated_nonce_completed, user_id, _d_nonce)
                 econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
                 deduct = {"shells_spent": 0, "used_source": "hub_delegated", "economy": econ}
             else:
@@ -306,6 +368,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                         user_id,
                         "deep_coach",
                         is_admin=user_is_admin,
+                        record_refund_receipt=False,
                     )
                 except EconomyError as exc:
                     raise exc.to_http() from exc
@@ -323,14 +386,22 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 "economy": econ,
             }
         except HTTPException:
+            if not work_started:
+                release_delegation_token(request)
             raise
         except Exception as e:
+            if not work_started:
+                release_delegation_token(request)
             print(f"[deep_coach] 코칭 오류: {e}")
             raise HTTPException(status_code=500, detail="AI 정밀 청음 코칭 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.")
         finally:
-            DEEP_COACH_GUARD.release_user_inflight(user_id)
-            if temp_path and os.path.exists(temp_path):
-                os.remove(temp_path)
+            if not cleanup_deferred:
+                DEEP_COACH_GUARD.release_user_inflight(user_id)
+                if temp_path and os.path.exists(temp_path):
+                    try:
+                        os.remove(temp_path)
+                    except OSError:
+                        pass
 
     @router.post("/api/master-preview")
     async def master_preview_endpoint(
@@ -479,6 +550,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         genre_norm = _normalize_master_genre(genre)
 
         temp_path = None
+        cleanup_deferred = False
+        work_started = False
         try:
             temp_path = await save_checked_audio_upload(
                 file,
@@ -487,28 +560,41 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             )
 
             try:
-                async with audio_concurrency_slot("heavy"):
-                    audio_bytes, media_type, ext, metrics = await asyncio.to_thread(
-                        render_master_full,
-                        temp_path,
-                        style_norm,
-                        inten_norm,
-                        fmt_norm,
-                        genre_norm,
-                        mix_handoff,
-                    )
+                audio_bytes, media_type, ext, metrics = await run_audio_job_in_lane(
+                    "heavy",
+                    render_master_full,
+                    temp_path,
+                    style_norm,
+                    inten_norm,
+                    fmt_norm,
+                    genre_norm,
+                    mix_handoff,
+                    cleanup_path=temp_path,
+                    inflight_user_id=user_id,
+                )
+                work_started = True
+            except asyncio.CancelledError:
+                cleanup_deferred = True
+                raise
             except HTTPException as exc:
                 if exc.status_code in (429, 503):
                     release_delegation_token(request)
                 raise
 
             if delegated_hub:
+                _d_nonce = extract_delegation_nonce(request)
+                if _d_nonce and not user_is_admin:
+                    await asyncio.to_thread(HUB_ECONOMY.mark_delegated_nonce_completed, user_id, _d_nonce)
                 econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
                 deduct = {"shells_spent": 0, "used_source": "hub_delegated", "economy": econ}
             else:
                 try:
                     deduct = await asyncio.to_thread(
-                        HUB_ECONOMY.consume_feature, user_id, "mastering", is_admin=user_is_admin
+                        HUB_ECONOMY.consume_feature,
+                        user_id,
+                        "mastering",
+                        is_admin=user_is_admin,
+                        record_refund_receipt=False,
                     )
                 except EconomyError as exc:
                     raise exc.to_http() from exc
@@ -532,14 +618,22 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             }
             return Response(content=audio_bytes, media_type=media_type, headers=headers)
         except HTTPException:
+            if not work_started:
+                release_delegation_token(request)
             raise
         except Exception as e:
+            if not work_started:
+                release_delegation_token(request)
             print(f"[master_full] 전곡 마스터링 오류: {e}")
             raise HTTPException(status_code=500, detail="전곡 마스터링 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.")
         finally:
-            DEEP_COACH_GUARD.release_user_inflight(user_id)
-            if temp_path and os.path.exists(temp_path):
-                os.remove(temp_path)
+            if not cleanup_deferred:
+                DEEP_COACH_GUARD.release_user_inflight(user_id)
+                if temp_path and os.path.exists(temp_path):
+                    try:
+                        os.remove(temp_path)
+                    except OSError:
+                        pass
 
     @router.post("/api/mix/recipe")
     def mix_recipe_endpoint(payload: MixRecipeRequest, request: Request = None):
@@ -573,13 +667,14 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         user_info = await asyncio.to_thread(verify_supabase_user_token, bearer)
         user_id = str(user_info["user_id"])
         user_is_admin = is_admin_email(user_info.get("email"))
-        if not user_is_admin and _get_mix_preview_remaining(user_id, False) <= 0:
+        _check_master_preview_quota(get_client_ip(request))
+        reserved, reserved_remaining = _try_reserve_mix_preview_quota(user_id, user_is_admin)
+        if not reserved:
             raise HTTPException(
                 status_code=429,
                 detail="오늘 1트랙 빠른 보정 30초 무료 체험(일 6회)을 모두 사용했습니다. 내일 0시(KST)에 리셋되며, 보컬+비트 2트랙 믹스는 무제한 무료입니다.",
             )
 
-        _check_master_preview_quota(get_client_ip(request))
         inten_norm = _normalize_mix_intensity(intensity)
         pid_clean = preview_id.strip()
         skip_b = skip_before.strip() == "1"
@@ -588,6 +683,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         eff_name = (file.filename if file is not None else "") or file_name.strip() or None
 
         if pid_clean and file is None:
+            quota_refunded = False
             try:
                 async with audio_concurrency_slot("dsp_preview"):
                     cached_mix = await asyncio.to_thread(
@@ -600,12 +696,14 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                         force_p,
                     )
                 if cached_mix is None:
+                    quota_refunded = True
+                    _refund_mix_preview_quota(user_id, user_is_admin)
                     raise HTTPException(status_code=404, detail="PREVIEW_CACHE_EXPIRED")
-                remaining = (
-                    _get_mix_preview_remaining(user_id, user_is_admin)
-                    if cached_mix.get("skipped_dsp")
-                    else _consume_mix_preview_quota(user_id, user_is_admin)
-                )
+                if cached_mix.get("skipped_dsp"):
+                    quota_refunded = True
+                    remaining = _refund_mix_preview_quota(user_id, user_is_admin)
+                else:
+                    remaining = reserved_remaining
                 return {
                     "status": "success",
                     "intensity": inten_norm,
@@ -613,13 +711,17 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     "daily_preview_limit": _MIX_PREVIEW_DAILY_LIMIT,
                     **cached_mix,
                 }
-            except HTTPException:
-                raise
-            except Exception as e:
+            except BaseException as e:
+                if not quota_refunded:
+                    quota_refunded = True
+                    _refund_mix_preview_quota(user_id, user_is_admin)
+                if isinstance(e, (HTTPException, asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
+                    raise
                 print(f"[mix_preview] 캐시 프리뷰 오류: {e}")
                 raise HTTPException(status_code=500, detail="AI 믹싱 미리듣기 처리 중 오류가 발생했습니다.")
 
         if file is None:
+            _refund_mix_preview_quota(user_id, user_is_admin)
             raise HTTPException(status_code=400, detail="AI 믹싱할 음원 파일을 업로드해 주세요.")
 
         parsed_hl = None
@@ -632,6 +734,7 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 parsed_hl = None
 
         temp_path = None
+        quota_refunded = False
         try:
             temp_path = await save_checked_audio_upload(
                 file,
@@ -651,10 +754,12 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                     force_p,
                 )
             remaining = (
-                _get_mix_preview_remaining(user_id, user_is_admin)
+                _refund_mix_preview_quota(user_id, user_is_admin)
                 if preview.get("skipped_dsp")
-                else _consume_mix_preview_quota(user_id, user_is_admin)
+                else reserved_remaining
             )
+            if preview.get("skipped_dsp"):
+                quota_refunded = True
             return {
                 "status": "success",
                 "file_name": file.filename or eff_name or "track.mp3",
@@ -663,14 +768,16 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 "daily_preview_limit": _MIX_PREVIEW_DAILY_LIMIT,
                 **preview,
             }
-        except HTTPException:
+        except BaseException:
+            if not quota_refunded:
+                _refund_mix_preview_quota(user_id, user_is_admin)
             raise
-        except Exception as e:
-            print(f"[mix_preview] 믹싱 미리듣기 오류: {e}")
-            raise HTTPException(status_code=500, detail="AI 믹싱 미리듣기 처리 중 오류가 발생했습니다.")
         finally:
             if temp_path and os.path.exists(temp_path):
-                os.remove(temp_path)
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
 
     @router.post("/api/mix/render")
     async def mix_render_endpoint(
@@ -721,6 +828,8 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
         parsed_analysis = _parse_optional_json_dict(analysis_json)
 
         temp_path = None
+        cleanup_deferred = False
+        work_started = False
         try:
             temp_path = await save_checked_audio_upload(
                 file,
@@ -728,29 +837,42 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
                 unsupported_detail="지원하지 않는 오디오 파일 형식입니다.",
             )
             try:
-                async with audio_concurrency_slot("heavy"):
-                    audio_bytes, media_type, ext, metrics, mix_handoff = await asyncio.to_thread(
-                        render_mix_full,
-                        temp_path,
-                        parsed_analysis,
-                        inten_norm,
-                        fmt_norm,
-                        to_master,
-                        file.filename,
-                        preview_id.strip() or None,
-                    )
+                audio_bytes, media_type, ext, metrics, mix_handoff = await run_audio_job_in_lane(
+                    "heavy",
+                    render_mix_full,
+                    temp_path,
+                    parsed_analysis,
+                    inten_norm,
+                    fmt_norm,
+                    to_master,
+                    file.filename,
+                    preview_id.strip() or None,
+                    cleanup_path=temp_path,
+                    inflight_user_id=user_id,
+                )
+                work_started = True
+            except asyncio.CancelledError:
+                cleanup_deferred = True
+                raise
             except HTTPException as exc:
                 if exc.status_code in (429, 503):
                     release_delegation_token(request)
                 raise
 
             if delegated_hub:
+                _d_nonce = extract_delegation_nonce(request)
+                if _d_nonce and not user_is_admin:
+                    await asyncio.to_thread(HUB_ECONOMY.mark_delegated_nonce_completed, user_id, _d_nonce)
                 econ = await asyncio.to_thread(HUB_ECONOMY.get_status, user_id, is_admin=user_is_admin)
                 deduct = {"shells_spent": 0, "used_source": "hub_delegated", "economy": econ}
             else:
                 try:
                     deduct = await asyncio.to_thread(
-                        HUB_ECONOMY.consume_feature, user_id, "ai_mixing", is_admin=user_is_admin
+                        HUB_ECONOMY.consume_feature,
+                        user_id,
+                        "ai_mixing",
+                        is_admin=user_is_admin,
+                        record_refund_receipt=False,
                     )
                 except EconomyError as exc:
                     raise exc.to_http() from exc
@@ -776,14 +898,22 @@ def build_studio_router(extract_features_fn: Callable[[str], Any]) -> APIRouter:
             }
             return Response(content=audio_bytes, media_type=media_type, headers=headers)
         except HTTPException:
+            if not work_started:
+                release_delegation_token(request)
             raise
         except Exception as e:
+            if not work_started:
+                release_delegation_token(request)
             print(f"[mix_render] 풀트랙 AI 믹싱 오류: {e}")
             raise HTTPException(status_code=500, detail="AI 믹싱 풀트랙 렌더링 중 오류가 발생했습니다.")
         finally:
-            DEEP_COACH_GUARD.release_user_inflight(user_id)
-            if temp_path and os.path.exists(temp_path):
-                os.remove(temp_path)
+            if not cleanup_deferred:
+                DEEP_COACH_GUARD.release_user_inflight(user_id)
+                if temp_path and os.path.exists(temp_path):
+                    try:
+                        os.remove(temp_path)
+                    except OSError:
+                        pass
 
     @router.post("/api/analyze-rhyme")
     @router.post("/api/check-rhyme")

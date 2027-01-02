@@ -39,14 +39,16 @@ def _get_delegation_secret() -> str:
     )
 
 
-def issue_delegation_token(user_id: str, feature: str, ttl_sec: int = 600) -> str | None:
+def issue_delegation_token(
+    user_id: str, feature: str, ttl_sec: int = 600, nonce: str | None = None
+) -> str | None:
     """Issue a short-lived HMAC-SHA256 single-use delegation token for AI backend verification."""
     secret = _get_delegation_secret()
     if not secret:
         return None
     exp = int(time.time()) + max(30, int(ttl_sec))
-    nonce = secrets.token_hex(8)
-    payload = f"v1|{user_id}|{feature}|{exp}|{nonce}"
+    tok_nonce = (nonce or secrets.token_hex(8)).strip()
+    payload = f"v1|{user_id}|{feature}|{exp}|{tok_nonce}"
     sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
     return f"{payload}|{sig}"
 
@@ -79,6 +81,7 @@ TITLE_EP_SHELL_COST = 3
 TITLE_SHELL_COST = 5
 COVER_SHELL_COST = 5
 EVENT_SENTINEL_DATE = "2000-01-01"
+DONE_NONCE_SENTINEL_DATE = "2000-01-02"
 EVENT_STUDIO_COVER_GRANTED_KEY = "event_studio_cover_pass_granted"
 EVENT_STUDIO_COVER_USED_KEY = "event_studio_cover_pass_used"
 
@@ -868,6 +871,11 @@ class _SupabaseRestRepo:
         )
 
 
+_PRELOAD_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="kkiri-econ")
+_PRELOAD_SEM = threading.BoundedSemaphore(4)
+_USER_LOCK_STRIPES = 64
+
+
 class _RequestScopedRepo:
     """Per-operation read-through cache over `_EconomyRepo` to eliminate redundant round-trips."""
 
@@ -880,16 +888,16 @@ class _RequestScopedRepo:
         self._streaks: dict[str, dict[str, Any] | None] = {}
 
     def preload(self, user_id: str, date_str: str) -> None:
-        """Fetch independent per-user economy records concurrently for remote Supabase REST repos."""
+        """Fetch independent per-user economy records concurrently using a bounded shared pool."""
         if not isinstance(self._inner, _SupabaseRestRepo):
             return
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            f_wallet = pool.submit(self._inner.get_wallet, user_id)
-            f_lots = pool.submit(self._inner.list_lots, user_id)
-            f_pass = pool.submit(self._inner.get_daily_pass, user_id, date_str)
-            f_missions = pool.submit(self._inner.list_daily_missions, user_id, date_str)
-            f_events = pool.submit(self._inner.list_daily_missions, user_id, EVENT_SENTINEL_DATE)
-            f_streak = pool.submit(self._inner.get_streak, user_id)
+        with _PRELOAD_SEM:
+            f_wallet = _PRELOAD_EXECUTOR.submit(self._inner.get_wallet, user_id)
+            f_lots = _PRELOAD_EXECUTOR.submit(self._inner.list_lots, user_id)
+            f_pass = _PRELOAD_EXECUTOR.submit(self._inner.get_daily_pass, user_id, date_str)
+            f_missions = _PRELOAD_EXECUTOR.submit(self._inner.list_daily_missions, user_id, date_str)
+            f_events = _PRELOAD_EXECUTOR.submit(self._inner.list_daily_missions, user_id, EVENT_SENTINEL_DATE)
+            f_streak = _PRELOAD_EXECUTOR.submit(self._inner.get_streak, user_id)
             self._wallets[user_id] = f_wallet.result()
             self._lots[user_id] = f_lots.result()
             self._passes[(user_id, date_str)] = f_pass.result()
@@ -1024,10 +1032,19 @@ class HubEconomyStore:
         )
         self._explicit_db_path = db_path is not None
         self._lock = threading.Lock()
+        self._receipt_lock = threading.Lock()
+        self._user_locks = [threading.Lock() for _ in range(_USER_LOCK_STRIPES)]
         self._sqlite_repo = _SqliteRepo(self.db_path) if self._explicit_db_path else None
         self._supabase_repo: _SupabaseRestRepo | None = None
         self._warned_ephemeral = False
-        self._refundable_consumes: dict[tuple[str, str], list[tuple[float, int]]] = {}
+        self._refundable_consumes: dict[
+            tuple[str, str], list[tuple[float, int, str, str, str | None, str | None]]
+        ] = {}
+
+    def _op_lock(self, user_id: str) -> threading.Lock:
+        if isinstance(self._repo(), _SupabaseRestRepo):
+            return self._user_locks[hash(user_id) % _USER_LOCK_STRIPES]
+        return self._lock
 
     def _prune_refundable_consumes(self, now_mono: float) -> None:
         cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
@@ -1041,36 +1058,59 @@ class HubEconomyStore:
         for k in stale_keys:
             self._refundable_consumes.pop(k, None)
 
-    def _record_refundable_consume(self, user_id: str, feature: str, shells_spent: int) -> None:
+    def _record_refundable_consume(
+        self,
+        user_id: str,
+        feature: str,
+        shells_spent: int,
+        *,
+        pass_date: str = "",
+        used_source: str = "",
+        earliest_exp_iso: str | None = None,
+        nonce: str | None = None,
+    ) -> None:
         now_mono = time.monotonic()
         key = (user_id, feature)
-        items = self._refundable_consumes.setdefault(key, [])
-        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
-        alive = [entry for entry in items if entry[0] >= cutoff]
-        alive.append((now_mono, max(0, int(shells_spent))))
-        self._refundable_consumes[key] = alive[-10:]
-        if len(self._refundable_consumes) > 4096:
-            self._prune_refundable_consumes(now_mono)
-            while len(self._refundable_consumes) > 4096:
-                self._refundable_consumes.pop(next(iter(self._refundable_consumes)), None)
+        with self._receipt_lock:
+            items = self._refundable_consumes.setdefault(key, [])
+            cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+            alive = [entry for entry in items if entry[0] >= cutoff]
+            alive.append(
+                (now_mono, max(0, int(shells_spent)), pass_date, used_source, earliest_exp_iso, nonce)
+            )
+            self._refundable_consumes[key] = alive[-10:]
+            if len(self._refundable_consumes) > 4096:
+                self._prune_refundable_consumes(now_mono)
+                while len(self._refundable_consumes) > 4096:
+                    self._refundable_consumes.pop(next(iter(self._refundable_consumes)), None)
 
-    def _pop_refundable_consume(self, user_id: str, feature: str) -> int | None:
+    def _pop_refundable_consume(
+        self, user_id: str, feature: str, expected_shells: int | None = None
+    ) -> tuple[int, str, str, str | None, str | None] | None:
         now_mono = time.monotonic()
         key = (user_id, feature)
-        items = self._refundable_consumes.get(key)
-        if not items:
-            return None
-        cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
-        alive = [entry for entry in items if entry[0] >= cutoff]
-        if not alive:
-            self._refundable_consumes.pop(key, None)
-            return None
-        _, recorded_shells = alive.pop()
-        if alive:
-            self._refundable_consumes[key] = alive
-        else:
-            self._refundable_consumes.pop(key, None)
-        return int(recorded_shells)
+        with self._receipt_lock:
+            items = self._refundable_consumes.get(key)
+            if not items:
+                return None
+            cutoff = now_mono - _REFUND_RECEIPT_TTL_SEC
+            alive = [entry for entry in items if entry[0] >= cutoff]
+            if not alive:
+                self._refundable_consumes.pop(key, None)
+                return None
+            match_idx = -1
+            if expected_shells is not None:
+                target = max(0, int(expected_shells))
+                for idx in range(len(alive) - 1, -1, -1):
+                    if alive[idx][1] == target:
+                        match_idx = idx
+                        break
+            _, recorded_shells, pass_date, used_source, earliest_exp_iso, nonce = alive.pop(match_idx)
+            if alive:
+                self._refundable_consumes[key] = alive
+            else:
+                self._refundable_consumes.pop(key, None)
+            return (int(recorded_shells), pass_date, used_source, earliest_exp_iso, nonce)
 
     def _repo(self) -> _EconomyRepo:
         if self._explicit_db_path:
@@ -1132,7 +1172,7 @@ class HubEconomyStore:
             lots = repo.list_lots(user_id)
 
         expired_shells_now = 0
-        surviving: list[tuple[int, datetime]] = []
+        surviving: list[tuple[int, int, datetime]] = []
         for lot in lots:
             rem = int(lot.get("remaining") or 0)
             if rem <= 0:
@@ -1142,13 +1182,29 @@ class HubEconomyStore:
                 expired_shells_now += rem
                 repo.update_lot_remaining(int(lot["id"]), 0)
             else:
-                surviving.append((rem, exp_dt))
+                surviving.append((int(lot["id"]), rem, exp_dt))
 
-        total_tokens = max(0, min(MAX_MISSION_SHELLS, sum(rem for rem, _ in surviving)))
+        active_sum = sum(rem for _, rem, _ in surviving)
+        if active_sum > MAX_MISSION_SHELLS:
+            overflow = active_sum - MAX_MISSION_SHELLS
+            trimmed: list[tuple[int, int, datetime]] = []
+            for lot_id, rem, exp_dt in reversed(surviving):
+                if overflow <= 0:
+                    trimmed.append((lot_id, rem, exp_dt))
+                    continue
+                trim = min(rem, overflow)
+                new_rem = rem - trim
+                repo.update_lot_remaining(lot_id, new_rem)
+                overflow -= trim
+                if new_rem > 0:
+                    trimmed.append((lot_id, new_rem, exp_dt))
+            surviving = list(reversed(trimmed))
+
+        total_tokens = max(0, min(MAX_MISSION_SHELLS, sum(rem for _, rem, _ in surviving)))
         if surviving:
-            earliest_date = surviving[0][1].date()
+            earliest_date = surviving[0][2].date()
             next_expiry_date: str | None = earliest_date.isoformat()
-            next_expiry_amount = sum(rem for rem, dt in surviving if dt.date() == earliest_date)
+            next_expiry_amount = sum(rem for _, rem, dt in surviving if dt.date() == earliest_date)
             days_left = max(0, (earliest_date - now_kst.date()).days)
         else:
             next_expiry_date = None
@@ -1169,10 +1225,11 @@ class HubEconomyStore:
 
     def _deduct_lots_fifo(
         self, repo: _EconomyRepo, user_id: str, shells_to_spend: int
-    ) -> None:
+    ) -> str | None:
         if shells_to_spend <= 0:
-            return
+            return None
         needed = shells_to_spend
+        earliest_exp_iso: str | None = None
         for lot in repo.list_lots(user_id):
             if needed <= 0:
                 break
@@ -1180,8 +1237,11 @@ class HubEconomyStore:
             if rem <= 0:
                 continue
             take = min(rem, needed)
+            if earliest_exp_iso is None and lot.get("expires_at"):
+                earliest_exp_iso = str(lot["expires_at"])
             repo.update_lot_remaining(int(lot["id"]), rem - take)
             needed -= take
+        return earliest_exp_iso
 
     def _ensure_daily_pass(
         self, repo: _EconomyRepo, user_id: str, date_str: str, iso_now: str
@@ -1313,6 +1373,7 @@ class HubEconomyStore:
                 "mix_free_limit": DAILY_MIX_FREE,
                 "mix_free_remaining": mix_free_rem,
                 "mix_extra_shell_cost": MIX_EXTRA_SHELL_COST,
+                "mix_preview_limit": 6,
                 "deep_coach_used": deep_used,
                 "deep_coach_free_limit": DAILY_DEEP_COACH_FREE,
                 "deep_coach_free_remaining": deep_free_rem,
@@ -1346,7 +1407,7 @@ class HubEconomyStore:
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
-        with self._lock:
+        with self._op_lock(user_id):
             repo = self._scoped_repo()
             repo.preload(user_id, date_str)
             return self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
@@ -1358,7 +1419,7 @@ class HubEconomyStore:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
-        with self._lock:
+        with self._op_lock(user_id):
             repo = self._scoped_repo()
             repo.preload(user_id, date_str)
             event_rows = repo.list_daily_missions(user_id, EVENT_SENTINEL_DATE)
@@ -1393,7 +1454,7 @@ class HubEconomyStore:
         yesterday_str = (now_kst - timedelta(days=1)).strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
 
-        with self._lock:
+        with self._op_lock(user_id):
             repo = self._scoped_repo()
             repo.preload(user_id, date_str)
             tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
@@ -1421,6 +1482,53 @@ class HubEconomyStore:
                     "capped_at_max": False,
                     "economy": economy,
                 }
+
+            if not is_admin and isinstance(self._repo(), _SupabaseRestRepo):
+                if mission_key == "single_analysis" and int(pass_row.get("single_used") or 0) < 1:
+                    raise EconomyError(
+                        "mission_not_met",
+                        "먼저 1곡 기본 분석을 1회 완료해 주세요.",
+                        400,
+                    )
+                if mission_key == "community_activity":
+                    kst_midnight = datetime(
+                        now_kst.year, now_kst.month, now_kst.day, 0, 0, 0, tzinfo=KST
+                    ).isoformat()
+                    raw_sb = self._repo()
+                    if isinstance(raw_sb, _SupabaseRestRepo):
+                        try:
+                            p_rows = raw_sb._request(
+                                "GET",
+                                "community_posts",
+                                params={
+                                    "user_id": f"eq.{user_id}",
+                                    "created_at": f"gte.{kst_midnight}",
+                                    "select": "id",
+                                    "limit": "1",
+                                },
+                            )
+                            c_rows = []
+                            if not (isinstance(p_rows, list) and p_rows):
+                                c_rows = raw_sb._request(
+                                    "GET",
+                                    "community_comments",
+                                    params={
+                                        "user_id": f"eq.{user_id}",
+                                        "created_at": f"gte.{kst_midnight}",
+                                        "select": "id",
+                                        "limit": "1",
+                                    },
+                                )
+                            if not ((isinstance(p_rows, list) and p_rows) or (isinstance(c_rows, list) and c_rows)):
+                                raise EconomyError(
+                                    "mission_not_met",
+                                    "커뮤니티 게시글 또는 댓글을 먼저 작성해 주세요.",
+                                    400,
+                                )
+                        except EconomyError:
+                            raise
+                        except Exception as exc:
+                            logger.warning("community_activity check failed for %s: %s", user_id, exc)
 
             base_shells = int(defn["reward_shells"])
             master_bonus_awarded = int(defn["reward_master_bonus"])
@@ -1503,12 +1611,13 @@ class HubEconomyStore:
         *,
         is_admin: bool = False,
         track_count: int | None = None,
+        record_refund_receipt: bool = True,
     ) -> dict[str, Any]:
         now_kst = _to_kst_dt(now_dt)
         date_str = now_kst.strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
 
-        with self._lock:
+        with self._op_lock(user_id):
             repo = self._scoped_repo()
             repo.preload(user_id, date_str)
             tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
@@ -1666,13 +1775,24 @@ class HubEconomyStore:
             else:
                 raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
 
+            earliest_exp_iso: str | None = None
             if shells_spent > 0:
-                self._deduct_lots_fifo(repo, user_id, shells_spent)
+                earliest_exp_iso = self._deduct_lots_fifo(repo, user_id, shells_spent)
                 repo.upsert_wallet(user_id, max(0, tokens - shells_spent), iso_now, iso_now)
 
             pass_row["updated_at"] = iso_now
             repo.upsert_daily_pass(pass_row)
-            self._record_refundable_consume(user_id, feature, shells_spent)
+            del_nonce = secrets.token_hex(8)
+            if record_refund_receipt:
+                self._record_refundable_consume(
+                    user_id,
+                    feature,
+                    shells_spent,
+                    pass_date=date_str,
+                    used_source=used_source,
+                    earliest_exp_iso=earliest_exp_iso,
+                    nonce=del_nonce,
+                )
 
             economy = self._build_status_payload(
                 repo,
@@ -1686,7 +1806,7 @@ class HubEconomyStore:
                 "feature": feature,
                 "used_source": used_source,
                 "shells_spent": shells_spent,
-                "delegation_token": issue_delegation_token(user_id, feature),
+                "delegation_token": issue_delegation_token(user_id, feature, nonce=del_nonce),
                 "economy": economy,
             }
 
@@ -1717,33 +1837,59 @@ class HubEconomyStore:
             raise EconomyError("invalid_feature", "지원하지 않는 기능입니다.", 400)
 
         safe_refund = max(0, min(MAX_MISSION_SHELLS, int(shells_spent)))
-        with self._lock:
+        with self._op_lock(user_id):
             repo = self._scoped_repo()
             repo.preload(user_id, date_str)
             tokens, _, _, _, _, last_activity_at = self._ensure_wallet_and_expire(
                 repo, user_id, now_kst
             )
-            pass_row = self._ensure_daily_pass(repo, user_id, date_str, iso_now)
 
             if is_admin:
                 economy = self._build_status_payload(repo, user_id, now_kst, is_admin=True)
                 return {"refunded": False, "economy": economy}
 
-            recorded = self._pop_refundable_consume(user_id, feature)
-            if require_receipt and recorded is None:
+            receipt = self._pop_refundable_consume(user_id, feature, safe_refund)
+            if require_receipt and receipt is None:
                 raise EconomyError(
                     "no_refundable_consume",
                     "환불 가능한 최근 차감 내역이 없습니다.",
                     400,
                 )
-            if recorded is not None:
-                safe_refund = min(safe_refund, recorded)
 
+            target_pass_date = date_str
+            effective_refund_voucher = bool(refund_voucher)
+            restore_exp_iso = self._expiry_iso_for_earned(now_kst)
+            if receipt is not None:
+                rec_shells, rec_pass_date, rec_source, rec_exp_iso, rec_nonce = receipt
+                if require_receipt and rec_nonce:
+                    try:
+                        done_rows = repo.list_daily_missions(user_id, DONE_NONCE_SENTINEL_DATE)
+                        if any(str(r.get("mission_key")) == f"done:{rec_nonce}" for r in done_rows):
+                            raise EconomyError(
+                                "already_completed",
+                                "이미 완료된 작업은 환불할 수 없습니다.",
+                                400,
+                            )
+                    except EconomyError:
+                        raise
+                    except Exception:
+                        pass
+                safe_refund = min(safe_refund, rec_shells)
+                if rec_pass_date:
+                    target_pass_date = rec_pass_date
+                if rec_source == "event_voucher":
+                    effective_refund_voucher = True
+                if rec_exp_iso:
+                    parsed_exp = _parse_iso(rec_exp_iso, now_kst)
+                    if parsed_exp > now_kst:
+                        restore_exp_iso = rec_exp_iso
+
+            pass_row = self._ensure_daily_pass(repo, user_id, target_pass_date, iso_now)
             pass_row[col] = max(0, int(pass_row.get(col) or 0) - 1)
             pass_row["updated_at"] = iso_now
             repo.upsert_daily_pass(pass_row)
 
-            if feature == "album_cover" and refund_voucher:
+            if feature == "album_cover" and effective_refund_voucher:
                 repo.delete_daily_mission(
                     user_id,
                     EVENT_SENTINEL_DATE,
@@ -1760,12 +1906,46 @@ class HubEconomyStore:
                         actual_refund_shells,
                         f"refund:{feature}",
                         iso_now,
-                        self._expiry_iso_for_earned(now_kst),
+                        restore_exp_iso,
                     )
                 repo.upsert_wallet(user_id, next_tokens, last_activity_at, iso_now)
 
             economy = self._build_status_payload(repo, user_id, now_kst, is_admin=is_admin)
             return {"refunded": True, "economy": economy}
+
+    def refund_spent_shells(
+        self,
+        user_id: str,
+        amount: int,
+        *,
+        reason: str = "studio_rollback",
+        now_dt: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Compensating refund when a downstream studio inventory grant fails after spend_shells."""
+        restore = max(0, min(MAX_MISSION_SHELLS, int(amount)))
+        now_kst = _to_kst_dt(now_dt)
+        date_str = now_kst.strftime("%Y-%m-%d")
+        iso_now = now_kst.isoformat()
+        with self._op_lock(user_id):
+            repo = self._scoped_repo()
+            repo.preload(user_id, date_str)
+            tokens, _, _, _, _, last_activity_at = self._ensure_wallet_and_expire(
+                repo, user_id, now_kst
+            )
+            if restore > 0:
+                next_tokens = min(MAX_MISSION_SHELLS, tokens + restore)
+                actual = next_tokens - tokens
+                if actual > 0:
+                    repo.insert_lot(
+                        user_id,
+                        actual,
+                        actual,
+                        f"refund:{reason}",
+                        iso_now,
+                        self._expiry_iso_for_earned(now_kst),
+                    )
+                repo.upsert_wallet(user_id, next_tokens, last_activity_at, iso_now)
+            return self._build_status_payload(repo, user_id, now_kst, is_admin=False)
 
     def spend_shells(
         self,
@@ -1784,7 +1964,7 @@ class HubEconomyStore:
         date_str = now_kst.strftime("%Y-%m-%d")
         iso_now = now_kst.isoformat()
 
-        with self._lock:
+        with self._op_lock(user_id):
             repo = self._scoped_repo()
             repo.preload(user_id, date_str)
             tokens, _, expired_shells_now, _, _, _ = self._ensure_wallet_and_expire(
@@ -1818,7 +1998,7 @@ class HubEconomyStore:
     def get_lifetime_activity_stats(self, user_id: str) -> dict[str, int]:
         """Aggregate lifetime counts for permanent studio trophy unlocks."""
         try:
-            with self._lock:
+            with self._op_lock(user_id):
                 repo = self._scoped_repo()
                 rows = repo.list_all_daily_passes(user_id)
                 streak = repo.get_streak(user_id) or {}

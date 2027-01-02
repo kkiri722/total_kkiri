@@ -30,8 +30,8 @@ from hub_economy import (  # noqa: E402
 from runtime import (  # noqa: E402
     DEEP_COACH_GUARD,
     DEFAULT_CHART_DNA,
-    audio_concurrency_slot,
     authorize_delegated_hub_use,
+    check_guest_daily_predict_quota,
     check_predict_quota,
     ensure_monthly_chart_fresh,
     extract_bearer_token,
@@ -39,6 +39,7 @@ from runtime import (  # noqa: E402
     get_monthly_chart_db,
     is_delegated_hub_request,
     release_delegation_token,
+    run_audio_job_in_lane,
     save_checked_audio_upload,
 )
 from pro_dsp import extract_studio_pro_metering  # noqa: E402
@@ -936,8 +937,10 @@ async def predict_hit(
     delegated_hub = is_delegated_hub_request(request)
     user_info = None
     user_is_admin = False
+    if not bearer:
+        check_guest_daily_predict_quota(client_ip)
     if bearer:
-        user_info = verify_supabase_user_token(bearer)
+        user_info = await asyncio.to_thread(verify_supabase_user_token, bearer)
         user_is_admin = is_admin_email(user_info.get("email"))
         if not delegated_hub:
             try:
@@ -961,6 +964,7 @@ async def predict_hit(
             )
 
     temp_path = None
+    cleanup_deferred = False
     try:
         temp_path = await save_checked_audio_upload(
             file,
@@ -977,16 +981,24 @@ async def predict_hit(
             return feats, tl, hook, hl, clap
 
         try:
-            async with audio_concurrency_slot("fast"):
-                audio_feats, timeline_sections, viral_hook, highlight_offset, clap_info = await asyncio.to_thread(
-                    _run_heavy_audio_analysis
-                )
+            audio_feats, timeline_sections, viral_hook, highlight_offset, clap_info = await run_audio_job_in_lane(
+                "fast",
+                _run_heavy_audio_analysis,
+                cleanup_path=temp_path,
+            )
+        except asyncio.CancelledError:
+            cleanup_deferred = True
+            raise
         except HTTPException as exc:
             if exc.status_code in (429, 503):
                 release_delegation_token(request)
             raise
         master_preview_id = audio_feats.pop("_master_preview_id", None)
         if clap_info.get("is_non_music"):
+            if master_preview_id:
+                from mastering_engine import evict_preview_clip
+
+                evict_preview_clip(master_preview_id)
             return {
                 "status": "non_music",
                 "title": "끼리가 48kHz로 귀 기울여 들어봤지만 멜로디나 악기 비트가 잡히지 않았어요!",
@@ -1221,7 +1233,8 @@ async def predict_hit(
         economy_payload = None
         if user_info and not delegated_hub:
             try:
-                consume_res = HUB_ECONOMY.consume_feature(
+                consume_res = await asyncio.to_thread(
+                    HUB_ECONOMY.consume_feature,
                     user_info["user_id"],
                     "single_analysis",
                     is_admin=user_is_admin,
@@ -1230,7 +1243,8 @@ async def predict_hit(
             except EconomyError as exc:
                 raise exc.to_http() from exc
             try:
-                mission_res = HUB_ECONOMY.complete_mission(
+                mission_res = await asyncio.to_thread(
+                    HUB_ECONOMY.complete_mission,
                     user_info["user_id"],
                     "single_analysis",
                     is_admin=user_is_admin,
@@ -1327,8 +1341,11 @@ async def predict_hit(
         print(f"[predict_hit] 분석 오류: {e}")
         raise HTTPException(status_code=500, detail="음원 분석 처리 중 오류가 발생했습니다. 파일 형식을 확인해 주세요.")
     finally:
-        if temp_path and os.path.exists(temp_path):
-            os.remove(temp_path)
+        if not cleanup_deferred and temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
 
 
 from routers.auth import router as auth_router  # noqa: E402

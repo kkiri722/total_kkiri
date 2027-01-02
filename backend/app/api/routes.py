@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -16,10 +17,12 @@ from fastapi.responses import Response
 from app.core.security import (
     HUB_CIRCUIT_BREAKER,
     HUB_INFLIGHT_LOCK,
+    KST,
     LLM_RATE_LIMITER,
     RELEASE_RATE_LIMITER,
     compute_content_hash,
     get_client_ip,
+    verify_supabase_access_token,
 )
 
 from app.compiler.ddex_ern43 import build_ddex_batch_bundle
@@ -65,6 +68,25 @@ _MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
 _MAX_BATCH_TEMPLATES = 12
 _MEMO_LLM_CACHE: dict[str, tuple[float, str, Literal["rule", "openai", "gemini"], Optional[str]]] = {}
 _MEMO_CACHE_LOCK = threading.Lock()
+_GUEST_MEMO_DAILY_LOCK = threading.Lock()
+_GUEST_MEMO_LLM_DAILY: dict[tuple[str, str], int] = {}
+_GUEST_MEMO_LLM_DAILY_LIMIT = 5
+
+
+def _reserve_guest_memo_llm_slot(ip: str) -> bool:
+    from datetime import datetime
+
+    day_key = datetime.now(KST).strftime("%Y-%m-%d")
+    key = (ip or "unknown", day_key)
+    with _GUEST_MEMO_DAILY_LOCK:
+        if len(_GUEST_MEMO_LLM_DAILY) > 5000:
+            for k in [k for k in _GUEST_MEMO_LLM_DAILY if k[1] != day_key]:
+                _GUEST_MEMO_LLM_DAILY.pop(k, None)
+        used = int(_GUEST_MEMO_LLM_DAILY.get(key, 0))
+        if used >= _GUEST_MEMO_LLM_DAILY_LIMIT:
+            return False
+        _GUEST_MEMO_LLM_DAILY[key] = used + 1
+        return True
 
 
 def _enforce_release_rate_limit(request: Request, bucket: str) -> None:
@@ -96,6 +118,8 @@ def clear_memo_llm_cache() -> None:
     """Clear the bounded in-memory memo LLM cache (used by unit tests)."""
     with _MEMO_CACHE_LOCK:
         _MEMO_LLM_CACHE.clear()
+    with _GUEST_MEMO_DAILY_LOCK:
+        _GUEST_MEMO_LLM_DAILY.clear()
 
 
 def _memo_cache_key(req: ParseMemoRequest) -> str:
@@ -214,7 +238,7 @@ def download_preset(preset_id: str) -> Response:
 
 
 @router.post("/api/parse-memo", response_model=ParseMemoResponse)
-def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
+async def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
     try:
         if req.use_llm is not True or not llm_enabled():
             parser = LLMMemoParser()
@@ -280,14 +304,49 @@ def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
             )
 
         client_ip = get_client_ip(request)
-        allowed, retry_after = LLM_RATE_LIMITER.check(f"llm:{client_ip}")
+        auth_header = (request.headers.get("authorization") or "").strip()
+        auth_user = None
+        if auth_header.lower().startswith("bearer "):
+            tok = auth_header[7:].strip()
+            if tok:
+                try:
+                    auth_user = await verify_supabase_access_token(tok)
+                except Exception:
+                    auth_user = None
+
+        actor_key = f"u:{auth_user['id']}" if auth_user and auth_user.get("id") else f"ip:{client_ip}"
+        allowed, retry_after = LLM_RATE_LIMITER.check(f"memo:{actor_key}")
         if not allowed:
-            raise HTTPException(
-                status_code=429,
-                detail=f"AI 파싱 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+            fallback_release = rule_release or RuleMemoParser().parse(
+                raw_text=req.raw_memo,
+                lyrics_files=req.lyrics_files,
+                target_market=req.target_market,
+                risk_gates=req.risk_gates,
+            )
+            return _finalize_parse_response(
+                req,
+                fallback_release,
+                parser_used="rule",
+                llm_attempted=False,
+                llm_error=f"AI 파싱 요청이 너무 많습니다. {retry_after}초 후 다시 시도하거나 간이 분석 결과를 확인해 주세요.",
             )
 
-        lock_key = f"memo:{client_ip}"
+        if auth_user is None and not _reserve_guest_memo_llm_slot(client_ip):
+            fallback_release = rule_release or RuleMemoParser().parse(
+                raw_text=req.raw_memo,
+                lyrics_files=req.lyrics_files,
+                target_market=req.target_market,
+                risk_gates=req.risk_gates,
+            )
+            return _finalize_parse_response(
+                req,
+                fallback_release,
+                parser_used="rule",
+                llm_attempted=False,
+                llm_error="비로그인 정밀 AI 메모 분석은 하루 5회까지 가능합니다. 로그인 후 이용하거나 간이 분석 결과를 확인해 주세요.",
+            )
+
+        lock_key = f"memo:{actor_key}"
         with HUB_INFLIGHT_LOCK.guard(lock_key) as acquired:
             if not acquired:
                 raise HTTPException(
@@ -295,7 +354,8 @@ def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
                     detail="이미 AI 분석이 진행 중입니다. 잠시 후 다시 시도해 주세요.",
                 )
             parser = LLMMemoParser()
-            release = parser.parse(
+            release = await asyncio.to_thread(
+                parser.parse,
                 raw_text=req.raw_memo,
                 lyrics_files=req.lyrics_files,
                 target_market=req.target_market,
@@ -304,7 +364,11 @@ def parse_memo(req: ParseMemoRequest, request: Request) -> ParseMemoResponse:
                 hybrid=False,
             )
             if parser.llm_attempted:
-                HUB_CIRCUIT_BREAKER.record_spend(0.0005)
+                total_chars = len(req.raw_memo or "") + sum(
+                    len(v or "") for v in (req.lyrics_files or {}).values()
+                )
+                est_usd = round(max(0.0025, min(0.03, 0.002 + (total_chars / 3500.0) * 0.007)), 5)
+                HUB_CIRCUIT_BREAKER.record_spend(est_usd)
             if parser.last_provider_used in ("gemini", "openai"):
                 _set_cached_memo_release(
                     cache_key,
@@ -428,7 +492,9 @@ async def inspect_template(
 
     try:
         if wb.file_format == "docx":
-            previews, _, _ = compile_docx_preview_and_bytes(wb, CanonicalRelease())
+            previews, _, _ = await asyncio.to_thread(
+                compile_docx_preview_and_bytes, wb, CanonicalRelease()
+            )
             return TemplateInspection(
                 filename=fname,
                 file_format="docx",
@@ -438,11 +504,12 @@ async def inspect_template(
                 matched_from_cache=False,
             )
 
-        plans = analyze_workbook(
+        plans = await asyncio.to_thread(
+            analyze_workbook,
             wb,
             allow_llm=_can_use_tier_c_llm(request, is_custom_upload=(file is not None)),
         )
-        previews, _ = build_sheet_previews(wb, plans)
+        previews, _ = await asyncio.to_thread(build_sheet_previews, wb, plans)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     matched_cache = any(p.matched_from_cache for p in plans)

@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { resolveApiUrl } from '../../features/release/api/client';
 import { suppressWorkGuardFor } from '../guard/WorkGuardContext';
 import { useLanguage } from '../i18n/LanguageContext';
+import { clearSessionAudioAndPredictCache } from '../../features/studio/utils/predictCache';
 import { getFreshAccessToken, supabase } from './supabaseClient';
 import {
   EMAIL_RESEND_COOLDOWN_MS,
@@ -90,10 +91,24 @@ function writeLocalLockMap(map: Record<string, LocalLockEntry>): void {
   }
 }
 
+function hashLockKey(emailNorm: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < emailNorm.length; i += 1) {
+    const ch = emailNorm.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `h_${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 function getLocalLockState(emailNorm: string): LocalLockState {
   if (!emailNorm) return { count: 0, lockedUntil: 0, remainingSec: 0 };
   const map = readLocalLockMap();
-  const entry = map[emailNorm];
+  const key = hashLockKey(emailNorm);
+  const entry = map[key] ?? map[emailNorm];
   if (!entry || typeof entry !== 'object') {
     return { count: 0, lockedUntil: 0, remainingSec: 0 };
   }
@@ -106,7 +121,8 @@ function getLocalLockState(emailNorm: string): LocalLockState {
       remainingSec: Math.max(1, Math.ceil((lockedUntil - now) / 1000)),
     };
   }
-  if (lockedUntil > 0) {
+  if (lockedUntil > 0 || emailNorm in map) {
+    delete map[key];
     delete map[emailNorm];
     writeLocalLockMap(map);
     return { count: 0, lockedUntil: 0, remainingSec: 0 };
@@ -117,10 +133,14 @@ function getLocalLockState(emailNorm: string): LocalLockState {
 function setLocalLockState(emailNorm: string, count: number, lockedUntil = 0): void {
   if (!emailNorm) return;
   const map = readLocalLockMap();
-  if (count <= 0 && !lockedUntil) {
+  const key = hashLockKey(emailNorm);
+  if (emailNorm in map) {
     delete map[emailNorm];
+  }
+  if (count <= 0 && !lockedUntil) {
+    delete map[key];
   } else {
-    map[emailNorm] = { count, lockedUntil };
+    map[key] = { count, lockedUntil };
   }
   writeLocalLockMap(map);
 }
@@ -179,7 +199,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [agreeAge14, setAgreeAge14] = useState(false);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [agreePrivacyOverseas, setAgreePrivacyOverseas] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const allConsentsChecked = agreeAge14 && agreeTerms && agreePrivacyOverseas;
+
+  const resetConsents = useCallback(() => {
+    setAgreeAge14(false);
+    setAgreeTerms(false);
+    setAgreePrivacyOverseas(false);
+  }, []);
   const [formError, setFormError] = useState('');
   const [formNotice, setFormNotice] = useState('');
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState('');
@@ -208,30 +238,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : 0;
   const isLoginLocked = mode === 'signin' && activeLockRemainingSec > 0;
 
-  const refreshWalletForUser = useCallback(async (uid: string | undefined) => {
-    if (!supabase || !uid) {
-      setWalletTokens(null);
-      return;
-    }
-    try {
-      const { data, error } = await supabase
-        .from('user_wallets')
-        .select('tokens')
-        .eq('user_id', uid)
-        .maybeSingle();
-      if (!error && data && typeof data.tokens === 'number') {
-        setWalletTokens(data.tokens);
-      } else {
-        setWalletTokens(null);
-      }
-    } catch {
-      setWalletTokens(null);
-    }
-  }, []);
-
+  // Legacy walletTokens retained as null for interface compatibility (HubEconomyContext is SSOT).
   const refreshWallet = useCallback(async () => {
-    await refreshWalletForUser(user?.id);
-  }, [refreshWalletForUser, user?.id]);
+    setWalletTokens(null);
+  }, []);
 
   const getAccessToken = useCallback(async (forceRefresh = false) => {
     return getFreshAccessToken(forceRefresh);
@@ -248,14 +258,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextUser = data?.session?.user ?? null;
       setUser(nextUser);
       setLoading(false);
-      void refreshWalletForUser(nextUser?.id);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       const nextUser = session?.user ?? null;
       setUser(nextUser);
       setLoading(false);
-      void refreshWalletForUser(nextUser?.id);
       if (event === 'PASSWORD_RECOVERY') {
         setMode('recovery');
         setPassword('');
@@ -272,7 +280,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       mounted = false;
       listener?.subscription?.unsubscribe();
     };
-  }, [refreshWalletForUser]);
+  }, []);
 
   useEffect(() => {
     if (!authModalOpen || (!isLoginLocked && resendCooldownSec <= 0)) return undefined;
@@ -372,9 +380,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setFormNotice('');
     setConfirmPassword('');
     setPendingConfirmEmail('');
+    resetConsents();
     setNowMs(Date.now());
     setAuthModalOpen(true);
-  }, []);
+  }, [resetConsents]);
 
   const closeAuthModal = useCallback(() => {
     setAuthModalOpen(false);
@@ -383,14 +392,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setFormNotice('');
     setConfirmPassword('');
     setPendingConfirmEmail('');
-  }, []);
+    resetConsents();
+  }, [resetConsents]);
+
+  useEffect(() => {
+    if (!authModalOpen && !signOutConfirmOpen) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (signOutConfirmOpen) {
+        setSignOutConfirmOpen(false);
+      } else if (authModalOpen) {
+        closeAuthModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, signOutConfirmOpen, closeAuthModal]);
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    clearSessionAudioAndPredictCache();
     try {
       localStorage.removeItem('anr_studio_history');
       localStorage.removeItem('anr_last_active_result');
+      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('kkiri_econ_snap_v1:')) {
+          sessionStorage.removeItem(k);
+        }
+      }
     } catch {
       // ignore storage errors
     }
@@ -598,6 +629,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setFormError(pwCheck.error);
         return;
       }
+      if (!allConsentsChecked) {
+        setFormError(
+          isEn
+            ? 'Please agree to all required terms (age 14+, Terms, Privacy & overseas transfer) to create an account.'
+            : '회원가입을 위해 필수 항목(만 14세 이상, 이용약관, 개인정보 수집·이용 및 국외 이전)에 모두 동의해 주세요.',
+        );
+        return;
+      }
     } else if (password.length < 6) {
       setFormError(
         isEn
@@ -633,6 +672,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             data: {
               full_name: displayName.trim() || 'KKIRI',
               display_name: displayName.trim() || 'KKIRI',
+              terms_version: '2027-01-02-v1',
+              privacy_version: '2027-01-02-v1',
+              age_14_verified: true,
+              overseas_transfer_agreed: true,
+              consented_at: new Date().toISOString(),
             },
           },
         });
@@ -814,8 +858,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
 
       {authModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-xs"
+          onClick={closeAuthModal}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isEn ? 'KKIRI Account' : 'KKIRI 통합 계정'}
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <img
@@ -1085,6 +1138,86 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 </div>
               )}
 
+              {mode === 'signup' && (
+                <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#18181b]/90 px-3.5 py-3 text-[11.5px] text-zinc-300">
+                  <label className="flex cursor-pointer items-center gap-2 border-b border-white/[0.07] pb-2 font-semibold text-zinc-100">
+                    <input
+                      type="checkbox"
+                      checked={allConsentsChecked}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setAgreeAge14(checked);
+                        setAgreeTerms(checked);
+                        setAgreePrivacyOverseas(checked);
+                        if (checked) setFormError('');
+                      }}
+                      className="h-3.5 w-3.5 accent-[#1ed760]"
+                    />
+                    <span>{isEn ? 'Agree to all required terms' : '전체 동의'}</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={agreeAge14}
+                      onChange={(e) => {
+                        setAgreeAge14(e.target.checked);
+                        if (e.target.checked && agreeTerms && agreePrivacyOverseas) setFormError('');
+                      }}
+                      className="h-3.5 w-3.5 shrink-0 accent-[#1ed760]"
+                    />
+                    <span>{isEn ? '[Required] I am 14 years of age or older' : '[필수] 만 14세 이상입니다'}</span>
+                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={agreeTerms}
+                        onChange={(e) => {
+                          setAgreeTerms(e.target.checked);
+                          if (agreeAge14 && e.target.checked && agreePrivacyOverseas) setFormError('');
+                        }}
+                        className="h-3.5 w-3.5 shrink-0 accent-[#1ed760]"
+                      />
+                      <span>{isEn ? '[Required] Terms of Service' : '[필수] 이용약관 동의'}</span>
+                    </label>
+                    <a
+                      href="/terms.html"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 text-[11px] text-[#1ed760] underline hover:brightness-110"
+                    >
+                      {isEn ? 'View' : '보기'}
+                    </a>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={agreePrivacyOverseas}
+                        onChange={(e) => {
+                          setAgreePrivacyOverseas(e.target.checked);
+                          if (agreeAge14 && agreeTerms && e.target.checked) setFormError('');
+                        }}
+                        className="h-3.5 w-3.5 shrink-0 accent-[#1ed760]"
+                      />
+                      <span>
+                        {isEn
+                          ? '[Required] Privacy & Overseas Transfer'
+                          : '[필수] 개인정보 수집·이용 및 국외 이전 동의'}
+                      </span>
+                    </label>
+                    <a
+                      href="/privacy.html"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 text-[11px] text-[#1ed760] underline hover:brightness-110"
+                    >
+                      {isEn ? 'View' : '보기'}
+                    </a>
+                  </div>
+                </div>
+              )}
+
               {formNotice && (
                 <div className="rounded-lg border border-[#1ed760]/40 bg-[#1ed760]/10 px-3 py-2 text-[12px] font-medium text-[#86efac]">
                   {formNotice}
@@ -1152,7 +1285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             : '이메일로 새 계정 만들기'}
               </button>
 
-              {showGoogleSection && (
+              {mode === 'signin' && (
                 <p className="pt-1 text-center text-[11px] leading-relaxed text-zinc-400">
                   {isEn ? 'By continuing, you agree to our ' : '계속 진행하면 '}
                   <a
@@ -1188,6 +1321,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     setFormError('');
                     setFormNotice('');
                     setPendingConfirmEmail('');
+                    resetConsents();
                   }}
                   className="font-medium text-[#1ed760] hover:underline"
                 >
@@ -1208,6 +1342,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                       setFormError('');
                       setFormNotice('');
                       setPendingConfirmEmail('');
+                      resetConsents();
                     }}
                     className="font-medium text-[#1ed760] hover:underline"
                   >
@@ -1228,6 +1363,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           onClick={() => setSignOutConfirmOpen(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isEn ? 'Confirm Sign Out' : '로그아웃 확인'}
             className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >

@@ -90,7 +90,20 @@ export async function decodeAudioFile(file) {
   return ctx.decodeAudioData(arrayBuffer);
 }
 
-function runWorkerTask(action, payload, { transfer = [], onProgress = null } = {}) {
+function createAbortError() {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('Aborted', 'AbortError');
+  }
+  const err = new Error('Aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function runWorkerTask(action, payload, { transfer = [], onProgress = null, signal = null } = {}) {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
+  }
+
   if (typeof Worker === 'undefined') {
     // Fallback when running in headless Node / environments without Worker
     if (action === 'prepare') {
@@ -125,34 +138,53 @@ function runWorkerTask(action, payload, { transfer = [], onProgress = null } = {
       type: 'module',
     });
     const taskId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    let settled = false;
 
     const cleanup = () => {
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort);
+      }
       try {
         worker.terminate();
       } catch {
-        /* ignore */
+        // Worker may already be terminated
       }
     };
 
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(createAbortError());
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
     worker.onmessage = (event) => {
       const msg = event.data || {};
-      if (msg.taskId !== taskId) return;
+      if (msg.taskId !== taskId || settled) return;
       if (msg.type === 'progress') {
         onProgress?.({ pct: msg.pct, stage: msg.stage });
         return;
       }
       if (msg.type === 'done') {
+        settled = true;
         cleanup();
         resolve(msg.result);
         return;
       }
       if (msg.type === 'error') {
+        settled = true;
         cleanup();
         reject(new Error(msg.error || '2트랙 믹싱 워커 오류가 발생했습니다.'));
       }
     };
 
     worker.onerror = (err) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       reject(new Error(err?.message || '2트랙 Web Worker 실행 중 오류가 발생했습니다.'));
     };
@@ -165,7 +197,10 @@ function runWorkerTask(action, payload, { transfer = [], onProgress = null } = {
  * Prepare both vocal & beat tracks in Web Worker (48 kHz resampling + sync + cutoff scan).
  * Uses transferable buffers cleanly so source tracks stay lightweight on main thread.
  */
-export async function prepareTwoTrackPair({ vocalTrack, beatTrack, onProgress = null }) {
+export async function prepareTwoTrackPair({ vocalTrack, beatTrack, onProgress = null, signal = null }) {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
   const vCopies = vocalTrack.channels.map((ch) => new Float32Array(ch));
   const bCopies = beatTrack.channels.map((ch) => new Float32Array(ch));
   const transfer = [...vCopies.map((c) => c.buffer), ...bCopies.map((c) => c.buffer)];
@@ -177,7 +212,7 @@ export async function prepareTwoTrackPair({ vocalTrack, beatTrack, onProgress = 
       beatChannels: bCopies,
       beatSr: beatTrack.sampleRate,
     },
-    { transfer, onProgress }
+    { transfer, onProgress, signal }
   );
 }
 
@@ -196,7 +231,12 @@ export async function renderTwoTrackMix({
   previewStartSec = null,
   clipDurationSec = 30,
   onProgress = null,
+  signal = null,
 }) {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
   const vCh = vocalTrack?.channels
     ? vocalTrack.channels.map((c) => new Float32Array(c))
     : vocalBuffer
@@ -217,7 +257,8 @@ export async function renderTwoTrackMix({
     throw new Error('보컬과 비트 파일이 모두 필요합니다.');
   }
 
-  const sr = vocalTrack?.sampleRate || vocalBuffer?.sampleRate || TARGET_SR;
+  const vocalSampleRate = vocalTrack?.sampleRate || vocalBuffer?.sampleRate || TARGET_SR;
+  const beatSampleRate = beatTrack?.sampleRate || beatBuffer?.sampleRate || TARGET_SR;
   const transfer = [...vCh.map((c) => c.buffer), ...bCh.map((c) => c.buffer)];
 
   const res = await runWorkerTask(
@@ -225,14 +266,16 @@ export async function renderTwoTrackMix({
     {
       vocalChannels: vCh,
       beatChannels: bCh,
-      sampleRate: sr,
+      sampleRate: vocalSampleRate,
+      vocalSampleRate,
+      beatSampleRate,
       presetId,
       settings,
       mode,
       previewStartSec,
       clipDurationSec,
     },
-    { transfer, onProgress }
+    { transfer, onProgress, signal }
   );
 
   if (mode === 'preview' && res.beforeBlob && res.afterBlob) {

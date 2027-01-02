@@ -8,7 +8,12 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-ENV HF_HOME=/app/hf_cache
+ENV HF_HOME=/app/hf_cache \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    NUMEXPR_NUM_THREADS=1 \
+    TORCH_NUM_THREADS=2
 RUN mkdir -p /app/hf_cache && chmod -R 777 /app
 
 COPY requirements.txt .

@@ -677,3 +677,51 @@ def test_title_picker_two_tier_pricing_and_refund(
     assert r_legacy.status_code == 402
 
 
+def test_refund_blocks_completed_delegated_nonce_and_preserves_expiry(
+    store: HubEconomyStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.hub_economy import DONE_NONCE_SENTINEL_DATE
+
+    monkeypatch.setenv("KKIRI_HUB_DELEGATION_SECRET", "test-secret-for-nonce")
+    uid = "u-nonce-done"
+    day1 = datetime(2026, 12, 1, 10, 0, tzinfo=KST)
+    day10 = datetime(2026, 12, 10, 10, 0, tzinfo=KST)
+    for mk in ("attendance", "single_analysis", "rhyme_checker"):
+        store.complete_mission(uid, mk, now_dt=day1)
+    assert store.get_status(uid, now_dt=day1)["mission_shells"] == 3
+
+    # Consume on day10 -> restore must preserve day1+30d expiry (2026-12-31), NOT day10+30d
+    consumed = store.consume_feature(uid, "deep_coach", now_dt=day10)
+    assert consumed["shells_spent"] == 0  # 1st free
+    consumed2 = store.consume_feature(uid, "deep_coach", now_dt=day10)
+    assert consumed2["shells_spent"] == 3
+    ref = store.refund_feature(uid, "deep_coach", 3, now_dt=day10, require_receipt=True)
+    assert ref["refunded"] is True
+    assert ref["economy"]["next_expiry_date"] == "2026-12-31"
+
+    # Delegated nonce marked completed cannot be refunded
+    consumed3 = store.consume_feature(uid, "deep_coach", now_dt=day10)
+    tok = consumed3["delegation_token"]
+    assert tok
+    nonce = tok.split("|")[4]
+    repo = store._scoped_repo()
+    repo.insert_daily_mission(uid, DONE_NONCE_SENTINEL_DATE, f"done:{nonce}", 0, 0, day10.isoformat())
+    with pytest.raises(EconomyError) as exc:
+        store.refund_feature(uid, "deep_coach", 3, now_dt=day10, require_receipt=True)
+    assert exc.value.code == "already_completed"
+    assert exc.value.status_code == 400
+
+
+def test_refund_cross_midnight_restores_previous_day_pass(store: HubEconomyStore) -> None:
+    uid = "u-midnight"
+    before_mid = datetime(2026, 12, 10, 23, 59, 50, tzinfo=KST)
+    after_mid = datetime(2026, 12, 11, 0, 0, 10, tzinfo=KST)
+    store.consume_feature(uid, "single_analysis", now_dt=before_mid)
+    assert store.get_status(uid, now_dt=before_mid)["daily_pass"]["single_used"] == 1
+    assert store.get_status(uid, now_dt=after_mid)["daily_pass"]["single_used"] == 0
+
+    store.refund_feature(uid, "single_analysis", 0, now_dt=after_mid, require_receipt=True)
+    assert store.get_status(uid, now_dt=before_mid)["daily_pass"]["single_used"] == 0
+    assert store.get_status(uid, now_dt=after_mid)["daily_pass"]["single_used"] == 0
+
+

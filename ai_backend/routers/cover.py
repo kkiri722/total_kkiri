@@ -138,7 +138,7 @@ _COVER_TRENDS = {"global": {}, "kr": {}, "meta": {"total_rows": 0, "kr_rows": 0,
 
 
 def _load_cover_trends() -> None:
-    """backend/cover_trends.csv(15,824곡+)를 읽어 TF-IDF(상대 빈도 Lift) 기반 장르 고유 시그니처 컬러 및 국내/글로벌 마켓 통계 생성."""
+    """backend/cover_trends.csv(16,004곡)를 읽어 TF-IDF(상대 빈도 Lift) 기반 장르 고유 시그니처 컬러 및 국내/글로벌 마켓 통계 생성."""
     path = os.path.join(HERE_DIR, "cover_trends.csv")
     if not os.path.isfile(path):
         return
@@ -257,7 +257,7 @@ def _get_genre_trend(genre: str, market: str = "kr") -> dict:
 
 
 def _chart_mood_keywords(genre: str, market: str = "kr") -> list:
-    """사전 수집한 15,824곡 차트 커버 CSV 기반 시각 무드 키워드 (TF-IDF 시그니처 컬러 반영)."""
+    """사전 수집한 16,004곡 차트 커버 CSV 기반 시각 무드 키워드 (TF-IDF 시그니처 컬러 반영)."""
     t = _get_genre_trend(genre, market)
     if not t:
         return []
@@ -1117,7 +1117,12 @@ def generate_cover(
             economy_payload = None
         else:
             try:
-                deduct = HUB_ECONOMY.consume_feature(user_id, "album_cover", is_admin=user_is_admin)
+                deduct = HUB_ECONOMY.consume_feature(
+                    user_id,
+                    "album_cover",
+                    is_admin=user_is_admin,
+                    record_refund_receipt=False,
+                )
             except EconomyError as exc:
                 raise exc.to_http() from exc
             economy_payload = deduct["economy"]
@@ -1140,7 +1145,7 @@ def generate_cover(
             "palette": pal["colors"],
             "signature_colors": [c for c, _ in trend_info.get("colors", [])],
             "trend_sample_count": trend_info.get("n", 0),
-            "total_db_count": _COVER_TRENDS.get("meta", {}).get("total_rows", 15824),
+            "total_db_count": _COVER_TRENDS.get("meta", {}).get("total_rows", 16004),
             "covers": covers,
             "shells_spent": shells_spent,
             "tokens_remaining": tokens_remaining,

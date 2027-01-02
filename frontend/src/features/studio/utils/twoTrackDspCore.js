@@ -1240,6 +1240,8 @@ export function renderTwoTrackMixCore({
   vocalChannels,
   beatChannels,
   sampleRate = TARGET_SR,
+  vocalSampleRate = null,
+  beatSampleRate = null,
   presetId = 'clean',
   settings: rawSettings = {},
   mode = 'preview', // 'preview' | 'full_download' | 'full_mastering'
@@ -1253,17 +1255,25 @@ export function renderTwoTrackMixCore({
 
   const preset = TWO_TRACK_PRESETS[presetId] || TWO_TRACK_PRESETS.clean;
   const settings = { ...preset.settings, ...rawSettings };
-  const sr = Number(sampleRate) || TARGET_SR;
+  const vSr = Number(vocalSampleRate) || Number(sampleRate) || TARGET_SR;
+  const bSr = Number(beatSampleRate) || Number(sampleRate) || TARGET_SR;
   const profile = preset.dspProfile || TWO_TRACK_PRESETS.clean.dspProfile;
 
   // Resample if needed to 48 kHz & normalize one-sided vocal mic
-  const resampledV = vocalChannels.map((ch) => resampleChannelTo48k(ch, sr));
+  const resampledV = vocalChannels.map((ch) =>
+    vSr === TARGET_SR ? ch : resampleChannelTo48k(ch, vSr)
+  );
   const vNorm = normalizeVocalChannels(resampledV);
   const vL = vNorm.channels[0];
   const vR = vNorm.channels.length > 1 ? vNorm.channels[1] : null;
 
-  const bResL = resampleChannelTo48k(beatChannels[0], sr);
-  const bResR = beatChannels.length > 1 ? resampleChannelTo48k(beatChannels[1], sr) : bResL;
+  const bResL = bSr === TARGET_SR ? beatChannels[0] : resampleChannelTo48k(beatChannels[0], bSr);
+  const bResR =
+    beatChannels.length > 1
+      ? bSr === TARGET_SR
+        ? beatChannels[1]
+        : resampleChannelTo48k(beatChannels[1], bSr)
+      : bResL;
 
   onProgress?.({ pct: 10, stage: '음량 · 공명 · 대역폭 정밀 분석 중...' });
 
@@ -1287,7 +1297,7 @@ export function renderTwoTrackMixCore({
   const totalDurSec = Math.max(bDurSec, vDurSec + Math.max(0, syncOffsetSec), 1);
 
   // Core segment renderer (5-second chunks, single reusable working buffer set)
-  const MAX_24BIT_WAV_BYTES = 78 * 1024 * 1024;
+  const MAX_24BIT_WAV_BYTES = 44 + 270 * 48000 * 6;
 
   const runChunkedMix = ({ startSec, durationSec, applyProcessing, targetMode }) => {
     const startSample = Math.max(0, Math.round(startSec * TARGET_SR));

@@ -32,7 +32,7 @@ const ART_STYLES = [
   {
     id: 'auto',
     label: 'AI 자동 디렉팅',
-    desc: '19,000곡 차트 색감과 곡 DNA를 분석해 실사·3D·일러스트 중 최적 화풍을 자동 결정',
+    desc: '16,004곡 차트 색감과 곡 DNA를 분석해 실사·3D·일러스트 중 최적 화풍을 자동 결정',
   },
   { id: 'analog_film', label: '필름 실사', desc: '35mm 아날로그 사진 질감' },
   { id: 'y2k_chrome', label: '3D 크롬 · 오브제', desc: '유리·메탈 스튜디오 입체감' },
@@ -221,7 +221,7 @@ const SCENE_PRESETS_EN = [
   },
 ];
 
-// 오프라인/로딩 전에도 즉시 보여줄 장르별 TF-IDF 시그니처 컬러 기본값 (15,824곡 DB 실측치)
+// 오프라인/로딩 전에도 즉시 보여줄 장르별 TF-IDF 시그니처 컬러 기본값 (16,004곡 DB 실측치)
 const DEFAULT_GENRE_SIGNATURE = {
   'k-pop': { kr: ['#e156bb', '#5767a8', '#d7622f'], global: ['#db6882', '#48ba96', '#dd49b3'], n: 1083 },
   pop: { kr: ['#e35d8a', '#4f7bd9', '#f2a649'], global: ['#d95b78', '#4a89dc', '#e89b48'], n: 1746 },
@@ -819,7 +819,7 @@ function Badge({ children, color = '#1ed760' }) {
   );
 }
 
-const COVER_SHELL_COST = 15;
+const COVER_SHELL_COST = 5;
 
 export default function AlbumCoverStudio({
   isPro: isProProp = false,
@@ -1061,7 +1061,7 @@ export default function AlbumCoverStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, incomingTrack, analysisHistory]);
 
-  // 백엔드 15,824곡 차트 커버 통계 로드 (실패 시 내장 실측치 사용)
+  // 백엔드 16,004곡 차트 커버 통계 로드 (실패 시 내장 실측치 사용)
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/cover-trends-stats`)
       .then((r) => (r.ok ? r.json() : null))
@@ -1131,11 +1131,11 @@ export default function AlbumCoverStudio({
         ? apiScope.colors.map((c) => c[0])
         : fallback[market] || fallback.kr;
     const sampleCount = apiScope?.n || fallback.n || 1083;
-    const totalDbCount = trendStats?.meta?.total_rows || 15824;
+    const totalDbCount = trendStats?.meta?.total_rows || 16004;
     return { sigColors, sampleCount, totalDbCount };
   }, [dna.genre, market, trendStats]);
 
-  // 19,000곡 DB 시그니처 컬러 팔레트
+  // 16,004곡 DB 시그니처 컬러 팔레트
   const palette = useMemo(
     () => genreTrendInfo.sigColors.slice(0, 3),
     [genreTrendInfo.sigColors]
@@ -1414,6 +1414,14 @@ export default function AlbumCoverStudio({
 
   const handleSendCoverToRelease = async () => {
     if (!selected || exporting) return;
+    if (result?.mode === 'mock') {
+      toast.info(
+        isEn
+          ? 'Sample preview cover cannot be sent to Release. Generate your own album cover first!'
+          : '샘플 미리보기 커버입니다. 직접 AI 앨범 커버를 생성하면 릴리즈로 보낼 수 있어요!'
+      );
+      return;
+    }
     setExporting('release');
     try {
       const coverFile = await buildSquareCoverFile();
@@ -1438,6 +1446,14 @@ export default function AlbumCoverStudio({
 
   const handleSendToPhotoCover = async () => {
     if (!selected || !onSendToPhotoCover || exporting) return;
+    if (result?.mode === 'mock') {
+      toast.info(
+        isEn
+          ? 'Sample preview cover cannot be sent to Cover Editor. Generate your own album cover first!'
+          : '샘플 미리보기 커버입니다. 직접 AI 앨범 커버를 생성하면 커버 에디터로 보낼 수 있어요!'
+      );
+      return;
+    }
     setExporting('editor');
     try {
       const res = await fetch(selected.image);
@@ -1964,8 +1980,8 @@ export default function AlbumCoverStudio({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-3.5">
             <span className="text-[11.5px] text-zinc-500">
               {isEn
-                ? '19,000+ chart color signatures applied automatically.'
-                : '19,000곡 차트 시그니처 색감이 곡에 맞춰 자동 적용됩니다.'}
+                ? '16,004 chart color signatures applied automatically.'
+                : '16,004곡 차트 시그니처 색감이 곡에 맞춰 자동 적용됩니다.'}
             </span>
             {canEnterComposer && (
               <button
@@ -2737,12 +2753,12 @@ export default function AlbumCoverStudio({
         <div onClick={() => setShowUpgrade(false)} style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
           <div onClick={(e) => e.stopPropagation()} className="glass-panel" style={{ maxWidth: '360px', width: '100%', padding: '22px', borderRadius: '16px', background: '#14141a', border: '1px solid rgba(30,215,96,0.4)' }}>
             <div style={{ fontSize: '17px', fontWeight: 900, color: '#1ed760', marginBottom: '8px' }}>
-              {isEn ? 'PRO Feature' : 'PRO 전용 기능'}
+              {isEn ? 'Mission Shells Required' : '미션 조개로 무료 이용'}
             </div>
             <div style={{ fontSize: '13px', color: '#d4d4d8', lineHeight: 1.7, marginBottom: '16px' }}>
               {isEn
-                ? 'Generating Big-Data AI Cover Art and high-resolution 3000px exports require PRO or credits.'
-                : '빅데이터 AI 앨범 커버 생성과 고해상도 PNG 다운로드는 PRO 또는 크레딧 결제 후 이용할 수 있어요.'}
+                ? 'Big-Data AI Cover Art & 3000px PNG export use 5 free Mission Shells (max 1/day). Earn Shells free in Today’s Missions.'
+                : '빅데이터 AI 앨범 커버 생성과 고해상도 PNG 다운로드는 무료 미션 조개(🐚 5개 · 일 최대 1회)로 이용할 수 있어요. 오늘의 미션에서 무료로 조개를 모아 보세요.'}
             </div>
             <button
               type="button"

@@ -56,9 +56,16 @@ export function getEffectiveQuizStreak(
   return 0;
 }
 
-export function loadQuizStreak(todayKst: string = getKstDateKey()): QuizStreakState {
+function getStreakStorageKey(userId?: string): string {
+  return userId ? `${DAILY_QUIZ_STREAK_STORAGE_KEY}:${userId}` : DAILY_QUIZ_STREAK_STORAGE_KEY;
+}
+
+export function loadQuizStreak(
+  todayKst: string = getKstDateKey(),
+  userId?: string,
+): QuizStreakState {
   try {
-    const raw = localStorage.getItem(DAILY_QUIZ_STREAK_STORAGE_KEY);
+    const raw = localStorage.getItem(getStreakStorageKey(userId));
     if (!raw) return { lastPassedKstDate: null, streak: 0 };
     const parsed = JSON.parse(raw) as Partial<QuizStreakState>;
     const lastPassedKstDate =
@@ -76,9 +83,9 @@ export function loadQuizStreak(todayKst: string = getKstDateKey()): QuizStreakSt
   }
 }
 
-export function saveQuizStreak(state: QuizStreakState): void {
+export function saveQuizStreak(state: QuizStreakState, userId?: string): void {
   try {
-    localStorage.setItem(DAILY_QUIZ_STREAK_STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(getStreakStorageKey(userId), JSON.stringify(state));
   } catch {
     // Ignore storage errors (private mode / quota)
   }

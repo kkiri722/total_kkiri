@@ -148,6 +148,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "👉 **Next step:** Have a photo? Open Cover Editor. Starting from scratch? Draft with AI Artwork first."
         ),
         links=("/creative?tab=photo-cover", "/creative?tab=cover"),
+        show_legal_notice=True,
         follow_ups_ko=("릴리즈 서류는 뭐 준비해요?", "타이틀곡을 못 정하겠어요"),
         follow_ups_en=("What do I need for release?", "Can't pick my title track"),
     ),
@@ -205,6 +206,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "👉 **Next step:** If your audio, cover, and lyrics are ready, run the check step first to catch anything missing."
         ),
         links=("/release",),
+        show_legal_notice=True,
         follow_ups_ko=("커버 에디터는 무료인가요?", "음원 서버에 저장되나요?"),
         follow_ups_en=("Is Cover Editor free?", "Are my tracks stored?"),
     ),
@@ -317,13 +319,13 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
         trigger_re=re.compile(r"(닉네임\s*변경|비밀번호\s*변경|쿨다운|회원\s*탈퇴|계정\s*삭제|기록\s*삭제|로그인\s*잠금)", re.IGNORECASE),
         answer_ko=(
             "계정 관리와 데이터 삭제는 마이페이지에서 언제든 직접 처리하실 수 있어요!\n\n"
-            "- **닉네임 / 비밀번호 변경:** 보안과 사칭 방지를 위해 변경 후 각각 **30일 쿨다운**이 적용돼요. *(Google 로그인 계정은 Google 설정에서 비밀번호를 바꿔요)*\n"
+            "- **닉네임 / 비밀번호 변경:** 보안과 사칭 방지를 위해 변경 후 각각 **30일 쿨다운**이 적용돼요. *(Google 소셜 로그인 계정도 마이페이지에서 이메일 로그인용 비밀번호를 별도로 설정할 수 있으며, 동일하게 30일 쿨다운이 적용돼요)*\n"
             "- **로그인 잠금:** 로그인을 **5회 연속 실패하면 10분간 자동 잠금**되고, 시간이 지나면 자동으로 풀려요.\n"
             "- **기록 삭제 & 회원 탈퇴:** `3. 내 작업 기록`에서 스튜디오·릴리즈 기록을 개별/전체 지울 수 있고, `1. 내 계정` 하단 `[회원 탈퇴]` 실행 시 모든 데이터가 즉시 영구 파기돼 복구할 수 없어요."
         ),
         answer_en=(
             "Manage everything in My Page:\n\n"
-            "- **Nickname / Password:** **30-day cooldown** after each change.\n"
+            "- **Nickname / Password:** **30-day cooldown** after each change. *(Google sign-in accounts can also set a separate email-login password in My Page, with the same 30-day cooldown.)*\n"
             "- **Login lockout:** **5 failed attempts** trigger a **10-minute** automatic lockout.\n"
             "- **Deletion:** remove records in `3. My Records`, or permanently delete your account under `1. My Account` (cannot be undone)."
         ),
@@ -346,7 +348,7 @@ CURATED_CARDS: tuple[CuratedCard, ...] = (
             "- **Email:** `436dus@gmail.com` (Operator: Dae-Yoon Ko).\n"
             "- Open the full legal docs using the buttons below."
         ),
-        links=("/terms.html", "/privacy.html", "/mypage"),
+        links=("/terms.html", "/privacy.html", "/mypage?tab=support"),
         show_legal_notice=True,
     ),
 )

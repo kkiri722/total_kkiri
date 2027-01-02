@@ -6,6 +6,7 @@ export interface VaultTemplateArtifact {
   compiledBase64?: string | null;
   templateBase64?: string | null;
   presetId?: string | null;
+  cellOverrides?: Record<string, string>;
   updatedAt: number;
 }
 
@@ -20,6 +21,8 @@ export interface VaultReleaseRecord {
   templateBase64?: string | null;
   presetId?: string | null;
   documents?: VaultTemplateArtifact[];
+  cellOverrides?: Record<string, string>;
+  cellOverridesByTemplate?: Record<string, Record<string, string>>;
   coverThumbDataUrl?: string | null;
   fixedCoverSummary?: string | null;
   fixedAudioCount?: number;
@@ -43,6 +46,7 @@ export function getVaultDocuments(rec: VaultReleaseRecord): VaultTemplateArtifac
       compiledBase64: rec.compiledBase64 ?? null,
       templateBase64: rec.templateBase64 ?? null,
       presetId: rec.presetId ?? null,
+      cellOverrides: rec.cellOverrides ? { ...rec.cellOverrides } : undefined,
       updatedAt: rec.updatedAt,
     },
   ];
@@ -71,7 +75,15 @@ function mergeRecordIntoTarget(
   const mergedDocs = Array.from(byName.values()).sort(
     (a, b) => b.updatedAt - a.updatedAt
   );
+  const older = incoming.updatedAt >= target.updatedAt ? target : incoming;
   const newest = incoming.updatedAt >= target.updatedAt ? incoming : target;
+  const mergedCellOverridesByTemplate: Record<string, Record<string, string>> = {};
+  for (const [k, v] of Object.entries(older.cellOverridesByTemplate || {})) {
+    mergedCellOverridesByTemplate[k] = { ...v };
+  }
+  for (const [k, v] of Object.entries(newest.cellOverridesByTemplate || {})) {
+    mergedCellOverridesByTemplate[k] = { ...v };
+  }
   const primaryDoc = mergedDocs[0];
   return {
     ...newest,
@@ -81,6 +93,11 @@ function mergeRecordIntoTarget(
     compiledBase64: primaryDoc?.compiledBase64 ?? newest.compiledBase64,
     templateBase64: primaryDoc?.templateBase64 ?? newest.templateBase64,
     presetId: primaryDoc?.presetId ?? newest.presetId,
+    cellOverrides: primaryDoc?.cellOverrides ?? newest.cellOverrides,
+    cellOverridesByTemplate:
+      Object.keys(mergedCellOverridesByTemplate).length > 0
+        ? mergedCellOverridesByTemplate
+        : undefined,
     documents: mergedDocs,
     updatedAt: Math.max(target.updatedAt, incoming.updatedAt),
   };

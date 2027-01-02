@@ -276,7 +276,12 @@ async def create_title_briefing(
         raise HTTPException(status_code=401, detail="유효하지 않은 로그인 세션입니다.")
 
     client_ip = get_client_ip(request)
-    LLM_RATE_LIMITER.check(f"title_brief:{user_id}:{client_ip}")
+    allowed, retry_after = LLM_RATE_LIMITER.check(f"title_brief:{user_id}:{client_ip}")
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"브리핑 요청이 너무 많습니다. {retry_after}초 후 다시 시도해 주세요.",
+        )
 
     fallback = build_fallback_title_briefing(req)
     can_call_llm = (

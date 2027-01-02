@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -136,6 +137,40 @@ def _sanitize_sign_link(raw: Any) -> str | None:
     path = parts.path or ""
     query = f"?{parts.query}" if parts.query else ""
     return f"https://{host}{path}{query}"
+
+
+_PUBLIC_RRN_RE = re.compile(r"(?<!\d)\d{6}-[1-4]\d{6}(?!\d)")
+_PUBLIC_PHONE_RE = re.compile(r"(?<!\d)01[016789]-?\d{3,4}-?\d{4}(?!\d)")
+_PUBLIC_PROFANITY_RE = re.compile(
+    r"(씨발|시발|병신|개새끼|새끼야|존나|좆|보지|자지|느금마|니애미|엠창)",
+    re.IGNORECASE,
+)
+
+
+def _check_public_studio_text(text: str) -> None:
+    if not text:
+        return
+    if _PUBLIC_RRN_RE.search(text) or _PUBLIC_PHONE_RE.search(text):
+        raise ValueError("공개 작업실에는 주민등록번호·휴대폰 번호 등 개인정보를 입력할 수 없습니다.")
+    if _PUBLIC_PROFANITY_RE.search(text):
+        raise ValueError("공개 작업실 문구에 부적절한 표현이 포함되어 있습니다.")
+
+
+def _is_customized_for_voucher(
+    room_name: str,
+    room_theme: str,
+    placed_items: list[dict[str, Any]],
+    wall_frames: list[dict[str, Any]],
+) -> bool:
+    if len(wall_frames) > 0:
+        return True
+    if (room_name or "").strip() not in ("", "MY STUDIO"):
+        return True
+    if room_theme != "room_neon":
+        return True
+    default_ids = [str(it.get("itemId") or "") for it in DEFAULT_PLACED_ITEMS]
+    cur_ids = [str(it.get("itemId") or "") for it in placed_items]
+    return cur_ids != default_ids
 
 
 def _expose_room(room: dict[str, Any]) -> dict[str, Any]:
@@ -594,6 +629,44 @@ class _StudioSupabaseRepo:
             prefer="resolution=ignore-duplicates,return=minimal",
         )
 
+    def add_inventory_items_batch(
+        self, user_id: str, item_ids: list[str], source: UnlockSource
+    ) -> None:
+        if not item_ids:
+            return
+        ts = _utc_iso()
+        rows = [
+            {
+                "user_id": user_id,
+                "item_id": iid,
+                "source": source,
+                "unlocked_at": ts,
+            }
+            for iid in item_ids
+        ]
+        try:
+            self._request(
+                "POST",
+                "user_studio_inventory",
+                params={"on_conflict": "user_id,item_id"},
+                json_body=rows,
+                prefer="resolution=ignore-duplicates,return=minimal",
+            )
+        except Exception:
+            for iid in item_ids:
+                self.add_inventory_item(user_id, iid, source)
+
+    def list_blocked_user_ids(self, viewer_user_id: str) -> set[str]:
+        try:
+            rows = self._request(
+                "GET",
+                "community_user_blocks",
+                params={"blocker_id": f"eq.{viewer_user_id}", "select": "blocked_id"},
+            )
+            return {str(r["blocked_id"]) for r in rows if r.get("blocked_id")} if isinstance(rows, list) else set()
+        except Exception:
+            return set()
+
     def list_public_rooms(self, limit: int = 12) -> list[dict[str, Any]]:
         rows = self._request(
             "GET",
@@ -675,9 +748,16 @@ class StudioRoomStore:
         )
         self._explicit_db_path = db_path is not None
         self._lock = threading.Lock()
+        self._user_locks = [threading.Lock() for _ in range(64)]
         self._sqlite_repo = _StudioSqliteRepo(self.db_path)
         self._supabase_repo: _StudioSupabaseRepo | None = None
         self._supabase_tables_missing = False
+
+    def _op_lock(self, user_id: str) -> threading.Lock:
+        repo, backend = self._repo()
+        if backend == "supabase" and isinstance(repo, _StudioSupabaseRepo):
+            return self._user_locks[hash(user_id) % 64]
+        return self._lock
 
     def _repo(self) -> tuple[_StudioSupabaseRepo | _StudioSqliteRepo, str]:
         if self._explicit_db_path or self._supabase_tables_missing:
@@ -705,25 +785,35 @@ class StudioRoomStore:
         self, repo: _StudioSupabaseRepo | _StudioSqliteRepo, user_id: str, stats: dict[str, int]
     ) -> tuple[list[str], list[str]]:
         owned = set(repo.list_inventory(user_id))
-        for sid in STARTER_ITEM_IDS:
-            if sid not in owned:
-                repo.add_inventory_item(user_id, sid, "starter")
-                owned.add(sid)
+        missing_starters = [sid for sid in STARTER_ITEM_IDS if sid not in owned]
+        if missing_starters:
+            batch_fn = getattr(repo, "add_inventory_items_batch", None)
+            if callable(batch_fn):
+                batch_fn(user_id, missing_starters, "starter")
+            else:
+                for sid in missing_starters:
+                    repo.add_inventory_item(user_id, sid, "starter")
+            owned.update(missing_starters)
 
         earned_trophies = _evaluate_trophy_unlocks(stats)
         newly_unlocked: list[str] = []
-        for tid in earned_trophies:
-            if tid not in owned:
-                repo.add_inventory_item(user_id, tid, "trophy")
-                owned.add(tid)
-                newly_unlocked.append(tid)
+        missing_trophies = [tid for tid in earned_trophies if tid not in owned]
+        if missing_trophies:
+            batch_fn = getattr(repo, "add_inventory_items_batch", None)
+            if callable(batch_fn):
+                batch_fn(user_id, missing_trophies, "trophy")
+            else:
+                for tid in missing_trophies:
+                    repo.add_inventory_item(user_id, tid, "trophy")
+            owned.update(missing_trophies)
+            newly_unlocked.extend(missing_trophies)
         return sorted(owned), newly_unlocked
 
     def get_room_state(
         self, user_id: str, display_name: str, *, is_admin: bool = False
     ) -> dict[str, Any]:
         stats = HUB_ECONOMY.get_lifetime_activity_stats(user_id)
-        with self._lock:
+        with self._op_lock(user_id):
             def _op(repo):
                 owned, newly_unlocked = self._ensure_owned_and_trophies(repo, user_id, stats)
                 room = repo.get_room(user_id)
@@ -752,7 +842,7 @@ class StudioRoomStore:
         is_admin: bool = False,
     ) -> dict[str, Any]:
         stats = HUB_ECONOMY.get_lifetime_activity_stats(user_id)
-        with self._lock:
+        with self._op_lock(user_id):
             def _op(repo):
                 owned_list, _ = self._ensure_owned_and_trophies(repo, user_id, stats)
                 owned_set = set(owned_list)
@@ -808,6 +898,15 @@ class StudioRoomStore:
                 frames = _sanitize_wall_frames(payload.get("wall_frames"))
                 is_public = bool(payload.get("is_public", existing.get("is_public", False)))
 
+                if is_public:
+                    try:
+                        _check_public_studio_text(room_name)
+                        for fr in frames:
+                            _check_public_studio_text(str(fr.get("title") or ""))
+                            _check_public_studio_text(str(fr.get("memo") or ""))
+                    except ValueError as ve:
+                        raise EconomyError("unsafe_public_content", str(ve), 400) from ve
+
                 updated = {
                     "user_id": user_id,
                     "display_name": clean_display,
@@ -832,8 +931,11 @@ class StudioRoomStore:
 
         event_voucher_newly_granted = False
         economy_payload: dict[str, Any] | None = None
-        if updated["is_public"] and (
-            len(updated["placed_items"]) > 0 or len(updated["wall_frames"]) > 0
+        if updated["is_public"] and _is_customized_for_voucher(
+            updated["room_name"],
+            updated["room_theme"],
+            updated["placed_items"],
+            updated["wall_frames"],
         ):
             voucher_res = HUB_ECONOMY.grant_studio_cover_event_voucher(
                 user_id, is_admin=is_admin
@@ -861,7 +963,7 @@ class StudioRoomStore:
         if meta["source"] != "shell_shop":
             raise EconomyError("not_purchasable", "조개로 구매하는 상점 아이템이 아닙니다.", 400)
 
-        with self._lock:
+        with self._op_lock(user_id):
             def _check(repo):
                 return set(repo.list_inventory(user_id))
 
@@ -875,20 +977,28 @@ class StudioRoomStore:
                     "economy": economy,
                 }
 
-        # Deduct shells atomically from hub economy (FIFO lots) before granting item
-        economy = HUB_ECONOMY.spend_shells(
-            user_id,
-            int(meta["cost"]),
-            reason=f"studio:{item_id}",
-            is_admin=is_admin,
-        )
+            cost = int(meta["cost"])
+            # Deduct shells atomically from hub economy (FIFO lots) before granting item
+            economy = HUB_ECONOMY.spend_shells(
+                user_id,
+                cost,
+                reason=f"studio:{item_id}",
+                is_admin=is_admin,
+            )
 
-        with self._lock:
-            def _grant(repo):
-                repo.add_inventory_item(user_id, item_id, "shell_shop")
-                return sorted(set(repo.list_inventory(user_id)))
+            try:
+                def _grant(repo):
+                    repo.add_inventory_item(user_id, item_id, "shell_shop")
+                    return sorted(set(repo.list_inventory(user_id)))
 
-            owned_list, backend = self._with_fallback(_grant)
+                owned_list, backend = self._with_fallback(_grant)
+            except Exception:
+                if not is_admin:
+                    try:
+                        HUB_ECONOMY.refund_spent_shells(user_id, cost, reason=f"studio_fail:{item_id}")
+                    except Exception:
+                        logger.exception("Failed compensating refund for studio item %s user=%s", item_id, user_id)
+                raise
 
         return {
             "item_id": item_id,
@@ -920,7 +1030,7 @@ class StudioRoomStore:
             seen.add(clean)
             unique_ids.append(clean)
 
-        with self._lock:
+        with self._op_lock(user_id):
             def _check(repo):
                 return set(repo.list_inventory(user_id))
 
@@ -935,21 +1045,34 @@ class StudioRoomStore:
                     "economy": economy,
                 }
 
-        total_cost = sum(int(STUDIO_CATALOG_ITEMS[i]["cost"]) for i in to_buy)
-        economy = HUB_ECONOMY.spend_shells(
-            user_id,
-            total_cost,
-            reason=f"studio_batch:{len(to_buy)}",
-            is_admin=is_admin,
-        )
+            total_cost = sum(int(STUDIO_CATALOG_ITEMS[i]["cost"]) for i in to_buy)
+            economy = HUB_ECONOMY.spend_shells(
+                user_id,
+                total_cost,
+                reason=f"studio_batch:{len(to_buy)}",
+                is_admin=is_admin,
+            )
 
-        with self._lock:
-            def _grant(repo):
-                for item_id in to_buy:
-                    repo.add_inventory_item(user_id, item_id, "shell_shop")
-                return sorted(set(repo.list_inventory(user_id)))
+            try:
+                def _grant(repo):
+                    batch_fn = getattr(repo, "add_inventory_items_batch", None)
+                    if callable(batch_fn):
+                        batch_fn(user_id, to_buy, "shell_shop")
+                    else:
+                        for item_id in to_buy:
+                            repo.add_inventory_item(user_id, item_id, "shell_shop")
+                    return sorted(set(repo.list_inventory(user_id)))
 
-            owned_list, backend = self._with_fallback(_grant)
+                owned_list, backend = self._with_fallback(_grant)
+            except Exception:
+                if not is_admin:
+                    try:
+                        HUB_ECONOMY.refund_spent_shells(
+                            user_id, total_cost, reason=f"studio_batch_fail:{len(to_buy)}"
+                        )
+                    except Exception:
+                        logger.exception("Failed compensating batch refund for user=%s", user_id)
+                raise
 
         return {
             "purchased_item_ids": to_buy,
@@ -970,12 +1093,20 @@ class StudioRoomStore:
                     if viewer_user_id
                     else set()
                 )
-                return rooms, hearted
+                blocked_fn = getattr(repo, "list_blocked_user_ids", None)
+                blocked = (
+                    blocked_fn(viewer_user_id)
+                    if viewer_user_id and callable(blocked_fn)
+                    else set()
+                )
+                return rooms, hearted, blocked
 
-            (rooms, hearted), _ = self._with_fallback(_op)
+            (rooms, hearted, blocked), _ = self._with_fallback(_op)
         exposed: list[dict[str, Any]] = []
         for r in rooms:
             item = _expose_room(r)
+            if item["user_id"] in blocked:
+                continue
             item["hearted_by_me"] = item["user_id"] in hearted
             exposed.append(item)
         return exposed

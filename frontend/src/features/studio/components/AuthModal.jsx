@@ -37,10 +37,24 @@ function writeLocalLockMap(map) {
   }
 }
 
+function hashLockKey(emailNorm) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < emailNorm.length; i += 1) {
+    const ch = emailNorm.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `h_${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 function getLocalLockState(emailNorm) {
   if (!emailNorm) return { count: 0, lockedUntil: 0, remainingSec: 0 };
   const map = readLocalLockMap();
-  const entry = map[emailNorm];
+  const key = hashLockKey(emailNorm);
+  const entry = map[key] ?? map[emailNorm];
   if (!entry || typeof entry !== 'object') {
     return { count: 0, lockedUntil: 0, remainingSec: 0 };
   }
@@ -53,7 +67,8 @@ function getLocalLockState(emailNorm) {
       remainingSec: Math.max(1, Math.ceil((lockedUntil - now) / 1000)),
     };
   }
-  if (lockedUntil > 0) {
+  if (lockedUntil > 0 || emailNorm in map) {
+    delete map[key];
     delete map[emailNorm];
     writeLocalLockMap(map);
     return { count: 0, lockedUntil: 0, remainingSec: 0 };
@@ -64,10 +79,14 @@ function getLocalLockState(emailNorm) {
 function setLocalLockState(emailNorm, count, lockedUntil = 0) {
   if (!emailNorm) return;
   const map = readLocalLockMap();
-  if (count <= 0 && !lockedUntil) {
+  const key = hashLockKey(emailNorm);
+  if (emailNorm in map) {
     delete map[emailNorm];
+  }
+  if (count <= 0 && !lockedUntil) {
+    delete map[key];
   } else {
-    map[emailNorm] = { count, lockedUntil };
+    map[key] = { count, lockedUntil };
   }
   writeLocalLockMap(map);
 }
@@ -101,7 +120,17 @@ export default function AuthModal({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [agreeAge14, setAgreeAge14] = useState(false);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [agreePrivacyOverseas, setAgreePrivacyOverseas] = useState(false);
   const [loading, setLoading] = useState(false);
+  const allConsentsChecked = agreeAge14 && agreeTerms && agreePrivacyOverseas;
+
+  const resetConsents = () => {
+    setAgreeAge14(false);
+    setAgreeTerms(false);
+    setAgreePrivacyOverseas(false);
+  };
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState('');
@@ -128,15 +157,28 @@ export default function AuthModal({
   const isLoginLocked = mode === 'login' && activeLockRemainingSec > 0;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      resetConsents();
+      return;
+    }
     setMode(initialMode || 'login');
     setErrorMsg('');
     setNoticeMsg('');
     setPassword('');
     setConfirmPassword('');
     setPendingConfirmEmail('');
+    resetConsents();
     setNowMs(Date.now());
   }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen || (!isLoginLocked && resendCooldownSec <= 0)) return undefined;
@@ -154,49 +196,61 @@ export default function AuthModal({
 
     let cancelled = false;
 
+    window.__kkiriGsiCredentialHandler = async (response) => {
+      if (!response?.credential) return;
+      setErrorMsg('');
+      setLoading(true);
+      try {
+        const { data, error } = await supabase.auth.signInWithIdToken({
+          provider: 'google',
+          token: response.credential,
+          nonce: window.__kkiriGsiRawNonce || undefined,
+        });
+        if (error) throw error;
+        if (data?.user) {
+          if (onAuthSuccess) onAuthSuccess(data.user);
+          onClose();
+        }
+      } catch (err) {
+        setErrorMsg(localizeAuthError(err, isEn));
+      } finally {
+        setLoading(false);
+      }
+    };
+
     const initGoogleGsi = async () => {
       if (!window.google?.accounts?.id || !googleBtnRef.current) return;
 
       try {
-        const randomBytes = new Uint8Array(16);
-        window.crypto.getRandomValues(randomBytes);
-        const rawNonce = Array.from(randomBytes)
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('');
-        const encoded = new TextEncoder().encode(rawNonce);
-        const hashBuffer = await window.crypto.subtle.digest('SHA-256', encoded);
-        const hashedNonce = Array.from(new Uint8Array(hashBuffer))
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('');
+        if (window.__kkiriGsiInitializedFor !== GOOGLE_CLIENT_ID) {
+          const randomBytes = new Uint8Array(16);
+          window.crypto.getRandomValues(randomBytes);
+          const rawNonce = Array.from(randomBytes)
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
+          const encoded = new TextEncoder().encode(rawNonce);
+          const hashBuffer = await window.crypto.subtle.digest('SHA-256', encoded);
+          const hashedNonce = Array.from(new Uint8Array(hashBuffer))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
 
-        if (cancelled) return;
+          if (cancelled || !googleBtnRef.current) return;
 
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          nonce: hashedNonce,
-          callback: async (response) => {
-            if (!response?.credential) return;
-            setErrorMsg('');
-            setLoading(true);
-            try {
-              const { data, error } = await supabase.auth.signInWithIdToken({
-                provider: 'google',
-                token: response.credential,
-                nonce: rawNonce,
-              });
-              if (error) throw error;
-              if (data?.user) {
-                if (onAuthSuccess) onAuthSuccess(data.user);
-                onClose();
+          window.__kkiriGsiRawNonce = rawNonce;
+          window.google.accounts.id.initialize({
+            client_id: GOOGLE_CLIENT_ID,
+            nonce: hashedNonce,
+            callback: (response) => {
+              if (typeof window.__kkiriGsiCredentialHandler === 'function') {
+                return window.__kkiriGsiCredentialHandler(response);
               }
-            } catch (err) {
-              setErrorMsg(localizeAuthError(err, isEn));
-            } finally {
-              setLoading(false);
-            }
-          },
-        });
+              return undefined;
+            },
+          });
+          window.__kkiriGsiInitializedFor = GOOGLE_CLIENT_ID;
+        }
 
+        if (cancelled || !googleBtnRef.current) return;
         googleBtnRef.current.innerHTML = '';
         window.google.accounts.id.renderButton(googleBtnRef.current, {
           type: 'standard',
@@ -218,7 +272,7 @@ export default function AuthModal({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isOpen, showGoogleSection, onAuthSuccess, onClose]);
+  }, [isOpen, showGoogleSection, onAuthSuccess, onClose, isEn]);
 
   if (!isOpen) return null;
 
@@ -403,6 +457,14 @@ export default function AuthModal({
         setErrorMsg(pwCheck.error);
         return;
       }
+      if (!allConsentsChecked) {
+        setErrorMsg(
+          isEn
+            ? 'Please agree to all required terms (age 14+, Terms, Privacy & overseas transfer) to create an account.'
+            : '회원가입을 위해 필수 항목(만 14세 이상, 이용약관, 개인정보 수집·이용 및 국외 이전)에 모두 동의해 주세요.'
+        );
+        return;
+      }
     } else if (password.length < 6) {
       setErrorMsg(isEn ? 'Password must be at least 6 characters.' : '비밀번호는 최소 6자 이상이어야 합니다.');
       return;
@@ -435,6 +497,11 @@ export default function AuthModal({
             data: {
               full_name: displayName.trim() || 'KKIRI',
               display_name: displayName.trim() || 'KKIRI',
+              terms_version: '2027-01-02-v1',
+              privacy_version: '2027-01-02-v1',
+              age_14_verified: true,
+              overseas_transfer_agreed: true,
+              consented_at: new Date().toISOString(),
             },
           },
         });
@@ -590,8 +657,15 @@ export default function AuthModal({
   };
 
   return (
-    <div className="auth-modal-backdrop">
-      <div className="auth-modal-card">
+    <div className="auth-modal-backdrop" onClick={onClose}>
+      <div
+        className="auth-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEn ? 'KKIRI AI Sound Producer Account' : 'KKIRI AI Sound Producer 멤버십'}
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxHeight: '92vh', overflowY: 'auto' }}
+      >
         <div className="auth-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div className="kkiri-holo-avatar sm">
@@ -665,6 +739,7 @@ export default function AuthModal({
                   setErrorMsg('');
                   setNoticeMsg('');
                   setPendingConfirmEmail('');
+                  resetConsents();
                 }}
               >
                 {isEn ? 'Email Sign In' : '이메일 로그인'}
@@ -678,6 +753,7 @@ export default function AuthModal({
                   setErrorMsg('');
                   setNoticeMsg('');
                   setPendingConfirmEmail('');
+                  resetConsents();
                 }}
               >
                 {isEn ? 'Email Sign Up' : '이메일 회원가입'}
@@ -884,6 +960,112 @@ export default function AuthModal({
             </div>
           )}
 
+          {mode === 'signup' && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                padding: '11px 12px',
+                borderRadius: '11px',
+                background: 'rgba(24, 24, 27, 0.9)',
+                border: '1px solid rgba(255, 255, 255, 0.09)',
+                fontSize: '11.5px',
+                color: '#d4d4d8',
+              }}
+            >
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  paddingBottom: '7px',
+                  borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                  fontWeight: 700,
+                  color: '#f4f4f5',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={allConsentsChecked}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setAgreeAge14(checked);
+                    setAgreeTerms(checked);
+                    setAgreePrivacyOverseas(checked);
+                    if (checked) setErrorMsg('');
+                  }}
+                  style={{ accentColor: '#1ed760', width: '14px', height: '14px' }}
+                />
+                <span>{isEn ? 'Agree to all required terms' : '전체 동의'}</span>
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={agreeAge14}
+                  onChange={(e) => {
+                    setAgreeAge14(e.target.checked);
+                    if (e.target.checked && agreeTerms && agreePrivacyOverseas) setErrorMsg('');
+                  }}
+                  style={{ accentColor: '#1ed760', width: '14px', height: '14px', flexShrink: 0 }}
+                />
+                <span>{isEn ? '[Required] I am 14 years of age or older' : '[필수] 만 14세 이상입니다'}</span>
+              </label>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={agreeTerms}
+                    onChange={(e) => {
+                      setAgreeTerms(e.target.checked);
+                      if (agreeAge14 && e.target.checked && agreePrivacyOverseas) setErrorMsg('');
+                    }}
+                    style={{ accentColor: '#1ed760', width: '14px', height: '14px', flexShrink: 0 }}
+                  />
+                  <span>{isEn ? '[Required] Terms of Service' : '[필수] 이용약관 동의'}</span>
+                </label>
+                <a
+                  href="/terms.html"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ color: '#1ed760', fontSize: '11px', textDecoration: 'underline', flexShrink: 0 }}
+                >
+                  {isEn ? 'View' : '보기'}
+                </a>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={agreePrivacyOverseas}
+                    onChange={(e) => {
+                      setAgreePrivacyOverseas(e.target.checked);
+                      if (agreeAge14 && agreeTerms && e.target.checked) setErrorMsg('');
+                    }}
+                    style={{ accentColor: '#1ed760', width: '14px', height: '14px', flexShrink: 0 }}
+                  />
+                  <span>
+                    {isEn
+                      ? '[Required] Privacy & Overseas Transfer'
+                      : '[필수] 개인정보 수집·이용 및 국외 이전 동의'}
+                  </span>
+                </label>
+                <a
+                  href="/privacy.html"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ color: '#1ed760', fontSize: '11px', textDecoration: 'underline', flexShrink: 0 }}
+                >
+                  {isEn ? 'View' : '보기'}
+                </a>
+              </div>
+            </div>
+          )}
+
           {noticeMsg && (
             <div
               style={{
@@ -983,6 +1165,7 @@ export default function AuthModal({
                 setErrorMsg('');
                 setNoticeMsg('');
                 setPendingConfirmEmail('');
+                resetConsents();
               }}
               style={{
                 background: 'none',
@@ -997,7 +1180,7 @@ export default function AuthModal({
             >
               {isEn ? '← Back to Sign In' : '← 로그인으로 돌아가기'}
             </button>
-          ) : (
+          ) : mode === 'login' ? (
             <p style={{ fontSize: '11px', color: '#a1a1aa', textAlign: 'center', lineHeight: 1.5, margin: '6px 0 0' }}>
               {isEn ? 'By continuing, you agree to our ' : '계속 진행하면 '}
               <a href="/terms.html" target="_blank" rel="noreferrer" style={{ color: '#1ed760', textDecoration: 'underline' }}>
@@ -1009,7 +1192,7 @@ export default function AuthModal({
               </a>
               {isEn ? '.' : '에 동의하는 것으로 간주됩니다.'}
             </p>
-          )}
+          ) : null}
         </form>
       </div>
     </div>

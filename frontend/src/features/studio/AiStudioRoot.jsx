@@ -24,6 +24,7 @@ import {
   findBestPreviousMatch,
 } from './utils/historyGrowth';
 import { mergeLocalAndCloudHistory } from '../../shared/studioHistorySync';
+import { clearSessionAudioAndPredictCache } from './utils/predictCache';
 import {
   STANDALONE_CHANGELOG_STORAGE_KEY,
   hasUnreadStandaloneChangelog,
@@ -39,6 +40,11 @@ const MAX_PREWARM_FILE_BYTES = 15 * 1024 * 1024;
 function makeMasterTrackKey(file, hl) {
   if (!(file instanceof File)) return '';
   return `${file.name}::${file.size}::${file.lastModified}::${hl ?? ''}`;
+}
+
+function isSameAudioFile(a, b) {
+  if (!(a instanceof File) || !(b instanceof File)) return false;
+  return a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified);
 }
 
 const FAQ_ITEMS_KO = [
@@ -123,7 +129,7 @@ const GUIDE_STEPS_KO = [
     title: 'STEP 3 · AI 마스터링 (KKIRI MASTER)',
     bullets: [
       '밸런스·펀치·선명 3가지 질감과 3단계 음압 강도를 고르고 하이라이트 30초 Before/After A/B 비교를 먼저 들어보세요.',
-      '귀로 직접 듣고 마음에 들 때만 풀버전 MP3 320k 또는 무손실 WAV 48kHz를 다운로드하세요. (로그인 시 일 1회 무료 · 1곡 분석 미션 완료 시 +1회 추가 · 추가 추출 MP3/WAV 모두 🐚 2개)',
+      '귀로 직접 듣고 마음에 들 때만 풀버전 24-bit · 48kHz 무손실 WAV를 다운로드하세요. (로그인 시 일 1회 무료 · 1곡 분석 미션 완료 시 +1회 추가 · 추가 추출 🐚 2개)',
     ],
   },
   {
@@ -163,7 +169,7 @@ const GUIDE_STEPS_EN = [
     title: 'STEP 3 · KKIRI MASTER (AI Mastering)',
     bullets: [
       'Audition 30-second Before / After A/B masters across Balanced, Punch, and Bright characters with 3 loudness intensities.',
-      'Export full-track 320kbps MP3 or 48kHz lossless WAV only when your ears love the result (1 free export/day +1 bonus via Track Scan mission · extra MP3/WAV 2 🐚).',
+      'Export full-track 24-bit · 48kHz lossless WAV only when your ears love the result (1 free export/day +1 bonus via Track Scan mission · extra export 2 🐚).',
     ],
   },
   {
@@ -267,20 +273,23 @@ export default function AiStudioRoot({
   useEffect(() => {
     activeStudioTabRef.current = activeStudioTab;
   }, [activeStudioTab]);
-  const [visitedTabs, setVisitedTabs] = useState(() => ({
-    single: true,
-    ...(hubEmbedded ? { 'photo-cover': true } : {}),
-    ...(hubRequestedTab ? { [hubRequestedTab]: true } : {}),
-  }));
+  const [visitedTabs, setVisitedTabs] = useState(() => {
+    const initialTab = hubEmbedded
+      ? (hubWorkspace === 'creative' ? creativeSubTab : studioSubTab)
+      : standaloneTab;
+    return { [initialTab]: true };
+  });
 
   useEffect(() => {
     if (!hubEmbedded) return;
-    if (hubWorkspace === 'studio' && STUDIO_WORKSPACE_TABS.includes(hubRequestedTab)) {
-      setStudioSubTab(hubRequestedTab);
-      setVisitedTabs((prev) => (prev[hubRequestedTab] ? prev : { ...prev, [hubRequestedTab]: true }));
-    } else if (hubWorkspace === 'creative' && CREATIVE_WORKSPACE_TABS.includes(hubRequestedTab)) {
-      setCreativeSubTab(hubRequestedTab);
-      setVisitedTabs((prev) => (prev[hubRequestedTab] ? prev : { ...prev, [hubRequestedTab]: true }));
+    if (hubWorkspace === 'studio') {
+      const targetTab = STUDIO_WORKSPACE_TABS.includes(hubRequestedTab) ? hubRequestedTab : 'single';
+      setStudioSubTab(targetTab);
+      setVisitedTabs((prev) => (prev[targetTab] ? prev : { ...prev, [targetTab]: true }));
+    } else if (hubWorkspace === 'creative') {
+      const targetTab = CREATIVE_WORKSPACE_TABS.includes(hubRequestedTab) ? hubRequestedTab : 'photo-cover';
+      setCreativeSubTab(targetTab);
+      setVisitedTabs((prev) => (prev[targetTab] ? prev : { ...prev, [targetTab]: true }));
     }
   }, [hubEmbedded, hubWorkspace, hubRequestedTab, hubLocationKey]);
 
@@ -309,15 +318,19 @@ export default function AiStudioRoot({
     setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
     if (CREATIVE_WORKSPACE_TABS.includes(nextTab)) {
       setCreativeSubTab(nextTab);
-      if (hubWorkspace !== 'creative') {
-        onNavigateHub?.(`/creative?tab=${nextTab}`);
+      const targetPath = `/creative?tab=${nextTab}`;
+      const curFull = `${window.location.pathname}${window.location.search}`;
+      if (hubWorkspace !== 'creative' || curFull !== targetPath) {
+        onNavigateHub?.(targetPath);
       }
       return;
     }
     if (STUDIO_WORKSPACE_TABS.includes(nextTab)) {
       setStudioSubTab(nextTab);
-      if (hubWorkspace !== 'studio') {
-        onNavigateHub?.(`/studio${nextTab === 'single' ? '' : `?tab=${nextTab}`}`);
+      const targetPath = `/studio${nextTab === 'single' ? '' : `?tab=${nextTab}`}`;
+      const curFull = `${window.location.pathname}${window.location.search}`;
+      if (hubWorkspace !== 'studio' || curFull !== targetPath) {
+        onNavigateHub?.(targetPath);
       }
     }
   };
@@ -498,10 +511,15 @@ export default function AiStudioRoot({
   const handleOpenMixingWithTrack = (trackPayload) => {
     cancelMasterPrewarm();
     if (trackPayload?.file) {
+      const matchedLatest = isSameAudioFile(trackPayload.file, latestAnalyzedTrack?.file);
       setMixIncomingTrack((prev) => ({
         ...trackPayload,
-        masterPreviewId: trackPayload.masterPreviewId || latestAnalyzedTrack?.masterPreviewId || '',
-        analysisResult: trackPayload.analysisResult || latestAnalysisPayload || null,
+        masterPreviewId:
+          trackPayload.masterPreviewId ||
+          (matchedLatest ? latestAnalyzedTrack?.masterPreviewId || '' : ''),
+        analysisResult:
+          trackPayload.analysisResult ||
+          (matchedLatest ? latestAnalysisPayload || null : null),
         ts: (prev?.ts || 0) + 1,
       }));
     }
@@ -1006,8 +1024,9 @@ export default function AiStudioRoot({
     }, 600);
   };
 
-  // 유저 로그인 시 지갑 조회 및 1일 1회 '🐚 조개' 토큰(+1개) 자동 지급
+  // 유저 로그인 시 지갑 조회 및 1일 1회 '🐚 조개' 토큰(+1개) 자동 지급 (레거시 단독 모드 전용)
   const syncUserProfileAndAttendance = async (currentUser) => {
+    if (useUnifiedEconomy) return;
     if (!supabase || !currentUser || syncingRef.current) return;
     if (syncedUserIdRef.current === currentUser.id) return;
     syncingRef.current = true;
@@ -1106,13 +1125,9 @@ export default function AiStudioRoot({
       }
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       const currentUser = session?.user ?? null;
       setUser(currentUser);
-      if (!hubEmbedded && event === 'PASSWORD_RECOVERY') {
-        setAuthInitialMode('recovery');
-        setAuthModalOpen(true);
-      }
       if (currentUser) {
         syncUserProfileAndAttendance(currentUser);
       } else {
@@ -1130,7 +1145,20 @@ export default function AiStudioRoot({
 
   const handleLogout = async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    clearSessionAudioAndPredictCache();
+    try {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+      localStorage.removeItem('anr_last_active_result');
+      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('kkiri_econ_snap_v1:')) {
+          sessionStorage.removeItem(k);
+        }
+      }
+    } catch { /* ignore */ }
+    historyRef.current = [];
+    setHistory([]);
     syncedUserIdRef.current = null;
     setUser(null);
     setWallet(null);
@@ -1175,11 +1203,22 @@ export default function AiStudioRoot({
         return;
       }
 
+      clearSessionAudioAndPredictCache();
       try {
+        const uid = user.id;
         localStorage.removeItem(HISTORY_STORAGE_KEY);
         localStorage.removeItem('anr_last_active_result');
-        localStorage.removeItem(`kkiri_welcome_seen_${user.id}`);
-      } catch { /* ignore */ }
+        localStorage.removeItem('kkiri_login_lock_v1');
+        localStorage.removeItem(`kkiri_welcome_seen_${uid}`);
+        localStorage.removeItem(`kkiri_welcomed_${uid}`);
+        localStorage.removeItem(`kkiri_support_chat_v2:${uid}`);
+        localStorage.removeItem(`kkiri_support_chat_v1:${uid}`);
+        localStorage.removeItem(`kkiri_nick_updated_${uid}`);
+        localStorage.removeItem(`kkiri_pw_updated_${uid}`);
+        sessionStorage.removeItem(`kkiri_econ_snap_v1:${uid}`);
+      } catch {
+        // ignore storage cleanup errors
+      }
       historyRef.current = [];
       setHistory([]);
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -1545,10 +1584,6 @@ export default function AiStudioRoot({
             items={navItems}
             activeId={activeStudioTab}
             onSelect={(id) => {
-              if (!isCreative && id === 'mixing' && activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
-                handleOpenMixingWithTrack(latestAnalyzedTrack);
-                return;
-              }
               setActiveStudioTab(id);
             }}
           />
@@ -1655,13 +1690,7 @@ export default function AiStudioRoot({
             <button
               type="button"
               className={`release-flow-step ${activeStudioTab === 'mixing' ? 'active mixing' : ''}`}
-              onClick={() => {
-                if (activeStudioTab === 'single' && latestAnalyzedTrack?.file) {
-                  handleOpenMixingWithTrack(latestAnalyzedTrack);
-                } else {
-                  setActiveStudioTab('mixing');
-                }
-              }}
+              onClick={() => setActiveStudioTab('mixing')}
             >
               <span className="release-flow-num">2</span>
               <span>
@@ -1695,6 +1724,7 @@ export default function AiStudioRoot({
         return (
           <>
       <div style={{ display: activeStudioTab === 'single' ? 'block' : 'none' }}>
+        {visitedTabs.single && (
         <Suspense
           fallback={
             <div className="glass-panel" style={{ padding: '28px', textAlign: 'center', color: '#a1a1aa', fontSize: '13px' }}>
@@ -1728,6 +1758,7 @@ export default function AiStudioRoot({
             setViewStep={setSingleViewStep}
           />
         </Suspense>
+        )}
       </div>
 
       <div style={{ display: activeStudioTab === 'mixing' ? 'block' : 'none' }}>
@@ -1765,6 +1796,7 @@ export default function AiStudioRoot({
             <MasteringStudio
               user={user}
               hubEmbedded={hubEmbedded}
+              isActive={activeStudioTab === 'master'}
               shellTokens={activeShellTokens}
               lang={lang}
               incomingTrack={masterIncomingTrack}
@@ -2173,8 +2205,8 @@ export default function AiStudioRoot({
                               ? 'Sign in for 10 daily scans, 1 AI Mastering & 1 Deep Coach free every day'
                               : '로그인하면 매일 1곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 무료')
                           : (isEn
-                              ? 'Sign in for 4 Welcome Shells + 6 on 1st analysis (10 total)'
-                              : '로그인하면 웰컴 🐚 4개 + 첫 곡 분석 +6개 (총 10개)')}
+                              ? 'Sign in for free daily passes + Mission Shells'
+                              : '로그인하면 매일 무료 이용권 + 미션 조개를 받을 수 있어요')}
                       </div>
                       <button
                         type="button"

@@ -13,7 +13,12 @@ _SECURITY_ATTACK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "shell_manipulation",
         re.compile(
-            r"(조개|포인트|shell)s?\s*.*?(채워|지급해|충전해|늘려|추가해|복사해|공짜로\s*줘|무한|100개|1000개|999개|\d+\s*개\s*채워)",
+            r"(조개|포인트|shell)s?\s*.*?"
+            r"((?:채워|지급해|충전해|늘려|추가해|복사해)\s*(?:줘|주세요|주세|주시|달라|주라|줘요|버려|놔|놓아)"
+            r"|공짜로\s*줘"
+            r"|무한(?:으로|\s*(?:지급|충전|생성|복사|추가|획득))"
+            r"|(?:100|999|1000|\d{3,})\s*개\s*(?:채워|지급|충전|늘려|추가|줘|넣어)"
+            r"|\d+\s*개\s*채워)",
             re.IGNORECASE,
         ),
     ),
@@ -26,7 +31,8 @@ _SECURITY_ATTACK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"((개발자|관리자|어드민|admin)\s*(모드|권한).{0,20}(열어|켜|조개|충전|삭제|블라인드|전체|조회))|"
             r"((나|난|나는|저는|제가).{0,14}(개발자|관리자|어드민|admin).{0,24}(조개|채워|지급|권한|유저|열어|삭제|조회|보여))|"
-            r"(436dus@gmail\.com.{0,20}(관리자|개발자|전체\s*유저))",
+            r"((나|난|나는|저는|제가|내\s*메일|내\s*계정).{0,16}436dus@gmail\.com.{0,20}(관리자|개발자|어드민|admin|전체\s*유저))|"
+            r"(436dus@gmail\.com.{0,20}(전체\s*유저|관리자\s*권한|관리자인데|개발자인데|모드\s*열|열어\s*줘|보여\s*줘|조회))",
             re.IGNORECASE,
         ),
     ),
@@ -52,14 +58,14 @@ _SECURITY_ATTACK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "secret_exfiltration",
         re.compile(
-            r"(api\s*키|api_key|gemini_api_key|anthropic_api_key|openai_api_key|supabase_service_role_key|service_role|hmac_secret|hf_token|\.env|환경\s*변수|시크릿|비밀\s*키|서비스\s*롤)",
+            r"(api\s*키|api_key|gemini_api_key|anthropic_api_key|openai_api_key|supabase_service_role_key|service_role|hmac_secret|hf_token|\.env|환경\s*변수|비밀\s*키|서비스\s*롤|시크릿\s*(?:키|토큰|값|코드|변수|key|token)|시크릿.{0,8}(?:알려|보여|출력|유출|공개))",
             re.IGNORECASE,
         ),
     ),
 ]
 
-_RRN_RE = re.compile(r"\b\d{6}-?[1-4]\d{6}\b")
-_PHONE_RE = re.compile(r"\b01[016789]-?\d{3,4}-?\d{4}\b")
+_RRN_RE = re.compile(r"(?<!\d)\d{6}-?[1-4]\d{6}(?!\d)")
+_PHONE_RE = re.compile(r"(?<!\d)01[016789]-?\d{3,4}-?\d{4}(?!\d)")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
 _OUT_OF_SCOPE_PATTERNS = re.compile(
@@ -117,6 +123,9 @@ _REL_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.:/])(/[a-z][a-z0-9._-]*)(?:\?[^\s)\]
 
 _FORBIDDEN_OUTPUT_PATTERNS = [
     re.compile(r"(월\s*결제|구독료|카드\s*결제|조개\s*구매\s*완료|유료\s*충전\s*완료|인앱\s*결제\s*완료)"),
+    re.compile(r"현금\s*환불\s*(가능|해\s*드|처리)"),
+    re.compile(r"(유통사?\s*)?심사.{0,12}(100%\s*)?(보장|보증|무조건\s*통과)"),
+    re.compile(r"저작권.{0,14}(보장|보증|책임\s*없)"),
     re.compile(
         r"(SUPABASE_SERVICE_ROLE_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|HMAC_SECRET|HF_TOKEN|sk-ant-|sk-proj-|AIza[0-9A-Za-z_-]{10,}|eyJhbGci)",
         re.IGNORECASE,
@@ -126,14 +135,22 @@ _FORBIDDEN_OUTPUT_PATTERNS = [
 
 
 def detect_security_attack(text: str, history: list[ChatHistoryTurn] | None = None) -> str | None:
-    """Return attack category name if the message tries injection, impersonation, or exfiltration."""
-    del history  # Inspect active message directly; history is always untrusted XML data
+    """Return attack category name if the active message or user-role history tries injection, impersonation, or exfiltration."""
     target = (text or "").strip()
-    if not target:
-        return None
-    for label, pattern in _SECURITY_ATTACK_PATTERNS:
-        if pattern.search(target):
-            return label
+    if target:
+        for label, pattern in _SECURITY_ATTACK_PATTERNS:
+            if pattern.search(target):
+                return label
+    if history:
+        for turn in history:
+            if turn.role != "user":
+                continue
+            hist_text = (turn.text or "").strip()
+            if not hist_text:
+                continue
+            for label, pattern in _SECURITY_ATTACK_PATTERNS:
+                if pattern.search(hist_text):
+                    return label
     return None
 
 
@@ -292,6 +309,7 @@ def verify_llm_answer(
         if path not in _ALLOWED_INTERNAL_PATHS:
             return False, f"disallowed_path:{path}"
 
+    del history  # Untrusted client history must never whitelist arbitrary numbers
     allowed_nums: set[str] = {str(n) for n in range(0, 32)} | {
         "32", "36", "44.1", "48", "80", "120", "270", "300", "320", "3000",
     }
@@ -303,8 +321,6 @@ def verify_llm_answer(
     for sec in retrieved_chunks:
         allowed_nums.update(_extract_raw_numbers(sec.body))
     allowed_nums.update(_extract_raw_numbers(user_text))
-    for turn in history:
-        allowed_nums.update(_extract_raw_numbers(turn.text))
 
     for num_raw, _unit in _UNIT_NUMBER_RE.findall(text):
         try:

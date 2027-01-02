@@ -14,6 +14,8 @@ import {
   computeAutoVocalGainDb,
   encodeStereoWav16,
   findVocalActiveStartSec,
+  prepareTwoTrackPair,
+  renderTwoTrackMix,
 } from './twoTrackMixEngine';
 
 function makeMockAudioBuffer({ sampleRate = 1000, durationSec = 10, fillFn }) {
@@ -258,4 +260,43 @@ describe('Phase 2 twoTrackDspCore 48 kHz pro DSP', () => {
     expect(typeof lossyInfo.beatSpectralLossy).toBe('boolean');
     // Three full 6s/48kHz DSP renders exceed Vitest's 5s default on CI runners.
   }, 30_000);
+
+  it('resamples mismatched vocal (44.1kHz) and beat (48kHz) sample rates independently to 48kHz', async () => {
+    const vocal44 = makeSine(44100, 2.0, 440, 0.2);
+    const beat48 = makeSine(48000, 2.0, 110, 0.15);
+
+    const res = renderTwoTrackMixCore({
+      vocalChannels: [vocal44],
+      beatChannels: [beat48, beat48],
+      vocalSampleRate: 44100,
+      beatSampleRate: 48000,
+      presetId: 'clean',
+      settings: { reverb: 0 },
+      mode: 'full_download',
+    });
+
+    expect(res.durationSec).toBeCloseTo(2.0, 2);
+    const ab = await res.wavBlob.arrayBuffer();
+    const view = new DataView(ab);
+    expect(view.getUint32(24, true)).toBe(TARGET_SR);
+    const bitDepth = view.getUint16(34, true);
+    const bytesPerFrame = 2 * (bitDepth / 8);
+    const totalFrames = (ab.byteLength - 44) / bytesPerFrame;
+    expect(Math.abs(totalFrames - 2.0 * TARGET_SR)).toBeLessThanOrEqual(4);
+  }, 15_000);
+
+  it('rejects immediately with AbortError when AbortSignal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const vocal = { channels: [makeSine(TARGET_SR, 0.5, 440, 0.1)], sampleRate: TARGET_SR };
+    const beat = { channels: [makeSine(TARGET_SR, 0.5, 110, 0.1)], sampleRate: TARGET_SR };
+
+    await expect(
+      prepareTwoTrackPair({ vocalTrack: vocal, beatTrack: beat, signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+
+    await expect(
+      renderTwoTrackMix({ vocalTrack: vocal, beatTrack: beat, signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });

@@ -276,7 +276,12 @@ export default function SingleAnalyzer({
     duration: gpDuration,
     playTrack,
     loadTrack,
+    retireBlobUrl,
   } = useGlobalPlayer();
+  const retireBlobUrlRef = useRef(retireBlobUrl);
+  useEffect(() => {
+    retireBlobUrlRef.current = retireBlobUrl;
+  }, [retireBlobUrl]);
   const [internalViewStep, setInternalViewStep] = useState('input');
   const viewStep = externalViewStep ?? internalViewStep;
   const setViewStep = externalSetViewStep ?? setInternalViewStep;
@@ -399,8 +404,16 @@ export default function SingleAnalyzer({
   const wavesurferRef = useRef(null);
   const activeAudioUrlRef = useRef(null);
   const pinnedCompareIdRef = useRef(pinnedCompareEntryId);
+  const currentEntryIdRef = useRef(currentEntryId);
+  const fileRef = useRef(file);
+  const deepCoachReqSeqRef = useRef(0);
   const pendingSingleConsumeRef = useRef(null);
   const hubAudioStateRef = useRef({ hubEmbedded, track: null, playTrack });
+
+  useEffect(() => {
+    currentEntryIdRef.current = currentEntryId;
+    fileRef.current = file;
+  }, [currentEntryId, file]);
 
   const formatTime = (seconds) => {
     if (!seconds || isNaN(seconds)) return '0:00';
@@ -448,16 +461,41 @@ export default function SingleAnalyzer({
   const replaceAudioUrl = (nextUrl) => {
     const prevUrl = activeAudioUrlRef.current;
     if (prevUrl && prevUrl !== nextUrl) {
-      try {
-        URL.revokeObjectURL(prevUrl);
-      } catch { /* ignore */ }
+      if (retireBlobUrlRef.current) {
+        retireBlobUrlRef.current(prevUrl);
+      } else {
+        try {
+          URL.revokeObjectURL(prevUrl);
+        } catch {
+          // Ignore revoke failures
+        }
+      }
     }
     activeAudioUrlRef.current = nextUrl;
     setAudioUrl(nextUrl);
   };
 
+  useEffect(() => {
+    return () => {
+      const prevUrl = activeAudioUrlRef.current;
+      if (prevUrl) {
+        if (retireBlobUrlRef.current) {
+          retireBlobUrlRef.current(prevUrl);
+        } else {
+          try {
+            URL.revokeObjectURL(prevUrl);
+          } catch {
+            // Ignore revoke failures
+          }
+        }
+        activeAudioUrlRef.current = null;
+      }
+    };
+  }, []);
+
   const openSavedReportEntry = (entry) => {
     if (!entry?.data) return;
+    setIsSampleFile(false);
     setNonMusicNotice(null);
     setIsPlaying(false);
     setCurrentTime('0:00');
@@ -856,6 +894,17 @@ export default function SingleAnalyzer({
     setDeepCoachConfirmOpen(false);
     const activeAudioFile = (file instanceof File ? file : latestFileRef.current);
     if (!(activeAudioFile instanceof File)) return;
+    const capturedEntryId = currentEntryId;
+    const capturedFile = activeAudioFile;
+    const capturedGenre = genre;
+    const capturedExplicit = explicit;
+    const capturedResult = result;
+    const capturedLang = lang;
+    const isStillViewingSame = () =>
+      String(currentEntryIdRef.current ?? '') === String(capturedEntryId ?? '') &&
+      fileRef.current === capturedFile;
+    const reqSeq = deepCoachReqSeqRef.current + 1;
+    deepCoachReqSeqRef.current = reqSeq;
     setDeepCoachLoadStep(0);
     setDeepCoachElapsedSec(0);
     setDeepCoachLoading(true);
@@ -868,9 +917,11 @@ export default function SingleAnalyzer({
       }
       if (!accessToken) {
         if (onOpenAuth) onOpenAuth();
-        setDeepCoachError(
-          isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.'
-        );
+        if (isStillViewingSame()) {
+          setDeepCoachError(
+            isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.'
+          );
+        }
         return;
       }
 
@@ -878,20 +929,22 @@ export default function SingleAnalyzer({
         try {
           hubConsumed = await consumeFeature('deep_coach');
         } catch (econErr) {
-          setDeepCoachError(
-            econErr?.message ||
-              (isEn
-                ? 'Please check your Deep Coach daily limit or Shells.'
-                : '오늘 Deep Coach 한도 또는 조개를 확인해 주세요.'),
-          );
+          if (isStillViewingSame()) {
+            setDeepCoachError(
+              econErr?.message ||
+                (isEn
+                  ? 'Please check your Deep Coach daily limit or Shells.'
+                  : '오늘 Deep Coach 한도 또는 조개를 확인해 주세요.'),
+            );
+          }
           return;
         }
       }
 
-      const activeMeter = result?.studio_metering || result?.extracted_features?.studio_metering || {};
-      const rawDoctorList = Array.isArray(result?.ai_sound_doctor)
-        ? result.ai_sound_doctor
-        : (Array.isArray(result?.feedback) ? result.feedback : []);
+      const activeMeter = capturedResult?.studio_metering || capturedResult?.extracted_features?.studio_metering || {};
+      const rawDoctorList = Array.isArray(capturedResult?.ai_sound_doctor)
+        ? capturedResult.ai_sound_doctor
+        : (Array.isArray(capturedResult?.feedback) ? capturedResult.feedback : []);
       const compactDoctor = rawDoctorList
         .filter((item) => item && typeof item === 'object' && item.module_id)
         .slice(0, 3)
@@ -905,23 +958,23 @@ export default function SingleAnalyzer({
           ref_delta_summary: String(item.ref_delta_summary || ''),
         }));
       const rawFinalScore = Number(
-        result?.dual_scores?.genre_score ??
-          result?.dual_brain?.final_hit_score ??
-          result?.final_score
+        capturedResult?.dual_scores?.genre_score ??
+          capturedResult?.dual_brain?.final_hit_score ??
+          capturedResult?.final_score
       );
       const formData = new FormData();
-      formData.append('file', activeAudioFile);
+      formData.append('file', capturedFile);
       formData.append('daw_id', 'universal');
-      formData.append('lang', lang);
-      formData.append('detected_genre', String(result?.detected_genre || result?.genre || 'auto'));
-      formData.append('bpm', String(result?.extracted_features?.tempo ?? ''));
-      formData.append('key_name', String(result?.extracted_features?.key_name ?? ''));
-      if (result?.highlight_offset !== undefined && result?.highlight_offset !== null) {
-        formData.append('highlight_offset', String(result.highlight_offset));
+      formData.append('lang', capturedLang);
+      formData.append('detected_genre', String(capturedResult?.detected_genre || capturedResult?.genre || 'auto'));
+      formData.append('bpm', String(capturedResult?.extracted_features?.tempo ?? ''));
+      formData.append('key_name', String(capturedResult?.extracted_features?.key_name ?? ''));
+      if (capturedResult?.highlight_offset !== undefined && capturedResult?.highlight_offset !== null) {
+        formData.append('highlight_offset', String(capturedResult.highlight_offset));
       }
       formData.append('studio_metering_json', JSON.stringify(activeMeter));
-      formData.append('spectral_profile_json', JSON.stringify(result?.extracted_features?.spectral_profile || {}));
-      formData.append('is_instrumental', result?.is_instrumental ? 'true' : 'false');
+      formData.append('spectral_profile_json', JSON.stringify(capturedResult?.extracted_features?.spectral_profile || {}));
+      formData.append('is_instrumental', capturedResult?.is_instrumental ? 'true' : 'false');
       if (compactDoctor.length > 0) {
         formData.append('sound_doctor_json', JSON.stringify(compactDoctor));
       }
@@ -932,6 +985,7 @@ export default function SingleAnalyzer({
       onCancelPrewarm?.();
       trackFunnel('deep_coach', 'start');
 
+      const hasHubDelegationToken = Boolean(useUnifiedEconomy && hubConsumed?.delegation_token);
       let res = null;
       let lastFetchErr = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -952,14 +1006,18 @@ export default function SingleAnalyzer({
             body: formData,
           });
           lastFetchErr = null;
-          if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0) {
+          if (
+            !hasHubDelegationToken &&
+            (res.status === 502 || res.status === 503 || res.status === 504) &&
+            attempt === 0
+          ) {
             await new Promise((resolve) => setTimeout(resolve, 1800));
             continue;
           }
           break;
         } catch (fetchErr) {
           lastFetchErr = fetchErr;
-          if (attempt === 0) {
+          if (!hasHubDelegationToken && attempt === 0) {
             await new Promise((resolve) => setTimeout(resolve, 1800));
             continue;
           }
@@ -976,13 +1034,15 @@ export default function SingleAnalyzer({
           await refundFeature('deep_coach', hubConsumed.shells_spent);
           hubConsumed = null;
         }
-        setDeepCoachError(
-          respData?.detail ||
-          respData?.message ||
-          (isEn
-            ? `Deep Coach error (HTTP ${res.status}). No Shells were deducted.`
-            : `정밀 청음 코칭 오류 (HTTP ${res.status}). 조개는 차감되지 않았습니다.`)
-        );
+        if (isStillViewingSame()) {
+          setDeepCoachError(
+            respData?.detail ||
+            respData?.message ||
+            (isEn
+              ? `Deep Coach error (HTTP ${res.status}). No Shells were deducted.`
+              : `정밀 청음 코칭 오류 (HTTP ${res.status}). 조개는 차감되지 않았습니다.`)
+          );
+        }
         return;
       }
 
@@ -992,40 +1052,48 @@ export default function SingleAnalyzer({
 
       const stampedCoach = {
         ...respData.deep_coach,
-        lang: respData.deep_coach?.lang || lang,
+        lang: respData.deep_coach?.lang || capturedLang,
       };
       const nextResult = {
-        ...result,
+        ...capturedResult,
         deep_coach: stampedCoach,
         deep_coach_by_lang: {
-          ...(result?.deep_coach_by_lang || {}),
-          [lang]: stampedCoach,
+          ...(capturedResult?.deep_coach_by_lang || {}),
+          [capturedLang]: stampedCoach,
         },
       };
-      setResult(nextResult);
+      if (isStillViewingSame()) {
+        setResult(nextResult);
+      }
       trackEvent('deep_coach_open', {
         is_free_pass: Boolean(useUnifiedEconomy && hubConsumed?.used_source === 'daily_pass'),
       });
       trackFunnel('deep_coach', 'success');
-      if (onUpdateHistory) onUpdateHistory(currentEntryId, nextResult);
-      else localUpdateHistory(currentEntryId, nextResult);
+      if (onUpdateHistory) onUpdateHistory(capturedEntryId, nextResult);
+      else localUpdateHistory(capturedEntryId, nextResult);
 
       try {
-        setCachedPrediction(makePredictCacheKey(file, genre, explicit), nextResult);
-      } catch { /* ignore */ }
+        setCachedPrediction(makePredictCacheKey(capturedFile, capturedGenre, capturedExplicit), nextResult);
+      } catch {
+        // Ignore storage quota errors when caching prediction
+      }
     } catch {
       trackFunnel('deep_coach', 'fail');
       if (useUnifiedEconomy && hubConsumed) {
         await refundFeature('deep_coach', hubConsumed.shells_spent).catch(() => {});
         hubConsumed = null;
       }
-      setDeepCoachError(
-        isEn
-          ? 'Network error while connecting to Deep Coach. No Shells were deducted.'
-          : '정밀 청음 서버 연결 중 오류가 발생했습니다. 조개는 차감되지 않았습니다.'
-      );
+      if (isStillViewingSame()) {
+        setDeepCoachError(
+          isEn
+            ? 'Network error while connecting to Deep Coach. No Shells were deducted.'
+            : '정밀 청음 서버 연결 중 오류가 발생했습니다. 조개는 차감되지 않았습니다.'
+        );
+      }
     } finally {
-      setDeepCoachLoading(false);
+      if (deepCoachReqSeqRef.current === reqSeq) {
+        setDeepCoachLoading(false);
+      }
     }
   };
 
@@ -1134,7 +1202,7 @@ export default function SingleAnalyzer({
           });
         }
         const pinnedId = pinnedCompareIdRef.current;
-        if (pinnedId && String(pinnedId) !== String(savedId)) {
+        if (!isSampleRun && pinnedId && String(pinnedId) !== String(savedId)) {
           setCompareTargetId(pinnedId);
           setPinnedCompareEntryId(null);
         } else {
@@ -1285,12 +1353,12 @@ export default function SingleAnalyzer({
         });
       }
     } else if (paywallActive && freeCredits <= 0) {
-      const ok = window.confirm(
+      toast.info(
         isEn
-          ? 'Free daily credits reached. Watch a quick promo for +1 analysis credit?'
-          : '오늘 무료 분석 횟수를 모두 사용했습니다. 광고 시청으로 무료 분석권 +1회를 충전하시겠습니까?'
+          ? 'Free daily analysis limit reached. Sign in free for daily passes, or try again after 00:00 KST.'
+          : '오늘 무료 분석 횟수를 모두 사용했습니다. 무료 로그인으로 일일 무료 이용권을 받거나 내일 0시(KST) 이후 다시 이용해 주세요.'
       );
-      if (ok && setFreeCredits) setFreeCredits(1);
+      if (onOpenAuth) onOpenAuth();
       return;
     }
 
@@ -1492,6 +1560,13 @@ export default function SingleAnalyzer({
     reattachFileInputRef.current?.click();
   };
   const isBuiltInSample = Boolean(result?.is_sample);
+  const guardSampleHandoff = () => {
+    if (isBuiltInSample || isSampleFile || result?.is_sample) {
+      toast.info('샘플 체험 리포트입니다. 내 음원을 업로드하면 보정·마스터링으로 바로 이어갈 수 있어요!');
+      return false;
+    }
+    return true;
+  };
   const firstDoctorItemId = doctorImprovements[0]?.id ?? null;
   const doctorAutoExpandKey = result
     ? `${result.file_name || ''}|${result.highlight_offset ?? ''}|${firstDoctorItemId || ''}`
@@ -3229,7 +3304,8 @@ export default function SingleAnalyzer({
                 <button
                   type="button"
                   style={{ background: '#16161d', borderColor: 'rgba(255, 255, 255, 0.14)', color: '#e4e4e7' }}
-                  onClick={() =>
+                  onClick={() => {
+                    if (!guardSampleHandoff()) return;
                     onOpenMixingWithTrack({
                       file,
                       highlightOffset: result?.highlight_offset ?? null,
@@ -3237,15 +3313,16 @@ export default function SingleAnalyzer({
                       masterPreviewId: result?.master_preview_id || '',
                       analysisResult: result,
                       mode: 'polish',
-                    })
-                  }
+                    });
+                  }}
                 >
                   {isEn ? '1-Track Polish →' : '처방대로 1트랙 보정 →'}
                 </button>
               )}
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  if (!guardSampleHandoff()) return;
                   onOpenMasterWithTrack(
                     file instanceof File
                       ? {
@@ -3255,8 +3332,8 @@ export default function SingleAnalyzer({
                           masterPreviewId: result?.master_preview_id || '',
                         }
                       : null
-                  )
-                }
+                  );
+                }}
               >
                 {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
               </button>
@@ -3393,7 +3470,8 @@ export default function SingleAnalyzer({
                 <button
                   type="button"
                   style={{ background: 'rgba(56, 189, 248, 0.16)', borderColor: 'rgba(56, 189, 248, 0.45)', color: '#7dd3fc' }}
-                  onClick={() =>
+                  onClick={() => {
+                    if (!guardSampleHandoff()) return;
                     onOpenMixingWithTrack({
                       file,
                       highlightOffset: result?.highlight_offset ?? null,
@@ -3401,15 +3479,16 @@ export default function SingleAnalyzer({
                       masterPreviewId: result?.master_preview_id || '',
                       analysisResult: result,
                       mode: 'polish',
-                    })
-                  }
+                    });
+                  }}
                 >
                   {isEn ? 'Sound Polish →' : '처방대로 보정 →'}
                 </button>
               )}
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  if (!guardSampleHandoff()) return;
                   onOpenMasterWithTrack(
                     file instanceof File
                       ? {
@@ -3419,8 +3498,8 @@ export default function SingleAnalyzer({
                           masterPreviewId: result?.master_preview_id || '',
                         }
                       : null
-                  )
-                }
+                  );
+                }}
               >
                 {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
               </button>
@@ -3478,6 +3557,7 @@ export default function SingleAnalyzer({
 
       {/* 히스토리 성장 비교 카드 (AI 자동 매칭 또는 수동 선택) */}
       {(() => {
+        if (isSampleFile || isBuiltInSample || result?.is_sample) return null;
         const otherHistoryItems = history.filter((item) => {
           if (!item?.data) return false;
           if (currentEntryId !== null && currentEntryId !== undefined) {
@@ -4626,7 +4706,8 @@ export default function SingleAnalyzer({
                           {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                if (!guardSampleHandoff()) return;
                                 onOpenMixingWithTrack({
                                   file,
                                   highlightOffset: result?.highlight_offset ?? null,
@@ -4634,8 +4715,8 @@ export default function SingleAnalyzer({
                                   masterPreviewId: result?.master_preview_id || '',
                                   analysisResult: result,
                                   mode: 'polish',
-                                })
-                              }
+                                });
+                              }}
                               className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-white/[0.24] hover:text-white"
                             >
                               {isEn ? '1-Track Polish →' : '1트랙 보정 →'}
@@ -4644,7 +4725,8 @@ export default function SingleAnalyzer({
                           {onOpenMasterWithTrack && (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                if (!guardSampleHandoff()) return;
                                 onOpenMasterWithTrack(
                                   file instanceof File
                                     ? {
@@ -4654,8 +4736,8 @@ export default function SingleAnalyzer({
                                         masterPreviewId: result?.master_preview_id || '',
                                       }
                                     : null
-                                )
-                              }
+                                );
+                              }}
                               className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-[#1ed760]/50 hover:text-[#4ade80]"
                             >
                               {isEn ? 'AI Mastering →' : '마스터링 →'}
@@ -4776,7 +4858,9 @@ export default function SingleAnalyzer({
                             </button>
                             {useUnifiedEconomy && user && !isHubAdmin && deepCoachFreeRemaining <= 0 && deepCoachDailyRemaining > 0 && (
                               <div className="deep-coach-relink-hint" style={{ marginTop: '6px' }}>
-                                {`오늘 유료 추가 이용 가능 ${deepCoachDailyRemaining}회 · 무료 1회는 내일 0시(KST) 리셋`}
+                                {isEn
+                                  ? `${deepCoachDailyRemaining} extra Mission Shell run${deepCoachDailyRemaining === 1 ? '' : 's'} left today (🐚 ${hubDeepCoachCost}) · Free pass resets at 00:00 KST`
+                                  : `오늘 미션 조개 추가 이용 가능 ${deepCoachDailyRemaining}회 (🐚 ${hubDeepCoachCost}개) · 무료 1회는 내일 0시(KST) 리셋`}
                               </div>
                             )}
                             {!(file instanceof File) && user && (
@@ -4811,7 +4895,8 @@ export default function SingleAnalyzer({
                           <button
                             type="button"
                             className="doctor-next-mix-btn"
-                            onClick={() =>
+                            onClick={() => {
+                              if (!guardSampleHandoff()) return;
                               onOpenMixingWithTrack({
                                 file,
                                 highlightOffset: result?.highlight_offset ?? null,
@@ -4819,8 +4904,8 @@ export default function SingleAnalyzer({
                                 masterPreviewId: result?.master_preview_id || '',
                                 analysisResult: result,
                                 mode: 'polish',
-                              })
-                            }
+                              });
+                            }}
                           >
                             {!hubEmbedded
                               ? (isEn ? 'Sound Polish →' : '처방대로 보정 →')
@@ -4848,7 +4933,8 @@ export default function SingleAnalyzer({
                           <button
                             type="button"
                             className="doctor-next-master-btn"
-                            onClick={() =>
+                            onClick={() => {
+                              if (!guardSampleHandoff()) return;
                               onOpenMasterWithTrack(
                                 file instanceof File
                                   ? {
@@ -4858,8 +4944,8 @@ export default function SingleAnalyzer({
                                       masterPreviewId: result?.master_preview_id || '',
                                     }
                                   : null
-                              )
-                            }
+                              );
+                            }}
                           >
                             {isEn ? 'AI Mastering A/B →' : '마스터링 비교 →'}
                           </button>
@@ -4899,7 +4985,8 @@ export default function SingleAnalyzer({
                     {showAiMixingBeta && onOpenMixingWithTrack && file instanceof File && (
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          if (!guardSampleHandoff()) return;
                           onOpenMixingWithTrack({
                             file,
                             highlightOffset: result?.highlight_offset ?? null,
@@ -4907,8 +4994,8 @@ export default function SingleAnalyzer({
                             masterPreviewId: result?.master_preview_id || '',
                             analysisResult: result,
                             mode: 'polish',
-                          })
-                        }
+                          });
+                        }}
                         className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-white/[0.24] hover:text-white"
                       >
                         {isEn ? '1-Track Polish →' : '1트랙 보정 →'}
@@ -4917,7 +5004,8 @@ export default function SingleAnalyzer({
                     {onOpenMasterWithTrack && (
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          if (!guardSampleHandoff()) return;
                           onOpenMasterWithTrack(
                             file instanceof File
                               ? {
@@ -4927,8 +5015,8 @@ export default function SingleAnalyzer({
                                   masterPreviewId: result?.master_preview_id || '',
                                 }
                               : null
-                          )
-                        }
+                          );
+                        }}
                         className="cursor-pointer rounded-lg border border-white/[0.14] bg-[#16161d] px-3 py-1.5 text-[12px] font-bold text-zinc-200 transition hover:border-[#1ed760]/50 hover:text-[#4ade80]"
                       >
                         {isEn ? 'AI Mastering →' : '마스터링 →'}

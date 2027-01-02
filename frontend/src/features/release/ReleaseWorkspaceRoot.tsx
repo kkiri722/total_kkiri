@@ -83,7 +83,7 @@ import {
   type IgnoredFileItem,
   type InferredAudioTrack,
 } from './utils/folderScanner';
-import { formatDuration } from './utils/localMediaParser';
+import { formatDuration, parseCoverImage } from './utils/localMediaParser';
 import {
   saveRecentTemplate,
   type RecentTemplateRecord,
@@ -225,6 +225,7 @@ export function App() {
     uploadedTemplate,
     columnOverrides,
     cellOverrides,
+    cellOverridesByTemplate,
     artistBioText,
     inferredArtistEn,
     studioLabelName: studioProfile?.labelName || '',
@@ -361,6 +362,7 @@ export function App() {
       setColumnOverrides({});
       setCellOverrides({});
       setCellOverridesByTemplate({});
+      setRiskGates(INITIAL_RISK_GATES);
       setCompileResult(null);
       setHasVisitedResultStep(false);
       setBaseRelease(null);
@@ -595,7 +597,89 @@ export function App() {
       file: item.file,
       relativePath: item.file.name,
     }));
-    void handleScannedEntriesRef.current(entries, null, true, true).then(() => {
+    const coverItem = [...items].reverse().find((item) => item.kind === 'cover') ?? null;
+    const previousCoverFile = coverFileRef.current;
+    if (hasCompiledOnce.current) {
+      hasCompiledOnce.current = false;
+    }
+    void handleScannedEntriesRef.current(entries, null, true, Boolean(coverItem)).then(async () => {
+      if (coverItem) {
+        const coverReport = await parseCoverImage(coverItem.file);
+        const isAi = Boolean(coverItem.isAiOrigin || coverReport.has_ai_metadata);
+        coverFileRef.current = coverItem.file;
+        setCoverFixApplied(false);
+        setCoverPreviewUrl((prev) => {
+          if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+          return URL.createObjectURL(coverItem.file);
+        });
+        setMediaReport((prev) => ({
+          ...prev,
+          cover_art: coverReport,
+        }));
+        setProfileImageFiles((prev) => {
+          const next = prev.filter((f) => f.name !== coverItem.file.name);
+          if (
+            previousCoverFile &&
+            previousCoverFile.name !== coverItem.file.name &&
+            !next.some((f) => f.name === previousCoverFile.name)
+          ) {
+            next.push(previousCoverFile);
+          }
+          return next;
+        });
+        setClassifiedFiles((prev) => {
+          const hasMatch = prev.some((cf) => cf.filename === coverItem.file.name);
+          const updated = prev.map((cf) => {
+            if (cf.filename === coverItem.file.name) {
+              return {
+                ...cf,
+                role: 'COVER_ART' as const,
+                predictedRole: 'COVER_ART' as const,
+                confidence: 1,
+                reason: '스튜디오 커버 에디터에서 전달된 대표 커버',
+              };
+            }
+            if (cf.role === 'COVER_ART') {
+              return {
+                ...cf,
+                role: 'PROFILE_IMAGE' as const,
+                reason: '스튜디오 전달 커버로 교체됨 — 보조 이미지 분류',
+              };
+            }
+            return cf;
+          });
+          if (!hasMatch) {
+            updated.push({
+              id: `${coverItem.file.name}::${coverItem.file.size}`,
+              filename: coverItem.file.name,
+              relativePath: coverItem.file.name,
+              role: 'COVER_ART',
+              predictedRole: 'COVER_ART',
+              confidence: 1,
+              reason: '스튜디오 커버 에디터에서 전달된 대표 커버',
+            });
+          }
+          return updated;
+        });
+        if (isAi) {
+          setRiskGates((prev) => ({ ...prev, ai_usage_artwork: 'FULL' }));
+          setBaseRelease((prev) =>
+            prev
+              ? { ...prev, risk_gates: { ...prev.risk_gates, ai_usage_artwork: 'FULL' } }
+              : prev
+          );
+          setRelease((prev) =>
+            prev
+              ? { ...prev, risk_gates: { ...prev.risk_gates, ai_usage_artwork: 'FULL' } }
+              : prev
+          );
+        }
+        toast.info(
+          isAi
+            ? '스튜디오 커버로 대표 커버를 교체하고, AI 원본 메타에 따라 앨범 커버 AI 사용을 [전체 AI]로 설정했습니다.'
+            : `스튜디오에서 전달된 '${coverItem.file.name}' 파일로 대표 커버를 교체했습니다.`
+        );
+      }
       setStep(1);
       toast.success(`스튜디오 파일 ${items.length}건을 릴리즈 자료에 반영했습니다.`);
     });
@@ -624,7 +708,24 @@ export function App() {
     setQuickMeta(sample.quickMeta);
     setClassifiedFiles([]);
     setDetectedTemplates([]);
+    setUploadedTemplate(null);
+    setSelectedPresetId('standard');
+    setColumnOverrides({});
+    setCellOverrides({});
     setCellOverridesByTemplate({});
+    setRiskGates(INITIAL_RISK_GATES);
+    setBaseRelease(null);
+    setRelease(null);
+    setCompileResult(null);
+    setHasVisitedResultStep(false);
+    hasCompiledOnce.current = false;
+    setLastExportSummary(null);
+    setDismissedKeys(new Set());
+    setResolvedChanges([]);
+    setParseAutoFixes([]);
+    setParseInfo(null);
+    setSelectedCellRef(null);
+    setSelectedIssueKey(null);
     setArtistBioText('');
     setInferredArtistEn('KKIRI');
     setAudioFilesMap({});
@@ -1313,6 +1414,7 @@ export function App() {
     setSelectedPresetId('standard');
     setColumnOverrides({});
     setCellOverridesByTemplate({});
+    setRiskGates(INITIAL_RISK_GATES);
     setArtistBioText('');
     setInferredArtistEn('');
     setAudioTrackHints([]);
@@ -1394,10 +1496,44 @@ export function App() {
     setSelectedPresetId(tmpl ? null : primaryDoc?.presetId || 'standard');
     setRawMemo(rec.rawMemo || '');
     const restoredRelease = structuredClone(rec.release);
+    const restoredRiskGates = structuredClone(
+      rec.release.risk_gates ?? INITIAL_RISK_GATES
+    );
+    const album = restoredRelease.album;
+    const parsedTimeRaw =
+      album.release_time.value?.match(/\d{1,2}:\d{2}/)?.[0] ?? '';
+    const restoredTime: QuickMissingMeta['release_time'] =
+      parsedTimeRaw === '18:00' ||
+      parsedTimeRaw === '00:00' ||
+      parsedTimeRaw === '12:00'
+        ? parsedTimeRaw
+        : '12:00';
+    setQuickMeta({
+      artist: (album.primary_artists.value || []).join(', '),
+      release_date:
+        album.release_date.value?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? '',
+      release_time: restoredTime,
+      genre: album.genre_primary.value || '',
+      label: album.label_name.value || '',
+    });
+    setRiskGates(restoredRiskGates);
     setBaseRelease(restoredRelease);
     setRelease(restoredRelease);
-    lastExplicitSyncRef.current = { release: restoredRelease, riskGates };
-    setCellOverrides({});
+    lastExplicitSyncRef.current = {
+      release: restoredRelease,
+      riskGates: restoredRiskGates,
+    };
+    const restoredByTemplate = rec.cellOverridesByTemplate
+      ? structuredClone(rec.cellOverridesByTemplate)
+      : {};
+    const restoredCellOverrides = structuredClone(
+      primaryDoc?.cellOverrides ??
+        (tmpl ? restoredByTemplate[tmpl.filename] : undefined) ??
+        rec.cellOverrides ??
+        {}
+    );
+    setCellOverridesByTemplate(restoredByTemplate);
+    setCellOverrides(restoredCellOverrides);
     setDismissedKeys(new Set());
     setResolvedChanges([]);
     setParseAutoFixes([]);
@@ -1408,12 +1544,12 @@ export function App() {
     hasCompiledOnce.current = true;
 
     const ok = await runCompileWithRelease(
-      rec.release,
+      restoredRelease,
       targetMarket,
       tmpl ? null : primaryDoc?.presetId || 'standard',
       tmpl,
       {},
-      {},
+      restoredCellOverrides,
       { audio_files: [], cover_art: null }
     );
     if (!ok) {
@@ -1640,7 +1776,14 @@ export function App() {
     if (activeSheet) {
       for (const c of activeSheet.cells) {
         if (c.issue?.rule_id === ruleId) {
-          nextOverrides[c.ref] = c.issue.suggestion_value ?? value;
+          const fkey = c.issue.field_key || '';
+          const allowCellOv =
+            !fkey.endsWith('.explicit') &&
+            !fkey.startsWith('risk_gates.') &&
+            !fkey.startsWith('media.');
+          if (allowCellOv) {
+            nextOverrides[c.ref] = c.issue.suggestion_value ?? value;
+          }
         }
       }
     }

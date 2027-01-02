@@ -222,8 +222,13 @@ export default function AiMixingStudio({
     duration: gpDuration,
     playTrack,
     loadTrack,
+    retireBlobUrl,
     seekToTime,
   } = useGlobalPlayer();
+  const mountedRef = useRef(true);
+  const retireBlobUrlRef = useRef(retireBlobUrl);
+  const gpCurrentRef = useRef(gpCurrent);
+  const gpIsPlayingRef = useRef(gpIsPlaying);
   const abModeRef = useRef('after');
   const lastAppliedAnalyzedTsRef = useRef(0);
   const lastManualFileTsRef = useRef(0);
@@ -232,13 +237,38 @@ export default function AiMixingStudio({
   const beatInputRef = useRef(null);
   const audioRef = useRef(null);
   const abortRef = useRef(null);
+  const fullRenderAbortRef = useRef(null);
+  const selectSeqRef = useRef(0);
+  const twoTrackSelectSeqRef = useRef({ vocal: 0, beat: 0 });
+  const twoTrackPrepareRunIdRef = useRef(0);
   const twoTrackRunIdRef = useRef(0);
+  const twoTrackWorkerAbortRef = useRef(null);
+  const vocalBufferRef = useRef(null);
+  const beatBufferRef = useRef(null);
   const forcePreviewRef = useRef(false);
   const previewCacheRef = useRef(new Map());
   const beforeUrlCacheRef = useRef({ file: null, previewId: '', beforeUrl: '' });
   const twoTrackPreviewUrlsRef = useRef({ beforeUrl: '', afterUrl: '' });
   const lastDownloadUrlRef = useRef('');
   const twoTrackDownloadUrlRef = useRef('');
+
+  useEffect(() => {
+    retireBlobUrlRef.current = retireBlobUrl;
+  }, [retireBlobUrl]);
+
+  useEffect(() => {
+    gpCurrentRef.current = gpCurrent;
+    gpIsPlayingRef.current = gpIsPlaying;
+  }, [gpCurrent, gpIsPlaying]);
+
+  const safeRetireUrl = useCallback((url) => {
+    if (!url) return;
+    if (retireBlobUrlRef.current) {
+      retireBlobUrlRef.current(url);
+    } else {
+      revokeUrlSafe(url);
+    }
+  }, []);
 
   // Top-level workflow mode ('polish' | 'twotrack')
   const [mixMode, setMixMode] = useState('polish');
@@ -265,7 +295,7 @@ export default function AiMixingStudio({
   useEffect(() => {
     if (
       user?.id &&
-      mixMode === 'single' &&
+      effectiveMixMode === 'polish' &&
       file instanceof File &&
       !previewData &&
       !previewLoading &&
@@ -411,49 +441,69 @@ export default function AiMixingStudio({
     : fallbackClipDur;
 
   useEffect(() => {
-    if (!hubEmbedded) return;
+    vocalBufferRef.current = vocalBuffer;
+  }, [vocalBuffer]);
+
+  useEffect(() => {
+    beatBufferRef.current = beatBuffer;
+  }, [beatBuffer]);
+
+  useEffect(() => {
+    if (!hubEmbedded || !isActive) return;
     if (effectiveMixMode === 'twotrack' && !twoTrackPreview) return;
     if (effectiveMixMode === 'polish' && (!previewData || previewData.skipped_dsp)) return;
     const t = getAbTrack(abModeRef.current);
-    if (t) loadTrack(t);
-  }, [hubEmbedded, effectiveMixMode, previewData, twoTrackPreview, getAbTrack, loadTrack]);
+    if (!t) return;
+    if (gpIsPlayingRef.current && gpCurrentRef.current && gpCurrentRef.current.id !== t.id) return;
+    loadTrack(t);
+  }, [hubEmbedded, isActive, effectiveMixMode, previewData, twoTrackPreview, getAbTrack, loadTrack]);
 
   useEffect(() => {
-    if (!hubEmbedded || !lastDownload?.url) return;
+    if (!hubEmbedded || !isActive || !lastDownload?.url) return;
+    const targetId = `mix1:full:${lastDownload.name}`;
+    if (gpIsPlayingRef.current && gpCurrentRef.current && gpCurrentRef.current.id !== targetId) return;
     loadTrack({
-      id: `mix1:full:${lastDownload.name}`,
+      id: targetId,
       title: lastDownload.name,
       artist: 'KKIRI 1트랙 보정 (풀버전)',
       src: lastDownload.url,
       source: 'studio',
     });
-  }, [hubEmbedded, lastDownload, loadTrack]);
+  }, [hubEmbedded, isActive, lastDownload, loadTrack]);
 
   useEffect(() => {
-    if (!hubEmbedded || !twoTrackDownload?.url) return;
+    if (!hubEmbedded || !isActive || !twoTrackDownload?.url) return;
+    const targetId = `mix2:full:${twoTrackDownload.name}`;
+    if (gpIsPlayingRef.current && gpCurrentRef.current && gpCurrentRef.current.id !== targetId) return;
     loadTrack({
-      id: `mix2:full:${twoTrackDownload.name}`,
+      id: targetId,
       title: twoTrackDownload.name,
       artist: 'KKIRI 2트랙 AI 믹스 (풀버전)',
       src: twoTrackDownload.url,
       source: 'studio',
     });
-  }, [hubEmbedded, twoTrackDownload, loadTrack]);
+  }, [hubEmbedded, isActive, twoTrackDownload, loadTrack]);
 
   // Unmount cleanup
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (abortRef.current) abortRef.current.abort();
+      if (fullRenderAbortRef.current) fullRenderAbortRef.current.abort();
+      twoTrackRunIdRef.current += 1;
+      twoTrackPrepareRunIdRef.current += 1;
+      if (twoTrackWorkerAbortRef.current) twoTrackWorkerAbortRef.current.abort();
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
       }
-      revokeUrlSafe(lastDownloadUrlRef.current);
-      revokeUrlSafe(twoTrackDownloadUrlRef.current);
-      revokeUrlSafe(twoTrackPreviewUrlsRef.current.beforeUrl);
-      revokeUrlSafe(twoTrackPreviewUrlsRef.current.afterUrl);
+      safeRetireUrl(lastDownloadUrlRef.current);
+      safeRetireUrl(twoTrackDownloadUrlRef.current);
+      safeRetireUrl(twoTrackPreviewUrlsRef.current.beforeUrl);
+      safeRetireUrl(twoTrackPreviewUrlsRef.current.afterUrl);
     };
-  }, []);
+  }, [safeRetireUrl]);
 
   const stopAudio = () => {
     if (audioRef.current) {
@@ -566,6 +616,9 @@ export default function AiMixingStudio({
         });
       }
       const data = await res.json().catch(() => ({}));
+      if (ctrl.signal.aborted || abortRef.current !== ctrl || !mountedRef.current) {
+        return;
+      }
       if (!res.ok) {
         if (res.status === 429) {
           setDailyPreviewRemaining(0);
@@ -601,7 +654,9 @@ export default function AiMixingStudio({
       setPlayDur(Number(merged.clip_duration || 30));
       trackFunnel('mix', 'success');
     } catch (err) {
-      if (err?.name === 'AbortError') return;
+      if (err?.name === 'AbortError' || ctrl.signal.aborted || abortRef.current !== ctrl || !mountedRef.current) {
+        return;
+      }
       trackFunnel('mix', 'fail');
       setQueueRetryMsg('');
       setPreviewError(err?.message || '1트랙 보정 미리듣기 처리 중 오류가 발생했습니다.');
@@ -622,6 +677,10 @@ export default function AiMixingStudio({
   ) => {
     if (!vTrack || !bTrack) return;
     const runId = ++twoTrackRunIdRef.current;
+    if (twoTrackWorkerAbortRef.current) twoTrackWorkerAbortRef.current.abort();
+    const workerCtrl = new AbortController();
+    twoTrackWorkerAbortRef.current = workerCtrl;
+
     stopAudio();
     setTwoTrackPreviewLoading(true);
     setTwoTrackPreviewError('');
@@ -637,21 +696,22 @@ export default function AiMixingStudio({
         mode: 'preview',
         previewStartSec: startSecOverride,
         clipDurationSec: 30,
+        signal: workerCtrl.signal,
         onProgress: (info) => {
-          if (twoTrackRunIdRef.current === runId) {
+          if (twoTrackRunIdRef.current === runId && mountedRef.current) {
             setTwoTrackProgress(info);
           }
         },
       });
 
-      if (twoTrackRunIdRef.current !== runId) {
+      if (twoTrackRunIdRef.current !== runId || workerCtrl.signal.aborted || !mountedRef.current) {
         revokeUrlSafe(res.beforeUrl);
         revokeUrlSafe(res.afterUrl);
         return;
       }
 
-      revokeUrlSafe(twoTrackPreviewUrlsRef.current.beforeUrl);
-      revokeUrlSafe(twoTrackPreviewUrlsRef.current.afterUrl);
+      safeRetireUrl(twoTrackPreviewUrlsRef.current.beforeUrl);
+      safeRetireUrl(twoTrackPreviewUrlsRef.current.afterUrl);
       twoTrackPreviewUrlsRef.current = {
         beforeUrl: res.beforeUrl,
         afterUrl: res.afterUrl,
@@ -663,12 +723,15 @@ export default function AiMixingStudio({
       setPlayDur(Number(res.clipDurationSec || 30));
       trackFunnel('mix', 'success');
     } catch (err) {
+      if (err?.name === 'AbortError' || workerCtrl.signal.aborted || !mountedRef.current) {
+        return;
+      }
       if (twoTrackRunIdRef.current === runId) {
         trackFunnel('mix', 'fail');
         setTwoTrackPreviewError(err?.message || '2트랙 AI 믹스 미리듣기 생성 중 오류가 발생했습니다.');
       }
     } finally {
-      if (twoTrackRunIdRef.current === runId) {
+      if (twoTrackRunIdRef.current === runId && mountedRef.current) {
         setTwoTrackPreviewLoading(false);
         setTwoTrackProgress(null);
       }
@@ -701,7 +764,7 @@ export default function AiMixingStudio({
     setHighlightOffset(hl);
     setIntensity('standard');
     setShowPolishDetails(false);
-    revokeUrlSafe(lastDownloadUrlRef.current);
+    safeRetireUrl(lastDownloadUrlRef.current);
     lastDownloadUrlRef.current = '';
     setLastDownload(null);
     setRenderError('');
@@ -737,7 +800,7 @@ export default function AiMixingStudio({
     setHighlightOffset(hl);
     setIntensity('standard');
     setShowPolishDetails(false);
-    revokeUrlSafe(lastDownloadUrlRef.current);
+    safeRetireUrl(lastDownloadUrlRef.current);
     lastDownloadUrlRef.current = '';
     setLastDownload(null);
     setRenderError('');
@@ -748,7 +811,9 @@ export default function AiMixingStudio({
   // Mode 1 file pick
   const handleSelectFile = async (rawFile) => {
     if (!rawFile) return;
+    const seq = ++selectSeqRef.current;
     const check = await validateAudioFileClient(rawFile, { isEn, maxMb: 80 });
+    if (seq !== selectSeqRef.current || !mountedRef.current) return;
     if (!check.ok) {
       toast.error(check.message || '지원하지 않는 오디오 파일입니다.');
       return;
@@ -760,7 +825,7 @@ export default function AiMixingStudio({
     setFile(rawFile);
     setAnalysisPayload(null);
     setHighlightOffset(null);
-    revokeUrlSafe(lastDownloadUrlRef.current);
+    safeRetireUrl(lastDownloadUrlRef.current);
     lastDownloadUrlRef.current = '';
     setLastDownload(null);
     setRenderError('');
@@ -769,6 +834,17 @@ export default function AiMixingStudio({
 
   // Mode 2 file picks (shared AudioContext PCM decode + Web Worker 48kHz prepare)
   const prepareAndPreviewTwoTrack = async (vPcm, bPcm) => {
+    const prepId = ++twoTrackPrepareRunIdRef.current;
+    twoTrackRunIdRef.current += 1;
+    if (twoTrackWorkerAbortRef.current) twoTrackWorkerAbortRef.current.abort();
+    const workerCtrl = new AbortController();
+    twoTrackWorkerAbortRef.current = workerCtrl;
+
+    safeRetireUrl(twoTrackPreviewUrlsRef.current.beforeUrl);
+    safeRetireUrl(twoTrackPreviewUrlsRef.current.afterUrl);
+    twoTrackPreviewUrlsRef.current = { beforeUrl: '', afterUrl: '' };
+    setTwoTrackDiagnostics(null);
+    setTwoTrackPreview(null);
     setTwoTrackPreviewLoading(true);
     setTwoTrackPreviewError('');
     setTwoTrackProgress({ pct: 10, stage: '48kHz 변환 및 싱크·대역폭 분석 중...' });
@@ -776,8 +852,16 @@ export default function AiMixingStudio({
       const prep = await prepareTwoTrackPair({
         vocalTrack: vPcm,
         beatTrack: bPcm,
-        onProgress: setTwoTrackProgress,
+        signal: workerCtrl.signal,
+        onProgress: (info) => {
+          if (twoTrackPrepareRunIdRef.current === prepId && mountedRef.current) {
+            setTwoTrackProgress(info);
+          }
+        },
       });
+      if (twoTrackPrepareRunIdRef.current !== prepId || workerCtrl.signal.aborted || !mountedRef.current) {
+        return;
+      }
       const vReady = {
         ...vPcm,
         channels: prep.vocalChannels,
@@ -791,6 +875,8 @@ export default function AiMixingStudio({
         channels: prep.beatChannels,
         sampleRate: prep.sampleRate,
       };
+      vocalBufferRef.current = vReady;
+      beatBufferRef.current = bReady;
       setVocalBuffer(vReady);
       setBeatBuffer(bReady);
       setTwoTrackDiagnostics({
@@ -802,23 +888,39 @@ export default function AiMixingStudio({
       });
       await runTwoTrackPreview(vReady, bReady, twoTrackSettings, null, twoTrackPresetId);
     } catch (err) {
-      setTwoTrackPreviewError(err?.message || '2트랙 사전 분석 중 오류가 발생했습니다.');
-      setTwoTrackPreviewLoading(false);
-      setTwoTrackProgress(null);
+      if (err?.name === 'AbortError' || workerCtrl.signal.aborted || !mountedRef.current) {
+        return;
+      }
+      if (twoTrackPrepareRunIdRef.current === prepId) {
+        setTwoTrackPreviewError(err?.message || '2트랙 사전 분석 중 오류가 발생했습니다.');
+        setTwoTrackPreviewLoading(false);
+        setTwoTrackProgress(null);
+      }
     }
   };
 
   const handleSelectTwoTrackFile = async (kind, rawFile) => {
-    if (!rawFile) return;
+    if (!rawFile || twoTrackRenderLoading) return;
+    const seq = ++twoTrackSelectSeqRef.current[kind];
     const check = await validateAudioFileClient(rawFile, { isEn, maxMb: 150 });
+    if (seq !== twoTrackSelectSeqRef.current[kind] || !mountedRef.current) return;
     if (!check.ok) {
       toast.error(check.message || '지원하지 않는 오디오 파일입니다.');
       return;
     }
 
+    twoTrackPrepareRunIdRef.current += 1;
+    twoTrackRunIdRef.current += 1;
+    if (twoTrackWorkerAbortRef.current) twoTrackWorkerAbortRef.current.abort();
+
+    safeRetireUrl(twoTrackPreviewUrlsRef.current.beforeUrl);
+    safeRetireUrl(twoTrackPreviewUrlsRef.current.afterUrl);
+    twoTrackPreviewUrlsRef.current = { beforeUrl: '', afterUrl: '' };
+    setTwoTrackPreview(null);
+    setTwoTrackDiagnostics(null);
     setTwoTrackPreviewError('');
     setTwoTrackRenderError('');
-    revokeUrlSafe(twoTrackDownloadUrlRef.current);
+    safeRetireUrl(twoTrackDownloadUrlRef.current);
     twoTrackDownloadUrlRef.current = '';
     setTwoTrackDownload(null);
 
@@ -827,16 +929,22 @@ export default function AiMixingStudio({
       setVocalDecoding(true);
       try {
         const decoded = await decodeAudioFileToPcm(rawFile, { isVocal: true });
+        if (seq !== twoTrackSelectSeqRef.current.vocal || !mountedRef.current) return;
+        vocalBufferRef.current = decoded;
         setVocalBuffer(decoded);
-        if (beatBuffer) {
-          await prepareAndPreviewTwoTrack(decoded, beatBuffer);
+        if (beatBufferRef.current) {
+          await prepareAndPreviewTwoTrack(decoded, beatBufferRef.current);
         }
       } catch (err) {
+        if (seq !== twoTrackSelectSeqRef.current.vocal || !mountedRef.current) return;
+        vocalBufferRef.current = null;
         setVocalFile(null);
         setVocalBuffer(null);
         toast.error(err?.message || '보컬 파일을 디코딩할 수 없습니다.');
       } finally {
-        setVocalDecoding(false);
+        if (seq === twoTrackSelectSeqRef.current.vocal && mountedRef.current) {
+          setVocalDecoding(false);
+        }
       }
       return;
     }
@@ -845,16 +953,22 @@ export default function AiMixingStudio({
     setBeatDecoding(true);
     try {
       const decoded = await decodeAudioFileToPcm(rawFile, { isVocal: false });
+      if (seq !== twoTrackSelectSeqRef.current.beat || !mountedRef.current) return;
+      beatBufferRef.current = decoded;
       setBeatBuffer(decoded);
-      if (vocalBuffer) {
-        await prepareAndPreviewTwoTrack(vocalBuffer, decoded);
+      if (vocalBufferRef.current) {
+        await prepareAndPreviewTwoTrack(vocalBufferRef.current, decoded);
       }
     } catch (err) {
+      if (seq !== twoTrackSelectSeqRef.current.beat || !mountedRef.current) return;
+      beatBufferRef.current = null;
       setBeatFile(null);
       setBeatBuffer(null);
       toast.error(err?.message || '비트(MR) 파일을 디코딩할 수 없습니다.');
     } finally {
-      setBeatDecoding(false);
+      if (seq === twoTrackSelectSeqRef.current.beat && mountedRef.current) {
+        setBeatDecoding(false);
+      }
     }
   };
 
@@ -868,6 +982,7 @@ export default function AiMixingStudio({
   };
 
   const handleSelectPreset = (presetId) => {
+    if (twoTrackRenderLoading) return;
     const preset = TWO_TRACK_PRESETS[presetId];
     if (!preset) return;
     const nextSettings = {
@@ -1053,12 +1168,24 @@ export default function AiMixingStudio({
       openMissionsModal();
       return;
     }
+    if (fullRenderAbortRef.current) fullRenderAbortRef.current.abort();
+    const renderCtrl = new AbortController();
+    fullRenderAbortRef.current = renderCtrl;
+
     setRenderLoading(forMastering ? 'master' : 'wav');
     setRenderError('');
     trackFunnel('mix', 'start');
     let hubConsumed = null;
+    let refunded = false;
+    const refundOnce = async () => {
+      if (!hubConsumed || refunded) return false;
+      refunded = true;
+      await refundFeature('ai_mixing', hubConsumed.shells_spent ?? 0);
+      return true;
+    };
     try {
       const token = await getFreshAccessToken();
+      if (renderCtrl.signal.aborted || !mountedRef.current) return;
       if (!token) {
         onOpenAuth?.();
         setRenderError('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
@@ -1069,9 +1196,11 @@ export default function AiMixingStudio({
         try {
           hubConsumed = await consumeFeature('ai_mixing');
         } catch (econErr) {
-          setRenderError(
-            econErr?.message || '오늘 1트랙 AI 보정 이용 한도 또는 조개를 확인해 주세요.'
-          );
+          if (mountedRef.current) {
+            setRenderError(
+              econErr?.message || '오늘 1트랙 AI 보정 이용 한도 또는 조개를 확인해 주세요.'
+            );
+          }
           return;
         }
       }
@@ -1104,15 +1233,25 @@ export default function AiMixingStudio({
                 : {}),
             },
             body: fd,
+            signal: renderCtrl.signal,
           }),
         {
+          signal: renderCtrl.signal,
           onRetry: (attempt, maxRetries) => {
-            setQueueRetryMsg(
-              `풀트랙 렌더링 대기 중이에요 (잠시 후 자동 재시도 ${attempt}/${maxRetries})...`
-            );
+            if (mountedRef.current) {
+              setQueueRetryMsg(
+                `풀트랙 렌더링 대기 중이에요 (잠시 후 자동 재시도 ${attempt}/${maxRetries})...`
+              );
+            }
           },
         }
       );
+      if (renderCtrl.signal.aborted || !mountedRef.current) {
+        await refundOnce().catch(() => {
+          // ignore refund error during abort
+        });
+        return;
+      }
       setQueueRetryMsg('');
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1123,6 +1262,12 @@ export default function AiMixingStudio({
       }
 
       const blob = await res.blob();
+      if (renderCtrl.signal.aborted || !mountedRef.current) {
+        await refundOnce().catch(() => {
+          // ignore refund error during abort
+        });
+        return;
+      }
       const metricsObj = decodeBase64JsonHeader(res.headers.get('X-KKIRI-Mix-Metrics'));
       const handoffObj = decodeBase64JsonHeader(res.headers.get('X-KKIRI-Mix-Handoff'));
       const stem = (file.name || 'track').replace(/\.[^.]+$/, '');
@@ -1142,8 +1287,15 @@ export default function AiMixingStudio({
         return;
       }
 
-      revokeUrlSafe(lastDownloadUrlRef.current);
       const dlUrl = URL.createObjectURL(blob);
+      if (renderCtrl.signal.aborted || !mountedRef.current) {
+        revokeUrlSafe(dlUrl);
+        await refundOnce().catch(() => {
+          // ignore refund error during abort
+        });
+        return;
+      }
+      safeRetireUrl(lastDownloadUrlRef.current);
       const outFile = new File([blob], outName, { type: 'audio/wav' });
       lastDownloadUrlRef.current = dlUrl;
       setLastDownload({ url: dlUrl, name: outName, metrics: metricsObj, file: outFile });
@@ -1156,12 +1308,18 @@ export default function AiMixingStudio({
       trackFunnel('mix', 'success');
       toast.success('24-bit WAV 풀트랙 1트랙 보정 파일 저장이 시작되었습니다.');
     } catch (err) {
+      if (err?.name === 'AbortError' || renderCtrl.signal.aborted) {
+        await refundOnce().catch(() => {
+          // ignore refund error during abort
+        });
+        return;
+      }
       trackFunnel('mix', 'fail');
-      setQueueRetryMsg('');
+      if (mountedRef.current) setQueueRetryMsg('');
       let baseMsg = err?.message || '풀트랙 렌더링 중 오류가 발생했습니다.';
-      if (hubConsumed) {
+      if (hubConsumed && !refunded) {
         try {
-          await refundFeature('ai_mixing', hubConsumed.shells_spent ?? 0);
+          await refundOnce();
           if (!isHubAdmin) {
             baseMsg +=
               (hubConsumed.shells_spent ?? 0) > 0
@@ -1172,9 +1330,12 @@ export default function AiMixingStudio({
           // ignore refund error so original message stays visible
         }
       }
-      setRenderError(baseMsg);
+      if (mountedRef.current) setRenderError(baseMsg);
     } finally {
-      setRenderLoading('');
+      if (fullRenderAbortRef.current === renderCtrl) {
+        fullRenderAbortRef.current = null;
+      }
+      if (mountedRef.current) setRenderLoading('');
     }
   };
 
@@ -1185,6 +1346,10 @@ export default function AiMixingStudio({
       onOpenAuth?.();
       return;
     }
+
+    if (twoTrackWorkerAbortRef.current) twoTrackWorkerAbortRef.current.abort();
+    const workerCtrl = new AbortController();
+    twoTrackWorkerAbortRef.current = workerCtrl;
 
     setTwoTrackRenderLoading(forMastering ? 'master' : 'wav');
     setTwoTrackRenderError('');
@@ -1197,8 +1362,15 @@ export default function AiMixingStudio({
         presetId: twoTrackPresetId,
         settings: twoTrackSettings,
         mode: forMastering ? 'full_mastering' : 'full_download',
-        onProgress: setTwoTrackProgress,
+        signal: workerCtrl.signal,
+        onProgress: (info) => {
+          if (!workerCtrl.signal.aborted && mountedRef.current) {
+            setTwoTrackProgress(info);
+          }
+        },
       });
+
+      if (workerCtrl.signal.aborted || !mountedRef.current) return;
 
       const stem = (vocalFile?.name || beatFile?.name || 'kkiri_mix').replace(/\.[^.]+$/, '');
       const outName = `${stem}_KKIRI_2TRACK_MIX.wav`;
@@ -1222,8 +1394,12 @@ export default function AiMixingStudio({
         return;
       }
 
-      revokeUrlSafe(twoTrackDownloadUrlRef.current);
       const dlUrl = URL.createObjectURL(fullRes.wavBlob);
+      if (workerCtrl.signal.aborted || !mountedRef.current) {
+        revokeUrlSafe(dlUrl);
+        return;
+      }
+      safeRetireUrl(twoTrackDownloadUrlRef.current);
       const outFile = new File([fullRes.wavBlob], outName, { type: 'audio/wav' });
       twoTrackDownloadUrlRef.current = dlUrl;
       setTwoTrackDownload({ url: dlUrl, name: outName, metrics: fullRes.metrics, file: outFile });
@@ -1240,11 +1416,19 @@ export default function AiMixingStudio({
           : '24-bit WAV 2트랙 믹스 저장이 시작되었습니다.'
       );
     } catch (err) {
+      if (err?.name === 'AbortError' || workerCtrl.signal.aborted || !mountedRef.current) {
+        return;
+      }
       trackFunnel('mix', 'fail');
       setTwoTrackRenderError(err?.message || '2트랙 풀트랙 렌더링 중 오류가 발생했습니다.');
     } finally {
-      setTwoTrackRenderLoading('');
-      setTwoTrackProgress(null);
+      if (twoTrackWorkerAbortRef.current === workerCtrl) {
+        twoTrackWorkerAbortRef.current = null;
+        if (mountedRef.current) {
+          setTwoTrackRenderLoading('');
+          setTwoTrackProgress(null);
+        }
+      }
     }
   };
 
@@ -1502,23 +1686,23 @@ export default function AiMixingStudio({
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => !vocalDecoding && vocalInputRef.current?.click()}
+                    onClick={() => !vocalDecoding && !twoTrackRenderLoading && vocalInputRef.current?.click()}
                     onKeyDown={(e) => {
-                      if ((e.key === 'Enter' || e.key === ' ') && !vocalDecoding) {
+                      if ((e.key === 'Enter' || e.key === ' ') && !vocalDecoding && !twoTrackRenderLoading) {
                         e.preventDefault();
                         vocalInputRef.current?.click();
                       }
                     }}
                     onDragOver={(e) => {
                       e.preventDefault();
-                      setVocalDragActive(true);
+                      if (!twoTrackRenderLoading) setVocalDragActive(true);
                     }}
                     onDragLeave={() => setVocalDragActive(false)}
                     onDrop={(e) => {
                       e.preventDefault();
                       setVocalDragActive(false);
                       const f = e.dataTransfer.files?.[0];
-                      if (f && !vocalDecoding) void handleSelectTwoTrackFile('vocal', f);
+                      if (f && !vocalDecoding && !twoTrackRenderLoading) void handleSelectTwoTrackFile('vocal', f);
                     }}
                     className={`relative flex min-h-[192px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed px-4 py-6 text-center transition ${
                       vocalDragActive || vocalBuffer
@@ -1559,23 +1743,23 @@ export default function AiMixingStudio({
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => !beatDecoding && beatInputRef.current?.click()}
+                    onClick={() => !beatDecoding && !twoTrackRenderLoading && beatInputRef.current?.click()}
                     onKeyDown={(e) => {
-                      if ((e.key === 'Enter' || e.key === ' ') && !beatDecoding) {
+                      if ((e.key === 'Enter' || e.key === ' ') && !beatDecoding && !twoTrackRenderLoading) {
                         e.preventDefault();
                         beatInputRef.current?.click();
                       }
                     }}
                     onDragOver={(e) => {
                       e.preventDefault();
-                      setBeatDragActive(true);
+                      if (!twoTrackRenderLoading) setBeatDragActive(true);
                     }}
                     onDragLeave={() => setBeatDragActive(false)}
                     onDrop={(e) => {
                       e.preventDefault();
                       setBeatDragActive(false);
                       const f = e.dataTransfer.files?.[0];
-                      if (f && !beatDecoding) void handleSelectTwoTrackFile('beat', f);
+                      if (f && !beatDecoding && !twoTrackRenderLoading) void handleSelectTwoTrackFile('beat', f);
                     }}
                     className={`relative flex min-h-[192px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed px-4 py-6 text-center transition ${
                       beatDragActive || beatBuffer
@@ -1624,8 +1808,9 @@ export default function AiMixingStudio({
                         <button
                           key={preset.id}
                           type="button"
+                          disabled={Boolean(twoTrackPreviewLoading || twoTrackRenderLoading)}
                           onClick={() => handleSelectPreset(preset.id)}
-                          className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12px] font-bold transition ${
+                          className={`cursor-pointer rounded-lg border px-3 py-1.5 text-[12px] font-bold transition disabled:opacity-50 ${
                             active
                               ? 'border-[#1ed760]/60 bg-[#0d2918] text-white'
                               : 'border-white/[0.08] bg-[#15151c] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
@@ -2660,23 +2845,23 @@ export default function AiMixingStudio({
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => !vocalDecoding && vocalInputRef.current?.click()}
+                onClick={() => !vocalDecoding && !twoTrackRenderLoading && vocalInputRef.current?.click()}
                 onKeyDown={(e) => {
-                  if ((e.key === 'Enter' || e.key === ' ') && !vocalDecoding) {
+                  if ((e.key === 'Enter' || e.key === ' ') && !vocalDecoding && !twoTrackRenderLoading) {
                     e.preventDefault();
                     vocalInputRef.current?.click();
                   }
                 }}
                 onDragOver={(e) => {
                   e.preventDefault();
-                  setVocalDragActive(true);
+                  if (!twoTrackRenderLoading) setVocalDragActive(true);
                 }}
                 onDragLeave={() => setVocalDragActive(false)}
                 onDrop={(e) => {
                   e.preventDefault();
                   setVocalDragActive(false);
                   const f = e.dataTransfer.files?.[0];
-                  if (f && !vocalDecoding) void handleSelectTwoTrackFile('vocal', f);
+                  if (f && !vocalDecoding && !twoTrackRenderLoading) void handleSelectTwoTrackFile('vocal', f);
                 }}
                 className={
                   vocalBuffer && beatBuffer
@@ -2750,23 +2935,23 @@ export default function AiMixingStudio({
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => !beatDecoding && beatInputRef.current?.click()}
+                onClick={() => !beatDecoding && !twoTrackRenderLoading && beatInputRef.current?.click()}
                 onKeyDown={(e) => {
-                  if ((e.key === 'Enter' || e.key === ' ') && !beatDecoding) {
+                  if ((e.key === 'Enter' || e.key === ' ') && !beatDecoding && !twoTrackRenderLoading) {
                     e.preventDefault();
                     beatInputRef.current?.click();
                   }
                 }}
                 onDragOver={(e) => {
                   e.preventDefault();
-                  setBeatDragActive(true);
+                  if (!twoTrackRenderLoading) setBeatDragActive(true);
                 }}
                 onDragLeave={() => setBeatDragActive(false)}
                 onDrop={(e) => {
                   e.preventDefault();
                   setBeatDragActive(false);
                   const f = e.dataTransfer.files?.[0];
-                  if (f && !beatDecoding) void handleSelectTwoTrackFile('beat', f);
+                  if (f && !beatDecoding && !twoTrackRenderLoading) void handleSelectTwoTrackFile('beat', f);
                 }}
                 className={
                   vocalBuffer && beatBuffer
@@ -2888,7 +3073,7 @@ export default function AiMixingStudio({
                       </span>
                       <button
                         type="button"
-                        disabled={twoTrackPreviewLoading}
+                        disabled={Boolean(twoTrackPreviewLoading || twoTrackRenderLoading)}
                         onClick={handleApplySuggestedSync}
                         className="rounded-md border border-sky-400/45 bg-sky-500/15 px-2 py-0.5 font-semibold text-sky-200 transition hover:bg-sky-500/25"
                       >
@@ -2915,7 +3100,7 @@ export default function AiMixingStudio({
                           <button
                             key={preset.id}
                             type="button"
-                            disabled={twoTrackPreviewLoading}
+                            disabled={Boolean(twoTrackPreviewLoading || twoTrackRenderLoading)}
                             onClick={() => handleSelectPreset(preset.id)}
                             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-bold transition disabled:opacity-50 ${
                               active
@@ -2945,7 +3130,7 @@ export default function AiMixingStudio({
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          disabled={twoTrackPreviewLoading}
+                          disabled={Boolean(twoTrackPreviewLoading || twoTrackRenderLoading)}
                           onClick={handleResetTwoTrackPreset}
                           className="rounded-lg border border-white/10 bg-[#1b1b22] px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-white/25"
                         >
@@ -2954,7 +3139,7 @@ export default function AiMixingStudio({
                         {twoTrackDirty && (
                           <button
                             type="button"
-                            disabled={twoTrackPreviewLoading}
+                            disabled={Boolean(twoTrackPreviewLoading || twoTrackRenderLoading)}
                             onClick={() =>
                               void runTwoTrackPreview(
                                 vocalBuffer,
@@ -2990,8 +3175,9 @@ export default function AiMixingStudio({
                               max={slider.max}
                               step={slider.step}
                               value={val}
+                              disabled={Boolean(twoTrackRenderLoading)}
                               onChange={(e) => handleSliderChange(slider.key, e.target.value)}
-                              className="w-full accent-[#1ed760]"
+                              className="w-full accent-[#1ed760] disabled:opacity-50"
                             />
                             <div className="text-[11px] text-zinc-400">{slider.hint}</div>
                           </label>

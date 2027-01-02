@@ -188,6 +188,44 @@ class HubEconomyServiceTests(unittest.TestCase):
         self.assertEqual(c1["used_source"], "admin")
         self.assertEqual(c2["used_source"], "admin")
 
+    def test_title_picker_two_tier_cost_and_cover_event_voucher_parity(self) -> None:
+        uid = "u-parity"
+        # Earn 6 shells
+        for d in range(4):
+            self.svc.complete_mission(uid, "attendance", self.base_dt + timedelta(days=d))
+        day4 = self.base_dt + timedelta(days=3)
+        # 2-5 tracks -> 3 shells
+        t_ep = self.svc.consume_feature(uid, "title_picker", day4, track_count=4)
+        self.assertEqual(t_ep["shells_spent"], 3)
+        self.assertEqual(t_ep["economy"]["daily_pass"]["title_ep_shell_cost"], 3)
+        self.assertEqual(t_ep["economy"]["mission_shells"], 3)
+        # 6-10 tracks needs 5 shells -> 402
+        with self.assertRaises(he.EconomyError) as ctx:
+            self.svc.consume_feature(uid, "title_picker", day4, track_count=7)
+        self.assertEqual(ctx.exception.status_code, 402)
+
+        # Grant studio cover event voucher directly in sentinel date and verify free consumption + refund
+        with self.svc._open_repo() as repo:
+            repo.insert_mission(
+                uid,
+                he.EVENT_SENTINEL_DATE,
+                he.EVENT_STUDIO_COVER_GRANTED_KEY,
+                0,
+                0,
+                day4.isoformat(),
+            )
+        st = self.svc.get_status(uid, day4)
+        self.assertEqual(st["daily_pass"]["cover_free_vouchers"], 1)
+        self.assertTrue(st["daily_pass"]["studio_cover_event_claimed"])
+        used = self.svc.consume_feature(uid, "album_cover", day4)
+        self.assertEqual(used["used_source"], "event_voucher")
+        self.assertEqual(used["shells_spent"], 0)
+        self.assertEqual(used["economy"]["daily_pass"]["cover_free_vouchers"], 0)
+        self.svc.refund_feature(uid, "album_cover", 0, day4, refund_voucher=True)
+        st_after = self.svc.get_status(uid, day4)
+        self.assertEqual(st_after["daily_pass"]["cover_free_vouchers"], 1)
+        self.assertEqual(st_after["daily_pass"]["cover_daily_remaining"], 1)
+
 
 class HubRouterIntegrationTests(unittest.TestCase):
     def setUp(self) -> None:

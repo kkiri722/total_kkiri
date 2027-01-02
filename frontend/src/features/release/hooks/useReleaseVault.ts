@@ -32,6 +32,8 @@ interface PersistCompiledParams {
   fixedCoverSummary: string | null;
   fixedAudioCount: number;
   isSampleMode: boolean;
+  cellOverrides?: Record<string, string>;
+  cellOverridesByTemplate?: Record<string, Record<string, string>>;
 }
 
 export function useReleaseVault() {
@@ -75,6 +77,8 @@ export function useReleaseVault() {
       fixedCoverSummary,
       fixedAudioCount,
       isSampleMode,
+      cellOverrides,
+      cellOverridesByTemplate,
     } = params;
     const compiledB64 = res.patched_xlsx_base64 || res.patched_docx_base64;
     if (!compiledB64 || isSampleMode) return;
@@ -111,9 +115,14 @@ export function useReleaseVault() {
           compiledBase64: compiledB64,
           templateBase64: tmpl?.base64 ?? null,
           presetId: tmpl ? null : pid,
+          cellOverrides: cellOverrides ? { ...cellOverrides } : undefined,
           updatedAt: nowTs,
         },
       ],
+      cellOverrides: cellOverrides ? { ...cellOverrides } : undefined,
+      cellOverridesByTemplate: cellOverridesByTemplate
+        ? structuredClone(cellOverridesByTemplate)
+        : undefined,
       coverThumbDataUrl: null,
       fixedCoverSummary,
       fixedAudioCount,

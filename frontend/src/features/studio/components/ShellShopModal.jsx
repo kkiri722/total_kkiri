@@ -40,7 +40,8 @@ export default function ShellShopModal({
   const [historyItems, setHistoryItems] = useState([]);
   const [agreedPolicy, setAgreedPolicy] = useState(false);
   const isPlayPlatform = isPlayBillingPlatform();
-  const showBillingUi = isPlayPlatform || catalogState.inTwaBilling;
+  const showBillingUi =
+    (isPlayPlatform || catalogState.inTwaBilling) && catalogState.billingReady;
 
   const refreshCatalog = useCallback(async () => {
     setCatalogState((prev) => ({ ...prev, loading: true }));
@@ -587,20 +588,20 @@ export default function ShellShopModal({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                   <div>
                     {isEn
-                      ? 'Deep Coach (3) · Master MP3 (3) / WAV (5)'
-                      : 'Deep Coach (3) · 마스터링 MP3 (3) / WAV (5)'}
+                      ? 'Deep Coach (3) · Mastering (2) · 1-Track WAV (2)'
+                      : 'Deep Coach (3) · 마스터링 (2) · 1트랙 WAV (2)'}
                   </div>
                   <div>
                     {isEn
-                      ? 'Title Picker (5) · Album Cover (15)'
-                      : '타이틀 선정 (5) · 앨범 커버 생성 (15)'}
+                      ? 'Title Picker (3–5) · Album Cover (5)'
+                      : '타이틀 선정 (3~5) · 앨범 커버 생성 (5)'}
                   </div>
                 </div>
               </div>
               <div style={{ color: '#7dd3fc', marginTop: '5px', fontWeight: 700 }}>
                 {isEn
-                  ? 'Tip: Analyze 1 track daily and KKIRI gifts you +1 Shell!'
-                  : '꿀팁: 매일 1곡 분석을 완료하면 끼리가 조개 +1개를 선물해 드려요!'}
+                  ? 'Tip: Complete daily missions to earn up to 20 free Mission Shells!'
+                  : '꿀팁: 매일 무료 패스 + 오늘의 미션으로 조개를 최대 20개까지 모을 수 있어요!'}
               </div>
             </div>
 
@@ -913,11 +914,26 @@ export default function ShellShopModal({
                   }}
                 >
                   <div style={{ fontSize: '13px', fontWeight: 900, color: '#1ed760' }}>
-                    {isEn ? 'Free Shell Rewards & Wallet Sync' : '무료 조개 적립 · 계정 지갑 동기화'}
+                    {isEn ? 'Free Daily Passes & Mission Shells' : '무료 일일 패스 · 미션 조개 적립'}
                   </div>
-                  <div>• {isEn ? 'Sign-up welcome bonus: +4 Shells' : '회원가입 웰컴 조개: +4개 즉시 지급'}</div>
-                  <div>• {isEn ? 'First track analysis bonus: +6 Shells (10 total)' : '첫 1곡 분석 런칭 보너스: +6개 (총 10개)'}</div>
-                  <div>• {isEn ? 'Daily bonus: +1 Shell on your first track analysis each day' : '매일 첫 1곡 분석 완료 시 +1개 선물'}</div>
+                  <div>
+                    •{' '}
+                    {isEn
+                      ? 'Daily free passes: 10 Track Scans · 1 AI Mastering · 1 Deep Coach · 6 1-Track Compares'
+                      : '매일 무료 패스: 곡 분석 10회 · AI 마스터링 1회 · Deep Coach 1회 · 1트랙 비교 6회'}
+                  </div>
+                  <div>
+                    •{' '}
+                    {isEn
+                      ? 'Daily missions & check-in streaks: stack up to 20 free Mission Shells'
+                      : '오늘의 미션 · 연속 출석 보상: 미션 조개 최대 20개까지 무료 적립'}
+                  </div>
+                  <div>
+                    •{' '}
+                    {isEn
+                      ? 'Each reward expires 30 days after credit (oldest spent first)'
+                      : '지급일 기준 30일 순차 자동 소멸 (사용 시 만료 임박분 우선 차감)'}
+                  </div>
                   <div style={{ color: '#a1a1aa', fontSize: '11.5px', paddingTop: '4px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
                     {isEn
                       ? 'Your Shell balance automatically syncs across every device signed in with the same account.'
@@ -942,7 +958,7 @@ export default function ShellShopModal({
                         cursor: 'pointer',
                       }}
                     >
-                      {isEn ? 'Sign In for 4+6 Free Shells' : '로그인하고 무료 🐚 4+6개 받기'}
+                      {isEn ? 'Sign In for Daily Passes & Missions' : '로그인하고 매일 무료 패스 · 미션 조개 받기'}
                     </button>
                   ) : (
                     <div style={{ display: 'flex', gap: '8px' }}>

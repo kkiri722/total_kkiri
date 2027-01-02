@@ -14,6 +14,7 @@ import {
   computeWcagContrastRatio,
   findHitStickerLayerId,
   findHitTextLayerId,
+  injectJpegXmpPacket,
   mapPanToSourceSpace,
   normalizeStrokePoint,
   snapNormalizedCoord,
@@ -241,5 +242,65 @@ describe('photoCoverEngine', () => {
     expect(mapPanToSourceSpace(0.3, -0.2, 180, false)).toEqual([-0.3, 0.2]);
     expect(mapPanToSourceSpace(0.3, -0.2, 270, false)).toEqual([0.2, 0.3]);
     expect(mapPanToSourceSpace(0.3, -0.2, 90, true)).toEqual([-0.2, 0.3]);
+  });
+
+  it('injects Adobe XMP APP1 segment right after JPEG SOI and matches localMediaParser format', async () => {
+    const minimalJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9]);
+    const jpegBlob = new Blob([minimalJpeg], { type: 'image/jpeg' });
+    const aiXmp = buildAiCompositeXmpPacket();
+
+    const injected = await injectJpegXmpPacket(jpegBlob, aiXmp);
+    const out = new Uint8Array(await injected.arrayBuffer());
+    const dv = new DataView(out.buffer);
+
+    expect(injected.type).toBe('image/jpeg');
+    expect(out[0]).toBe(0xff);
+    expect(out[1]).toBe(0xd8);
+    expect(out[2]).toBe(0xff);
+    expect(out[3]).toBe(0xe1);
+
+    const segLen = dv.getUint16(4, false);
+    const segStart = 6;
+    const ns = 'http://ns.adobe.com/xap/1.0/\0';
+    const xmpBytes = new TextEncoder().encode(aiXmp);
+    expect(segLen).toBe(2 + ns.length + xmpBytes.length);
+
+    let segAscii = '';
+    for (let i = 0; i < segLen - 2; i += 1) {
+      segAscii += String.fromCharCode(out[segStart + i]);
+    }
+    expect(segAscii.slice(0, 4)).toBe('http');
+    expect(segAscii.startsWith(ns)).toBe(true);
+    expect(segAscii.toLowerCase()).toContain('trainedalgorithmicmedia');
+
+    // Original content preserved immediately after APP1 segment
+    expect(Array.from(out.subarray(4 + segLen))).toEqual(Array.from(minimalJpeg.subarray(2)));
+
+    // Human photo XMP omits trainedalgorithmicmedia
+    const humanInjected = await injectJpegXmpPacket(jpegBlob, buildHumanPhotoXmpPacket(true));
+    const humanOut = new Uint8Array(await humanInjected.arrayBuffer());
+    const humanSegLen = new DataView(humanOut.buffer).getUint16(4, false);
+    let humanAscii = '';
+    for (let i = 0; i < humanSegLen - 2; i += 1) {
+      humanAscii += String.fromCharCode(humanOut[6 + i]);
+    }
+    expect(humanAscii.slice(0, 4)).toBe('http');
+    expect(humanAscii.toLowerCase()).not.toContain('trainedalgorithmicmedia');
+    expect(humanAscii).toContain('humanEdits');
+  });
+
+  it('returns original blob unchanged for invalid JPEG or oversized XMP packet', async () => {
+    const pngHeader = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])], {
+      type: 'image/png',
+    });
+    const unchangedInvalid = await injectJpegXmpPacket(pngHeader, buildHumanPhotoXmpPacket(false));
+    expect(unchangedInvalid).toBe(pngHeader);
+
+    const minimalJpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], {
+      type: 'image/jpeg',
+    });
+    const oversizedXmp = 'x'.repeat(65536);
+    const unchangedOversized = await injectJpegXmpPacket(minimalJpeg, oversizedXmp);
+    expect(unchangedOversized).toBe(minimalJpeg);
   });
 });

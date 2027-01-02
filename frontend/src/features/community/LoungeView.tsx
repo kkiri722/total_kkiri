@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { getFreshAccessToken } from '../../shared/auth/supabaseClient';
 import { useHubEconomy } from '../../shared/economy/HubEconomyContext';
 import { resolveApiUrl } from '../release/api/client';
 import {
@@ -85,9 +86,36 @@ export function LoungeView() {
   const [lifelineUsed, setLifelineUsed] = useState(false);
   const [lifelineLoading, setLifelineLoading] = useState(false);
   const [hintFeedbackMode, setHintFeedbackMode] = useState<'none' | 'hint' | 'lifeline'>('none');
-  const [streakState, setStreakState] = useState<QuizStreakState>(() => loadQuizStreak());
+  const [streakState, setStreakState] = useState<QuizStreakState>(() =>
+    loadQuizStreak(getKstDateKey(), userId ?? undefined),
+  );
 
   const gradingInFlightRef = useRef(false);
+  const attemptSeqRef = useRef(0);
+  const prevUserIdRef = useRef<string | null>(userId);
+
+  useEffect(() => {
+    if (prevUserIdRef.current === userId) return;
+    prevUserIdRef.current = userId;
+    attemptSeqRef.current += 1;
+    gradingInFlightRef.current = false;
+    setQuizQuestions([]);
+    setQuizAnswers({});
+    setGradedMap({});
+    setGradingQuestionId(null);
+    setActiveStep(0);
+    setShowSummary(false);
+    setCombo(0);
+    setMaxCombo(0);
+    setElapsedSec(0);
+    setLastFeedback('idle');
+    setRevealedHints({});
+    setEliminatedMap({});
+    setLifelineUsed(false);
+    setLifelineLoading(false);
+    setHintFeedbackMode('none');
+    setStreakState(loadQuizStreak(getKstDateKey(), userId ?? undefined));
+  }, [userId]);
 
   const dailyQuizMissionDone = useMemo(
     () => Boolean(economy?.missions?.some((m) => m.key === 'daily_quiz' && m.completed)),
@@ -160,20 +188,28 @@ export function LoungeView() {
       if (optIdx < 0 || optIdx >= question.options.length) return;
 
       gradingInFlightRef.current = true;
+      const seqAtStart = attemptSeqRef.current;
       setGradingQuestionId(question.id);
       setHintFeedbackMode('none');
       setQuizAnswers((prev) => ({ ...prev, [question.id]: optIdx }));
 
       try {
+        const token = userId ? await getFreshAccessToken() : '';
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
         const res = await fetch(resolveApiUrl('/api/hub/daily-quiz/submit'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             answers: [{ question_id: question.id, selected_index: optIdx }],
           }),
         });
+        if (attemptSeqRef.current !== seqAtStart) return;
         if (!res.ok) throw new Error('채점에 실패했습니다.');
         const data = (await res.json()) as DailyQuizSubmitResponse;
+        if (attemptSeqRef.current !== seqAtStart) return;
         const graded = data.results?.[0];
         if (!graded) throw new Error('채점 결과를 확인하지 못했습니다.');
 
@@ -196,7 +232,7 @@ export function LoungeView() {
           playQuizSfx(nextCorrectCount === quizQuestions.length ? 'perfect' : 'pass', sfxEnabled);
           const nextStreak = updateQuizStreak(streakState, getKstDateKey());
           setStreakState(nextStreak);
-          saveQuizStreak(nextStreak);
+          saveQuizStreak(nextStreak, userId ?? undefined);
           if (!dailyQuizMissionDone) {
             void completeMission('daily_quiz');
           }
@@ -207,6 +243,7 @@ export function LoungeView() {
           }
         }
       } catch (err) {
+        if (attemptSeqRef.current !== seqAtStart) return;
         setQuizAnswers((prev) => {
           const copy = { ...prev };
           delete copy[question.id];
@@ -214,8 +251,10 @@ export function LoungeView() {
         });
         toast.error(err instanceof Error ? err.message : '퀴즈 채점 중 오류가 발생했습니다.');
       } finally {
-        gradingInFlightRef.current = false;
-        setGradingQuestionId(null);
+        if (attemptSeqRef.current === seqAtStart) {
+          gradingInFlightRef.current = false;
+          setGradingQuestionId(null);
+        }
       }
     },
     [
@@ -228,6 +267,7 @@ export function LoungeView() {
       quizQuestions,
       sfxEnabled,
       streakState,
+      userId,
     ],
   );
 
@@ -248,6 +288,7 @@ export function LoungeView() {
 
   const handleUseLifeline = useCallback(async () => {
     if (!currentQuestion || currentGraded || lifelineUsed || lifelineLoading) return;
+    const seqAtStart = attemptSeqRef.current;
     setLifelineLoading(true);
     try {
       const res = await fetch(resolveApiUrl('/api/hub/daily-quiz/lifeline'), {
@@ -255,8 +296,10 @@ export function LoungeView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question_id: currentQuestion.id }),
       });
+      if (attemptSeqRef.current !== seqAtStart) return;
       if (!res.ok) throw new Error('오답 소거 찬스를 사용하지 못했습니다.');
       const data = (await res.json()) as { eliminated_index?: number };
+      if (attemptSeqRef.current !== seqAtStart) return;
       if (typeof data.eliminated_index !== 'number') {
         throw new Error('소거할 오답 정보를 확인하지 못했습니다.');
       }
@@ -266,9 +309,12 @@ export function LoungeView() {
       setReactionTick((prev) => prev + 1);
       playQuizSfx('hint', sfxEnabled);
     } catch (err) {
+      if (attemptSeqRef.current !== seqAtStart) return;
       toast.error(err instanceof Error ? err.message : '오답 소거 중 오류가 발생했습니다.');
     } finally {
-      setLifelineLoading(false);
+      if (attemptSeqRef.current === seqAtStart) {
+        setLifelineLoading(false);
+      }
     }
   }, [currentGraded, currentQuestion, lifelineLoading, lifelineUsed, sfxEnabled]);
 
@@ -287,6 +333,8 @@ export function LoungeView() {
   }, [allGraded, nextUnansweredIdx]);
 
   const handleRetryDailyQuiz = useCallback(() => {
+    attemptSeqRef.current += 1;
+    gradingInFlightRef.current = false;
     setQuizAnswers({});
     setGradedMap({});
     setGradingQuestionId(null);

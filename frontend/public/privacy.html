@@ -5,52 +5,145 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>개인정보처리방침 - KKIRI the plug</title>
   <style>
-    body { background: #09090b; color: #e4e4e7; font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px; line-height: 1.75; }
-    h1 { color: #1ed760; font-size: 22px; margin-bottom: 8px; }
-    h2 { color: #ffffff; font-size: 16px; margin-top: 24px; margin-bottom: 8px; }
+    body { background: #09090b; color: #e4e4e7; font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 920px; margin: 0 auto; padding: 32px 20px; line-height: 1.75; }
+    h1 { color: #1ed760; font-size: 22px; margin-bottom: 6px; }
+    h2 { color: #ffffff; font-size: 16px; margin-top: 26px; margin-bottom: 8px; }
+    h3 { color: #e4e4e7; font-size: 14px; margin-top: 16px; margin-bottom: 6px; }
     p, li { font-size: 14px; color: #d4d4d8; }
-    .card { background: #18181b; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 20px; margin-top: 16px; }
+    .meta { font-size: 12.5px; color: #a1a1aa; margin-bottom: 14px; }
+    .card { background: #18181b; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 22px; margin-top: 16px; }
+    .table-wrap { overflow-x: auto; margin-top: 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 720px; }
+    th, td { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 10px 11px; text-align: left; vertical-align: top; color: #d4d4d8; }
+    th { background: rgba(255,255,255,0.05); color: #ffffff; font-weight: 600; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    .notice { background: rgba(30,215,96,0.08); border: 1px solid rgba(30,215,96,0.3); border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #dcfce7; margin-top: 12px; }
     a { color: #1ed760; text-decoration: none; }
+    code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
   </style>
 </head>
 <body>
   <h1>KKIRI the plug 개인정보처리방침 (Privacy Policy)</h1>
-  <p>시행일자: 2027년 1월 1일 (개정)</p>
+  <div class="meta">시행일자: 2027년 1월 2일 (개정) · 버전: 2027-01-02-v1 · KKIRI the plug 통합 웹서비스</div>
   <div class="card">
     <h2>1. 수집하는 개인정보 항목 및 이용 목적</h2>
     <p><strong>KKIRI the plug</strong>(이하 "서비스")는 통합 웹서비스 제공, 회원 식별, 일일 무료 패스·미션 조개 관리 및 부정 이용 방지를 위해 필요한 최소한의 개인정보만 수집합니다. 통합 웹서비스는 유료 결제를 제공하지 않으므로 신용카드 번호·계좌번호 등 결제 수단 정보를 수집하지 않습니다.</p>
     <ul>
       <li><strong>회원가입·로그인 시:</strong> 이메일 주소, 표시 이름(닉네임), 소셜 로그인 식별자(Google OAuth 이용 시)</li>
-      <li><strong>통합웹 서비스 이용 기록:</strong> 일일 무료 패스 사용 횟수, 끼리 매니저 일일 AI 질문 사용 횟수(대화 원문은 서버 미저장), 미션 조개 보유량(최대 20개)·지급일 기준 30일 순차 만료 이력, 일일 미션·출석 스트릭 기록, 커뮤니티 게시글·댓글·신고·차단, 내 작업실 테마·소품 배치·공개 여부·받은 하트 및 약관 동의 기록</li>
+      <li><strong>동의 증빙 기록:</strong> 회원가입 약관·만 14세 이상·국외 이전 동의 기록(동의 버전, 일시, 필수/선택 구분)</li>
+      <li><strong>통합웹 서비스 이용 기록:</strong> 일일 무료 패스 사용 횟수, 끼리 매니저 일일 AI 질문 사용 횟수(대화 원문은 서버 미저장), 미션 조개 보유량(최대 20개)·지급일 기준 30일 순차 만료 이력, 일일 미션·출석 스트릭 기록, 커뮤니티 게시글·댓글·신고·차단</li>
+      <li><strong>스튜디오 음원 분석 요약 이력(로그인 회원):</strong> 파일명, 장르, 점수 및 코칭 리포트 JSON, 최근 최대 20건 — 원음 파일 제외(마이페이지 <code>3. 내 작업 기록</code>에서 개별·전체 삭제 가능)</li>
+      <li><strong>내 작업실 데이터(로그인 회원):</strong> 내 작업실 배치 정보 및 액자 썸네일(256×256, 최대 3장)·메모·외부 링크(YouTube·SoundCloud), 공개 여부 및 받은 하트</li>
       <li><strong>보안 및 부정 이용 방지:</strong> 로그인 무차별 대입 공격 차단(5회 실패 시 10분 잠금), 무료 한도·어뷰징 방지를 위한 접속 IP 및 기기 식별자(<code>kkiri_device_id</code>)의 <strong>일방향 암호화 해시값</strong>(원본 복원 불가)</li>
     </ul>
 
     <h2>2. 오디오 파일 Zero-Retention 및 브라우저 로컬 처리 원칙</h2>
     <ul>
-      <li><strong>음원 파일 즉시 파기(Zero-Retention):</strong> 스튜디오 1곡 분석·AI 마스터링·Deep Coach를 위해 업로드된 음원(.mp3, .wav 등)은 분석 및 오디오 처리 직후 서버 임시 저장소에서 즉시 삭제되며, 제3자 공개나 AI 모델 학습 데이터로 사용되지 않습니다.</li>
-      <li><strong>브라우저 로컬 전용 처리(Zero-Upload):</strong> 보컬+비트 2트랙 AI 믹스, 릴리즈·발매 탭에서 입력하는 음원, 앨범 커버, 메모, 유통사 양식 및 보관함 데이터와 커버 에디터에서 편집하는 사진은 서버에 영구 저장되지 않고 이용자 브라우저 내부 저장소(<code>localStorage</code> · <code>IndexedDB</code>)에만 보관됩니다.</li>
+      <li><strong>음원 파일 즉시 파기(Zero-Retention):</strong> 스튜디오 1곡 분석·AI 마스터링·1트랙 보정·Deep Coach를 위해 업로드된 음원(.mp3, .wav, .m4a, .flac 등)은 분석 및 오디오 처리 직후 서버 임시 저장소에서 즉시 영구 삭제되며, 제3자 공개나 AI 모델 학습 데이터로 사용되지 않습니다.</li>
+      <li><strong>30초 A/B 마스터링·보정 미리듣기 버퍼(RAM 전용):</strong> AI 마스터링 및 1트랙 빠른 보정의 30초 A/B 미리듣기 오디오는 디스크에 절대 기록되지 않고 서버 메모리(RAM) 버퍼에만 최대 10분간 일시 유지된 뒤 즉시 덮어쓰기·폐기됩니다.</li>
+      <li><strong>릴리즈·발매(<code>/release</code>) 및 로컬 전용 처리(Zero-Upload):</strong> 보컬+비트 2트랙 AI 믹스, 커버 에디터에서 편집하는 사진, 그리고 릴리즈·발매 탭의 <strong>음원 및 앨범 커버 파일 검증·변환</strong>은 서버로 업로드되지 않고 이용자 브라우저 내부(<code>localStorage</code> · <code>IndexedDB</code>)에서만 처리됩니다(Zero-Upload). 단, 이용자가 직접 요청한 릴리즈 <strong>비정형 메모·가사·빈 양식 컴파일 보조</strong>에 한해 해당 텍스트·빈 양식 파일이 서버 메모리에서 일회성 처리되며, 처리용 임시 캐시는 최대 30분 후 자동 만료·파기됩니다(영구 저장 없음).</li>
       <li><strong>끼리 매니저 대화 원문 서버 미보관:</strong> 끼리 매니저와의 대화 내용은 서버 데이터베이스에 저장되지 않으며, 일일 AI 질문 횟수만 원장에서 집계됩니다. 대화 화면은 이용자 브라우저에서만 임시 표시되며 자정(KST)에 자동 정리됩니다.</li>
     </ul>
 
-    <h2>3. 외부 API 처리 위탁 및 국외 전송 고지</h2>
-    <p>서비스는 안정적인 인증과 AI 기능 제공을 위해 아래 외부 인프라를 일회성 API 호출 또는 위탁 처리에 활용합니다.</p>
-    <ul>
-      <li><strong>Supabase:</strong> 회원 인증, 커뮤니티 게시판 및 미션·패스 원장 데이터 저장</li>
-      <li><strong>Resend:</strong> 이메일 회원가입 인증 및 비밀번호 재설정 안내 메일 발송(<code>noreply@kkiriplug.com</code>, 일회성 트랜잭션 메일 전송)</li>
-      <li><strong>Google Gemini API:</strong> Deep Coach 전곡 정밀 청취 코칭(전곡 경량 오디오 · 최대 4분 · 처리 직후 즉시 삭제), AI 앨범 커버 1장 생성(텍스트 프롬프트), 릴리즈 비정형 메모·헤더 매핑 보조(일회성 요청), 타이틀 선정 AI A&amp;R 브리핑(음원 미전송 · 수치 메타데이터 일회성 비교 요약), 끼리 매니저 AI 맞춤 안내(일회성 텍스트 요청 · 대화 원문 미보관)</li>
-      <li><strong>Hugging Face Spaces:</strong> 오디오 DSP 계측 및 마스터링 일회성 연산(처리 직후 음원 삭제)</li>
-      <li><strong>Anthropic:</strong> Gemini 장애·과부하 시 끼리 매니저, 릴리즈 메모·헤더 매핑, 타이틀 선정 AI A&amp;R 브리핑, 앨범 커버 아트 디렉팅의 텍스트 폴백 처리(일회성 요청 · 대화 원문 미보관)</li>
-      <li><strong>OpenAI:</strong> Gemini 장애 시 AI 앨범 커버 이미지 생성 및 Deep Coach 정밀 청취 코칭의 폴백 처리(일회성 요청 · 처리 직후 즉시 삭제)</li>
-      <li><strong>Cloudflare:</strong> 웹사이트 호스팅 및 접속 보안·트래픽 처리</li>
-      <li><strong>Google Analytics(GA4)·Google Tag Manager:</strong> 방문 통계 및 기능 이용 흐름(이탈·성공 집계, 파라미터에 파일명·이메일·가사 등 개인정보 미포함) 분석을 위한 쿠키 기반 이용 행태 수집(개인 식별 목적 아님)</li>
-    </ul>
+    <h2>3. 개인정보 처리 위탁 및 국외 이전 고지 (개인정보 보호법 제28조의8)</h2>
+    <p>서비스는 안정적인 인증, 연산, 보안 및 생성형 AI 기능 제공을 위해 아래와 같이 개인정보 처리 업무를 위탁하거나 국외로 이전합니다. 모든 외부 사업자 호출 시 원음·사진 원본의 장기 보관 및 AI 모델 학습 활용을 금지하는 설정을 적용합니다.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>이전받는 자 (국가)</th>
+            <th>이전 항목</th>
+            <th>이전 시점 및 방법</th>
+            <th>이용 목적 및 보유·이용 기간</th>
+            <th>연락처 · 정책</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Supabase, Inc.</strong><br/>(미국 등 글로벌 리전)</td>
+            <td>이메일, 닉네임, 소셜 식별자, 약관·만 14세·국외 이전 동의 기록, 일일 패스·조개·출석 원장, 분석 요약 JSON(최대 20건), 작업실 배치·썸네일(256×256, 최대 3장)·메모·링크, 커뮤니티 글·댓글·신고·차단, IP/기기 일방향 해시</td>
+            <td>회원가입·로그인 및 기능 이용 시 TLS 암호화 네트워크 전송</td>
+            <td>회원 인증, 데이터베이스 저장·동기화 / <strong>회원 탈퇴 시 즉시 파기</strong> (단, 법령 준수·통계·부정수급 방지용 3개 비식별 테이블은 제4조 참조)</td>
+            <td>privacy@supabase.io<br/><a href="https://supabase.com/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+          <tr>
+            <td><strong>Hugging Face, Inc.</strong><br/>(미국 등 글로벌 리전)</td>
+            <td>업로드 음원(일회성 연산), 릴리즈 비정형 메모·가사·빈 양식(일회성 컴파일), API 인증 토큰, 오류 진단 메타데이터</td>
+            <td>스튜디오·릴리즈 서버 연산 요청 시 TLS 암호화 전송</td>
+            <td>백엔드 API 구동 및 음향 계측·마스터링·1트랙 보정·빈 양식 컴파일 일회성 연산 / <strong>원음 처리 직후 즉시 삭제</strong>, 30초 A/B RAM 버퍼 최대 10분, 메모·빈 양식 임시 캐시 최대 30분 후 자동 만료</td>
+            <td>privacy@huggingface.co<br/><a href="https://huggingface.co/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+          <tr>
+            <td><strong>Google LLC</strong><br/>(미국)</td>
+            <td>① Gemini API: Deep Coach 경량 오디오(최대 4분), AI 아트워크 텍스트 프롬프트, 릴리즈 메모·헤더, 타이틀 수치 요약, 끼리 매니저 질문(PII 마스킹)<br/>② Google OAuth/GSI: 이메일·프로필 기본 식별자<br/>③ GA4/GTM: 쿠키 기반 방문·기능 이용 흐름 통계(파일명·이메일·가사 미포함)</td>
+            <td>AI 기능 요청, Google 로그인 또는 페이지 방문 시 TLS 암호화 전송</td>
+            <td>생성형 AI 분석·생성·안내, 소셜 로그인 인증, 익명 이용 통계 분석 / AI 요청물은 <strong>처리 직후 삭제·대화 원문 미보관</strong>, GA4 통계는 Google 정책상 보존 기간 내 집계 후 파기</td>
+            <td>support-in@google.com<br/><a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+          <tr>
+            <td><strong>Anthropic PBC</strong><br/>(미국)</td>
+            <td>끼리 매니저 질문(PII 마스킹), 릴리즈 비정형 메모·헤더, 타이틀 수치 요약, 커버 아트 디렉팅 텍스트 프롬프트</td>
+            <td>Gemini 장애·과부하 폴백 시 TLS 암호화 전송</td>
+            <td>텍스트 기반 생성형 AI 일회성 폴백 처리 / <strong>처리 직후 삭제·대화 원문 미보관</strong> (API 사업자 무학습 정책)</td>
+            <td>privacy@anthropic.com<br/><a href="https://www.anthropic.com/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+          <tr>
+            <td><strong>OpenAI, L.L.C.</strong><br/>(미국)</td>
+            <td>AI 아트워크 텍스트 프롬프트, Deep Coach 경량 오디오(폴백 시), 끼리 매니저·릴리즈·타이틀 텍스트(폴백 시)</td>
+            <td>Gemini 장애·과부하 폴백 시 TLS 암호화 전송</td>
+            <td>생성형 AI 이미지·오디오·텍스트 일회성 폴백 처리 / <strong>처리 직후 삭제·대화 원문 미보관</strong> (API 사업자 무학습 정책)</td>
+            <td>privacy@openai.com<br/><a href="https://openai.com/policies/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+          <tr>
+            <td><strong>Replicate, Inc.</strong><br/>(미국)</td>
+            <td>AI 아트워크 텍스트 프롬프트 및 비식별 생성 파라미터</td>
+            <td>주 이미지 생성 모델 장애·폴백 시 TLS 암호화 전송</td>
+            <td>AI 앨범 커버 이미지 일회성 폴백 생성 / <strong>처리 완료 후 즉시 폐기</strong></td>
+            <td>privacy@replicate.com<br/><a href="https://replicate.com/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+          <tr>
+            <td><strong>Resend, Inc.</strong><br/>(미국)</td>
+            <td>수신자 이메일 주소, 인증·비밀번호 재설정 링크 메일 본문</td>
+            <td>회원가입 인증·비밀번호 재설정 요청 시 TLS 암호화 전송</td>
+            <td>이메일 인증 및 비밀번호 재설정 트랜잭션 메일 발송(<code>noreply@kkiriplug.com</code>) / <strong>발송 목적 달성 및 로그 보존 기간 경과 후 파기</strong></td>
+            <td>privacy@resend.com<br/><a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+          <tr>
+            <td><strong>Cloudflare, Inc. &amp; Netlify, Inc.</strong><br/>(미국 등 글로벌 엣지)</td>
+            <td>접속 IP, HTTP 요청 헤더, 웹 정적 리소스 전송 로그</td>
+            <td>웹사이트·앱 접속 시 상시 TLS 암호화 전송</td>
+            <td>정적 웹 호스팅, CDN 가속, DDoS·봇 차단 및 접속 보안 / <strong>보안·트래픽 로그 목적 달성 후 자동 순환 파기</strong></td>
+            <td><a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noreferrer">Cloudflare</a> · <a href="https://www.netlify.com/privacy/" target="_blank" rel="noreferrer">Netlify</a></td>
+          </tr>
+          <tr>
+            <td><strong>LangChain, Inc. (LangSmith)</strong><br/>(미국)</td>
+            <td>라우팅 구분, 응답 지연 시간(ms), 인용 KB 문서 ID, 언어 코드 등 <strong>원문 미저장 운영 지표</strong>(질문·답변 원문 미전송)</td>
+            <td>끼리 매니저 응답 완료 시 비동기 TLS 전송</td>
+            <td>챗봇 품질·지연 시간 모니터링 및 오류 감지 / <strong>운영 지표 분석 목적 달성 후 자동 만료·파기</strong></td>
+            <td>privacy@langchain.dev<br/><a href="https://www.langchain.com/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="notice">
+      <strong>국외 이전 거부 방법 및 거부 시 불이익:</strong> 이용자는 회원가입·동의 절차를 진행하지 않거나 [마이페이지 → 1. 내 계정 → 회원 탈퇴] 또는 공식 이메일(<code>436dus@gmail.com</code>)을 통해 국외 이전을 거부할 수 있습니다. 다만, 위 외부 인프라는 클라우드 인증·데이터 저장·AI 연산·메일 발송의 필수 기반이므로, 국외 이전을 거부하실 경우 <strong>회원가입·로그인, 클라우드 기록 동기화, AI 분석·생성, 이메일 인증 등 해당 인프라가 필요한 서비스 기능 이용이 제한</strong>됩니다(비로그인 브라우저 로컬 기능인 2트랙 믹스·라임 체커 등은 계속 이용 가능).
+    </div>
 
     <h2>4. 개인정보의 보유·이용 기간 및 파기 (계정 삭제)</h2>
-    <p>회원 탈퇴 요청 시 회원의 프로필, 일일 패스, 미션 조개, 출석 기록, 커뮤니티 작성 내역 및 분석 기록은 지체 없이 영구 파기됩니다(<code>ON DELETE CASCADE</code>). 미션 조개는 지급(획득)일로부터 30일 경과 시 해당 지급분부터 순차 자동 소멸됩니다.</p>
-    <p>삭제 절차는 <a href="/delete-account.html">계정 및 데이터 삭제 안내 페이지</a>에서 확인하실 수 있습니다.</p>
+    <p>회원 탈퇴 요청 시 회원의 프로필, 일일 패스, 미션 조개 및 지급 로트, 출석 기록, 커뮤니티 작성 내역, 작업실 정보 및 분석 요약 기록은 지체 없이 영구 파기됩니다(<code>ON DELETE CASCADE</code>). 미션 조개는 지급(획득)일로부터 30일 경과 시 해당 지급분부터 순차 자동 소멸됩니다.</p>
+    <ul>
+      <li><strong>비식별 분리 보관 예외 (<code>SET NULL</code> 처리 3종):</strong> 회원 탈퇴 시 사용자 식별자(<code>user_id</code>)는 <code>NULL</code>로 비식별화되며, 아래 3개 테이블에 한해 각 목적 달성 시까지 분리 보관됩니다.
+        <ul>
+          <li><code>shell_purchases</code>: 「전자상거래 등에서의 소비자보호에 관한 법률」 등 관계 법령 준수 목적 <strong>5년 분리 보관</strong>(현재 무료 운영 중으로 유료 결제 내역 없음)</li>
+          <li><code>shell_usage_logs</code>: 서비스 개선 및 이상 탐지를 위한 <strong>비식별 기능 이용 통계</strong></li>
+          <li><code>launch_bonus_claims</code>: 동일 계정·기기의 중복 수령을 막기 위한 <strong>일방향 해시 기반 부정수급 방지 기록</strong></li>
+        </ul>
+      </li>
+    </ul>
+    <p>상세한 삭제 대상 및 브라우저 로컬 데이터 정리 절차는 <a href="/delete-account.html">계정 및 데이터 삭제 안내 페이지</a>에서 확인하실 수 있습니다.</p>
 
     <h2>5. 이용자의 권리 및 개인정보 보호책임자·문의처</h2>
-    <p>이용자는 언제든지 [마이페이지]에서 개인정보 조회·닉네임/비밀번호 변경·로컬 기록 삭제·회원 탈퇴를 직접 수행하거나 공식 창구를 통해 열람·정정·삭제를 요청할 수 있습니다. 서비스 이용 정책 및 면책 기준은 <a href="/terms.html">이용약관 및 운영정책</a>을 따릅니다.</p>
+    <p>이용자는 언제든지 [마이페이지]에서 개인정보 조회·닉네임/비밀번호 변경·로컬 기록 삭제·회원 탈퇴를 직접 수행하거나 공식 창구를 통해 열람·정정·삭제·처리정지를 요청할 수 있습니다. 서비스 이용 정책 및 면책 기준은 <a href="/terms.html">이용약관 및 운영정책</a>을 따릅니다.</p>
     <ul>
       <li><strong>서비스 운영자 / 개인정보 보호책임자:</strong> 고대윤</li>
       <li><strong>공식 CS·개인정보 문의 이메일:</strong> <a href="mailto:436dus@gmail.com">436dus@gmail.com</a></li>

@@ -41,6 +41,8 @@ import {
   listVaultItems,
   type VaultReleaseRecord,
 } from '../release/utils/releaseVaultDb';
+import { clearSavedExportDir } from '../release/utils/exportDirDb';
+import { clearSupportMessages } from '../support_bot/supportBotStorage';
 import {
   extractMetrics,
   formatHistoryDateLabel,
@@ -54,7 +56,10 @@ type MyPageTabId = 'support' | 'account' | 'records';
 const KAKAO_OPENCHAT_URL = 'https://open.kakao.com/me/kkiriai';
 const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/kkiri722';
 const STUDIO_API_BASE_URL = String(
-  import.meta.env.VITE_STUDIO_API_BASE_URL || 'https://kkiri722-kkiri722-hit-backend.hf.space',
+  import.meta.env.VITE_STUDIO_API_BASE_URL ||
+    import.meta.env.VITE_AI_API_BASE_URL ||
+    import.meta.env.VITE_API_URL ||
+    'https://kkiri722-kkiri722-hit-backend.hf.space',
 ).replace(/\/$/, '');
 const COOLDOWN_DAYS = 30;
 const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
@@ -182,7 +187,7 @@ const GUIDE_STEPS: Array<{
     badge: '크리에이티브',
     target: '/creative?tab=cover',
     title: 'AI 아트워크 (1곡 분석 연동 · 일 1회 · 조개 5개)',
-    desc: '2단계 워크벤치(비주얼 쇼케이스 → 핵심 구도 5종 · 프롬프트 반영 강도 3단 올인원 설정)에서 곡 분석 DNA와 15,824곡 차트 색감 데이터를 바탕으로 3000×3000 맞춤 AI 아트워크 1장을 생성합니다.',
+    desc: '2단계 워크벤치(비주얼 쇼케이스 → 핵심 구도 5종 · 프롬프트 반영 강도 3단 올인원 설정)에서 곡 분석 DNA와 16,004곡 차트 색감 데이터를 바탕으로 3000×3000 맞춤 AI 아트워크 1장을 생성합니다.',
   },
   {
     id: 'title',
@@ -582,12 +587,17 @@ export function MyPageView({
       }
 
       try {
+        clearSupportMessages(user.id);
+        localStorage.removeItem(`kkiri_support_chat_v2:${user.id}`);
+        localStorage.removeItem(`kkiri_support_chat_v1:${user.id}`);
+        localStorage.removeItem('kkiri_login_lock_v1');
         localStorage.removeItem(HISTORY_STORAGE_KEY);
         localStorage.removeItem('anr_last_active_result');
         localStorage.removeItem(`kkiri_welcome_seen_${user.id}`);
         localStorage.removeItem(`kkiri_welcomed_${user.id}`);
         localStorage.removeItem(`kkiri_nick_updated_${user.id}`);
         localStorage.removeItem(`kkiri_pw_updated_${user.id}`);
+        sessionStorage.removeItem(`kkiri_econ_snap_v1:${user.id}`);
       } catch {
         // ignore storage cleanup errors
       }
@@ -656,6 +666,7 @@ export function MyPageView({
         for (const t of recentTemplates) {
           await deleteRecentTemplate(t.id);
         }
+        await clearSavedExportDir();
         setVaultItems([]);
         setRecentTemplates([]);
         toast.success('모든 릴리즈 보관함 및 서식 기록을 영구 삭제했습니다.');
@@ -1011,7 +1022,9 @@ export function MyPageView({
                       label: '1트랙 비교',
                       val: !economy
                         ? '--'
-                        : `${economy.daily_pass.mix_free_remaining ?? 6} / ${economy.daily_pass.mix_free_limit ?? 6}`,
+                        : economy.daily_pass.mix_preview_remaining !== undefined
+                          ? `${economy.daily_pass.mix_preview_remaining} / ${economy.daily_pass.mix_preview_limit ?? 6}`
+                          : `일 ${economy.daily_pass.mix_preview_limit ?? 6}회 무료`,
                     },
                   ].map((item) => (
                     <div
@@ -1256,8 +1269,7 @@ export function MyPageView({
             <div className="flex items-start gap-3 rounded-xl border border-amber-400/30 bg-amber-500/[0.08] px-4 py-3.5">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1ed760]" strokeWidth={1.9} />
               <div className="text-[12px] leading-relaxed text-zinc-300">
-                <strong className="text-zinc-100">Zero-Retention & 로컬 기록 삭제 원칙:</strong> KKIRI는 원본 음원과 분석 파일을 서버에 저장하지 않습니다. 아래 목록은{' '}
-                <strong className="text-amber-200">현재 브라우저에만 저장된 로컬 기록</strong>이므로 삭제 시 서버 백업 없이 즉시 영구 삭제되며 복구할 수 없습니다.
+                <strong className="text-zinc-100">Zero-Retention & 기록 삭제 원칙:</strong> KKIRI는 원본 음원 파일을 서버에 절대 저장하지 않습니다. 로그인 시 <strong className="text-zinc-100">분석 요약 리포트(최대 20건)</strong>는 클라우드(<code className="font-mono-code text-[11px] text-zinc-200">analysis_history</code>)와 동기화되며 삭제 시 <strong className="text-amber-200">브라우저와 서버에서 함께 영구 삭제</strong>됩니다. 반면 릴리즈 보관함·최근 서식은 <strong className="text-amber-200">현재 브라우저 IndexedDB에만 저장</strong>되어 삭제 시 복구할 수 없습니다.
               </div>
             </div>
 
@@ -1486,13 +1498,19 @@ export function MyPageView({
           <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#111114] p-5 shadow-2xl">
             <div className="flex items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
               <AlertTriangle className="h-4 w-4 text-amber-400" strokeWidth={2} />
-              <span>로컬 기록 영구 삭제 확인</span>
+              <span>
+                {deleteTarget.kind === 'studio-one' || deleteTarget.kind === 'studio-all'
+                  ? '분석 요약 기록 영구 삭제 확인'
+                  : '로컬 기록 영구 삭제 확인'}
+              </span>
             </div>
             <p className="mt-2.5 text-[12.5px] leading-relaxed text-zinc-300">
               <strong className="text-zinc-100">{deleteTarget.label}</strong> 항목을 삭제하시겠습니까?
             </p>
             <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-100">
-              KKIRI의 Zero-Retention 원칙에 따라 해당 데이터는 서버에 백업되어 있지 않으며, 한 번 삭제하면 다시 복구할 수 없습니다.
+              {deleteTarget.kind === 'studio-one' || deleteTarget.kind === 'studio-all'
+                ? '원본 음원은 서버에 저장되지 않으며, 삭제 시 현재 브라우저와 로그인 계정의 클라우드 분석 요약 기록(analysis_history)에서 모두 영구 삭제되어 복구할 수 없습니다.'
+                : '릴리즈 보관함과 최근 서식은 현재 브라우저의 IndexedDB에만 저장되어 서버 백업이 없으며, 한 번 삭제하면 다시 복구할 수 없습니다.'}
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <button
@@ -1528,8 +1546,9 @@ export function MyPageView({
               <strong className="text-zinc-100">{user.email || currentNickname}</strong> 계정을 영구 삭제하시겠습니까?
             </p>
             <div className="mt-3 space-y-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-red-100">
-              <p>• 보유 중인 잔여 조개(유료·무료 포함)는 즉시 소멸되며 환불·복구가 불가합니다.</p>
-              <p>• 프로필, 스튜디오 서버 이력, 커뮤니티 글·댓글 및 연동 데이터가 영구 파기됩니다.</p>
+              <p>• 보유 중인 미션 조개(무상 지급 포인트), 일일 패스, 작업 기록은 즉시 소멸되며 복구가 불가합니다.</p>
+              <p>• 프로필, 스튜디오 서버 이력(analysis_history), 커뮤니티 글·댓글 및 연동 데이터가 영구 파기됩니다.</p>
+              <p>• 이 브라우저의 릴리즈 보관함·서식(IndexedDB)은 계정 탈퇴와 별개로 로컬에 남을 수 있어, 필요 시 [내 작업 기록] 탭에서 직접 삭제해 주세요.</p>
             </div>
 
             <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-white/[0.08] bg-[#18181b] px-3 py-2.5 text-[12px] text-zinc-200">

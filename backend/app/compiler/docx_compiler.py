@@ -9,7 +9,13 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from app.compiler.char_ngram_matcher import match_header_char_ngram
-from app.compiler.ooxml_reader import ParsedCell, ParsedSheet, ParsedWorkbook, make_cell_ref
+from app.compiler.ooxml_reader import (
+    ParsedCell,
+    ParsedSheet,
+    ParsedWorkbook,
+    make_cell_ref,
+    read_zip_entry_bounded,
+)
 from app.compiler.romanizer import has_hangul, romanize_korean, romanize_person_name
 from app.compiler.web_portal_cards import format_melon_credit_block
 from app.dictionaries.synonyms import normalize_header
@@ -705,9 +711,14 @@ def compile_docx_preview_and_bytes(
     new_doc_bytes = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + serialized).encode("utf-8")
 
     out_buf = io.BytesIO()
+    zip_budget = [0]
     with zipfile.ZipFile(io.BytesIO(wb.raw_bytes), "r") as zin, zipfile.ZipFile(out_buf, "w") as zout:
         for item in zin.infolist():
-            raw_entry = new_doc_bytes if item.filename == "word/document.xml" else zin.read(item.filename)
+            raw_entry = (
+                new_doc_bytes
+                if item.filename == "word/document.xml"
+                else read_zip_entry_bounded(zin, item, zip_budget)
+            )
             new_info = zipfile.ZipInfo(item.filename, date_time=item.date_time)
             new_info.compress_type = item.compress_type
             new_info.external_attr = item.external_attr

@@ -59,6 +59,37 @@ const GENRE_OPTIONS = [
   { id: 'acoustic', ko: '발라드·어쿠스틱', en: 'Acoustic', recStyle: 'balanced' },
 ];
 
+const MASTER_GENRE_ALIAS = {
+  'k-pop': 'k-pop',
+  kpop: 'k-pop',
+  pop: 'k-pop',
+  'indie-pop': 'k-pop',
+  'hip-hop': 'hip-hop',
+  hiphop: 'hip-hop',
+  rap: 'hip-hop',
+  trap: 'hip-hop',
+  'r-n-b': 'r-n-b',
+  rnb: 'r-n-b',
+  soul: 'r-n-b',
+  edm: 'edm',
+  electronic: 'edm',
+  dance: 'edm',
+  rock: 'rock',
+  band: 'rock',
+  metal: 'rock',
+  acoustic: 'acoustic',
+  ballad: 'acoustic',
+  indie: 'acoustic',
+  'singer-songwriter': 'acoustic',
+  folk: 'acoustic',
+};
+
+function resolveMasteringGenre(rawGenre) {
+  const key = String(rawGenre || '').trim().toLowerCase();
+  if (!key) return 'auto';
+  return MASTER_GENRE_ALIAS[key] || 'auto';
+}
+
 const PREVIEW_LOADING_STEPS_KO = [
   '하이라이트 구간의 음압과 저역 밸런스를 살피고 있어요...',
   '먹먹한 대역을 걷어내고 보컬·악기 선명도를 다듬고 있어요...',
@@ -109,6 +140,7 @@ function fmtTime(sec) {
 export default function MasteringStudio({
   user = null,
   hubEmbedded = false,
+  isActive = true,
   shellTokens = 0,
   lang = 'ko',
   incomingTrack = null,
@@ -138,8 +170,25 @@ export default function MasteringStudio({
     duration: gpDuration,
     playTrack,
     loadTrack,
+    retireBlobUrl,
     seekToTime,
   } = useGlobalPlayer();
+  const mountedRef = useRef(true);
+  const retireBlobUrlRef = useRef(retireBlobUrl);
+  const gpCurrentRef = useRef(gpCurrent);
+  const gpIsPlayingRef = useRef(gpIsPlaying);
+  const selectSeqRef = useRef(0);
+  const fullAbortRef = useRef(null);
+  const lastDownloadUrlRef = useRef('');
+
+  useEffect(() => {
+    retireBlobUrlRef.current = retireBlobUrl;
+  }, [retireBlobUrl]);
+
+  useEffect(() => {
+    gpCurrentRef.current = gpCurrent;
+    gpIsPlayingRef.current = gpIsPlaying;
+  }, [gpCurrent, gpIsPlaying]);
 
   const [file, setFile] = useState(null);
   const [sourceFileName, setSourceFileName] = useState('');
@@ -303,30 +352,40 @@ export default function MasteringStudio({
     : playDur;
 
   useEffect(() => {
-    if (!hubEmbedded || !previewData) return;
+    if (!hubEmbedded || !isActive || !previewData) return;
     const t = getAbTrack(abModeRef.current);
-    if (t) loadTrack(t);
-  }, [hubEmbedded, previewData, getAbTrack, loadTrack]);
+    if (!t) return;
+    if (gpIsPlayingRef.current && gpCurrentRef.current && gpCurrentRef.current.id !== t.id) return;
+    loadTrack(t);
+  }, [hubEmbedded, isActive, previewData, getAbTrack, loadTrack]);
 
   useEffect(() => {
-    if (!hubEmbedded || !lastDownload?.url) return;
+    if (!hubEmbedded || !isActive || !lastDownload?.url) return;
+    const targetId = `mastering:${lastDownload.name}`;
+    if (gpIsPlayingRef.current && gpCurrentRef.current && gpCurrentRef.current.id !== targetId) return;
     loadTrack({
-      id: `mastering:${lastDownload.name}`,
+      id: targetId,
       title: lastDownload.name,
       artist: 'KKIRI AI 마스터링 (풀버전)',
       src: lastDownload.url,
       source: 'mastering',
     });
-  }, [hubEmbedded, lastDownload, loadTrack]);
+  }, [hubEmbedded, isActive, lastDownload, loadTrack]);
 
-  // Clean up object URL on unmount / replacement
+  // Clean up object URL & pending requests on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (lastDownload?.url) {
-        URL.revokeObjectURL(lastDownload.url);
+      mountedRef.current = false;
+      if (abortRef.current) abortRef.current.abort();
+      if (fullAbortRef.current) fullAbortRef.current.abort();
+      if (lastDownloadUrlRef.current) {
+        if (retireBlobUrlRef.current) retireBlobUrlRef.current(lastDownloadUrlRef.current);
+        else URL.revokeObjectURL(lastDownloadUrlRef.current);
+        lastDownloadUrlRef.current = '';
       }
     };
-  }, [lastDownload]);
+  }, []);
 
   const stopAllAudio = useCallback(() => {
     ['before', 'after'].forEach((k) => {
@@ -415,6 +474,9 @@ export default function MasteringStudio({
           res = await postPreview(false);
         }
         const data = await res.json().catch(() => ({}));
+        if (ctrl.signal.aborted || abortRef.current !== ctrl || !mountedRef.current) {
+          return;
+        }
         if (!res.ok) {
           if (res.status === 503) {
             throw new Error(data.detail || KKIRI_BUSY_MSG);
@@ -432,11 +494,13 @@ export default function MasteringStudio({
         trackEvent('mastering_preview', { style, intensity, genre });
         trackFunnel('master', 'success');
       } catch (err) {
-        if (err?.name === 'AbortError') return;
+        if (err?.name === 'AbortError' || ctrl.signal.aborted || abortRef.current !== ctrl || !mountedRef.current) {
+          return;
+        }
         trackFunnel('master', 'fail');
         setPreviewError(err?.message || (isEn ? 'Failed to generate preview.' : '미리듣기 처리 중 오류가 발생했습니다.'));
       } finally {
-        if (abortRef.current === ctrl) {
+        if (abortRef.current === ctrl && mountedRef.current) {
           setPreviewLoading(false);
         }
       }
@@ -462,12 +526,18 @@ export default function MasteringStudio({
     }
     manualOverrideRef.current = false;
     const handoffObj = incomingTrack.mixHandoff || null;
+    const mappedGenre = resolveMasteringGenre(incomingTrack?.analysisResult?.detected_genre);
     mixHandoffRef.current = handoffObj;
     setIncomingMixHandoff(handoffObj);
     setFile(f);
     setSourceFileName(incomingTrack.originalFileName || incomingTrack.fileName || f.name || '');
     setHighlightOffset(hl);
-    setGenre('auto');
+    setGenre(mappedGenre);
+    if (lastDownloadUrlRef.current) {
+      if (retireBlobUrlRef.current) retireBlobUrlRef.current(lastDownloadUrlRef.current);
+      else URL.revokeObjectURL(lastDownloadUrlRef.current);
+      lastDownloadUrlRef.current = '';
+    }
     setLastDownload(null);
 
     const matchesPrewarm = prewarmedMaster?.file === f;
@@ -495,7 +565,7 @@ export default function MasteringStudio({
       if (prewarmedMaster?.fileKey) {
         appliedPrewarmKeyRef.current = prewarmedMaster.fileKey;
       }
-      runPreview(f, style, intensity, hl, 'auto');
+      runPreview(f, style, intensity, hl, mappedGenre);
     }
 
     if (onConsumeIncomingTrack) onConsumeIncomingTrack();
@@ -601,7 +671,9 @@ export default function MasteringStudio({
 
   const applySelectedFile = async (picked) => {
     if (!picked) return;
+    const seq = ++selectSeqRef.current;
     const check = await validateAudioFileClient(picked, { isEn });
+    if (seq !== selectSeqRef.current || !mountedRef.current) return;
     if (!check.ok) {
       const msg =
         check.message || (isEn ? 'Unsupported audio file.' : '지원하지 않는 오디오 파일입니다.');
@@ -609,6 +681,7 @@ export default function MasteringStudio({
       setPreviewError(msg);
       return;
     }
+    if (abortRef.current) abortRef.current.abort();
     manualOverrideRef.current = true;
     mixHandoffRef.current = null;
     setIncomingMixHandoff(null);
@@ -620,6 +693,11 @@ export default function MasteringStudio({
     setPreviewData(null);
     setPreviewError('');
     setFullError('');
+    if (lastDownloadUrlRef.current) {
+      if (retireBlobUrlRef.current) retireBlobUrlRef.current(lastDownloadUrlRef.current);
+      else URL.revokeObjectURL(lastDownloadUrlRef.current);
+      lastDownloadUrlRef.current = '';
+    }
     setLastDownload(null);
   };
 
@@ -828,14 +906,32 @@ export default function MasteringStudio({
 
   const executeFullMaster = async () => {
     if (!(file instanceof File)) return;
+    if (fullAbortRef.current) fullAbortRef.current.abort();
+    const ctrl = new AbortController();
+    fullAbortRef.current = ctrl;
     setConfirmOpen(false);
     setFullLoading(true);
     setFullError('');
     trackFunnel('master', 'start');
     let hubConsumed = null;
+    let refunded = false;
+    const refundOnce = async ({ swallow = true } = {}) => {
+      if (!useUnifiedEconomy || !hubConsumed || refunded) return;
+      refunded = true;
+      const spent = hubConsumed.shells_spent;
+      hubConsumed = null;
+      if (swallow) {
+        await refundFeature('mastering', spent).catch(() => {
+          // ignore refund error during abort
+        });
+      } else {
+        await refundFeature('mastering', spent);
+      }
+    };
 
     try {
       const accessToken = await getFreshAccessToken();
+      if (ctrl.signal.aborted || !mountedRef.current) return;
       if (!accessToken) {
         if (onOpenAuth) onOpenAuth();
         setFullError(isEn ? 'Session expired. Please sign in again.' : '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
@@ -846,7 +942,9 @@ export default function MasteringStudio({
         try {
           hubConsumed = await consumeFeature('mastering');
         } catch (econErr) {
-          setFullError(econErr?.message || '오늘 마스터링 이용 한도 또는 미션 조개를 확인해 주세요.');
+          if (mountedRef.current) {
+            setFullError(econErr?.message || '오늘 마스터링 이용 한도 또는 미션 조개를 확인해 주세요.');
+          }
           return;
         }
       }
@@ -875,13 +973,16 @@ export default function MasteringStudio({
             : {}),
         },
         body: fd,
+        signal: ctrl.signal,
       });
 
+      if (ctrl.signal.aborted || !mountedRef.current) {
+        await refundOnce({ swallow: true });
+        return;
+      }
+
       if (!res.ok) {
-        if (useUnifiedEconomy && hubConsumed) {
-          await refundFeature('mastering', hubConsumed.shells_spent);
-          hubConsumed = null;
-        }
+        await refundOnce({ swallow: false });
         const errJson = await res.json().catch(() => ({}));
         if (res.status === 503) {
           throw new Error(errJson.detail || KKIRI_BUSY_MSG);
@@ -911,6 +1012,10 @@ export default function MasteringStudio({
       }
 
       const blob = await res.blob();
+      if (ctrl.signal.aborted || !mountedRef.current) {
+        await refundOnce({ swallow: true });
+        return;
+      }
       const ext = effectiveFormat === 'wav' ? 'wav' : 'mp3';
       const baseName = (file.name || 'kkiri_track').replace(/\.[^/.]+$/, '');
       const downloadName = `${baseName}_KKIRI_MASTER_${style}.${ext}`;
@@ -918,11 +1023,18 @@ export default function MasteringStudio({
         type: blob.type || (ext === 'wav' ? 'audio/wav' : 'audio/mpeg'),
       });
       const url = URL.createObjectURL(blob);
+      if (ctrl.signal.aborted || !mountedRef.current) {
+        URL.revokeObjectURL(url);
+        await refundOnce({ swallow: true });
+        return;
+      }
 
-      setLastDownload((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url);
-        return { url, name: downloadName, metrics: fullMetrics, file: masterFile };
-      });
+      if (lastDownloadUrlRef.current && lastDownloadUrlRef.current !== url) {
+        if (retireBlobUrlRef.current) retireBlobUrlRef.current(lastDownloadUrlRef.current);
+        else URL.revokeObjectURL(lastDownloadUrlRef.current);
+      }
+      lastDownloadUrlRef.current = url;
+      setLastDownload({ url, name: downloadName, metrics: fullMetrics, file: masterFile });
 
       // Trigger immediate download
       const a = document.createElement('a');
@@ -939,13 +1051,20 @@ export default function MasteringStudio({
       });
       trackFunnel('master', 'success');
     } catch (err) {
-      trackFunnel('master', 'fail');
-      if (useUnifiedEconomy && hubConsumed) {
-        await refundFeature('mastering', hubConsumed.shells_spent);
+      if (err?.name === 'AbortError' || ctrl.signal.aborted) {
+        await refundOnce({ swallow: true });
+        return;
       }
-      setFullError(err?.message || (isEn ? 'Full-track mastering failed.' : '풀버전 마스터링 중 오류가 발생했습니다.'));
+      trackFunnel('master', 'fail');
+      await refundOnce({ swallow: false });
+      if (mountedRef.current) {
+        setFullError(err?.message || (isEn ? 'Full-track mastering failed.' : '풀버전 마스터링 중 오류가 발생했습니다.'));
+      }
     } finally {
-      setFullLoading(false);
+      if (fullAbortRef.current === ctrl) {
+        fullAbortRef.current = null;
+      }
+      if (mountedRef.current) setFullLoading(false);
     }
   };
 

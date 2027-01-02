@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 
 from fastapi import APIRouter, Header, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from hub_economy import (
     EconomyError,
@@ -34,6 +34,7 @@ router = APIRouter(tags=["billing"])
 
 class ConsumePassRequest(BaseModel):
     feature: FeatureKey
+    track_count: int | None = Field(default=None, ge=1, le=20)
 
 
 class RefundPassRequest(BaseModel):
@@ -60,7 +61,7 @@ async def get_billing_catalog():
 
 
 @router.get("/api/hub/economy")
-async def get_hub_economy(
+def get_hub_economy(
     request: Request,
     authorization: str | None = Header(default=None),
 ):
@@ -77,7 +78,7 @@ async def get_hub_economy(
 
 
 @router.post("/api/hub/missions/{mission_key}/complete")
-async def complete_hub_mission(
+def complete_hub_mission(
     mission_key: str,
     request: Request,
     authorization: str | None = Header(default=None),
@@ -96,7 +97,7 @@ async def complete_hub_mission(
 
 
 @router.post("/api/hub/passes/consume")
-async def consume_hub_pass(
+def consume_hub_pass(
     payload: ConsumePassRequest,
     request: Request,
     authorization: str | None = Header(default=None),
@@ -109,13 +110,14 @@ async def consume_hub_pass(
             user["user_id"],
             payload.feature,
             is_admin=is_admin_email(user.get("email")),
+            track_count=payload.track_count,
         )
     except EconomyError as exc:
         raise exc.to_http() from exc
 
 
 @router.post("/api/hub/passes/refund")
-async def refund_hub_pass(
+def refund_hub_pass(
     payload: RefundPassRequest,
     request: Request,
     authorization: str | None = Header(default=None),
@@ -137,7 +139,7 @@ async def refund_hub_pass(
 
 
 @router.post("/api/billing/google-play/verify")
-async def verify_google_play_purchase_endpoint(
+def verify_google_play_purchase_endpoint(
     payload: GooglePlayVerifyRequest,
     request: Request,
     authorization: str | None = Header(default=None),
@@ -155,7 +157,7 @@ async def verify_google_play_purchase_endpoint(
 
 
 @router.get("/api/billing/history")
-async def get_billing_history(
+def get_billing_history(
     request: Request,
     limit: int = 20,
     authorization: str | None = Header(default=None),
@@ -167,7 +169,7 @@ async def get_billing_history(
 
 
 @router.post("/api/billing/google-play/sync-voided")
-async def sync_google_play_voided_endpoint(
+def sync_google_play_voided_endpoint(
     max_results: int = 100,
     x_kkiri_admin_secret: str | None = Header(default=None, alias="X-KKIRI-Admin-Secret"),
 ):
@@ -182,7 +184,7 @@ async def sync_google_play_voided_endpoint(
 
 
 @router.post("/api/analysis-reward")
-async def claim_analysis_reward_endpoint(
+def claim_analysis_reward_endpoint(
     request: Request,
     authorization: str | None = Header(default=None),
     x_kkiri_device: str | None = Header(default=None),
@@ -216,7 +218,7 @@ async def claim_analysis_reward_endpoint(
 
 
 @router.post("/api/verify-title-shells")
-async def verify_title_shells(
+def verify_title_shells(
     request: Request,
     authorization: str | None = Header(default=None),
 ):
@@ -232,7 +234,7 @@ async def verify_title_shells(
 
 
 @router.post("/api/consume-title-shells")
-async def consume_title_shells(
+def consume_title_shells(
     request: Request,
     authorization: str | None = Header(default=None),
 ):

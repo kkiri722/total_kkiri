@@ -35,6 +35,7 @@ interface GlobalPlayerContextValue {
   volume: number;
   playTrack: (track: PlayerTrack, queue?: PlayerTrack[], options?: PlayTrackOptions) => void;
   loadTrack: (track: PlayerTrack, queue?: PlayerTrack[]) => void;
+  retireBlobUrl: (url: string) => void;
   seekToTime: (seconds: number) => void;
   pause: () => void;
   toggle: () => void;
@@ -53,6 +54,9 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
   const queueRef = useRef<PlayerTrack[]>([]);
   const volumeRef = useRef<number>(0.8);
   const pendingSeekRef = useRef<number | null>(null);
+  const playSeqRef = useRef<number>(0);
+  const retiredBlobUrlsRef = useRef<Set<string>>(new Set());
+  const lastErrorSrcRef = useRef<string>('');
 
   const [current, setCurrent] = useState<PlayerTrack | null>(null);
   const [queue, setQueue] = useState<PlayerTrack[]>([]);
@@ -62,12 +66,49 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState(0);
   const [volume, setVolumeState] = useState(0.8);
 
+  const flushRetiredBlobUrls = useCallback((keepSrc?: string) => {
+    const retired = retiredBlobUrlsRef.current;
+    for (const url of Array.from(retired)) {
+      if (url !== keepSrc) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke failures
+        }
+        retired.delete(url);
+      }
+    }
+  }, []);
+
+  const retireBlobUrl = useCallback((url: string) => {
+    if (!url || !url.startsWith('blob:')) return;
+    if (currentRef.current?.src === url) {
+      retiredBlobUrlsRef.current.add(url);
+      return;
+    }
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore revoke failures
+    }
+  }, []);
+
+  const reportPlaybackError = useCallback((src: string) => {
+    if (!src) return;
+    if (lastErrorSrcRef.current === src) return;
+    lastErrorSrcRef.current = src;
+    toast.error('오디오를 재생하지 못했습니다.');
+  }, []);
+
   const startTrackInternal = useCallback(
     (el: HTMLAudioElement, track: PlayerTrack, startAt?: number) => {
+      const seq = ++playSeqRef.current;
       const targetStart =
         typeof startAt === 'number' && Number.isFinite(startAt) && startAt > 0 ? startAt : 0;
       pendingSeekRef.current = targetStart > 0 ? targetStart : null;
+      lastErrorSrcRef.current = '';
       currentRef.current = track;
+      flushRetiredBlobUrls(track.src);
       setCurrent(track);
       setCurrentTime(targetStart);
       setDuration(0);
@@ -77,6 +118,7 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
       el.volume = volumeRef.current;
       void el.play().then(
         () => {
+          if (playSeqRef.current !== seq) return;
           if (pendingSeekRef.current !== null && el.duration && Number.isFinite(el.duration)) {
             const clamped = Math.min(el.duration, Math.max(0, pendingSeekRef.current));
             el.currentTime = clamped;
@@ -84,13 +126,15 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
           }
           setIsPlaying(true);
         },
-        () => {
+        (err: unknown) => {
+          if (playSeqRef.current !== seq) return;
+          if ((err as { name?: string } | null)?.name === 'AbortError') return;
           setIsPlaying(false);
-          toast.error('오디오를 재생하지 못했습니다.');
+          reportPlaybackError(track.src);
         },
       );
     },
-    [],
+    [flushRetiredBlobUrls, reportPlaybackError],
   );
 
   const ensureAudio = useCallback((): HTMLAudioElement => {
@@ -139,17 +183,19 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
     });
 
     el.addEventListener('error', () => {
-      if (!el.getAttribute('src')) return;
+      const src = currentRef.current?.src || el.getAttribute('src') || '';
+      if (!src) return;
       setIsPlaying(false);
-      toast.error('오디오를 재생하지 못했습니다.');
+      reportPlaybackError(src);
     });
 
     audioRef.current = el;
     return el;
-  }, [startTrackInternal]);
+  }, [reportPlaybackError, startTrackInternal]);
 
   useEffect(() => {
     return () => {
+      playSeqRef.current += 1;
       const el = audioRef.current;
       if (el) {
         el.pause();
@@ -157,28 +203,38 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
         el.load();
         audioRef.current = null;
       }
+      flushRetiredBlobUrls();
     };
-  }, []);
+  }, [flushRetiredBlobUrls]);
 
   const toggle = useCallback(() => {
     const cur = currentRef.current;
     if (!cur) return;
     const el = ensureAudio();
     if (el.paused) {
+      const seq = ++playSeqRef.current;
+      lastErrorSrcRef.current = '';
       void el.play().then(
-        () => setIsPlaying(true),
         () => {
+          if (playSeqRef.current !== seq) return;
+          setIsPlaying(true);
+        },
+        (err: unknown) => {
+          if (playSeqRef.current !== seq) return;
+          if ((err as { name?: string } | null)?.name === 'AbortError') return;
           setIsPlaying(false);
-          toast.error('오디오를 재생하지 못했습니다.');
+          reportPlaybackError(cur.src);
         },
       );
     } else {
+      playSeqRef.current += 1;
       el.pause();
       setIsPlaying(false);
     }
-  }, [ensureAudio]);
+  }, [ensureAudio, reportPlaybackError]);
 
   const pause = useCallback(() => {
+    playSeqRef.current += 1;
     const el = audioRef.current;
     if (el && !el.paused) {
       el.pause();
@@ -216,9 +272,12 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
       if (currentRef.current?.id === track.id && currentRef.current?.src === track.src) {
         return;
       }
+      playSeqRef.current += 1;
       pendingSeekRef.current = null;
+      lastErrorSrcRef.current = '';
       el.pause();
       currentRef.current = track;
+      flushRetiredBlobUrls(track.src);
       setCurrent(track);
       setIsPlaying(false);
       setCurrentTime(0);
@@ -227,7 +286,7 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
       el.src = track.src;
       el.load();
     },
-    [ensureAudio],
+    [ensureAudio, flushRetiredBlobUrls],
   );
 
   const playTrack = useCallback(
@@ -250,11 +309,18 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
         if (typeof options?.startAt === 'number' && Number.isFinite(options.startAt)) {
           seekToTime(options.startAt);
           if (options.forcePlay && el.paused) {
+            const seq = ++playSeqRef.current;
+            lastErrorSrcRef.current = '';
             void el.play().then(
-              () => setIsPlaying(true),
               () => {
+                if (playSeqRef.current !== seq) return;
+                setIsPlaying(true);
+              },
+              (err: unknown) => {
+                if (playSeqRef.current !== seq) return;
+                if ((err as { name?: string } | null)?.name === 'AbortError') return;
                 setIsPlaying(false);
-                toast.error('오디오를 재생하지 못했습니다.');
+                reportPlaybackError(track.src);
               },
             );
           }
@@ -262,11 +328,18 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
         }
         if (options?.forcePlay) {
           if (el.paused) {
+            const seq = ++playSeqRef.current;
+            lastErrorSrcRef.current = '';
             void el.play().then(
-              () => setIsPlaying(true),
               () => {
+                if (playSeqRef.current !== seq) return;
+                setIsPlaying(true);
+              },
+              (err: unknown) => {
+                if (playSeqRef.current !== seq) return;
+                if ((err as { name?: string } | null)?.name === 'AbortError') return;
                 setIsPlaying(false);
-                toast.error('오디오를 재생하지 못했습니다.');
+                reportPlaybackError(track.src);
               },
             );
           }
@@ -278,7 +351,7 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
 
       startTrackInternal(el, track, options?.startAt);
     },
-    [ensureAudio, seekToTime, startTrackInternal, toggle],
+    [ensureAudio, reportPlaybackError, seekToTime, startTrackInternal, toggle],
   );
 
   const seek = useCallback((pct: number) => {
@@ -340,6 +413,7 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clear = useCallback(() => {
+    playSeqRef.current += 1;
     const el = audioRef.current;
     if (el) {
       el.pause();
@@ -348,13 +422,15 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
     }
     currentRef.current = null;
     queueRef.current = [];
+    lastErrorSrcRef.current = '';
+    flushRetiredBlobUrls();
     setCurrent(null);
     setQueue([]);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
     setProgress(0);
-  }, []);
+  }, [flushRetiredBlobUrls]);
 
   return (
     <GlobalPlayerContext.Provider
@@ -368,6 +444,7 @@ export function GlobalPlayerProvider({ children }: { children: ReactNode }) {
         volume,
         playTrack,
         loadTrack,
+        retireBlobUrl,
         seekToTime,
         pause,
         toggle,

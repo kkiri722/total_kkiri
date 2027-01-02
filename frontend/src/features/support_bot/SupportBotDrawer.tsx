@@ -303,7 +303,7 @@ export function SupportBotDrawer({
               deepLinks: [
                 {
                   label: isEn ? 'Go to My · Support' : '마이 · 고객지원 이동',
-                  href: '/mypage',
+                  href: '/mypage?tab=support',
                 },
               ],
               createdAt: new Date().toISOString(),

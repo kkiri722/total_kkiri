@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import type { CanonicalRelease, LocalMediaQAReport } from '../types/release';
 import {
   classifyTrackAI,
@@ -698,6 +697,7 @@ export async function exportReleaseAsZip(
   opts: ExportPackageBaseOptions
 ): Promise<ExportFolderSummary & { blob: Blob; zipFilename: string }> {
   const folderName = buildKkiriFolderName(opts.release, opts.fallbackFolderName);
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const rootZip = zip.folder(folderName) || zip;
 

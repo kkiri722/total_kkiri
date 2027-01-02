@@ -118,3 +118,25 @@ def test_title_briefing_uses_llm_and_falls_back_on_error() -> None:
         )
     assert r_fb.status_code == 200
     assert r_fb.json()["source"] == "rule"
+
+
+def test_title_briefing_enforces_llm_rate_limiter() -> None:
+    client = TestClient(app)
+    fake_user = {"id": "u-tb-rl", "email": "artist@example.com"}
+    with (
+        patch(
+            "app.api.title_briefing_routes.verify_supabase_access_token",
+            new=AsyncMock(return_value=fake_user),
+        ),
+        patch(
+            "app.api.title_briefing_routes.LLM_RATE_LIMITER.check",
+            return_value=(False, 42),
+        ),
+    ):
+        r = client.post(
+            "/api/hub/title/briefing",
+            headers={"Authorization": "Bearer valid-token"},
+            json=_sample_payload("balanced"),
+        )
+    assert r.status_code == 429
+    assert "42초" in r.json()["detail"]
